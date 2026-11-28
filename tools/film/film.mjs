@@ -29,7 +29,7 @@ const RUNTIME = async ({ shot, P }) => {
   // the game's own interface hidden; captions drawn over the picture
   const css = document.createElement('style');
   css.textContent = `body > *:not(#world):not(#film) { display: none !important; }
-    #film { position: fixed; inset: 0; pointer-events: none; z-index: 99; font-family: 'Cormorant Garamond', serif; color: #fffaf0; text-shadow: 0 2px 18px rgba(20, 24, 30, 0.55), 0 1px 3px rgba(20, 24, 30, 0.5); }
+    #film { position: fixed; inset: 0; pointer-events: none; z-index: 99; font-family: 'Cormorant Garamond', serif; color: #fffaf0; text-shadow: 0 2px 18px rgba(12, 16, 22, 0.8), 0 0 6px rgba(12, 16, 22, 0.55), 0 1px 3px rgba(12, 16, 22, 0.6); /* (dark enough to read over snow) */ }
     #film .cap { position: absolute; left: 0; right: 0; text-align: center; opacity: 0; }
     #film .title { top: 34%; }
     #film .title h1 { margin: 0; font-style: italic; font-weight: 600; font-size: 118px; letter-spacing: 0.01em; }

@@ -203,7 +203,8 @@ for (const s of shots) {
 const tags = placed.filter((p) => p.s.day !== false && !p.s.web).map((p) => ({ text: p.s.day || dayOf(p.s.commit), from: p.from, to: p.to }));
 const lives = placed.filter((p) => p.s.live && existsSync(dirOf(p.s) + '/live.json')).map((p) => ({ label: p.s.live, from: p.from, to: p.to, f0: p.f0, vals: JSON.parse(readFileSync(dirOf(p.s) + '/live.json', 'utf8')) }));
 const aiLine = spec.ai === 'say' ? null : { from: 0.2, to: Math.min(4.2, total) };
-const TL = { caps, items, tags, lives, aiLine, total, fps: FPS, end: !loop && spec.end ? { title: spec.end.title, sub: spec.end.sub, from: endFrom } : null };
+const webs = placed.filter((p) => p.s.web).map((p) => ({ from: p.from, to: p.to }));
+const TL = { caps, items, tags, lives, aiLine, webs, total, fps: FPS, end: !loop && spec.end ? { title: spec.end.title, sub: spec.end.sub, from: endFrom } : null };
 
 const lp = await browser.newPage({ viewport: { width: FRAME.width, height: FRAME.height } });
 await lp.setContent(`<!doctype html><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Manrope:wght@600;700;800&display=swap">
@@ -226,6 +227,7 @@ await lp.setContent(`<!doctype html><link rel="preconnect" href="https://fonts.g
 .chat .tx{font:700 46px/1.2 Manrope,sans-serif}
 .live{position:absolute;right:${FRAME.side + 30}px;top:${FRAME.top + 20}px;padding:12px 20px;border-radius:12px;background:rgba(10,14,20,.7);color:#fff;font:800 40px/1 Manrope,sans-serif}
 .live b{color:#ffd84a}
+.onweb .pic,.onweb .cap{background:rgba(12,16,22,.86);border-radius:34px;padding:26px 10px 30px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
 .end{position:absolute;left:0;right:0;top:${Math.round(FRAME.height * 0.4)}px;text-align:center;color:#fff}.end h1{margin:0;font:900 104px/1 Montserrat,sans-serif;-webkit-text-stroke:10px rgba(0,0,0,.9);paint-order:stroke fill}.end p{margin:18px 0 0;font:800 32px Manrope,sans-serif;letter-spacing:.3em;text-transform:uppercase}
 </style><div id="root"></div>`);
 await lp.evaluate(() => document.fonts.ready);
@@ -252,6 +254,8 @@ await lp.evaluate((TL) => {
     }
     const cap = TL.caps.find((x) => on(x, t)); if (cap) h += `<div class="cap" style="transform:scale(${pop(t, cap.from, 0.12)})">${cap.words.map((w) => w.hi ? `<span class="hi">${esc(w.w)}</span>` : esc(w.w)).join(' ')}</div>`;
     if (TL.end && t >= TL.end.from) h += `<div class="end" style="opacity:${Math.min(1, (t - TL.end.from) / 0.5).toFixed(2)}"><h1>${esc(TL.end.title)}</h1><p>${esc(TL.end.sub)}</p></div>`;
+    // (over a page of text, the numbers and captions sit on a dark panel: stroked white letters alone tangled with the page's)
+    if (TL.webs.some((x) => on(x, t))) h = `<div class="onweb">${h}</div>`;
     if (h !== window.__last) { document.getElementById('root').innerHTML = h; window.__last = h; return true; }
     return false;
   };

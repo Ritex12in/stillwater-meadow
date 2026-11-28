@@ -251,7 +251,7 @@ function petalFall(o) {
 function greatCherry(group, p, mats) {
   const t = cherryHero(), S = 1.55, y = -0.3;
   const blossom = weatherize(addWind(std('#ffffff', { map: t.blossomTex, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true, emissive: '#ff5c93', emissiveIntensity: 0 }), 0.0007, null, null, 0.12), 'std');
-  blossom.color.set('#ff6ea0').multiply(new THREE.Color(1.5, 1.24, 1.34)); // the same lifted hot pink as the grove's other cherries
+  blossom.color.set('#ff8db4').multiply(new THREE.Color(1.5, 1.24, 1.34)); // the same lifted hot pink as the grove's other cherries
   mats.blossoms.push(blossom);
   const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std');
   [[t.blossom, blossom], [t.bark, bark]].forEach(([geo, mat]) => {

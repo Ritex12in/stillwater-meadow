@@ -1201,6 +1201,22 @@ one cliff with three falls, not several cliffs; two pagodas, their windows dark 
 vermilion, the picture's plain wood; the path is earth, not stone; the blossom is the owner's hot
 pink (`#ff6ea0`), deeper than the picture's; everything is flat-shaded low-poly, not painted.
 
+**Built, round 4** (2026-11-28, on the owner's "wood bridge, softer pink, keep going"):
+
+- **The garden bridge is plain weathered wood** (`world/crossings.js`): it was vermilion.
+- **The blossom is a softer pink**, `#ff8db4` (it was the hot `#ff6ea0`): every blossom tree and both
+  great cherries (`world/vegetation.js`, `shrine.js`, `buildings.js`). Short 006 shows `#ff6ea0` on
+  screen: stale when this reaches `main`.
+- **Four pagodas along the rim** (`heartLayout().more`): two lesser ones farther round either way.
+  A pagoda's windows are paper, warm by day and brighter at dusk (`buildingMats().paper`).
+- **Five bushes in flower** by the seat (`cherryOld().bush`): the pink in the picture's near corner,
+  which makes fourteen of the sixteen.
+
+**Speed**, measured once in one page at 1920 x 1080 with no frame cap on the development computer
+(not the owner's laptop): medium, 23 and 22 frames a second at the seat, 24 at the front door, 29
+and 26 at home; high, 18 and 17 at the seat, 19 at the front door, 16 and 23 at home. The seat costs
+about what the front door already did.
+
 ### A way to build it (ours; nothing agreed)
 
 Colour first, since it is the largest gap and changes no land: (a) the grove's own look where you

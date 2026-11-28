@@ -52,7 +52,7 @@ function footprint(kind, made) {
   if (kind === 'castle' || kind === 'icecastle') { const S = r - 3; for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; out.push([Math.cos(a) * S, Math.sin(a) * S, 2]); } out.push([0, -2, 6]); return out; }
   if (kind === 'hut') return [[0, 0, 2.5]];
   if (kind === 'waystone') return [[0, 0, 0.85]];
-  if (kind === 'heart') return [[0, -11, 4.4], [made.small, 5, 3.3], [0, 0, 1.7]]; // (its two pagodas, and the great cherry's trunk)
+  if (kind === 'heart') return [[0, -11, 4.4], [made.small, 5, 3.3], [0, 0, 1.7], [0, 0, 2.4], [0, 0, 2.4]]; // (its two pagodas, the great cherry's trunk, and the two lesser pagodas)
   if (kind === 'harbour') return [[1.9, -1.6, 0.8], [2.8, -1.6, 0.5]]; // (the crates and barrels; the jetty stands over the water)
   const n = kind === 'pagoda' ? 8 : 6;
   for (let i = 0; i < n; i++) { const a = (i / n) * TAU; out.push([Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, r * 0.35]); }
@@ -91,10 +91,12 @@ function place(c, s, kind) {
   const cs = Math.cos(s.turn), sn = Math.sin(s.turn);
   if (kind === 'heart') { // (its pagodas at the lip of this heart, either side of its fall)
     const L = heartLayout(s);
-    [L.big, L.small].forEach((p, i) => { const dx = p.x - s.x, dz = p.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs; c.group.children[i].position.x = lx; c.group.children[i].position.z = lz; c.blocks[i].lx = lx; c.blocks[i].lz = lz; });
+    [L.big, L.small, L.more[0], L.more[1]].forEach((p, i) => { const dx = p.x - s.x, dz = p.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, ch = c.group.children[i < 2 ? i : i + 3], b = c.blocks[i < 2 ? i : i + 1]; ch.position.x = lx; ch.position.z = lz; b.lx = lx; b.lz = lz; });
     // (and its great cherry at the seat of the view, down on the shelf by the stream's end)
     const q = heartSeat(s).cherry, dx = q.x - s.x, dz = q.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, tree = c.group.children[3];
     tree.position.set(lx, groundAt(q.x, q.z) - s.y, lz); tree.rotation.y = -s.turn + s.th + 2.2; c.blocks[2].lx = lx; c.blocks[2].lz = lz;
+    const Q = heartSeat(s), px = s.side * Q.uz, pz = -s.side * Q.ux; // (its bushes: before the seat and to the path's side of it, [metres toward the cliff, metres across])
+    [[3.6, 5.2], [7, 7.6], [11, 3.4], [2.4, 7.6], [15, 7.2]].forEach(([a, b], i) => { const wx = Q.seat.x - Q.ux * a + px * b, wz = Q.seat.z - Q.uz * a + pz * b, ex = wx - s.x, ez = wz - s.z; c.group.children[4].children[i].position.set(ex * cs - ez * sn, groundAt(wx, wz) - s.y - 0.05, ex * sn + ez * cs); });
   }
   for (const b of c.blocks) { b.o.x = s.x + b.lx * cs + b.lz * sn; b.o.z = s.z - b.lx * sn + b.lz * cs; if (!obstacles.includes(b.o)) obstacles.push(b.o); }
   for (const st of c.seats) { st.o.x = s.x + st.q.x * cs + st.q.z * sn; st.o.z = s.z - st.q.x * sn + st.q.z * cs; st.o.baseY = s.y; st.o.rot = s.turn + st.q.rot; if (!seats.includes(st.o)) seats.push(st.o); }
@@ -168,6 +170,7 @@ export function initLandmarks() {
     lookIn -= dt;
     if (lookIn <= 0) { lookIn = 1; updateLandmarks(camera.position.x, camera.position.z); }
     mats.glass.emissiveIntensity = cur.eve * 1.6; // (windows lit at dusk)
+    mats.paper.emissiveIntensity = Math.max(0.9, cur.eve * 1.6);
     if (mats.rune) mats.rune.emissiveIntensity = cur.eve * 2.4; // (the stones' runes glow at night)
     for (const vs of made.windmill || []) if (vs) for (const c of vs.copies) if (c.site && c.sails) c.sails.rotation.z += dt * 0.5;
     for (const vs of made.ship || []) if (vs) for (const c of vs.copies) if (c.site) { c.group.rotation.z = Math.sin(t * 0.6 + c.site.x) * 0.03; c.group.position.y = -0.05 + Math.sin(t * 0.8 + c.site.z) * 0.08; } // (riding the swell)

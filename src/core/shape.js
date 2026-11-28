@@ -831,7 +831,7 @@ const marksOf = (lake) => lake.marks || (lake.marks = landmarksOf(lake));
 export function clearingAt(x, z, strand = true) {
   if (shrineSiteAt(x, z, SHRINE_R + 7)) return true;
   if (sitesReady && siteAt(x, z, -1)) return true; // (and a building's ground)
-  if (sitesReady) { const ht = heartAt(x, z); if (ht) { const L = heartLayout(ht); if ((x - L.big.x) ** 2 + (z - L.big.z) ** 2 < 64 || (x - L.small.x) ** 2 + (z - L.small.z) ** 2 < 42) return true; } } // (and a heart's pagodas)
+  if (sitesReady) { const ht = heartAt(x, z); if (ht) { const L = heartLayout(ht); if ((x - L.big.x) ** 2 + (z - L.big.z) ** 2 < 64 || (x - L.small.x) ** 2 + (z - L.small.z) ** 2 < 42 || L.more.some((q) => (x - q.x) ** 2 + (z - q.z) ** 2 < 30)) return true; } } // (and a heart's pagodas)
   if (sitesReady && trailAt(x, z) > 0.25) return true; // (and the trails)
   if (sitesReady) { const r = riverNear(x, z); if (r && r.d < r.w / 2 + 2.5) return true; } // (and the rivers and their banks)
   if (seaAt(x, z) > 0) { const h = height(x, z); if (h < 1 || (strand && beachAt(x, z, h) > 0.4)) return true; } // (and the sea, and its sand but for the palms: `strand` false)
@@ -1084,7 +1084,9 @@ export function heartLayout(s) {
   const fall = at(rim(0.5), 0.5), view = at(s.R + 52, 0.12), back = at(s.R + 85, Math.PI), top = at(rim(2.95) - 16, 2.95), mid = { x: s.x, z: s.z };
   // (a thinner fall either side of the main one, 7.5 m along the rim from it: where each leaves the lip, and which way is out)
   const sides = [-1, 1].map((k) => { const phi = 0.5 + k * 7.5 / rim(0.5), p = at(rim(phi) - 0.3, phi); return { x: p.x, z: p.z, ox: Math.cos(s.th + phi * sd), oz: Math.sin(s.th + phi * sd) }; });
-  return (s.lay = { fall, sides, big: at(rim(-0.12) - 10, -0.12), small: at(rim(0.95) - 9, 0.95), view, back,
+  // (and two lesser pagodas farther round the rim either way, so that the seat of the view sees four along the cliff's top: the owner's picture has them on every height)
+  const more = [at(rim(-0.44) - 6.5, -0.44), at(rim(1.3) - 6.5, 1.3)];
+  return (s.lay = { fall, sides, big: at(rim(-0.12) - 10, -0.12), small: at(rim(0.95) - 9, 0.95), more, view, back,
     ways: [[view, at(s.R + 50, 0.85), at(rim(1.45) + 54, 1.45), at(rim(1.95) + 50, 1.95), at(rim(2.5) + 16, 2.5), top, mid], [back, top]] });
 }
 /**

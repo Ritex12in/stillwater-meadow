@@ -19,6 +19,7 @@ export function buildingMats() {
     red: w('#c13b2b', { flatShading: false }), slate: w('#4a5a6a'), redRoof: w('#a8452f'), tealRoof: w('#3e6b66'), thatch: w('#b89a5a'),
     gold: std('#d9b24a', { metalness: 0.5, roughness: 0.4 }), cloth: w('#efe9dc', { side: THREE.DoubleSide }),
     glass: new THREE.MeshStandardMaterial({ color: '#2b3540', emissive: '#ffb45e', emissiveIntensity: 0 }), // (windows: lit at dusk)
+    paper: new THREE.MeshStandardMaterial({ color: '#8a6a45', emissive: '#ffb45e', emissiveIntensity: 0.9 }), // (a pagoda's paper windows: warm by day too, as in the owner's picture of the valley; brighter at dusk)
   };
   return M;
 }
@@ -64,7 +65,7 @@ export function pagoda(variant = 0) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.add(m.red, cyl(0.16, 0.16, h, 8, sx * w / 2, y, sz * w / 2));
     k.add(m.red, box(w + 0.3, 0.22, w + 0.3, 0, y + h - 0.22, 0));
     if (t === 0) k.add(m.darkWood, box(1.3, 1.9, 0.12, 0, y, w / 2 + 0.01)); // the door
-    k.add(m.glass, box(0.8, 0.5, 0.06, -w / 4, y + h * 0.5, w / 2 + 0.02), false); k.add(m.glass, box(0.8, 0.5, 0.06, w / 4, y + h * 0.5, w / 2 + 0.02), false);
+    k.add(m.paper, box(0.8, 0.5, 0.06, -w / 4, y + h * 0.5, w / 2 + 0.02), false); k.add(m.paper, box(0.8, 0.5, 0.06, w / 4, y + h * 0.5, w / 2 + 0.02), false);
     y += h;
     k.add(roof, sweptRoof(w * 0.95, 1.3 - t * 0.1).translate(0, y, 0));
     y += 0.55;
@@ -330,7 +331,7 @@ let HERO = null;
 function greatCherry() {
   const t = HERO || (HERO = cherryOld()), g = new THREE.Group();
   const blossom = blossomGlow(weatherize(addWind(std('#ffffff', { map: t.blossomTex, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0007, null, null, 0.12), 'std'));
-  blossom.color.set('#ff6ea0').multiply(new THREE.Color(1.5, 1.24, 1.34)); // (the grove's one pink)
+  blossom.color.set('#ff8db4').multiply(new THREE.Color(1.5, 1.24, 1.34)); // (the grove's one pink)
   const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std');
   [[t.blossom, blossom], [t.bark, bark]].forEach(([geo, mat]) => {
     const m = new THREE.Mesh(geo, mat);
@@ -338,6 +339,10 @@ function greatCherry() {
     if (mat === blossom) m.customDepthMaterial = cutoutDepth(t.blossomTex);
     g.add(m);
   });
+  // (five bushes in flower by the seat: the group's last child, each set on its own ground by world/landmarks.js)
+  const bushes = new THREE.Group();
+  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(t.bush, blossom); m.scale.setScalar(0.7 + 0.14 * ((i * 7) % 4)); m.rotation.y = i * 1.9; m.castShadow = true; m.customDepthMaterial = cutoutDepth(t.blossomTex); bushes.add(m); }
+  g.userData.bushes = bushes;
   return g;
 }
 export function heartPlace(variant = 0) {
@@ -350,7 +355,9 @@ export function heartPlace(variant = 0) {
     k.add(m.stone, cyl(0.34, 0.28, 0.18, 6, x, 0, z)); k.add(m.stone, cyl(0.14, 0.11, 0.8, 6, x, 0.18, z)); k.add(m.stone, cyl(0.17, 0.29, 0.13, 6, x, 0.98, z));
     k.add(m.glass, box(0.3, 0.3, 0.3, x, 1.12, z), false); k.add(m.stone, cone(0.44, 0.28, 6, x, 1.44, z));
   }
-  g.add(big.group, small.group, k.build(), greatCherry());
+  const tree = greatCherry();
+  const more = [0, 1].map((i) => { const p = pagoda(2 - i); p.group.scale.setScalar(0.74 + 0.08 * i); p.group.rotation.y = i ? 0.7 : -0.6; return p.group; }); // (two lesser ones, farther round the rim: core/shape.js heartLayout `more`)
+  g.add(big.group, small.group, k.build(), tree, tree.userData.bushes, more[0], more[1]);
   return { group: g, radius: 26, height: big.height || 16, small: variant ? 19 : -19 };
 }
 

@@ -7,7 +7,7 @@ import { std, mergeGeos } from '../core/materials.js';
 
 const REACH = 700;
 const woodMat = std('#8b6a47'), beamMat = std('#6b4f34'), stoneMat = std('#94918a');
-const redMat = std('#b8392b'), capMat = std('#3a2c24'); // (a garden bridge in a blossom grove: vermilion rails and posts, dark caps)
+const redMat = std('#b8927a'), capMat = std('#5b4335'); // (a garden bridge in a blossom grove: rails and posts of plain weathered wood, darker caps. The owner, 2026-11-28: "wood bridge", after the picture of the valley; it was vermilion, '#b8392b'.)
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), SC = new THREE.Vector3();
 /** A box `w` across, `h` high, `d` along, its middle at (x, y, z) in the bridge's own frame, tipped by `pitch` along it. */
 const box = (w, h, d, x, y, z, pitch = 0) => new THREE.BoxGeometry(w, h, d).applyMatrix4(M.compose(V.set(x, y, z), Q.setFromEuler(E.set(pitch, 0, 0)), SC.set(1, 1, 1)));

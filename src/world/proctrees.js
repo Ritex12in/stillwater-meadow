@@ -518,7 +518,11 @@ export function cherryOld() {
   for (const b of branches) if (b.radii[0] > 0.02) tube(wood, b.pts, b.radii, b.depth === 0 ? 14 : b.depth === 1 ? 7 : 4, (p) => (b.depth === 0 ? lerp(0.62, 1, clamp(p.y / 1.8, 0, 1)) : 0.85), b.depth === 0 ? 3 : 1, 0.3);
   const blossom = crown(r, OLD, sites), rt = mulberry32(OLD.seed + 31);
   const blossomTex = leafAtlas(1024, (x, S) => { for (let c = 0; c < 4; c++) blossomCluster(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, rt); }, [215, 215, 215], true);
-  return { bark: wood.geometry(), blossom, barkTex: barkTexture(512, 512, mossyBark(91)), blossomTex };
+  // (and a low bush in flower, of the same blossom: a few stand by the seat, the pink in the near corner of the owner's picture)
+  const rb = mulberry32(OLD.seed + 7), bs = [];
+  for (let k = 0; k < 8; k++) { const a = rb() * TAU, d = 0.75 * Math.sqrt(rb()); bs.push({ p: V(Math.cos(a) * d, 0.3 + 0.6 * rb() * (1 - d * 0.6), Math.sin(a) * d), d: V(0, 1, 0), end: true }); }
+  const bush = crown(rb, { blob: 0.5, perBlob: 12, blobs: 8, coneBlobs: false, leaf: 0.62, scatter: 0.8 }, bs);
+  return { bark: wood.geometry(), blossom, bush, barkTex: barkTexture(512, 512, mossyBark(91)), blossomTex };
 }
 
 /** Generated trees and their textures, in the kit's shape: { models, tex }. */

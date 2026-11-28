@@ -21,7 +21,7 @@ import { SEASON_GLSL, seasonU } from '../core/year.js';
 import { quality } from '../systems/quality.js';
 import { biomesAt } from '../core/biome.js';
 import { wxU, neonU } from '../core/materials.js';
-import { height, lakeAt, setGroundSampler, trailAt, riverNear, riverBank, isleQ, coldBase, slopeLook, feltHeight, ASPECT, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, yearAt, seaAt, groveAt, heartAt, heartLayout, sitesNear } from '../core/shape.js';
+import { heartSeat, height, lakeAt, setGroundSampler, trailAt, riverNear, riverBank, isleQ, coldBase, slopeLook, feltHeight, ASPECT, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, yearAt, seaAt, groveAt, heartAt, heartLayout, sitesNear } from '../core/shape.js';
 import { col, weatherize, camU } from '../core/materials.js';
 import { world } from '../core/state.js';
 import { kit } from '../core/assets.js';
@@ -240,12 +240,14 @@ function release(t) {
 /** Once a frame: choose which tiles are on show round (x, z), and queue the ones still to be made. */
 // Where a heart's falls leave its lip (the nearest heart's, within 600 m): the ground's shader wets the rock by them.
 const fallsU = { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] };
+const shadeU = { value: new THREE.Vector3() }; // (where the nearest heart's old cherry stands: the ground is in its shade, whatever the hour)
 let fallsX = NaN, fallsZ = NaN;
 function fallsNear(x, z) {
   if (Math.hypot(x - fallsX, z - fallsZ) < 60) return;
   fallsX = x; fallsZ = z;
   const s = sitesNear(x, z, 600, 'heart').sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], L = s ? heartLayout(s) : null, ps = L ? [L.fall, ...L.sides] : [];
   fallsU.value.forEach((v, i) => (ps[i] ? v.set(ps[i].x, ps[i].z, 1) : v.set(0, 0, 0)));
+  if (s) { const q = heartSeat(s).cherry; shadeU.value.set(q.x, q.z, 1); } else shadeU.value.set(0, 0, 0);
 }
 export function updateGround(x, z) {
   fallsNear(x, z);
@@ -375,7 +377,7 @@ function petalTexture() {
 function groundDetail(mat, textured) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uCam = camU;
-    sh.uniforms.uFalls = fallsU;
+    sh.uniforms.uFalls = fallsU; sh.uniforms.uShade = shadeU;
     sh.uniforms.uSeason = seasonU;
     sh.uniforms.uFreshSnow = wxU.fresh;
     if (textured) {
@@ -395,7 +397,7 @@ function groundDetail(mat, textured) {
       vLook = look;
       vGrove = grove.x; vSheer = grove.y;
       ${textured ? 'vSplat = splat;' : ''}`);
-    sh.fragmentShader = 'varying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nuniform vec3 uFalls[3];\nuniform vec3 uCam;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves;\nuniform float uBloom, uAutumn;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
+    sh.fragmentShader = 'varying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves;\nuniform float uBloom, uAutumn;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { return fract(sin(dot(mod(p, 1024.0), vec2(127.1, 311.7))) * 43758.5453); }
       float gNoise(vec2 p) {
@@ -484,7 +486,9 @@ function groundDetail(mat, textured) {
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(gl), 0.6) * vec3(0.63, 0.59, 0.57) + vec3(0.045, 0.02, 0.045), gv * 0.8); // (moss in shadow, toward mauve: the picture's ground is 473a3d, not olive)
           // (and moss in the light: patches of yellow-green over it, as the banks and the path's edges are in the owner's picture)
           float mossy = smoothstep(0.4, 0.62, gNoise(vGround.xz * 0.06 + 3.0) * 0.6 + gNoise(vGround.xz * 0.27 + 11.0) * 0.4);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.47, 0.15) * (0.8 + 0.4 * gNoise(vGround.xz * 1.3)), gv * mossy * 0.62 * (1.0 - smoothstep(0.05, 0.4, vSheer)));
+          diffuseColor.rgb *= 1.0 - 0.06 * gv; // (the whole floor of a grove darker, as under trees: measured against the picture, ours was twice as bright in the near ground)
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.35, 0.1) * (0.8 + 0.4 * gNoise(vGround.xz * 1.3)), gv * mossy * 0.62 * (1.0 - smoothstep(0.05, 0.4, vSheer)));
+          ${textured ? "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.48, 0.34) * (0.86 + 0.28 * gNoise(vGround.xz * 2.1)), gv * smoothstep(0.3, 0.75, vSplat.z) * 0.8); // (a path in a grove: pale worn stone, the picture's c59a65; it was dark earth)" : ''}
           // petals: painted on the ground as the grass is (the picture above, laid twice at two sizes and turns so it is not seen to repeat),
           // fewer of them where few have drifted. The picture's own smaller copies do the work of distance: no flicker, and nothing here reads the camera.
           float drift = smoothstep(0.3, 0.72, gNoise(vGround.xz * 0.09 + 7.0) * 0.6 + gNoise(vGround.xz * 0.37 + 2.0) * 0.5);
@@ -495,6 +499,7 @@ function groundDetail(mat, textured) {
           float petals = va + vb - va * vb;
           vec3 pink = mix(vec3(0.98, 0.6, 0.75), vec3(1.0, 0.86, 0.92), clamp((pa.r * va + pb.r * vb) / max(pa.g * va + pb.g * vb, 1e-3), 0.0, 1.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, pink, gv * petals * 0.92);
+          diffuseColor.rgb *= 1.0 - 0.38 * uShade.z * (1.0 - smoothstep(4.0, 16.0, length(vGround.xz - uShade.xy))); // (deep shade under a heart's old cherry, over ground, path and petals alike: the dark near corner of the picture)
           gPetal = gv * petals * (1.0 - smoothstep(0.05, 0.55, vSheer)); // (they glow by night: below; none on a sheer face)
         }
         // a sheer face (the cliff of a grove's heart): bare stone in level beds, weathered, darker in its seams
@@ -509,9 +514,9 @@ function groundDetail(mat, textured) {
           vec3 stone = mix(vec3(0.43, 0.41, 0.43), vec3(0.64, 0.6, 0.57), kb * 0.6 + grit * 0.4) * (0.84 + 0.3 * grit) * (1.0 - 0.42 * max(seam, joint * 0.8));
           // in a blossom grove the rock is darker and warmer, with moss on it in patches (the cliffs of the owner's picture: grey-brown under green)
           float gRock = smoothstep(0.2, 0.8, vGrove);
-          stone = mix(stone, stone * vec3(0.7, 0.64, 0.6), gRock);
+          stone = mix(stone, stone * vec3(1.14, 1.13, 1.4), gRock); // (pale lilac in the light, as the picture's cliffs are) // (grey-violet: measured against the picture, a warm dark brown was a quarter too dark and not blue enough)
           float mossP = smoothstep(0.5, 0.72, gNoise(vGround.xz * 0.09 + vGround.y * 0.07) * 0.6 + gNoise(vec2(along * 0.5, vGround.y * 0.35)) * 0.5);
-          stone = mix(stone, vec3(0.25, 0.34, 0.13) * (0.75 + 0.5 * grit), mossP * 0.8 * gRock);
+          stone = mix(stone, vec3(0.3, 0.38, 0.16) * (0.75 + 0.5 * grit), mossP * 0.5 * gRock);
           // by a heart's falls the rock is wet and dark, with moss in streaks down it (by the pixel, from where the falls leave the lip)
           float wet = 0.0;
           for (int i = 0; i < 3; i++) wet = max(wet, uFalls[i].z * (1.0 - smoothstep(3.0, 9.5, length(vGround.xz - uFalls[i].xy))));

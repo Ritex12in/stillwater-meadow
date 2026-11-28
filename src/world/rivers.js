@@ -67,6 +67,7 @@ const FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + `
     // the water's body: blue-green and deeper in the middle, pale and clear toward the banks
     vec3 body = mix(deep * vec3(0.72, 1.0, 0.92), shallow * vec3(0.86, 1.04, 0.98), smoothstep(0.15, 0.95, edge));
     body = mix(body, uHeart.rgb * (dot(body, vec3(0.3, 0.59, 0.11)) / 0.56), uHeart.a * 0.75); // (a heart's water: blue-violet, as bright as it was)
+    body *= 1.0 - 0.45 * uHeart.a; // (then darker: the stream of the owner's picture is deep slate, #646474, under the trees; ours was a pale sheet)
     body *= 0.9 + 0.2 * h0; // (light and dark moving with the ripples)
     vec3 c = mix(body, skyc, clamp(fres * 0.6 + 0.04, 0.0, 1.0));
     c += sunColor * pow(max(dot(r, normalize(sunDir)), 0.0), 160.0) * 1.4;
@@ -139,7 +140,7 @@ const MIST_FRAG = GRADE_GLSL + HAZE_GLSL + `
   uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun; uniform float fogNear; uniform float fogFar;
   varying float vLife; varying vec3 vWP;
   void main() {
-    float a = texture2D(tPuff, gl_PointCoord).a * smoothstep(0.0, 0.15, vLife) * (1.0 - vLife) * (0.7 + 0.5 * uHeart.a) * (1.0 - uIce);
+    float a = texture2D(tPuff, gl_PointCoord).a * smoothstep(0.0, 0.15, vLife) * (1.0 - vLife) * (0.7 + 0.9 * uHeart.a) * (1.0 - uIce);
     float night = (1.0 - smoothstep(0.42, 0.8, uLight)) * uHeart.a;
     vec3 c = mix(vec3(0.96, 0.98, 1.0), vec3(0.84, 0.79, 0.93), uHeart.a) * clamp(uLight, 0.62, 1.0); // (lilac at a heart; pale in the moonlight, not dark)
     c = mix(c, vec3(0.55, 0.8, 1.0), night * 0.8); a *= 1.0 + 0.6 * night; // (by night the mist holds the falls' glow)
@@ -331,7 +332,7 @@ function ribbon(r) {
         puff.push(1.2 + drop * 0.45 * (0.5 + j), 2.6 + Math.min(7, drop * 0.5) * (0.6 + 0.6 * j), hash(i + k * 3, 91));
       }
       // (a heart's great fall: a bank of mist lying along the cliff's foot, eight broad slow puffs: the owner's picture has the falls' feet lost in it; the mist was faint)
-      if (r.heart && drop > 12) for (let k = 0; k < 8; k++) { const j = hash(i * 29 + k, 41), F = frame(i + 1, 0), across = (k / 7 - 0.5) * 30; mp.push(r.x[i + 1] - ox + F.tx * (1 + j * 5) - F.tz * across, r.lv[i + 1] + 1.2, r.z[i + 1] - oz + F.tz * (1 + j * 5) + F.tx * across); puff.push(3 + 3 * j, 13 + 7 * j, hash(k * 5 + 2, 63)); }
+      if (r.heart && drop > 12) for (let k = 0; k < 8; k++) { const j = hash(i * 29 + k, 41), F = frame(i + 1, 0), across = (k / 7 - 0.5) * 30; mp.push(r.x[i + 1] - ox + F.tx * (1 + j * 5) - F.tz * across, r.lv[i + 1] + 1.2, r.z[i + 1] - oz + F.tz * (1 + j * 5) + F.tx * across); puff.push(4 + 4 * j, 16 + 8 * j, hash(k * 5 + 2, 63)); }
     }
     for (const f of feet) for (let k = 0; k < 3; k++) { const j = hash(k * 7 + 3, Math.round(f.x * 5) + k); mp.push(f.x - ox + (j - 0.5) * 2, f.y + 0.25, f.z - oz + (hash(k, 77) - 0.5) * 2); puff.push(1.2 + f.drop * 0.3 * (0.5 + j), 2.6 + 5 * (0.6 + 0.6 * j), hash(k * 3 + 1, 91)); } // (and at the side falls' feet)
     const mg = new THREE.BufferGeometry();

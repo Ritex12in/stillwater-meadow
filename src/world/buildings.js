@@ -330,7 +330,7 @@ let HERO = null;
  */
 function greatCherry() {
   const t = HERO || (HERO = cherryOld()), g = new THREE.Group();
-  const blossom = blossomGlow(weatherize(addWind(std('#ffffff', { map: t.blossomTex, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0007, null, null, 0.12), 'std'));
+  const blossom = blossomGlow(weatherize(addWind(std('#ffffff', { map: t.blossomTex, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true, emissive: '#ff8db4', emissiveIntensity: 0.14 }), 0.0007, null, null, 0.12), 'std')); // (a little light of its own: seen from beneath, its blossom was in its own shade and a third darker than the picture's)
   blossom.color.set('#ff8db4').multiply(new THREE.Color(1.5, 1.24, 1.34)); // (the grove's one pink)
   const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std');
   [[t.blossom, blossom], [t.bark, bark]].forEach(([geo, mat]) => {

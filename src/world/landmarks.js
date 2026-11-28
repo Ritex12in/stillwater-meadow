@@ -91,10 +91,11 @@ function place(c, s, kind) {
   const cs = Math.cos(s.turn), sn = Math.sin(s.turn);
   if (kind === 'heart') { // (its pagodas at the lip of this heart, either side of its fall)
     const L = heartLayout(s);
-    [L.big, L.small, L.more[0], L.more[1]].forEach((p, i) => { const dx = p.x - s.x, dz = p.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, ch = c.group.children[i < 2 ? i : i + 3], b = c.blocks[i < 2 ? i : i + 1]; ch.position.x = lx; ch.position.z = lz; b.lx = lx; b.lz = lz; });
+    [L.big, L.small, L.more[0], L.more[1]].forEach((p, i) => { const dx = p.x - s.x, dz = p.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, ch = c.group.children[i < 2 ? i : i + 3], b = c.blocks[i < 2 ? i : i + 1]; ch.position.x = lx; ch.position.z = lz; b.lx = lx; b.lz = lz; if (i === 3) ch.position.y = groundAt(p.x, p.z) - s.y; }); // (the last stands on the crag, down on the shelf)
     // (and its great cherry at the seat of the view, down on the shelf by the stream's end)
     const q = heartSeat(s).cherry, dx = q.x - s.x, dz = q.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, tree = c.group.children[3];
-    tree.position.set(lx, groundAt(q.x, q.z) - s.y, lz); tree.rotation.y = -s.turn + s.th + 2.2; c.blocks[2].lx = lx; c.blocks[2].lz = lz;
+    const V0 = heartSeat(s), ddx = -0.9 * s.side * V0.uz - 0.45 * V0.ux, ddz = 0.9 * s.side * V0.ux - 0.45 * V0.uz; // (its two long boughs, the tree's own -x, reach over the stream and a little toward the cliff)
+    tree.position.set(lx, groundAt(q.x, q.z) - s.y, lz); tree.rotation.y = Math.atan2(ddz, -ddx) - s.turn; c.blocks[2].lx = lx; c.blocks[2].lz = lz;
     const Q = heartSeat(s), px = s.side * Q.uz, pz = -s.side * Q.ux; // (its bushes: before the seat and to the path's side of it, [metres toward the cliff, metres across])
     [[3.6, 5.2], [7, 7.6], [11, 3.4], [2.4, 7.6], [15, 7.2]].forEach(([a, b], i) => { const wx = Q.seat.x - Q.ux * a + px * b, wz = Q.seat.z - Q.uz * a + pz * b, ex = wx - s.x, ez = wz - s.z; c.group.children[4].children[i].position.set(ex * cs - ez * sn, groundAt(wx, wz) - s.y - 0.05, ex * sn + ez * cs); });
   }

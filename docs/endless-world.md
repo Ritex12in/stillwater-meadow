@@ -1217,6 +1217,39 @@ pink (`#ff6ea0`), deeper than the picture's; everything is flat-shaded low-poly,
 and 26 at home; high, 18 and 17 at the seat, 19 at the front door, 16 and 23 at home. The seat costs
 about what the front door already did.
 
+### The difference, as a number (2026-11-28, on "keep building until difference is less than 10%")
+
+The owner asked for the difference to be under 10% and set no measure, so one was made
+(`tools/picture-diff.mjs`; ours, not the owner's): the owner's picture and the target shot are each
+laid on a grid of squares, every square its mean colour, and the difference is how far apart the
+squares are, red, green and blue, as a share of the most they could be. Seed 1's shot is flipped left
+to right first (its heart is the picture's mirror image). Two grids are read: **32 x 18** (the fine
+measure: where each thing is) and **8 x 5** (the big shapes only); and with them the hues' shares
+apart, as counted before.
+
+| Shot | Fine | Big shapes | Hues |
+|---|---|---|---|
+| Before any of this (`target-t0.png`) | 21.6% | 17.7% | 20.7% |
+| After round 4 | 15.6% | 10.1% | 6.1% |
+| After round 5 (`target-r5i.png`) | 14.6% | 8.5% | 11.9% |
+
+**Built, round 5** (land again, still `WORLD_GEN` 5), each change kept or dropped by the number:
+
+- **The seat is nearer the cliff**: the stream runs at most 68 m past the rim (it was 100), so the
+  cliff and its falls fill more of the view. Its two steps are closer together.
+- **A crag** stands out of the shelf across the stream from the way in (`cragOf`: 17 m high, sheer,
+  42 m out from the rim and 31 m to the side), with the second lesser pagoda on its top: the nearer
+  cliff of the picture. No tree on it or against its foot.
+- **The old cherry** leans in over the view and has two more boughs, 17 to 19 m long and nearly
+  level, turned toward the stream, so its blossom lies across the top of the shot; its blossom has a
+  little light of its own (from beneath it was a third darker than the picture's). The ground is in
+  shade under it (`world/terrain.js uShade`), whatever the hour.
+- **The lane** is wider on the side away from the front door near the seat: open sky in that corner.
+- **Colour, measured against the picture's squares:** a grove's cliffs are pale lilac in the light;
+  a heart's stream is darker; a path in a grove is pale worn stone; the bank of mist is thicker.
+- Tried and dropped: moving the camera (every other framing measured worse), a darker floor over
+  the whole grove (the picture is dark only in the near corner).
+
 ### A way to build it (ours; nothing agreed)
 
 Colour first, since it is the largest gap and changes no land: (a) the grove's own look where you

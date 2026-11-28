@@ -472,7 +472,7 @@ function mossyBark(seed) {
     }
   };
 }
-const OLD = { blob: 1.75, perBlob: 15, blobs: 104, coneBlobs: false, leaf: 1.9, scatter: 0.8, seed: 9100 };
+const OLD = { blob: 1.75, perBlob: 15, blobs: 136, coneBlobs: false, leaf: 1.9, scatter: 0.8, seed: 9100 };
 function oldSkeleton(r) {
   const branches = [], sites = [];
   const stem = (p0, dir, len, r0, depth, bend, wob = 0.16) => {
@@ -486,7 +486,7 @@ function oldSkeleton(r) {
   };
   // the trunk: thick, flared into the ground, leaning, with a slow twist
   const tp = [], tr = [], TH = 5.6;
-  for (let i = 0; i <= 10; i++) { const t = i / 10; tp.push(V(1.5 * t * t + Math.sin(t * 4) * 0.18, -0.7 + (TH + 0.7) * t, 0.5 * t * t + Math.cos(t * 3.1) * 0.14)); tr.push(1.12 * (1 - 0.36 * t) * (1 + 0.75 * Math.exp(-i * 0.85))); }
+  for (let i = 0; i <= 10; i++) { const t = i / 10; tp.push(V(-1.9 * t * t + Math.sin(t * 4) * 0.18, -0.7 + (TH + 0.7) * t, 0.5 * t * t + Math.cos(t * 3.1) * 0.14)); tr.push(1.12 * (1 - 0.36 * t) * (1 + 0.75 * Math.exp(-i * 0.85))); }
   branches.push({ pts: tp, radii: tr, depth: 0 });
   const top = tp[tp.length - 1], a0 = r() * TAU;
   // five great boughs from the fork, reaching out and a little up, levelling off and drooping at their ends
@@ -500,6 +500,18 @@ function oldSkeleton(r) {
       const sb = stem(p, dir, 2.6 + 2.4 * r(), b.radii[i] * 0.5, 2, -0.03);
       sites.push({ p: sb.pts[sb.pts.length - 1], d: dir, end: true });
       sites.push({ p: p.clone().add(V(0, 0.9, 0)), d: V(0, 1, 0), end: false }); // (blossom along the bough's back)
+    }
+    sites.push({ p: b.pts[b.pts.length - 1], d: b.d, end: true, keep: true });
+  }
+  // two more, longer and nearly level, both to one side (-x: world/landmarks.js turns that toward the stream), so that from the seat the blossom lies across the top of the view
+  for (const [dx, dz] of [[-1, 0.28], [-0.85, -0.5]]) {
+    const b = stem(tp[tp.length - 2], V(dx, 0.5, dz).normalize(), 17 + 2 * r(), 0.55, 1, -0.014, 0.14);
+    let turn = 1;
+    for (let i = 2; i < b.pts.length; i += 2) {
+      const p = b.pts[i], fwd = V().subVectors(b.pts[i], b.pts[i - 1]).normalize(), a = turn * (0.8 + 0.5 * r()); turn = -turn;
+      const dir = V(fwd.x * Math.cos(a) - fwd.z * Math.sin(a), 0.05 + 0.25 * r(), fwd.x * Math.sin(a) + fwd.z * Math.cos(a)).normalize(), sb = stem(p, dir, 3 + 2.5 * r(), b.radii[i] * 0.5, 2, -0.035);
+      sites.push({ p: sb.pts[sb.pts.length - 1], d: dir, end: true, keep: true });
+      sites.push({ p: p.clone().add(V(0, 0.8, 0)), d: V(0, 1, 0), end: false, keep: true });
     }
     sites.push({ p: b.pts[b.pts.length - 1], d: b.d, end: true, keep: true });
   }

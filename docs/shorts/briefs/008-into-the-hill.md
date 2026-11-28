@@ -29,7 +29,7 @@ The shots are in `tools/shorts/shorts/008-into-the-hill.mjs` (each one's version
 | 3 | The game has commands for testing. I typed speed ten, and ran up a slope. |  | `fab26a5` |
 | 4 | He sank into the ground as he climbed, and only came up again when he stopped. |  | `fab26a5` |
 | 5 | His height chased the ground at a fixed rate. Go fast enough, and it fell behind, by most of a metre. |  | `fab26a5` |
-| 6 | The first fix made it keep up. Uphill was right. Downhill, he floated. |  | `4a5d09c`, `4a5d09c` |
+| 6 | The first fix made it keep up uphill. I asked it to check downhill too. There, he floated. |  | `4a5d09c`, `4a5d09c` |
 | 7 | So now he stays within three centimetres of any slope, either way. |  | `0e2f0c4`, `0e2f0c4` |
 | 8 | And now a test runs up and down that hill at speed ten, every time, so the bug cannot come back. |  | today |
 
@@ -43,7 +43,7 @@ Words: 130, with the end card.
 | 3 | There are commands for testing; speed 10. | Yes: the `speed` command. |
 | 4 | He sank as he climbed and came up when he stopped. | Yes: `fab26a5`, 0.8 m. |
 | 5 | His height chased the ground at a fixed rate. | Yes: `damp(..., 14, dt)` in `fab26a5`. |
-| 6 | The first fix: uphill right, downhill floated. | Yes: `4a5d09c`, 0.5 m. |
+| 6 | The owner asked for a check downhill; there he floated. | Yes: the owner, "check downhill too" (28 November); `4a5d09c` floated up to 0.5 m (the test), about 8 cm on the filmed hill, too little to see: the line says how it was found, not that it shows. |
 | 7 | Within 3 cm of any slope. | Yes: `0e2f0c4`. |
 | 8 | A test runs that hill every time. | Yes: the speed test in `tests/bugs.spec.js` (it runs when the tests are run, not on every play). |
 

@@ -8,7 +8,8 @@ const Q = 'seed=1&weather=clear';
 /** Go somewhere once (a debug command of the game's, or a spot), then hold the camera at `yaw` from his face, turning by `turn` over the shot. */
 const at = (go, yaw, dist, pitch, turn = 0) => `(c, t, u) => { const m = c.m; if (!c.set) { c.set = 1; ${go} } m.camState.yaw = m.player.rot + ${yaw} + ${turn} * u; m.camState.dist = ${dist}; m.camState.pitch = ${pitch}; }`;
 /** Gliding high over home: lifted `h` metres and the glider opened; the camera behind, turning by `turn` over the shot. */
-const glide = (h, turn, go = '') => `(c, t, u) => { const m = c.m; if (!c.set) { c.set = 1; ${go} } m.camState.yaw = m.player.rot + 3.14 + 0.25 - ${turn} * u; m.camState.dist = 7.5; m.camState.pitch = 0.2; if (!c.go && t > 0.02) { c.go = 1; m.dropFrom(${h}, 7); } if (c.go === 1 && t > 0.2) { c.go = 2; m.jump(); } }`;
+const glide = (h, turn, go = '') => `/*pre:0.7*/ (c, t, u) => {   // (pre: see helpers.mjs)
+ const m = c.m; if (!c.set) { c.set = 1; ${go} } m.camState.yaw = m.player.rot + 3.14 + 0.25 - ${turn} * u; m.camState.dist = 7.5; m.camState.pitch = 0.2; if (!c.go && t > 0.02) { c.go = 1; m.dropFrom(${h}, 7); } if (c.go === 1 && t > 0.2) { c.go = 2; m.jump(); } }`;
 
 export default {
   id: '003', name: 'one-valley', voice: 'en-US-AndrewNeural',

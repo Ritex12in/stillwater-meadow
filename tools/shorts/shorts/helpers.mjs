@@ -20,10 +20,13 @@ export const SPOT = {
 export const at = (go, yaw, dist, pitch, turn = 0) => `(c, t, u) => { const m = c.m; if (!m || !m.camState) return; if (!c.set) { c.set = 1; ${go} } m.camState.yaw = m.player.rot + ${yaw} + ${turn} * u; m.camState.dist = ${dist}; m.camState.pitch = ${pitch}; }`;
 /** Stand at a spot looking at another, the camera `yaw` from his face. */
 export const look = (p, q, yaw, dist, pitch, turn = 0) => at(`m.travelTo(${p[0]}, ${p[1]}, ${q[0]}, ${q[1]});`, yaw, dist, pitch, turn);
-/** Gliding high over where he stands: lifted `h` metres and the glider opened; the camera behind, turning by `turn` over the shot. (Needs `glider=1` in the query.) */
-export const glide = (h, turn = 0, go = '') => `(c, t, u) => { const m = c.m; if (!c.set) { c.set = 1; ${go} } m.camState.yaw = m.player.rot + 3.14 + 0.25 - ${turn} * u; m.camState.dist = 7.5; m.camState.pitch = 0.2; if (!c.go && t > 0.02) { c.go = 1; m.dropFrom(${h}, 7); } if (c.go === 1 && t > 0.2) { c.go = 2; m.jump(); } }`;
+/**
+ * Gliding high over where he stands: lifted `h` metres and the glider opened; the camera behind, turning by `turn` over the shot. (Needs `glider=1` in the query.)
+ * `pre:` the first 0.7 s are played but not filmed (make.mjs reads it): the lift and the camera coming up after him (a dot in an empty sky for 0.4 s).
+ */
+export const glide = (h, turn = 0, go = '') => `/*pre:0.7*/ (c, t, u) => { const m = c.m; if (!c.set) { c.set = 1; ${go} } m.camState.yaw = m.player.rot + 3.14 + 0.25 - ${turn} * u; m.camState.dist = 7.5; m.camState.pitch = 0.2; if (!c.go && t > 0.02) { c.go = 1; m.dropFrom(${h}, 7); } if (c.go === 1 && t > 0.2) { c.go = 2; m.jump(); } }`;
 /** By the home lake, lifted `h` metres and let go moving forward at `v`; the camera `yaw` from his face. `glideAfter`: open the glider just after. */
-export const drop = (h, v, yaw, dist, glideAfter = false, rate = '') => `(c, t, u) => { const m = c.m; if (!c.set) { c.set = 1; m.travelTo(m.spawn.x + 14, m.spawn.z + 14, m.spawn.x + 60, m.spawn.z + 14); } m.camState.yaw = m.player.rot + ${yaw}; m.camState.dist = ${dist}; m.camState.pitch = 0.1; if (!c.go && t > 0.05) { c.go = 1; m.dropFrom(${h}, ${v}); } ${glideAfter ? 'if (c.go === 1 && t > 0.3) { c.go = 2; m.jump(); }' : ''} }`;
+export const drop = (h, v, yaw, dist, glideAfter = false, rate = '') => `${glideAfter && h >= 30 ? '/*pre:0.7*/ ' : ''}(c, t, u) => { const m = c.m; if (!c.set) { c.set = 1; m.travelTo(m.spawn.x + 14, m.spawn.z + 14, m.spawn.x + 60, m.spawn.z + 14); } m.camState.yaw = m.player.rot + ${yaw}; m.camState.dist = ${dist}; m.camState.pitch = 0.1; if (!c.go && t > 0.05) { c.go = 1; m.dropFrom(${h}, ${v}); } ${glideAfter ? 'if (c.go === 1 && t > 0.3) { c.go = 2; m.jump(); }' : ''} }`;
 /** A jump where he stands, the camera close at his side. */
 export const jump = (yaw = 0.75, dist = 3.3, at = 0.3) => `(c, t, u) => { const m = c.m; m.camState.yaw = m.player.rot + ${yaw}; m.camState.dist = ${dist}; m.camState.pitch = 0.1; if (!c.jumped && t > ${at}) { c.jumped = 1; m.jump(); } }`;
 

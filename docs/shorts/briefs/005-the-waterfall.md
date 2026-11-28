@@ -28,7 +28,7 @@ The shots are in `tools/shorts/shorts/005-the-waterfall.mjs` (each one's version
 | 2 | This was my first waterfall. A flat blue ribbon, with white stripes. |  | `0c6dc4e` |
 | 3 | Rivers came in on day ten. Springs in the hills, running down to the lakes, stepping down in falls. |  | `0c6dc4e` |
 | 4 | Five days later I told the AI: rivers and waterfalls literally need a better look. |  | `0c6dc4e` |
-| 5 | So: white water in ropes, mist rising from the foot, rocks beside it, and a pool. |  | the look of `df1e170`, filmed in `fab26a5` (in `df1e170` the fall the tool found lay against a dark cliff) |
+| 5 | So: white water in ropes, mist rising from the foot, rocks beside it, and a pool. |  | filmed in `fab26a5` by day: the river code changed between it and `df1e170` only for the heart's falls and for night and ice colours (in `df1e170` the fall the tool found lay against a dark cliff) |
 | 6 | Then I asked it how a waterfall should look, and to build exactly that. Three falls, one pool, wet rock with moss. |  | `2b16521` |
 | 7 | And now, at night, they glow. |  | today |
 | 8 | Six days, from a ribbon to this. |  | today |

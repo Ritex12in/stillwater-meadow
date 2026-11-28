@@ -85,15 +85,18 @@ for (const s of shots) {
   await step(0, 120); // (settle: the camera comes round, the land and the models arrive)
   await v.page.waitForTimeout(1500);
   await step(0, 60);
+  // a shot may play its first moments unfilmed (`/*pre:s*/` before its frame function): a lift into the sky, say
+  const pre = +(((s.frame || '').match(/^\/\*pre:([\d.]+)\*\//) || [])[1] || 0);
+  for (let f = 0; f < Math.round(pre * FPS); f++) await step(f / FPS * (s.rate || 1));
   if (stills) {
-    const mid = Math.round(s.frames * (s.still === undefined ? 0.5 : s.still)); for (let f = 0; f <= mid; f++) await step(f / FPS * (s.rate || 1)); // (played up to the still, so what moves has moved)
+    const mid = Math.round(s.frames * (s.still === undefined ? 0.5 : s.still)); for (let f = 0; f <= mid; f++) await step((pre + f / FPS) * (s.rate || 1)); // (played up to the still, so what moves has moved)
     mkdirSync(OUT + '/stills', { recursive: true });
     await v.page.screenshot({ path: `${OUT}/stills/s${String(s.n).padStart(2, '0')}-${v.sha}.jpg`, type: 'jpeg', quality: 85 });
   } else {
     if (existsSync(dir)) rmSync(dir, { recursive: true });
     mkdirSync(dir, { recursive: true });
     let err = null;
-    for (let f = 0; f < s.frames; f++) { err = (await step(f / FPS * (s.rate || 1))) || err; // (a shot's `t` is the game's time: slower than the film's in slow motion)
+    for (let f = 0; f < s.frames; f++) { err = (await step((pre + f / FPS) * (s.rate || 1))) || err; // (a shot's `t` is the game's time: slower than the film's in slow motion)
       await v.page.screenshot({ path: `${dir}/${String(f).padStart(5, '0')}.jpg`, type: 'jpeg', quality: 93 }); }
     if (err) console.log('   shot ' + s.n + ' frame function failed: ' + err);
   }

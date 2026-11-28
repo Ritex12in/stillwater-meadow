@@ -4,8 +4,9 @@
 // with the key held down as a player would. The camera stays where it began, at his side.
 import { OPENER, END, SPOT, run } from './helpers.mjs';
 const SINKS = 'fab26a5', FLOATS = '4a5d09c', FIXED = '0e2f0c4', NOW = 'main', Q = 'seed=1&weather=clear';
-// (with the camera at his side, rot + 1.57, `KeyA` runs him the way he faced: checked in the game on 2026-11-28; `KeyW` ran him across the slope)
-const up = (speed, stop = 1, dist = 9, pitch = 0.05) => run(SPOT.hill, SPOT.hillTop, speed, 1.57, dist, pitch, 'KeyA', stop);
+// (with the camera at his side, rot - 1.57, `KeyD` runs him the way he faced, and the camera keeps its distance on the valley side:
+// checked in the game on 2026-11-28; on the other side, rot + 1.57 with `KeyA`, the slope pulled the camera in to 3 m)
+const up = (speed, stop = 1, dist = 9, pitch = 0.05) => run(SPOT.hill, SPOT.hillTop, speed, -1.57, dist, pitch, 'KeyD', stop);
 // (down the hill, a camera at his side came out far above him by the middle of the shot; this one follows a little behind him, `KeyW`)
 const down = (speed, stop = 1, dist = 9, pitch = 0.05) => run(SPOT.hillTop, SPOT.hill, speed, 3.14 - 0.6, Math.min(dist, 7), Math.max(pitch, 0.1), 'KeyW', stop);
 

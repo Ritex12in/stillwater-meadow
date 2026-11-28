@@ -94,32 +94,47 @@ export const shots = [
     },
     text: [{ cls: 'lower', from: 1.5, to: 7.4, html: 'climb, jump, and glide' }],
   },
-  // each place in its own season: the snowy highlands
+  // each place in its own season: the snowy highlands, from high over them (from the ground, a slope filled the picture)
   {
     name: 'snow', dur: 6.5, url: { hour: 12.5 },
-    setup: (c) => { c.hideFriend = true; c.M.command('goto snow'); c.spot = { x: c.player.x, z: c.player.z, a: c.player.rot }; },
+    setup: (c) => { c.hideHero = true; c.hideFriend = true; c.M.command('goto snow'); c.spot = { x: c.player.x, z: c.player.z, a: c.player.rot }; },
     frame: (c, t, u) => {
-      const s = c.spot, e = c.ease(u), y = c.g(s.x, s.z), a = s.a + 2.6 + 0.6 * e;
-      return { pos: [s.x + Math.sin(a) * 11, y + 3 + 3 * e, s.z + Math.cos(a) * 11], look: [s.x, y + 1.2, s.z], fov: 48 };
+      const s = c.spot, e = c.ease(u), dx = Math.sin(s.a), dz = Math.cos(s.a), go = -30 + 50 * e, y = c.g(s.x, s.z);
+      return { pos: [s.x + dx * go, Math.max(y, c.g(s.x + dx * go, s.z + dz * go)) + 55, s.z + dz * go], look: [s.x + dx * 320, y + 15, s.z + dz * 320], fov: 50 };
     },
     text: [{ cls: 'lower', from: 1.0, to: 6.0, html: 'snow where it is cold' }],
   },
   // every kind of country, quickly: the desert, the volcano, the floating islands
   {
     name: 'desert', dur: 3.4, url: { hour: 13.5 },
-    setup: (c) => { c.hideFriend = true; c.M.command('goto desert'); c.spot = { x: c.player.x, z: c.player.z, a: c.player.rot }; },
-    frame: (c, t, u) => { const s = c.spot, y = c.g(s.x, s.z), a = s.a + 2.4 + 0.3 * u; return { pos: [s.x + Math.sin(a) * 14, y + 5, s.z + Math.cos(a) * 14], look: [s.x, y + 1.5, s.z], fov: 50 }; },
+    setup: (c) => { c.hideHero = true; c.hideFriend = true; c.M.command('goto desert'); c.spot = { x: c.player.x, z: c.player.z, a: c.player.rot }; },
+    frame: (c, t, u) => { const s = c.spot, dx = Math.sin(s.a), dz = Math.cos(s.a), go = -20 + 25 * u, y = c.g(s.x, s.z); return { pos: [s.x + dx * go, Math.max(y, c.g(s.x + dx * go, s.z + dz * go)) + 30, s.z + dz * go], look: [s.x + dx * 260, y + 4, s.z + dz * 260], fov: 50 }; },
     text: [{ cls: 'lower', from: 0.5, to: 10.0, fade: 0.7, html: 'every kind of country' }],
   },
+  // the nearest volcano, from outside its cone (it is 860 m across)
   {
     name: 'volcano', dur: 3.4, url: { hour: 18.4 },
-    setup: (c) => { c.hideHero = true; c.hideFriend = true; c.M.command('goto volcano'); c.spot = { x: c.player.x, z: c.player.z, a: c.player.rot }; },
-    frame: (c, t, u) => { const s = c.spot, y = c.g(s.x, s.z), a = s.a + 3.14 + 0.25 * u; return { pos: [s.x + Math.sin(a) * 30, y + 12, s.z + Math.cos(a) * 30], look: [s.x - Math.sin(a) * 120, y + 60, s.z - Math.cos(a) * 120], fov: 54 }; },
+    setup: (c) => { c.hideHero = true; c.hideFriend = true; c.M.command('goto volcano'); c.spot = { x: c.player.x, z: c.player.z, a: c.player.rot }; c.vo = c.S.sitesNear(c.player.x, c.player.z, 4000, 'volcano')[0] || null; },
+    frame: (c, t, u) => {
+      const s = c.spot, v = c.vo;
+      if (!v) { const y = c.g(s.x, s.z), a = s.a + 3.14 + 0.25 * u; return { pos: [s.x + Math.sin(a) * 30, y + 12, s.z + Math.cos(a) * 30], look: [s.x - Math.sin(a) * 120, y + 60, s.z - Math.cos(a) * 120], fov: 54 }; }
+      const a = Math.atan2(s.x - v.x, s.z - v.z) + 0.15 * u, R = 820, px = v.x + Math.sin(a) * R, pz = v.z + Math.cos(a) * R, rim = c.g(v.x + Math.sin(a) * 60, v.z + Math.cos(a) * 60);
+      return { pos: [px, c.g(px, pz) + 45, pz], look: [v.x, rim - 35, v.z], fov: 46 };
+    },
   },
+  // the floating islands, from beside the nearest one's top (found once the land module is in)
   {
     name: 'skyisle', dur: 3.4, url: { hour: 16.6 },
-    setup: (c) => { c.hideHero = true; c.hideFriend = true; c.M.command('goto skyisle'); c.spot = { x: c.player.x, z: c.player.z, a: c.player.rot }; },
-    frame: (c, t, u) => { const s = c.spot, y = c.g(s.x, s.z), a = s.a + 3.14 + 0.3 * u; return { pos: [s.x + Math.sin(a) * 40, y + 10, s.z + Math.cos(a) * 40], look: [s.x - Math.sin(a) * 60, y + 40, s.z - Math.cos(a) * 60], fov: 54 }; },
+    setup: (c) => {
+      c.hideHero = true; c.hideFriend = true; c.M.command('goto skyisle'); c.spot = { x: c.player.x, z: c.player.z, a: c.player.rot };
+      const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/world/landmarks.js')); if (url) import(url).then((L) => { c.L = L; });
+    },
+    frame: (c, t, u) => {
+      const s = c.spot, tops = c.L ? c.L.islandTops() : [], top = tops.sort((p, q) => Math.hypot(p.x - s.x, p.z - s.z) - Math.hypot(q.x - s.x, q.z - s.z))[0];
+      if (!top) { const y = c.g(s.x, s.z), a = s.a + 3.14 + 0.3 * u; return { pos: [s.x + Math.sin(a) * 40, y + 10, s.z + Math.cos(a) * 40], look: [s.x - Math.sin(a) * 60, y + 40, s.z - Math.cos(a) * 60], fov: 54 }; }
+      const a = Math.atan2(s.x - top.x, s.z - top.z) + 0.3 * u, R = (top.r || 10) * 3.2 + 26;
+      return { pos: [top.x + Math.sin(a) * R, top.y + 6, top.z + Math.cos(a) * R], look: [top.x, top.y - 4, top.z], fov: 52 };
+    },
   },
   keep('dusk'),
   // the valley at night: the blossom and the falls glowing
@@ -136,6 +151,6 @@ export const shots = [
   keep('end'),
 ];
 /** The order on screen, the quick cuts, and the shot where the music turns to night (edit.mjs). */
-export const ORDER = ['dawn', 'friends', 'rise', 'coast', 'harbour', 'widefall', 'valley', 'gardenbridge', 'glide', 'snow', 'desert', 'volcano', 'skyisle', 'dusk', 'glow', 'campfire', 'end'];
-export const QUICK = ['volcano', 'skyisle'];
+export const ORDER = ['dawn', 'friends', 'rise', 'coast', 'harbour', 'widefall', 'valley', 'gardenbridge', 'glide', 'snow', 'desert', 'skyisle', 'dusk', 'glow', 'campfire', 'end'];
+export const QUICK = ['skyisle']; // (the volcano shot is kept above but left out: from outside, nearer hills hid the cone)
 export const NIGHT = 'dusk';

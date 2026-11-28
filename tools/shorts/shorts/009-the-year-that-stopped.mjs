@@ -14,7 +14,7 @@ export default {
     { text: 'The game had a whole year. Every two real days, a new season.', shots: [{ commit: YEAR, query: Q + '&season=autumn&glider=1', hash: '#15', still: 0.5, frame: glide(60, 0.3) }] },
     { text: 'Leaves turned, snow came and went, and the lakes froze over. A snowman stood by the home lake, but only in winter.', shots: [{ commit: YEAR, query: Q + '&season=winter&glider=1', hash: '#14', still: 0.5, frame: glide(60, -0.3) }] },
     { text: 'But a blossom valley without blossom has lost its point. So I said: remove the seasons. Each place keeps its own.', shots: [{ commit: YEAR, query: Q + '&season=winter', hash: '#15', still: 0.5, frame: door(-0.25, 9, 0.1) }] },
-    { text: 'Now cold country is always winter,', shots: [{ commit: NOW, query: Q, hash: '#14', still: 0.5, frame: at(`m.command('goto snow');`, 3.14 + 0.4, 14, 0.3, -0.4) }] },
+    { text: 'Now cold country is always winter,', shots: [{ commit: NOW, query: Q + '&glider=1', hash: '#14', still: 0.5, frame: glide(60, 0.25, `m.command('goto snow');`) }] },
     { text: 'the valley is always in blossom,', shots: [{ commit: NOW, query: Q, hash: '#16', still: 0.5, frame: door(0.15) }] },
     { text: 'and everywhere else, it is summer.', shots: [{ commit: NOW, query: Q, hash: '#16.5', still: 0.5, frame: `(c, t, u) => { const m = c.m; m.camState.yaw = m.player.rot + 3.14 - 0.5 + 0.4 * u; m.camState.dist = 7; m.camState.pitch = 0.14; }` }], pad: 0.4 },
     { text: 'Where you are decides the season. Not the date.', shots: [{ commit: NOW, query: Q + '&glider=1', hash: '#17.5', still: 0.4, tail: 3.2, frame: glide(70, 0.3) }], pad: 0.3 },

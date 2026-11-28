@@ -454,6 +454,73 @@ export function cherryHero() {
   return { bark: wood.geometry(), blossom, barkTex: barkTexture(256, 256, HERO.bark), blossomTex };
 }
 
+// ───────────── the old cherry of a heart's view ─────────────
+// After the tree in the near corner of the owner's picture of the valley: a short, thick, leaning
+// trunk with moss on it, and long boughs reaching out nearly level from where it forks, blossom
+// along them and hanging from their ends. Built at its real size (metres): about 12 m to the top
+// and 26 m across, so you stand under it.
+/** Old cherry bark: dark and furrowed, the pale bands of a cherry, and moss in patches. */
+function mossyBark(seed) {
+  return (x, w, h) => {
+    const r = mulberry32(seed);
+    x.fillStyle = '#4b3532'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(24,14,14,${0.25 + 0.35 * r()})`; const cx = r() * w; x.fillRect(cx, 0, 1 + r() * 4, h); }
+    for (let i = 0; i < 110; i++) { x.fillStyle = `rgba(150,112,104,${0.2 + 0.3 * r()})`; const y = r() * h, cx = r() * w, l = 6 + r() * 30; x.fillRect(cx, y, l, 1 + r() * 2); x.fillRect(cx - w, y, l, 1 + r() * 2); }
+    for (let i = 0; i < 46; i++) { // (moss: soft olive and green blots, each of a few dabs)
+      const cx = r() * w, cy = r() * h, R = 8 + r() * 22, c = r() < 0.5 ? '115,110,36' : '84,112,44';
+      for (let k = 0; k < 9; k++) { const a = r() * TAU, d = r() * R; x.fillStyle = `rgba(${c},${0.3 + 0.3 * r()})`; x.beginPath(); x.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.7, R * (0.25 + 0.3 * r()), 0, TAU); x.fill(); x.beginPath(); x.arc(cx + Math.cos(a) * d - w, cy + Math.sin(a) * d * 0.7, R * 0.4, 0, TAU); x.fill(); }
+    }
+  };
+}
+const OLD = { blob: 1.75, perBlob: 15, blobs: 104, coneBlobs: false, leaf: 1.9, scatter: 0.8, seed: 9100 };
+function oldSkeleton(r) {
+  const branches = [], sites = [];
+  const stem = (p0, dir, len, r0, depth, bend, wob = 0.16) => {
+    const n = Math.max(3, Math.round(len / 0.9)), pts = [p0.clone()], radii = [r0], d = dir.clone();
+    for (let k = 1; k <= n; k++) {
+      d.x += (r() - 0.5) * wob; d.z += (r() - 0.5) * wob; d.y += bend; d.normalize();
+      pts.push(pts[k - 1].clone().addScaledVector(d, len / n)); radii.push(r0 * (1 - 0.78 * (k / n)));
+    }
+    branches.push({ pts, radii, depth });
+    return { pts, radii, d };
+  };
+  // the trunk: thick, flared into the ground, leaning, with a slow twist
+  const tp = [], tr = [], TH = 5.6;
+  for (let i = 0; i <= 10; i++) { const t = i / 10; tp.push(V(1.5 * t * t + Math.sin(t * 4) * 0.18, -0.7 + (TH + 0.7) * t, 0.5 * t * t + Math.cos(t * 3.1) * 0.14)); tr.push(1.12 * (1 - 0.36 * t) * (1 + 0.75 * Math.exp(-i * 0.85))); }
+  branches.push({ pts: tp, radii: tr, depth: 0 });
+  const top = tp[tp.length - 1], a0 = r() * TAU;
+  // five great boughs from the fork, reaching out and a little up, levelling off and drooping at their ends
+  for (let k = 0; k < 5; k++) {
+    const az = a0 + (k * TAU) / 5 + (r() - 0.5) * 0.5, from = tp[tp.length - 1 - (k % 2)];
+    const b = stem(from, V(Math.cos(az), 0.62 + 0.2 * r(), Math.sin(az)).normalize(), 11 + 4.5 * r(), 0.5 + 0.1 * r(), 1, -0.022, 0.2);
+    let turn = r() < 0.5 ? 1 : -1;
+    for (let i = 3; i < b.pts.length; i += 2) {
+      const p = b.pts[i], fwd = V().subVectors(b.pts[i], b.pts[i - 1]).normalize(), a = turn * (0.7 + 0.5 * r()); turn = -turn;
+      const dir = V(fwd.x * Math.cos(a) - fwd.z * Math.sin(a), 0.12 + 0.3 * r(), fwd.x * Math.sin(a) + fwd.z * Math.cos(a)).normalize();
+      const sb = stem(p, dir, 2.6 + 2.4 * r(), b.radii[i] * 0.5, 2, -0.03);
+      sites.push({ p: sb.pts[sb.pts.length - 1], d: dir, end: true });
+      sites.push({ p: p.clone().add(V(0, 0.9, 0)), d: V(0, 1, 0), end: false }); // (blossom along the bough's back)
+    }
+    sites.push({ p: b.pts[b.pts.length - 1], d: b.d, end: true, keep: true });
+  }
+  // and two limbs going up from the fork, to fill the middle of the crown
+  for (let k = 0; k < 2; k++) {
+    const az = a0 + 1 + k * 3.3, u = stem(top, V(Math.cos(az) * 0.35, 1, Math.sin(az) * 0.35).normalize(), 4.6 + r(), 0.36, 1, -0.01, 0.22);
+    for (let i = 2; i < u.pts.length; i++) { const a = r() * TAU, dir = V(Math.cos(a), 0.35, Math.sin(a)).normalize(), sb = stem(u.pts[i], dir, 2 + 1.6 * r(), u.radii[i] * 0.55, 2, -0.02); sites.push({ p: sb.pts[sb.pts.length - 1], d: dir, end: true }); }
+    sites.push({ p: u.pts[u.pts.length - 1], d: V(0, 1, 0), end: true, keep: true });
+  }
+  return { branches, sites };
+}
+/** The old cherry at the seat of a heart's view (world/buildings.js): { bark, blossom } geometries in metres, and their textures. */
+export function cherryOld() {
+  const r = mulberry32(OLD.seed), { branches, sites } = oldSkeleton(r);
+  const wood = new Mesh();
+  for (const b of branches) if (b.radii[0] > 0.02) tube(wood, b.pts, b.radii, b.depth === 0 ? 14 : b.depth === 1 ? 7 : 4, (p) => (b.depth === 0 ? lerp(0.62, 1, clamp(p.y / 1.8, 0, 1)) : 0.85), b.depth === 0 ? 3 : 1, 0.3);
+  const blossom = crown(r, OLD, sites), rt = mulberry32(OLD.seed + 31);
+  const blossomTex = leafAtlas(1024, (x, S) => { for (let c = 0; c < 4; c++) blossomCluster(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, rt); }, [215, 215, 215], true);
+  return { bark: wood.geometry(), blossom, barkTex: barkTexture(512, 512, mossyBark(91)), blossomTex };
+}
+
 /** Generated trees and their textures, in the kit's shape: { models, tex }. */
 export function procTrees() {
   const models = {}, tex = {};

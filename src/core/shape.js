@@ -725,7 +725,7 @@ const groveRaw = (x, z) => smooth(0.675, 0.74, fbm((x + SX * 17) * 0.0042 + 133.
 export function groveAt(x, z) {
   const g = groveRaw(x, z);
   // (round a grove's heart it is all grove, out past the way in: a heart is found in the grove as the noise has it, `groveRaw`, and then spreads it)
-  if (g < 1 && sitesReady) { const s = heartAt(x, z); if (s) return Math.max(g, 1 - smooth(s.R + 70, HEART.reach, Math.hypot(x - s.x, z - s.z))); }
+  if (g < 1 && sitesReady) { const s = heartAt(x, z, 90); if (s) return Math.max(g, 1 - smooth(s.R + 140, HEART.reach + 90, Math.hypot(x - s.x, z - s.z))); } // (out past the seat of its view, core/shape.js heartSeat: it stopped at 150 m, and the view was taken from green grass under a blue sky)
   return g;
 }
 /** How much snow lies at a spot with this much cold (before the ragged edge the ground's shader gives it). */
@@ -1086,13 +1086,30 @@ export function heartLayout(s) {
   return (s.lay = { fall, sides, big: at(rim(-0.12) - 10, -0.12), small: at(rim(0.95) - 9, 0.95), view, back,
     ways: [[view, at(s.R + 50, 0.85), at(rim(1.45) + 54, 1.45), at(rim(1.95) + 50, 1.95), at(rim(2.5) + 16, 2.5), top, mid], [back, top]] });
 }
+/**
+ * The seat of a heart's view (after the owner's picture of the valley: an old cherry in the near
+ * corner, the stream running to you from the bridge, the falls and the pagodas over it): where the
+ * great cherry stands, just past the stream's end and to the path's side of it, and where you stand
+ * by it. { cherry, seat, end (the stream's end), ux, uz (the way the stream runs, out from the cliff) }.
+ */
+export function heartSeat(s) {
+  if (s.seat) return s.seat;
+  riversReady(s.x, s.z);
+  const a = s.th + s.side * 0.5, ux = Math.cos(a), uz = Math.sin(a), r = s.river, Rr = rimOf(s, s.side * 0.5);
+  const end = r ? { x: r.x[r.n - 1], z: r.z[r.n - 1] } : { x: s.x + ux * (Rr + 80), z: s.z + uz * (Rr + 80) };
+  const px = s.side * uz, pz = -s.side * ux; // (across the stream, toward the front door's side)
+  return (s.seat = { end, ux, uz, cherry: { x: end.x + ux * 1 + px * 7.5, z: end.z + uz * 1 + pz * 7.5 }, seat: { x: end.x + ux * 10 + px * 1.5, z: end.z + uz * 10 + pz * 1.5 } });
+}
 /** Is a spot in a heart's glade: the open ground in front of its cliff, where no tree hides the fall from the way in? */
 export function gladeAt(x, z) {
   if (!sitesReady) return false;
   const s = heartAt(x, z); if (!s) return false;
   // (a lane 15 m either side of the line from the view to the fall, a little way on behind the view; the trees stand to its sides and frame it)
   const L = heartLayout(s), ax = L.fall.x, az = L.fall.z, bx = L.view.x + (L.view.x - ax) * 0.45, bz = L.view.z + (L.view.z - az) * 0.45, ux = bx - ax, uz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz)));
-  return (x - ax - ux * t) ** 2 + (z - az - uz * t) ** 2 < 225;
+  if ((x - ax - ux * t) ** 2 + (z - az - uz * t) ** 2 < 225) return true;
+  // (and a lane down the stream to the seat of the view, 10 m either side; nothing within 10 m of the great cherry there)
+  const Q = heartSeat(s), ex = Q.seat.x + Q.ux * 6, ez = Q.seat.z + Q.uz * 6, vx = ex - ax, vz = ez - az, t2 = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));
+  return (x - ax - vx * t2) ** 2 + (z - az - vz * t2) ** 2 < 100 || (x - Q.cherry.x) ** 2 + (z - Q.cherry.z) ** 2 < 100;
 }
 let lastHeart = null;
 /** The heart whose terrace reaches a spot (or comes within `pad` metres of it), or null. */

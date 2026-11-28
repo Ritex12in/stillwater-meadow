@@ -74,7 +74,7 @@ export function growSquare(ix, iz) {
     // (near the treeline only pines, and stunted ones)
     const nearLine = smooth(TREELINE - 34, TREELINE - 8, felt);
     const pines = clamp(0.36 + cold * 0.7 + smooth(22, 60, h) * 0.3 - dry * 0.22 - grove + nearLine * 0.8, 0, 0.97);
-    const type = roll < pines ? 'pine' : roll > 0.975 - grove * 0.8 ? 'blossom' : 'round';
+    const type = roll < pines ? 'pine' : roll > 0.975 - grove * 0.8 - smooth(0.9, 1, grove) * 0.2 ? 'blossom' : 'round'; // (in the depth of a grove every tree is in blossom: the owner's picture of the valley has no green tree in it)
     const s = (0.8 + size * 0.7) * (1 + lush * 0.14 - snow * 0.12 + B.enchanted * 0.6) * (1 - 0.4 * smooth(TREELINE - 28, TREELINE, felt)), cols = TREE_COLOURS[type];
     const t = { x, z, y: h - 0.15, type, s, ry: turn * TAU, color: cols[Math.floor(tint * cols.length)], top: (kit ? 6.2 : 5.2) * s, wild: true, chill: cold };
     if (type === 'blossom') { const k = grove > 0.7 && size > 0.9 ? (2.5 + (size - 0.9) * 6) / t.s : 0.7 + 1.15 * size * size; t.s *= k; t.top *= k; } // (blossom trees of many sizes, saplings to big ones; deep in a grove, one in ten a great old cherry two or three times the rest)

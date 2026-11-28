@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, mulberry32 } from '../core/math.js';
-import { std, weatherize } from '../core/materials.js';
+import { std, weatherize, addWind, cutoutDepth, blossomGlow } from '../core/materials.js';
+import { cherryOld } from './proctrees.js';
 
 let M = null;
 /** The shared materials (made once). */
@@ -320,6 +321,25 @@ export function skyIsles(variant = 0) {
  * tall pagoda toward the back and a lesser one to one side, a stone lantern or two between. Local +z
  * is the way the cliff faces; the stream crosses the top on the other side from the lesser pagoda.
  */
+let HERO = null;
+/**
+ * The great cherry at the seat of a heart's view (world/landmarks.js sets it down by the stream's end,
+ * core/shape.js heartSeat): an old spreading tree grown from code (world/proctrees.js cherryOld), whose
+ * trunk and boughs frame the falls from under it. It glows by night as the grove does.
+ */
+function greatCherry() {
+  const t = HERO || (HERO = cherryOld()), g = new THREE.Group();
+  const blossom = blossomGlow(weatherize(addWind(std('#ffffff', { map: t.blossomTex, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0007, null, null, 0.12), 'std'));
+  blossom.color.set('#ff6ea0').multiply(new THREE.Color(1.5, 1.24, 1.34)); // (the grove's one pink)
+  const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std');
+  [[t.blossom, blossom], [t.bark, bark]].forEach(([geo, mat]) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = m.receiveShadow = true;
+    if (mat === blossom) m.customDepthMaterial = cutoutDepth(t.blossomTex);
+    g.add(m);
+  });
+  return g;
+}
 export function heartPlace(variant = 0) {
   const g = new THREE.Group(), big = pagoda(variant ? 1 : 0), small = pagoda(2), m = buildingMats(), k = new Kit();
   // (the two pagodas are the group's first two children: world/landmarks.js sets each at the lip of its own heart, core/shape.js heartLayout)
@@ -330,7 +350,7 @@ export function heartPlace(variant = 0) {
     k.add(m.stone, cyl(0.34, 0.28, 0.18, 6, x, 0, z)); k.add(m.stone, cyl(0.14, 0.11, 0.8, 6, x, 0.18, z)); k.add(m.stone, cyl(0.17, 0.29, 0.13, 6, x, 0.98, z));
     k.add(m.glass, box(0.3, 0.3, 0.3, x, 1.12, z), false); k.add(m.stone, cone(0.44, 0.28, 6, x, 1.44, z));
   }
-  g.add(big.group, small.group, k.build());
+  g.add(big.group, small.group, k.build(), greatCherry());
   return { group: g, radius: 26, height: big.height || 16, small: variant ? 19 : -19 };
 }
 

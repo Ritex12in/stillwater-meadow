@@ -1060,11 +1060,11 @@ function heartShape(s) {
 const rimOf = (s, phi) => s.R * (1 + 0.13 * Math.sin(3 * phi + s.p1) + 0.07 * Math.sin(5 * phi + s.p2));
 /** The land at a spot within a heart's reach, raised toward its top's level (never lowered). */
 const CRAG_H = 17;
-/** Where a heart's crag stands: on the shelf, 42 m out from the rim along the stream's line and 31 m across it, on the side away from the front door. */
+/** Where a heart's crag stands: on the shelf, 57 m out from the rim along the stream's line and 31 m across it, on the side away from the front door. */
 function cragOf(s) {
   if (s.crag) return s.crag;
-  const a = s.th + s.side * 0.5, ux = Math.cos(a), uz = Math.sin(a), r = rimOf(s, s.side * 0.5) + 42;
-  return (s.crag = { x: s.x + ux * r - s.side * uz * 31, z: s.z + uz * r + s.side * ux * 31 });
+  const a = s.th + s.side * 0.5, ux = Math.cos(a), uz = Math.sin(a), r = rimOf(s, s.side * 0.5) + 57; // (57 m out, clear of the heart's own way from the bridge round to the slope behind, which is kept 40 m from the rim there: at 42 m the way ran through it)
+  return (s.crag = { x: s.x + ux * r - s.side * uz * 28, z: s.z + uz * r + s.side * ux * 28 }); // (29 m across: at 21 the stream's own banks cut a ramp into its side)
 }
 function heartRise(s, x, z, h) {
   const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz);
@@ -1092,11 +1092,12 @@ export function heartLayout(s) {
   const sd = s.side, at = (r, phi) => ({ x: s.x + Math.cos(s.th + phi * sd) * r, z: s.z + Math.sin(s.th + phi * sd) * r }), rim = (phi) => rimOf(s, phi * sd);
   const fall = at(rim(0.5), 0.5), view = at(s.R + 52, 0.12), back = at(s.R + 85, Math.PI), top = at(rim(2.95) - 16, 2.95), mid = { x: s.x, z: s.z };
   // (a thinner fall either side of the main one, 7.5 m along the rim from it: where each leaves the lip, and which way is out)
-  const sides = [-1, 1].map((k) => { const phi = 0.5 + k * 7.5 / rim(0.5), p = at(rim(phi) - 0.3, phi); return { x: p.x, z: p.z, ox: Math.cos(s.th + phi * sd), oz: Math.sin(s.th + phi * sd) }; });
+  const sides = [-1, 1, -2.6, 2.6].map((k) => { const phi = 0.5 + k * 7.5 / rim(0.5), // (and since the owner's "add more falls": two more, 19.5 m along the rim either side)
+    p = at(rim(phi) - 0.3, phi); return { x: p.x, z: p.z, ox: Math.cos(s.th + phi * sd), oz: Math.sin(s.th + phi * sd) }; });
   // (and two lesser pagodas farther round the rim either way, so that the seat of the view sees four along the cliff's top: the owner's picture has them on every height)
-  const more = [at(rim(-0.44) - 8, -0.44), cragOf(s)]; // (the second stands on the crag below, core/shape.js cragOf)
+  const more = [at(rim(-0.44) - 8, -0.44), cragOf(s), at(rim(1.38) - 8, 1.38), at(rim(0.3) - 24, 0.3), at(rim(-0.8) - 9, -0.8)]; // (and since "add more ... pagodas": one farther round each way, and a tall one back from the lip behind the falls) // (the second stands on the crag below, core/shape.js cragOf)
   return (s.lay = { fall, sides, big: at(rim(-0.12) - 11, -0.12), small: at(rim(0.95) - 10, 0.95), more, view, back,
-    ways: [[view, at(s.R + 50, 0.85), at(rim(1.45) + 54, 1.45), at(rim(1.95) + 50, 1.95), at(rim(2.5) + 16, 2.5), top, mid], [back, top]] });
+    ways: [[view, at(s.R + 40, 0.85), at(rim(1.45) + 54, 1.45), at(rim(1.95) + 50, 1.95), at(rim(2.5) + 16, 2.5), top, mid], [back, top]] });
 }
 /**
  * The seat of a heart's view (after the owner's picture of the valley: an old cherry in the near
@@ -1108,13 +1109,18 @@ export function heartSeat(s) {
   if (s.seat) return s.seat;
   riversReady(s.x, s.z);
   const a = s.th + s.side * 0.5, ux = Math.cos(a), uz = Math.sin(a), r = s.river, Rr = rimOf(s, s.side * 0.5);
-  const end = r ? { x: r.x[r.n - 1], z: r.z[r.n - 1] } : { x: s.x + ux * (Rr + 80), z: s.z + uz * (Rr + 80) };
+  const end = r ? r.seatAt || { x: r.x[r.n - 1], z: r.z[r.n - 1] } : { x: s.x + ux * (Rr + 80), z: s.z + uz * (Rr + 80) };
   const px = s.side * uz, pz = -s.side * ux; // (across the stream, toward the front door's side)
   // (a path from the seat up the stream's bank to the bridge: it joins the way in 9 m short of where that crosses the water)
   const W = heartLayout(s).ways[0], wx = W[1].x - W[0].x, wz = W[1].z - W[0].z, den = ux * wz - uz * wx, cross = Math.abs(den) > 1e-6 ? ((W[0].x - s.x) * wz - (W[0].z - s.z) * wx) / den : s.R + 45;
-  const cx = s.x + ux * cross, cz = s.z + uz * cross, wl = Math.hypot(wx, wz), way = [{ x: end.x + ux * 15 + px * 2.5, z: end.z + uz * 15 + pz * 2.5 }, { x: end.x + ux * 2 + px * 6.2, z: end.z + uz * 2 + pz * 6.2 }, { x: end.x - ux * 16 + px * 8.5, z: end.z - uz * 16 + pz * 8.5 }, { x: cx - wx / wl * 9, z: cz - wz / wl * 9 }];
+  const cx = s.x + ux * cross, cz = s.z + uz * cross, wl = Math.hypot(wx, wz), E = (a, b) => ({ x: end.x + ux * a + px * b, z: end.z + uz * a + pz * b }), cg = cragOf(s);
+  // (more paths, since the owner's "add paths": down the far bank from the bridge past the great lantern and round below the seat, over the lower stream, back to the seat's path: a loop; a spur from the bridge up to the pool under the falls; and one from the far bank to the crag's foot)
+  const far = { x: cx + wx / wl * 9, z: cz + wz / wl * 9 }, Rr2 = rimOf(s, s.side * 0.5);
+  const ways = [[far, E(-15, -12.5), E(2, -14.5), E(25, 0), E(15, 2.5)], [{ x: cx - wx / wl * 9, z: cz - wz / wl * 9 }, { x: s.x + ux * (Rr2 + 28) + px * 7, z: s.z + uz * (Rr2 + 28) + pz * 7 }], [E(-15, -12.5), { x: cg.x + px * 17, z: cg.z + pz * 17 }]];
+  const way = [{ x: end.x + ux * 15 + px * 2.5, z: end.z + uz * 15 + pz * 2.5 }, { x: end.x + ux * 2 + px * 6.2, z: end.z + uz * 2 + pz * 6.2 }, { x: end.x - ux * 16 + px * 8.5, z: end.z - uz * 16 + pz * 8.5 }, { x: cx - wx / wl * 9, z: cz - wz / wl * 9 }];
   const deer = [[-19, 4.6], [-24, 6]].map(([a, b]) => ({ x: end.x + ux * a + px * b, z: end.z + uz * a + pz * b })); // (where its deer grazes: in the glade, either side of the stream)
-  return (s.seat = { end, ux, uz, way, deer, cherry: { x: end.x - ux * 2 + px * 10.4, z: end.z - uz * 2 + pz * 10.4 }, seat: { x: end.x + ux * 6 + px * 3.5, z: end.z + uz * 6 + pz * 3.5 } });
+  ways.unshift(way);
+  return (s.seat = { end, ux, uz, way, ways, deer, cherry: { x: end.x - ux * 2 + px * 10.4, z: end.z - uz * 2 + pz * 10.4 }, seat: { x: end.x + ux * 6 + px * 3.5, z: end.z + uz * 6 + pz * 3.5 } });
 }
 /** Is a spot within `r` metres of the seat of a heart's view? (Nothing is set down there: world/trailside.js.) */
 export function seatNear(x, z, r = 5) { const s = sitesReady ? heartAt(x, z) : null; if (!s) return false; const q = heartSeat(s).seat; return (x - q.x) ** 2 + (z - q.z) ** 2 < r * r; }
@@ -1440,7 +1446,7 @@ function trailsOfCell(cx, cz) {
     if (Math.abs(nx - mx) < TRAIL_CELL && Math.abs(nz - mz) < TRAIL_CELL) segs.push(seg);
   }
   // (a heart's own path: short straight lengths, trails like the others but with no signposts: `inner`)
-  for (const p of ps) if (p.site) heartLayout(p.site).ways.concat([heartSeat(p.site).way]).forEach((way, w) => {
+  for (const p of ps) if (p.site) heartLayout(p.site).ways.concat(heartSeat(p.site).ways).forEach((way, w) => {
     for (let k = 0; k < way.length - 1; k++) {
       const a = { id: p.id + '~' + w + k, x: way[k].x, z: way[k].z }, b = { id: p.id + '~' + w + (k + 1), x: way[k + 1].x, z: way[k + 1].z }, len = Math.hypot(b.x - a.x, b.z - a.z);
       if (Math.abs((a.x + b.x) / 2 - mx) < TRAIL_CELL && Math.abs((a.z + b.z) / 2 - mz) < TRAIL_CELL) segs.push({ id: a.id + '|' + b.id, a, b, len, ux: (b.x - a.x) / len, uz: (b.z - a.z) / len, phase: hash(Math.round(a.x), Math.round(b.z)) * TAU, inner: true });
@@ -1676,12 +1682,13 @@ function fileRiver(r) {
  * everything that reads rivers (`heart: true`, `end: 'pool'`).
  */
 function heartRiver(s) {
+  let seatRow = -1;
   const a = s.th + s.side * 0.5, ca = Math.cos(a), sa = Math.sin(a), Rr = rimOf(s, s.side * 0.5);
   const rows = []; // [how far out, width, how steep its banks, is it the fall]
   for (let r = Rr - 21; r < Rr - 1.4; r += 3.1) rows.push([r, 2 + 0.8 * (r - Rr + 21) / 20, RIVER_BANK, 0]);
   // (how far out the way in crosses it: the first length of the path, from the view, cut by this line; no step is put there, so a bridge can stand)
   const W = heartLayout(s).ways[0], wx = W[1].x - W[0].x, wz = W[1].z - W[0].z, den = ca * wz - sa * wx, cross = Math.abs(den) > 1e-6 ? ((W[0].x - s.x) * wz - (W[0].z - s.z) * wx) / den : s.R + 45;
-  rows.push([Rr - 0.4, 3.4, 1.5, 1], [Rr + 5.0, 7, 5, 0], [Rr + 5.3, 19, 5, 0], [Rr + 9.5, 22, 5, 0], [Rr + 14, 21, 5, 0], [Rr + 19.5, 5, 2.5, 0]); // (a pool 22 m across, reaching the cliff's foot under all three falls) // (the lip, and the face in one length: one sheet of water; the pool)
+  rows.push([Rr - 0.4, 3.4, 1.5, 1], [Rr + 5.0, 7, 5, 0], [Rr + 5.3, 42, 5, 0], [Rr + 9.5, 46, 5, 0], [Rr + 14, 40, 5, 0], [Rr + 19.5, 5, 2.5, 0]); // (46 m across since the falls became five: it was 22) // (a pool 22 m across, reaching the cliff's foot under all three falls) // (the lip, and the face in one length: one sheet of water; the pool)
   // (and on down the glade, past the way in, as far as the ground goes on falling: it ends in a small pool of its own)
   { let low = Infinity; for (let r = Rr + 9.5; r < Rr + 20; r += 4.5) low = Math.min(low, heightBeforeRivers(s.x + ca * r, s.z + sa * r) - 0.45);
     let steps = 0;
@@ -1689,7 +1696,11 @@ function heartRiver(s) {
       if (r > cross + 10 + steps * 14 && steps < 2) { steps++; const q = rows[rows.length - 1]; rows.push([r + 1.6, q[1], q[2], 0, q[4], 0.45]); } } // (two low steps below the bridge, 0.45 m each: the stream comes down to you over them)
     // (always as far as the bridge, and a way past it; broader below the bridge, and winding a little either side of it: after the owner's picture of the valley. It was a straight ditch 3.4 m wide.)
     // (it ends in a pond by the seat of the view, core/shape.js heartSeat)
-    const last = rows[rows.length - 1]; if (last[0] > Rr + 21) { const r = last[0], off = last[4] || 0; last[1] = 9; last[2] = 3; rows.push([r + 6, 14, 3.5, 0, off], [r + 12, 13, 3.5, 0, off], [r + 16.5, 6, 3.5, 0, off]); } }
+    const last = rows[rows.length - 1]; if (last[0] > Rr + 21) { const r = last[0], off = last[4] || 0; last[1] = 9; last[2] = 3; rows.push([r + 6, 14, 3.5, 0, off], [r + 12, 13, 3.5, 0, off], [r + 17, 7, 3.5, 0, off]); seatRow = rows.length - 1;
+      // (and on past the seat: it bends away from the path's side and runs 35 m more to a round pond of its own. The owner, 2026-11-28: "why is river ending like that": it stopped in a straight edge at the seat.)
+      const o2 = (k) => off + s.side * k;
+      rows.push([r + 22, 5, RIVER_BANK, 0, o2(3)], [r + 28, 5, RIVER_BANK, 0, o2(7)], [r + 34, 5, RIVER_BANK, 0, o2(10)], // (a stream's ordinary banks here: under the loop's footbridge steeper ones could not be walked, at a heart 6 km from home in seed 1)
+        [r + 39, 8, 3.5, 0, o2(10)], [r + 44, 11, 3.5, 0, o2(10)], [r + 48.5, 10, 3.5, 0, o2(10)], [r + 52, 5, 3.5, 0, o2(10)]); } }
   const n = rows.length, X = new Float32Array(n), Z = new Float32Array(n), lv = new Float32Array(n), g = new Float32Array(n), w = new Float32Array(n), bk = new Float32Array(n), fall = new Uint8Array(n), S = new Float32Array(n);
   let pool = Infinity, lvl = Infinity, lip = 0;
   rows.forEach(([r, wd, b, f, off = 0], i) => { X[i] = s.x + ca * r - sa * off; Z[i] = s.z + sa * r + ca * off; g[i] = heightBeforeRivers(X[i], Z[i]); w[i] = wd; bk[i] = b; S[i] = i ? S[i - 1] + (r - rows[i - 1][0]) : 0; if (f && !lip) lip = i; if (r > Rr + 5.1 && r < Rr + 20) pool = Math.min(pool, g[i] - 0.45); });
@@ -1702,7 +1713,9 @@ function heartRiver(s) {
   }
   // (the side falls: drawn by world/rivers.js from the lip down the face to the pool, each fed by a rill from the stream on top)
   const sides = heartLayout(s).sides.map((q) => ({ x: q.x, z: q.z, ox: q.ox, oz: q.oz, w: 1.3, bx: s.x + ca * (Rr - 13), bz: s.z + sa * (Rr - 13), pool }));
-  return { id: 'heart:' + s.id, heart: true, sides, n, x: X, z: Z, lv, g, w, bk, fall, s: S, len: S[n - 1], end: 'pool', spring: { x: X[0], z: Z[0], h: g[0] }, drop: lv[lip] - pool };
+  // (and two falls off the crag, toward the stream: each from a spring at its top's middle)
+  { const c = cragOf(s), tx = s.side * sa, tz = -s.side * ca; for (const da of [-0.42, 0.42]) { const ox = tx * Math.cos(da) - tz * Math.sin(da), oz = tx * Math.sin(da) + tz * Math.cos(da); sides.push({ x: c.x + ox * 9.6, z: c.z + oz * 9.6, ox, oz, w: 1.1, bx: c.x, bz: c.z, pool: s.F - 0.5 }); } }
+  return { id: 'heart:' + s.id, heart: true, seatAt: seatRow > 0 ? { x: X[seatRow], z: Z[seatRow] } : null, sides, n, x: X, z: Z, lv, g, w, bk, fall, s: S, len: S[n - 1], end: 'pool', spring: { x: X[0], z: Z[0], h: g[0] }, drop: lv[lip] - pool };
 }
 function riverOfCell(cx, cz) {
   const k = ikey(cx, cz);

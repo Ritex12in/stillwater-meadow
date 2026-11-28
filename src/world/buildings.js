@@ -361,7 +361,8 @@ export function heartPlace(variant = 0) {
   const kl = new Kit(), x = 0, z = 0;
   kl.add(m.stone, cyl(0.62, 0.52, 0.3, 6, x, 0, z)); kl.add(m.stone, cyl(0.24, 0.2, 1.3, 6, x, 0.3, z)); kl.add(m.stone, cyl(0.3, 0.52, 0.22, 6, x, 1.6, z));
   kl.add(m.paper, box(0.56, 0.5, 0.56, x, 1.82, z), false); kl.add(m.stone, cone(0.86, 0.5, 6, x, 2.32, z)); kl.add(m.stone, cyl(0.1, 0.1, 0.2, 6, x, 2.8, z));
-  g.add(big.group, small.group, k.build(), tree, tree.userData.bushes, more[0], more[1], kl.build());
+  const extra = [1, 0, 2].map((v, i) => { const p = pagoda(v); p.group.scale.setScalar([0.9, 1.35, 0.8][i]); p.group.rotation.y = [0.9, 0.1, -0.8][i]; return p.group; }); // (three more: core/shape.js heartLayout `more`, the last three)
+  g.add(big.group, small.group, k.build(), tree, tree.userData.bushes, more[0], more[1], kl.build(), ...extra);
   return { group: g, radius: 26, height: big.height || 16, small: variant ? 19 : -19 };
 }
 

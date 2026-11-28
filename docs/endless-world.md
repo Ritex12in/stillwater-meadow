@@ -1280,6 +1280,25 @@ Seed 42's heart faces as the picture does, and is the better likeness: `target-s
 numbers these are a little worse than round 5 (seed 1: 14.8% fine, 8.4% big shapes; seed 42: 15.3%,
 9.7%), the hues more (17 to 19%): the slab path is browner than the picture's near ground.
 
+**Built, round 7** (2026-11-28; the owner: "add more falls and pagodas", "add paths", "why is river
+ending like that"). Land again, still `WORLD_GEN` 5.
+
+- **Seven falls**: five on the cliff (the great one, a thin one 7.5 m either side, and two more 19.5 m
+  along the rim either side), landing in a pool now 46 m across (it was 22); and two off the crag,
+  toward the stream, from a spring at its top.
+- **Seven pagodas**: the great one and the lesser at the lip, three more round the rim (one a tall
+  one, back from the lip behind the falls), and the crag's.
+- **The stream runs on past the seat**: it stopped in a straight edge at the seat, which the owner
+  asked about. The pond is still there; from it the stream bends away from the path's side and runs
+  35 m more to a round pond of its own (`heartRiver`; the seat is where it was: `seatAt`).
+- **Paths** (`heartSeat().ways`, trails like the heart's others: slabs, lanterns, a footbridge where
+  one crosses water): down the far bank from the bridge past the great lantern, round below the seat
+  and over the lower stream back to the seat's path, a loop; a spur from the bridge to the pool under
+  the falls; one from the far bank to the crag's foot.
+- **The crag** stands 57 m out from the rim and 28 m across the stream (the heart's own way ran
+  through it at 42 m; at 21 m across, the stream's banks cut a ramp into it), and that way is kept
+  40 m from the rim where it passes (it was 50).
+
 ### A way to build it (ours; nothing agreed)
 
 Colour first, since it is the largest gap and changes no land: (a) the grove's own look where you

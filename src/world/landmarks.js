@@ -52,7 +52,7 @@ function footprint(kind, made) {
   if (kind === 'castle' || kind === 'icecastle') { const S = r - 3; for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; out.push([Math.cos(a) * S, Math.sin(a) * S, 2]); } out.push([0, -2, 6]); return out; }
   if (kind === 'hut') return [[0, 0, 2.5]];
   if (kind === 'waystone') return [[0, 0, 0.85]];
-  if (kind === 'heart') return [[0, -11, 5.4], [made.small, 5, 4.4], [0, 0, 1.7], [0, 0, 3.2], [0, 0, 3.4]]; // (its two pagodas, the great cherry's trunk, and the two lesser pagodas)
+  if (kind === 'heart') return [[0, -11, 5.4], [made.small, 5, 4.4], [0, 0, 1.7], [0, 0, 3.2], [0, 0, 3.4], [0, 0, 3.2], [0, 0, 4.6], [0, 0, 2.9]]; // (its two pagodas, the great cherry's trunk, and the two lesser pagodas)
   if (kind === 'harbour') return [[1.9, -1.6, 0.8], [2.8, -1.6, 0.5]]; // (the crates and barrels; the jetty stands over the water)
   const n = kind === 'pagoda' ? 8 : 6;
   for (let i = 0; i < n; i++) { const a = (i / n) * TAU; out.push([Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, r * 0.35]); }
@@ -91,7 +91,7 @@ function place(c, s, kind) {
   const cs = Math.cos(s.turn), sn = Math.sin(s.turn);
   if (kind === 'heart') { // (its pagodas at the lip of this heart, either side of its fall)
     const L = heartLayout(s);
-    [L.big, L.small, L.more[0], L.more[1]].forEach((p, i) => { const dx = p.x - s.x, dz = p.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, ch = c.group.children[i < 2 ? i : i + 3], b = c.blocks[i < 2 ? i : i + 1]; ch.position.x = lx; ch.position.z = lz; b.lx = lx; b.lz = lz; if (i === 3) ch.position.y = groundAt(p.x, p.z) - s.y; }); // (the last stands on the crag, down on the shelf)
+    [L.big, L.small, ...L.more].forEach((p, i) => { const dx = p.x - s.x, dz = p.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, ch = c.group.children[i < 2 ? i : i < 4 ? i + 3 : i + 4], b = c.blocks[i < 2 ? i : i + 1]; ch.position.x = lx; ch.position.z = lz; b.lx = lx; b.lz = lz; if (i === 3) ch.position.y = groundAt(p.x, p.z) - s.y; }); // (the last stands on the crag, down on the shelf)
     // (and its great cherry at the seat of the view, down on the shelf by the stream's end)
     const q = heartSeat(s).cherry, dx = q.x - s.x, dz = q.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, tree = c.group.children[3];
     const V0 = heartSeat(s), ddx = -0.9 * s.side * V0.uz - 0.45 * V0.ux, ddz = 0.9 * s.side * V0.ux - 0.45 * V0.uz; // (its two long boughs, the tree's own -x, reach over the stream and a little toward the cliff)

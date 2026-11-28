@@ -52,7 +52,7 @@ function footprint(kind, made) {
   if (kind === 'castle' || kind === 'icecastle') { const S = r - 3; for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; out.push([Math.cos(a) * S, Math.sin(a) * S, 2]); } out.push([0, -2, 6]); return out; }
   if (kind === 'hut') return [[0, 0, 2.5]];
   if (kind === 'waystone') return [[0, 0, 0.85]];
-  if (kind === 'heart') return [[0, -11, 4.4], [made.small, 5, 3.3], [0, 0, 1.7], [0, 0, 2.4], [0, 0, 2.4]]; // (its two pagodas, the great cherry's trunk, and the two lesser pagodas)
+  if (kind === 'heart') return [[0, -11, 5.4], [made.small, 5, 4.4], [0, 0, 1.7], [0, 0, 3.2], [0, 0, 3.4]]; // (its two pagodas, the great cherry's trunk, and the two lesser pagodas)
   if (kind === 'harbour') return [[1.9, -1.6, 0.8], [2.8, -1.6, 0.5]]; // (the crates and barrels; the jetty stands over the water)
   const n = kind === 'pagoda' ? 8 : 6;
   for (let i = 0; i < n; i++) { const a = (i / n) * TAU; out.push([Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, r * 0.35]); }
@@ -97,6 +97,7 @@ function place(c, s, kind) {
     const V0 = heartSeat(s), ddx = -0.9 * s.side * V0.uz - 0.45 * V0.ux, ddz = 0.9 * s.side * V0.ux - 0.45 * V0.uz; // (its two long boughs, the tree's own -x, reach over the stream and a little toward the cliff)
     tree.position.set(lx, groundAt(q.x, q.z) - s.y, lz); tree.rotation.y = Math.atan2(ddz, -ddx) - s.turn; c.blocks[2].lx = lx; c.blocks[2].lz = lz;
     const Q = heartSeat(s), px = s.side * Q.uz, pz = -s.side * Q.ux; // (its bushes: before the seat and to the path's side of it, [metres toward the cliff, metres across])
+    { const wx = Q.end.x - Q.ux * 15 - px * 8.5, wz = Q.end.z - Q.uz * 15 - pz * 8.5, ex = wx - s.x, ez = wz - s.z; c.group.children[7].position.set(ex * cs - ez * sn, groundAt(wx, wz) - s.y - 0.05, ex * sn + ez * cs); } // (the great lantern, on the far bank)
     [[3.6, 5.2], [7, 7.6], [11, 3.4], [2.4, 7.6], [15, 7.2]].forEach(([a, b], i) => { const wx = Q.seat.x - Q.ux * a + px * b, wz = Q.seat.z - Q.uz * a + pz * b, ex = wx - s.x, ez = wz - s.z; c.group.children[4].children[i].position.set(ex * cs - ez * sn, groundAt(wx, wz) - s.y - 0.05, ex * sn + ez * cs); });
   }
   for (const b of c.blocks) { b.o.x = s.x + b.lx * cs + b.lz * sn; b.o.z = s.z - b.lx * sn + b.lz * cs; if (!obstacles.includes(b.o)) obstacles.push(b.o); }

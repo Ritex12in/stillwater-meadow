@@ -1260,6 +1260,26 @@ its seat was moved (`seatNear`: none within 5 m of a seat).
 - Tried and dropped: moving the camera (every other framing measured worse), a darker floor over
   the whole grove (the picture is dark only in the near corner).
 
+**Built, round 6** (2026-11-28; the owner, told 2% could not be reached by building: "at least match
+the scene"). Judged by eye against the picture's things, not by the number.
+
+- **The peak shows**: the old cherry forks at 7 m (it was 5.6) and its long boughs climb more, so
+  its blossom lies across the top of the view and the peak and the rim's pagodas stand under it.
+- **The pagodas are bigger** (the great one a quarter, the others to about full size), and the
+  crag's top is broader, so its pagoda stands on it.
+- **A great stone lantern** by the water, across the pond from the seat (`world/buildings.js`,
+  set down by `world/landmarks.js`), its paper lit.
+- **A path in a grove is laid in stone slabs**, each its own shade, dark in the joints
+  (`world/terrain.js`). It runs from behind the seat past the old cherry to the bridge.
+- **The deer** grazes between the path and the stream, in the view.
+- **No low sun**: at this heart the view looks along bearing 67 degrees, and the sun is low only
+  near -18 (5.30 am) and -164 (8.12 pm); it passes 67 high in the morning. So no hour puts it by
+  the peak here, and none is painted in.
+
+Seed 42's heart faces as the picture does, and is the better likeness: `target-s42.png`. By the
+numbers these are a little worse than round 5 (seed 1: 14.8% fine, 8.4% big shapes; seed 42: 15.3%,
+9.7%), the hues more (17 to 19%): the slab path is browner than the picture's near ground.
+
 ### A way to build it (ours; nothing agreed)
 
 Colour first, since it is the largest gap and changes no land: (a) the grove's own look where you

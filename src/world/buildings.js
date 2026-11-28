@@ -348,16 +348,20 @@ function greatCherry() {
 export function heartPlace(variant = 0) {
   const g = new THREE.Group(), big = pagoda(variant ? 1 : 0), small = pagoda(2), m = buildingMats(), k = new Kit();
   // (the two pagodas are the group's first two children: world/landmarks.js sets each at the lip of its own heart, core/shape.js heartLayout)
-  big.group.position.set(0, 0, -11);
-  small.group.scale.setScalar(0.72); small.group.position.set(variant ? 19 : -19, 0, 5); small.group.rotation.y = variant ? -0.5 : 0.5;
+  big.group.position.set(0, 0, -11); big.group.scale.setScalar(1.25); // (half as big again as they were, all four: from the seat of the view they were toys beside the picture's)
+  small.group.scale.setScalar(1.0); small.group.position.set(variant ? 19 : -19, 0, 5); small.group.rotation.y = variant ? -0.5 : 0.5;
   // stone lanterns by the way between them and at the cliff's edge
   for (const [x, z] of [[4.5, 2], [-4.5, 2], [4.5, -7], [-4.5, -7]]) { // (a court in the middle of the top, where the way up ends)
     k.add(m.stone, cyl(0.34, 0.28, 0.18, 6, x, 0, z)); k.add(m.stone, cyl(0.14, 0.11, 0.8, 6, x, 0.18, z)); k.add(m.stone, cyl(0.17, 0.29, 0.13, 6, x, 0.98, z));
     k.add(m.glass, box(0.3, 0.3, 0.3, x, 1.12, z), false); k.add(m.stone, cone(0.44, 0.28, 6, x, 1.44, z));
   }
   const tree = greatCherry();
-  const more = [0, 1].map((i) => { const p = pagoda(2 - i); p.group.scale.setScalar(0.74 + 0.08 * i); p.group.rotation.y = i ? 0.7 : -0.6; return p.group; }); // (two lesser ones, farther round the rim: core/shape.js heartLayout `more`)
-  g.add(big.group, small.group, k.build(), tree, tree.userData.bushes, more[0], more[1]);
+  const more = [0, 1].map((i) => { const p = pagoda(2 - i); p.group.scale.setScalar(0.95 - 0.07 * i); p.group.rotation.y = i ? 0.7 : -0.6; return p.group; }); // (two lesser ones, farther round the rim: core/shape.js heartLayout `more`)
+  // (a great stone lantern by the water, across the pond from the seat: the group's last child, set down by world/landmarks.js)
+  const kl = new Kit(), x = 0, z = 0;
+  kl.add(m.stone, cyl(0.62, 0.52, 0.3, 6, x, 0, z)); kl.add(m.stone, cyl(0.24, 0.2, 1.3, 6, x, 0.3, z)); kl.add(m.stone, cyl(0.3, 0.52, 0.22, 6, x, 1.6, z));
+  kl.add(m.paper, box(0.56, 0.5, 0.56, x, 1.82, z), false); kl.add(m.stone, cone(0.86, 0.5, 6, x, 2.32, z)); kl.add(m.stone, cyl(0.1, 0.1, 0.2, 6, x, 2.8, z));
+  g.add(big.group, small.group, k.build(), tree, tree.userData.bushes, more[0], more[1], kl.build());
   return { group: g, radius: 26, height: big.height || 16, small: variant ? 19 : -19 };
 }
 

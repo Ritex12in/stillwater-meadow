@@ -831,7 +831,7 @@ const marksOf = (lake) => lake.marks || (lake.marks = landmarksOf(lake));
 export function clearingAt(x, z, strand = true) {
   if (shrineSiteAt(x, z, SHRINE_R + 7)) return true;
   if (sitesReady && siteAt(x, z, -1)) return true; // (and a building's ground)
-  if (sitesReady) { const ht = heartAt(x, z); if (ht) { const L = heartLayout(ht); if ((x - L.big.x) ** 2 + (z - L.big.z) ** 2 < 64 || (x - L.small.x) ** 2 + (z - L.small.z) ** 2 < 42 || L.more.some((q) => (x - q.x) ** 2 + (z - q.z) ** 2 < 30)) return true; } } // (and a heart's pagodas)
+  if (sitesReady) { const ht = heartAt(x, z); if (ht) { const L = heartLayout(ht); if ((x - L.big.x) ** 2 + (z - L.big.z) ** 2 < 90 || (x - L.small.x) ** 2 + (z - L.small.z) ** 2 < 64 || L.more.some((q) => (x - q.x) ** 2 + (z - q.z) ** 2 < 50)) return true; } } // (and a heart's pagodas)
   if (sitesReady && trailAt(x, z) > 0.25) return true; // (and the trails)
   if (sitesReady) { const r = riverNear(x, z); if (r && r.d < r.w / 2 + 2.5) return true; } // (and the rivers and their banks)
   if (seaAt(x, z) > 0) { const h = height(x, z); if (h < 1 || (strand && beachAt(x, z, h) > 0.4)) return true; } // (and the sea, and its sand but for the palms: `strand` false)
@@ -1073,7 +1073,7 @@ function heartRise(s, x, z, h) {
   const shelf = (1 - smooth(s.R + 132, s.R + 176, d)) * (1 - smooth(0.55, 0.95, Math.abs(phi - s.side * 0.3))); // (out past the stream's end and the seat of the view: it stopped 58 m from the rim, and in seed 42 the stream ran off it down a hillside in one long chute)
   if (shelf > 0) h += shelf * (s.F - h);
   // (a crag standing out of the shelf across the stream from the way in, a lesser pagoda on it: the second, nearer cliff of the owner's picture)
-  { const c = cragOf(s), ex = x - c.x, ez = z - c.z, e = Math.hypot(ex, ez); if (e < 17) { const w = e * (1 + 0.16 * Math.sin(3 * Math.atan2(ez, ex) + s.th * 7)), k = 1 - smooth(9, 12.5, w); if (k > 0) return h + k * CRAG_H * (0.9 + 0.1 * smooth(9, 0, w)); } }
+  { const c = cragOf(s), ex = x - c.x, ez = z - c.z, e = Math.hypot(ex, ez); if (e < 19) { const w = e * (1 + 0.16 * Math.sin(3 * Math.atan2(ez, ex) + s.th * 7)), k = 1 - smooth(10.5, 14, w); if (k > 0) return h + k * CRAG_H * (0.9 + 0.1 * smooth(10.5, 0, w)); } }
   if (h >= s.T) return h;
   const Rr = rimOf(s, phi), f = smooth(1.9, 1.15, Math.abs(phi)), k = 1 - smooth(Rr, Rr + 75 - 70.5 * f, d); // (a cliff in front, a long slope behind)
   return k > 0 ? h + k * (s.T - h) : h;
@@ -1094,8 +1094,8 @@ export function heartLayout(s) {
   // (a thinner fall either side of the main one, 7.5 m along the rim from it: where each leaves the lip, and which way is out)
   const sides = [-1, 1].map((k) => { const phi = 0.5 + k * 7.5 / rim(0.5), p = at(rim(phi) - 0.3, phi); return { x: p.x, z: p.z, ox: Math.cos(s.th + phi * sd), oz: Math.sin(s.th + phi * sd) }; });
   // (and two lesser pagodas farther round the rim either way, so that the seat of the view sees four along the cliff's top: the owner's picture has them on every height)
-  const more = [at(rim(-0.44) - 6.5, -0.44), cragOf(s)]; // (the second stands on the crag below, core/shape.js cragOf)
-  return (s.lay = { fall, sides, big: at(rim(-0.12) - 10, -0.12), small: at(rim(0.95) - 9, 0.95), more, view, back,
+  const more = [at(rim(-0.44) - 8, -0.44), cragOf(s)]; // (the second stands on the crag below, core/shape.js cragOf)
+  return (s.lay = { fall, sides, big: at(rim(-0.12) - 11, -0.12), small: at(rim(0.95) - 10, 0.95), more, view, back,
     ways: [[view, at(s.R + 50, 0.85), at(rim(1.45) + 54, 1.45), at(rim(1.95) + 50, 1.95), at(rim(2.5) + 16, 2.5), top, mid], [back, top]] });
 }
 /**
@@ -1113,8 +1113,8 @@ export function heartSeat(s) {
   // (a path from the seat up the stream's bank to the bridge: it joins the way in 9 m short of where that crosses the water)
   const W = heartLayout(s).ways[0], wx = W[1].x - W[0].x, wz = W[1].z - W[0].z, den = ux * wz - uz * wx, cross = Math.abs(den) > 1e-6 ? ((W[0].x - s.x) * wz - (W[0].z - s.z) * wx) / den : s.R + 45;
   const cx = s.x + ux * cross, cz = s.z + uz * cross, wl = Math.hypot(wx, wz), way = [{ x: end.x + ux * 15 + px * 2.5, z: end.z + uz * 15 + pz * 2.5 }, { x: end.x + ux * 2 + px * 6.2, z: end.z + uz * 2 + pz * 6.2 }, { x: end.x - ux * 16 + px * 8.5, z: end.z - uz * 16 + pz * 8.5 }, { x: cx - wx / wl * 9, z: cz - wz / wl * 9 }];
-  const deer = [[-19, 15], [-28, 19]].map(([a, b]) => ({ x: end.x + ux * a + px * b, z: end.z + uz * a + pz * b })); // (where its deer grazes: in the glade, either side of the stream)
-  return (s.seat = { end, ux, uz, way, deer, cherry: { x: end.x - ux * 2 + px * 11.8, z: end.z - uz * 2 + pz * 11.8 }, seat: { x: end.x + ux * 6 + px * 3.5, z: end.z + uz * 6 + pz * 3.5 } });
+  const deer = [[-19, 4.6], [-24, 6]].map(([a, b]) => ({ x: end.x + ux * a + px * b, z: end.z + uz * a + pz * b })); // (where its deer grazes: in the glade, either side of the stream)
+  return (s.seat = { end, ux, uz, way, deer, cherry: { x: end.x - ux * 2 + px * 10.4, z: end.z - uz * 2 + pz * 10.4 }, seat: { x: end.x + ux * 6 + px * 3.5, z: end.z + uz * 6 + pz * 3.5 } });
 }
 /** Is a spot within `r` metres of the seat of a heart's view? (Nothing is set down there: world/trailside.js.) */
 export function seatNear(x, z, r = 5) { const s = sitesReady ? heartAt(x, z) : null; if (!s) return false; const q = heartSeat(s).seat; return (x - q.x) ** 2 + (z - q.z) ** 2 < r * r; }
@@ -1125,7 +1125,7 @@ export function gladeAt(x, z) {
   // (a lane 15 m either side of the line from the view to the fall, a little way on behind the view; the trees stand to its sides and frame it)
   const L = heartLayout(s), ax = L.fall.x, az = L.fall.z, bx = L.view.x + (L.view.x - ax) * 0.45, bz = L.view.z + (L.view.z - az) * 0.45, ux = bx - ax, uz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz)));
   if ((x - ax - ux * t) ** 2 + (z - az - uz * t) ** 2 < 225) return true;
-  { const c = cragOf(s); if ((x - c.x) ** 2 + (z - c.z) ** 2 < 256) return true; } // (no tree on the crag or against its foot)
+  { const c = cragOf(s); if ((x - c.x) ** 2 + (z - c.z) ** 2 < 300) return true; } // (no tree on the crag or against its foot)
   // (and a lane down the stream to the seat of the view; nothing within 10 m of the great cherry there)
   const Q = heartSeat(s), ex = Q.seat.x + Q.ux * 6, ez = Q.seat.z + Q.uz * 6, vx = ex - ax, vz = ez - az, t2 = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));
   const far = ((x - ax) * vz - (z - az) * vx) * s.side < 0 ? 16 * smooth(0.3, 0.8, t2) : 0; // (wider on the side away from the front door, near the seat: open sky in that upper corner, as the picture has)

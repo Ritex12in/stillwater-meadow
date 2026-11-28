@@ -10,33 +10,39 @@
 
 On 21 November the owner asked for a world grown from a seed, with no edge (`1dbed87` on); any text became a seed (`ad37abc`). The same seed always grows the same land; a different word, a different world. The same flight over home is filmed in worlds grown from "1", "dragon", "moon", "pizza" and "stillwater".
 
-## The opener
+## The opening and the ending
 
-"I'm building a whole game with AI. I haven't written a single line of code." ([ADR 0013](../adr/0013-ai-said-first-then-hook-then-story-40-to-60-seconds.md))
+**Opens on its hook:** "Type any word, and you get a world nobody has ever seen."
 
-## The hook
+**"Built with AI":** on screen in the first seconds: "Stillwater Meadow · built with AI · 0 lines of code by me".
 
-Gliding over the world of the word "dragon". "Type any word, and you get a world nobody has ever seen."
+**Ends:** on the public code, over the repository's pages on GitHub. No end card.
 
 ## The script
 
-The shots are in `tools/shorts/shorts/011-one-number.mjs` (each one's version, place, hour and camera).
+The shots are in `tools/shorts/shorts/011-one-number.mjs` (each one's version, place, hour and camera); every shot carries its day on screen ([ADR 0014](../adr/0014-each-short-its-own-hook-a-loop-and-the-numbers-on-screen.md)). Written from the shot list by `tools/shorts/brief-sync.mjs`.
 
-| # | Line (voice and caption) | Note | Filmed from |
+| # | Line (voice and caption) | On screen | Filmed from |
 |---|---|---|---|
-| 1 | I'm building a whole game with AI. I haven't written a single line of code. | the opener | today |
-| 2 | Type any word, and you get a world nobody has ever seen. |  | today |
+| 1 | Type any word, and you get a world nobody has ever seen. |  | today |
+| 2 | This one is dragon. | dragon (the seed) | today |
 | 3 | Every world in my game grows from one number, called a seed. Any word you type becomes that number. |  | today |
-| 4 | The same seed always grows the same land. The same hills, the same rivers, the same coasts. |  | today |
-| 5 | A different word, a different world. This one is moon. |  | today |
-| 6 | This one is pizza. |  | today |
-| 7 | Every world has its own lakes, rivers, continents and harbours, and its own places to find. |  | today |
-| 8 | And no world has an edge. It keeps growing as you walk. |  | today |
-| 9 | Your own name is a world, too. |  | today |
+| 4 | Your world is saved by its word, so you can share it with a friend. |  | today |
+| 5 | The same seed always grows the same land. The same hills, the same rivers, the same coasts. |  | today |
+| 6 | A different word, a different world. This one is moon. | moon (the seed) | today |
+| 7 | This one is pizza. | pizza (the seed) | today |
+| 8 | Every world has its own lakes, rivers, continents and harbours, and its own places to find. |  | today |
+| 9 | And no world has an edge. It keeps growing as you walk. |  | today |
+| 10 | And the code that grows them is public. I didn't write a line of it. An AI did. | 1,759 lines (shape.js: the land from a seed) | GitHub: /blob/main/src/core/shape.js |
 
-Words: 118, with the end card.
+Words: 127.
 
-## Claims check
+**What the new lines and pictures rest on** (checked 2026-11-28):
+
+- A world is saved by its word and can be shared: the seed is shown and kept (`src/systems/save.js`).
+- 1,759 lines: `wc -l src/core/shape.js`; the AI wrote it: [CLAIMS.md](../CLAIMS.md).
+
+## Claims check (made for the earlier script: its line numbers are those of that script)
 
 | Line | Claim | Allowed? |
 |---|---|---|
@@ -57,7 +63,7 @@ The game's day music, low under the voice (the night take for night shots is not
 - **Title:** One number
 - **Description:** I'm building a whole game with AI: I describe it, Claude writes the code. On 21 November the owner asked for a world grown from a seed, with no edge (`1dbed87` on); any text became a seed (`ad37abc`). Every old clip is the game as it really was. Made with AI (the voice is AI too). Play free in your browser: link in bio.
 - **Tags:** #indiegame #gamedev #devlog #madewithai #cozygames #proceduralgeneration #indiedev
-- **End card:** Stillwater Meadow · free in your browser
+- **Post text to add:** Play it free in your browser, and read the code: link in the comments.
 
 ## Needed from the owner
 

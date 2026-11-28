@@ -57,3 +57,11 @@ export const run = (p, q, speed, yaw, dist, pitch, key, stop = 1, live = false) 
   m.camState.yaw = c.yaw === undefined ? m.player.rot + ${yaw} : c.yaw; m.camState.dist = ${dist}; m.camState.pitch = ${pitch};
   if (!c.down && t > 0.1 && u < ${stop}) { c.down = 1; window.dispatchEvent(new KeyboardEvent('keydown', { code: '${key}', key: '${key}' })); }
   if (c.down === 1 && u >= ${stop}) { c.down = 2; window.dispatchEvent(new KeyboardEvent('keyup', { code: '${key}', key: '${key}' })); } }`;
+
+/** Pages of the public repository (docs/shorts/adr/0014), panned over: `from`..`to` of the page's height. Looked at before use. */
+const REPO = 'https://github.com/Ritex12in/stillwater-meadow';
+export const GH = {
+  home: (from = 0.045, to = 0.085) => ({ web: { url: REPO, from, to }, day: false }),         // the name, "Ritex12in and claude", the folders
+  commits: (from = 0, to = 0.3) => ({ web: { url: REPO + '/commits/main', from, to }, day: false }), // every commit "Ritex12in and claude committed"
+  code: (path, from = 0.03, to = 0.22) => ({ web: { url: REPO + '/blob/main/' + path, from, to }, day: false }),
+};

@@ -19,6 +19,8 @@ code on 2026-11-27 and must be checked again whenever the game changes what is t
 | The whole world comes from one seed; any word is a seed; the world has no edge. | `src/systems/save.js`, `src/core/shape.js`. |
 | It runs in a web browser, free, with nothing to install. | The public site. |
 | "155 commits in 15 days" (13 to 27 November 2026). | `git log`. Update the numbers when used later. |
+| The code is public on GitHub (github.com/Ritex12in/stillwater-meadow); anyone can read it. As of 28 November 2026, on `main`: **186 commits in 16 days** (the first on 13 November), every one with Claude as co-author; **104 code files**, **19,838 lines of JavaScript** in `src/`; **73 automated tests**. | The public page (checked 2026-11-28); `git rev-list --count main`, `git log --format=%b main`, `git ls-files`, `tests/*.spec.js`. Recount before reuse. |
+| "0 lines of code by me" (on screen, [ADR 0014](adr/0014-each-short-its-own-hook-a-loop-and-the-numbers-on-screen.md)). | The same as the opener above: the AI writes all the code. |
 | The music is the game's own. | `src/features/music.js` makes it in code. |
 
 ## Not true as things stand: must not be said

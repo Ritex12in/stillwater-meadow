@@ -1,6 +1,6 @@
 # 0013. "Built with AI" said first, then the hook, then the story; 40 to 60 seconds
 
-- **Status:** accepted
+- **Status:** accepted; the order on screen (the same opener and end card on every short) superseded by [0014](0014-each-short-its-own-hook-a-loop-and-the-numbers-on-screen.md); the length stands
 - **Date:** 2026-11-28
 - **Who decided:** The owner's words, 2026-11-28. Supersedes the length in [0002](0002-vertical-short-and-safe.md) and the order on screen in [0003](0003-story-then-hook-then-video.md).
 

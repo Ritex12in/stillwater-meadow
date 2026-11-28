@@ -43,12 +43,15 @@ export const belowFall = (yaw, dist, pitch, turn = 0) => `(c, t, u) => { const m
       m.travelTo(x, z, r.x[i], r.z[i]); }); }
   m.camState.yaw = m.player.rot + ${yaw} + ${turn} * u; m.camState.dist = ${dist}; m.camState.pitch = ${pitch}; }`;
 
+/** For a shot's `live`: his height above the ground, read from that version's own land each frame (`c.live`, in centimetres). */
+export const LIVE_HEIGHT = " if (!c.Sp) { c.Sp = 1; const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/core/shape.js')); import(url).then((S) => { c.S = S; }); } if (c.S && m.player) { const h = Math.round((m.player.y - c.S.groundAt(m.player.x, m.player.z)) * 100); c.live = (h > 0 ? '+' : '') + h + ' cm'; }";
+
 /**
  * Running with a key held down (as a player would: the game's own input), at the `speed` command's
  * `speed`, from `p` toward `q`. The camera stays where it began, `yaw` from his face then, so he runs
  * across the picture; `key` is the one that runs him that way with the camera there. Let go at `stop` (0..1).
  */
-export const run = (p, q, speed, yaw, dist, pitch, key, stop = 1) => `(c, t, u) => { const m = c.m;
+export const run = (p, q, speed, yaw, dist, pitch, key, stop = 1, live = false) => `(c, t, u) => { const m = c.m;${live ? LIVE_HEIGHT : ''}
   if (!c.set) { c.set = 1; m.travelTo(${p[0]}, ${p[1]}, ${q[0]}, ${q[1]}); m.command('speed ${speed}'); }
   if (c.yaw === undefined && t > 0) c.yaw = m.player.rot + ${yaw};
   m.camState.yaw = c.yaw === undefined ? m.player.rot + ${yaw} : c.yaw; m.camState.dist = ${dist}; m.camState.pitch = ${pitch};

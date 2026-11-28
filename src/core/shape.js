@@ -726,7 +726,7 @@ const groveRaw = (x, z) => smooth(0.675, 0.74, fbm((x + SX * 17) * 0.0042 + 133.
 export function groveAt(x, z) {
   const g = groveRaw(x, z);
   // (round a grove's heart it is all grove, out past the way in: a heart is found in the grove as the noise has it, `groveRaw`, and then spreads it)
-  if (g < 1 && sitesReady) { const s = heartAt(x, z, 90); if (s) return Math.max(g, 1 - smooth(s.R + 140, HEART.reach + 90, Math.hypot(x - s.x, z - s.z))); } // (out past the seat of its view, core/shape.js heartSeat: it stopped at 150 m, and the view was taken from green grass under a blue sky)
+  if (g < 1 && sitesReady) { const s = heartAt(x, z, 10); if (s) return Math.max(g, 1 - smooth(s.R + 140, 240, Math.hypot(x - s.x, z - s.z))); } // (out past the seat of its view, core/shape.js heartSeat: it stopped at 150 m, and the view was taken from green grass under a blue sky)
   return g;
 }
 /** How much snow lies at a spot with this much cold (before the ragged edge the ground's shader gives it). */
@@ -1035,11 +1035,11 @@ const coneRise = (r) => (r >= VOLCANO.radius ? 0 : VOLCANO.height * (1 - r / VOL
 // hand: heartRiver), and pagodas stand on the top (world/landmarks.js). Like the volcano's cone it is
 // added to the land after the sites are chosen from the land beneath (`rawHeight`), and everything
 // else keeps off it. `th`: the way the cliff faces; `R`: the rim; `T`: the top's level.
-export const HEART = { reach: 150, rise: 24 };
+export const HEART = { reach: 235, rise: 24 }; // (reach: as far as its land is shaped, out past the seat of its view; 150 before the shelf was carried out to the seat)
 /** Is this a place for a heart: deep in a grove, mild, dry, gently rolling, clear of every lake and the sea out to its foot? */
 function heartFits(x, z, h) {
   if (groveRaw(x, z) < 0.7 || h < 4 || h > 70 || rangeAt(x, z) > 0.3 || seaAt(x, z) > 0 || snowOf(coldAt(x, z, h)) > 0.25) return false;
-  if (lakesNear(x, z, HEART.reach + 70).length) return false;
+  if (lakesNear(x, z, 220).length) return false;
   for (let k = 0; k < 16; k++) {
     const a = (k / 8) * TAU, d = k < 8 ? 60 : 135, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
     if (seaAt(px, pz) > 0 || Math.abs(rawHeight(px, pz) - h) > (k < 8 ? 14 : 26)) return false;
@@ -1063,7 +1063,7 @@ function heartRise(s, x, z, h) {
   const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz);
   let phi = Math.atan2(dz, dx) - s.th; phi = Math.atan2(Math.sin(phi), Math.cos(phi));
   // (before the cliff, toward the stream's side, a level shelf: the land eased to one height, so the pool, the stream and the way in lie on a meadow whatever was there)
-  const shelf = (1 - smooth(s.R + 58, s.R + 92, d)) * (1 - smooth(0.55, 0.95, Math.abs(phi - s.side * 0.3)));
+  const shelf = (1 - smooth(s.R + 132, s.R + 176, d)) * (1 - smooth(0.55, 0.95, Math.abs(phi - s.side * 0.3))); // (out past the stream's end and the seat of the view: it stopped 58 m from the rim, and in seed 42 the stream ran off it down a hillside in one long chute)
   if (shelf > 0) h += shelf * (s.F - h);
   if (h >= s.T) return h;
   const Rr = rimOf(s, phi), f = smooth(1.9, 1.15, Math.abs(phi)), k = 1 - smooth(Rr, Rr + 75 - 70.5 * f, d); // (a cliff in front, a long slope behind)
@@ -1223,7 +1223,7 @@ function siteOfCell(kind, cx, cz) {
       if (K.flat === 0 && lakeAt(x, z).t(x, z) < (K.cone ? 12 : 2.2)) continue;
       const relief = K.flat > 0 ? reliefAt(x, z, h) : 0;
       if (relief > (K.relief || 6)) continue; // (how far the ground about may rise or fall: a summit's cairn allows a steep one)
-      const near = shrineSitesNear(x, z, K.mesa ? HEART.reach + 50 : 80);
+      const near = shrineSitesNear(x, z, K.mesa ? 200 : 80);
       if (near.length) continue;
       if (!best || relief < best.relief) best = { x, z, h, relief, turn, variant };
     }

@@ -330,6 +330,8 @@ function ribbon(r) {
         mp.push(r.x[i + 1] - ox + F.tx * (j * 1.6 - 0.2) - F.tz * (hash(k, i) - 0.5) * r.w[i] * 0.9, r.lv[i + 1] + 0.25, r.z[i + 1] - oz + F.tz * (j * 1.6 - 0.2) + F.tx * (hash(k, i) - 0.5) * r.w[i] * 0.9);
         puff.push(1.2 + drop * 0.45 * (0.5 + j), 2.6 + Math.min(7, drop * 0.5) * (0.6 + 0.6 * j), hash(i + k * 3, 91));
       }
+      // (a heart's great fall: a bank of mist lying along the cliff's foot, eight broad slow puffs: the owner's picture has the falls' feet lost in it; the mist was faint)
+      if (r.heart && drop > 12) for (let k = 0; k < 8; k++) { const j = hash(i * 29 + k, 41), F = frame(i + 1, 0), across = (k / 7 - 0.5) * 30; mp.push(r.x[i + 1] - ox + F.tx * (1 + j * 5) - F.tz * across, r.lv[i + 1] + 1.2, r.z[i + 1] - oz + F.tz * (1 + j * 5) + F.tx * across); puff.push(3 + 3 * j, 13 + 7 * j, hash(k * 5 + 2, 63)); }
     }
     for (const f of feet) for (let k = 0; k < 3; k++) { const j = hash(k * 7 + 3, Math.round(f.x * 5) + k); mp.push(f.x - ox + (j - 0.5) * 2, f.y + 0.25, f.z - oz + (hash(k, 77) - 0.5) * 2); puff.push(1.2 + f.drop * 0.3 * (0.5 + j), 2.6 + 5 * (0.6 + 0.6 * j), hash(k * 3 + 1, 91)); } // (and at the side falls' feet)
     const mg = new THREE.BufferGeometry();

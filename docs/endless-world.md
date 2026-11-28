@@ -1161,6 +1161,46 @@ visited before it has its map and places cleared once more when this reaches `ma
   1.5 m from the water (they were kept off the whole bank); all trail lanterns glow a little by day.
 - **The deer** at a heart grazes in the glade by the path (`features/wildlife.js`), spotted.
 
+**Built, round 3** (land again, under the same `WORLD_GEN` 5):
+
+- **A snow peak behind the heart** (`core/shape.js peakOf`, `peakRise`): a cone 420 m high and 520 m
+  in radius raised on the land 620 m behind the falls as the seat sees them (or, where a lake's own
+  ground lies within 75 m of that spot, a little to one side or 150 m farther). It is real ground: it
+  can be climbed, and is high enough to turn to rock and snow by the land's own rules. A lake on its
+  flank keeps its ground, in a hollow. Not raised over sea, a shrine, another heart, or within 1 km
+  of home. Other places keep off it (a summit's cairn may stand on it). At 240 m high it did not show
+  over the cliff from the seat. Hearts with a peak: all four within 8 km of home in seed 1, the one
+  in seed 7, the one in seed 42.
+- **The shelf reaches the seat** (`heartRise`): the level meadow before the cliff is carried out to
+  132 m from the rim (it stopped at 58 m; in seed 42 the stream ran off it down a hillside in one
+  chute). `HEART.reach` is 235 (it was 150), so rivers and other places keep that much farther off.
+- **The lane is a funnel** (`gladeAt`): 10 m either side at the seat, 27 m before the cliff, so the
+  whole face, both pagodas and the peak show.
+- **The distance is violet** in a grove (`main.js`: the fog's colour, not the sky's), **moss in the
+  light** lies in patches on a grove's ground (`world/terrain.js`), a **bank of mist** lies along the
+  great fall's foot (eight broad puffs, `world/rivers.js`), and **great boulders** ring the pond.
+
+**The count** (`tools/hue-count.mjs`; `target-t0.png` is the first shot, from before any change):
+
+| | The picture | Before | Seed 1 now | Seed 42 now (before the shelf) |
+|---|---|---|---|---|
+| Pink and magenta | 37% | 29% | 32% | 32% |
+| Red, orange, warm brown | 25% | 14% | 27% | 18% |
+| Gold | 10% | 8% | 13% | 22% |
+| Green | 1% | 2% | 0% | 0% |
+| Blue | 12% | 14% | 12% | 3% |
+| Violet | 9% | 20% | 7% | 14% |
+| Bright | 34% | 53% | 28% | 36% |
+| Brightness, mean | 0.62 | 0.77 | 0.64 | 0.65 |
+
+**Of the sixteen, in the shot (seed 1):** the old cherry, pink trees, the stream with its steps and
+rocks, the bridge, the path, lanterns, the deer, the cliff and falls, pagodas, the peak, petals on the
+ground, mossy boulders, the sky: thirteen. **Not there:** a low sun by the peak (no evening hour gave
+it: see the shot); flowers in the near corner; and the mist is faint. **Unlike the picture still:**
+one cliff with three falls, not several cliffs; two pagodas, their windows dark by day; the bridge is
+vermilion, the picture's plain wood; the path is earth, not stone; the blossom is the owner's hot
+pink (`#ff6ea0`), deeper than the picture's; everything is flat-shaded low-poly, not painted.
+
 ### A way to build it (ours; nothing agreed)
 
 Colour first, since it is the largest gap and changes no land: (a) the grove's own look where you

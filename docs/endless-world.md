@@ -1114,6 +1114,53 @@ top; the falls frozen in winter; night. **Speed:** frames at the pool and at the
 either 60 or 30 a second in turn, 60 away from the heart (the measure only reads those two steps, so
 it does not say how close to the line it is).
 
+### The target shot, and the seat of the view (2026-11-28, on "keep changing until you get this picture from game")
+
+The owner gave the picture again and asked for the game to be changed until a picture taken in it is
+that one. A painting cannot be matched to the pixel, so the work is judged by **one shot**, taken the
+same way every round, and stops at a line set before it began.
+
+- **The shot** (`tools/target-view.mjs`): seed 1, the heart nearest home, 5.30 pm, clear, from the
+  **seat of the view** (below), 1.4 m up, looking at the foot of the falls, the boy out of the frame,
+  16:9. Saved beside the owner's picture (`e:/Games/_assets/reference/blossom-valley-target.png`) as
+  `e:/Games/_assets/previews/target-<tag>-pair.png`. Later hours were tried (7 pm to 8.06 pm): the
+  air only grows hazier and the water bluer, so the hour stays.
+- **The line:** of the sixteen things in the picture (listed below), fourteen show in the shot; pink,
+  green, and blue with violet are each within ten points of the picture's (`tools/hue-count.mjs`); and
+  a second seed's heart shows the same things. Our line, not the owner's.
+- **The picture is mirrored** in seed 1: its old cherry and path are on the left, ours on the right
+  (a heart's front door is on one side of its stream or the other, by its `side`).
+
+The sixteen things: 1 an old cherry framing the view; 2 blossom trees, all pink; 3 a stream with low
+falls and rocks; 4 an arched bridge; 5 a path to it; 6 lanterns, lit; 7 a spotted deer; 8 cliffs with
+tall falls; 9 pagodas on the cliffs, windows lit; 10 a snow peak behind; 11 a low sun by it; 12 mist at
+the falls' feet; 13 petals on the ground and in the air; 14 mossy boulders; 15 flowers in the near
+corner; 16 a pink and lavender sky with soft clouds.
+
+**Built, rounds 1 and 2.** Round 2 moves land, so `WORLD_GEN` is 5 (on `next` only: a world last
+visited before it has its map and places cleared once more when this reaches `main`).
+
+- **The seat of the view** (`core/shape.js heartSeat`): just past the end of the heart's stream, on
+  the front door's side. A lane is kept clear of trees from the falls down the stream to it
+  (`gladeAt`), and a path runs from it up the bank to join the way in by the bridge (`heartSeat().way`,
+  a trail like the heart's others, so the grove's lanterns line it).
+- **An old cherry** stands by the seat (`world/proctrees.js cherryOld`, `world/buildings.js`
+  `greatCherry`, set down by `world/landmarks.js`): grown from code, a thick, leaning, mossy trunk
+  forking at 5.6 m into five boughs 11 to 15 m long, about 26 m across. You stand under it; its trunk
+  is solid. The home shrine's cherry is as it was.
+- **The stream** (`heartRiver`): below the bridge it broadens from 3.6 to 7 m, winds 4.5 m either side
+  of its line, comes down two steps of 0.45 m, and ends in a pond 14 m across by the seat. It always
+  runs at least 28 m past the bridge. Mossy boulders line both banks and stones stand in the water
+  (`world/rivers.js stonesFor`; a heart's stones are darker and have moss on their backs).
+- **The grove reaches the seat** (`groveAt`): all grove to 140 m beyond the terrace's edge (it was
+  70), fading by 240 m from the middle. **In the depth of any grove every tree is in blossom**
+  (`world/wilds.js`): one tree in six there was a green one.
+- **The cliff's rock** in a grove is darker and warmer, with moss in patches (`world/terrain.js`),
+  and the grove's mist is not so near (`main.js airOfPlace`: the cliff was a pale ghost from the seat).
+- **Lanterns** on a heart's own paths stand every 10 m and a quarter bigger; by a stream they keep
+  1.5 m from the water (they were kept off the whole bank); all trail lanterns glow a little by day.
+- **The deer** at a heart grazes in the glade by the path (`features/wildlife.js`), spotted.
+
 ### A way to build it (ours; nothing agreed)
 
 Colour first, since it is the largest gap and changes no land: (a) the grove's own look where you

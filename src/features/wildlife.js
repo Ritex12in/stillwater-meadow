@@ -6,7 +6,7 @@ import { TAU, lerp, damp, smooth, rnd, mulberry32 } from '../core/math.js';
 // (the fox, and the deer away from home, draw from a source of their own, so the rest of the world's
 // random sequence, which the other animals draw from, is as it was without them)
 const own = mulberry32(0x0F0C5), ownRnd = (a = 0, b = 1) => a + (b - a) * own();
-import { lakeAt, lakeT, heightAt, walkable, HOME, lakeIce, groveAt } from '../core/shape.js';
+import { lakeAt, lakeT, heightAt, walkable, HOME, lakeIce, groveAt, sitesNear, heartSeat } from '../core/shape.js';
 import { std, enableShadows, glowTex } from '../core/materials.js';
 import { hooks, seasonState, world } from '../core/state.js';
 import { clock } from '../core/clock.js';
@@ -222,7 +222,20 @@ export function initWildlife() {
   };
   placeFox(lifeLake);
   wildView = () => ({ fox: { kind: fox.kind, shown: fox.g.visible, state: fox.state, x: fox.x, z: fox.z }, deer: { shown: deer.g.visible, spots: deerSpots.length, spotted: deer.spots.visible } });
-  hooks.lake.push((L) => { placeFox(L); placeDeerAt(L); });
+  let deerLake = HOME, deerHeart = null, hx = NaN, hz = NaN;
+  hooks.lake.push((L) => { placeFox(L); deerLake = L; if (!deerHeart) placeDeerAt(L); });
+  // (at a grove's heart the deer grazes in the glade by its stream, in sight of the seat of the view: the spotted deer of the owner's picture)
+  const deerAtHeart = () => {
+    if (Math.hypot(player.x - hx, player.z - hz) < 30) return;
+    hx = player.x; hz = player.z;
+    const s = sitesNear(hx, hz, 280, 'heart')[0] || null;
+    if (s === deerHeart) return;
+    deerHeart = s;
+    if (!s) { placeDeerAt(deerLake); return; }
+    deerSpots.length = 0;
+    for (const q of heartSeat(s).deer) if (walkable(q.x, q.z)) deerSpots.push(q);
+    placeDeer(ownRnd);
+  };
 
   hooks.frame.push((dt, t) => {
     // heron
@@ -360,6 +373,7 @@ export function initWildlife() {
     }
 
     // deer
+    deerAtHeart();
     const d = deer;
     if (d.state === 'gone') { d.away -= dt; if (d.away <= 0) placeDeer(); return; }
     const dp = Math.hypot(player.x - d.x, player.z - d.z);

@@ -150,7 +150,8 @@ const mistScale = { value: 600 };
 
 // One rock shape and one material for every river's stones (never thrown away; each river has its own instances).
 let rockGeo = null, rockMat = null;
-function rockParts() {
+let mossGeo = null, mossMat = null;
+function rockParts(moss = false) {
   if (!rockGeo) {
     // a boulder: a coarse ball pushed in and out, so no two faces are alike (flat-shaded, as the land's own rocks)
     rockGeo = new THREE.IcosahedronGeometry(1, 1);
@@ -161,9 +162,16 @@ function rockParts() {
     }
     rockGeo.computeVertexNormals();
     rockMat = weatherize(std('#ffffff'), 'std');
+    // (a heart's boulders have moss on their backs, as in the owner's picture of the valley: the same boulder, its upper faces tinted)
+    mossGeo = rockGeo.clone();
+    const c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) { const m = Math.min(1, Math.max(0, (p.getY(i) - 0.42) / 0.4)) * (0.55 + 0.45 * Math.sin(p.getX(i) * 7 + p.getZ(i) * 5)); c[i * 3] = 1 - 0.52 * m; c[i * 3 + 1] = 1 - 0.3 * m; c[i * 3 + 2] = 1 - 0.74 * m; } // (an olive moss, on the top faces only: lime over the whole stone at first)
+    mossGeo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    mossMat = weatherize(std('#ffffff', { vertexColors: true }), 'std');
   }
-  return { rockGeo, rockMat };
+  return moss ? { rockGeo: mossGeo, rockMat: mossMat } : { rockGeo, rockMat };
 }
+const TINT = new THREE.Color(), HEART_ROCK = new THREE.Color(0.8, 0.7, 0.74);
 const ROCK_TINTS = ['#a8a498', '#96938a', '#b3ad9f', '#8b8982', '#a39f8f'].map((c) => new THREE.Color(c));
 
 /** Where a river's stones lie: [{ x, y, z, sx, sy, sz, ry, tint }], by rule from the river alone (the same every visit). */
@@ -190,6 +198,11 @@ function stonesFor(r) {
       // calm and quick water: a stone on the bank now and then; in quick water more of them, some in the stream
       const quick = Math.min(1, Math.max(0, drop / len) * 6);
       if (roll() < 0.3 + quick * 0.5) { const side = roll() < 0.5 ? -1 : 1, t = roll(); put(r.x[i] + dx * t + nx * side * (hw + 0.15 + roll() * 0.5), r.lv[i] - drop * t - 0.12, r.z[i] + dz * t + nz * side * (hw + 0.15 + roll() * 0.5), 0.16 + roll() * 0.3); }
+      if (r.heart && r.lv[i] < r.lv[0] - 5 && r.w[i] < 12) { // (a heart's stream, below its pool: boulders along both banks and stones in the water)
+        const clear = (x, z) => !(r.bridges || []).some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < 49);
+        for (let k = 0; k < 5; k++) { const side = k % 2 ? -1 : 1, t = roll(), s = 0.5 + roll() * roll() * 1.7, off = hw + 0.1 + roll() * 1.3, x = r.x[i] + dx * t + nx * side * off, z = r.z[i] + dz * t + nz * side * off; if (clear(x, z)) put(x, r.lv[i] - drop * t + 0.05, z, s, 0.85); }
+        for (let k = 0; k < 2; k++) { const t = roll(), u = (roll() - 0.5) * 1.5, x = r.x[i] + dx * t + nx * hw * u, z = r.z[i] + dz * t + nz * hw * u; if (clear(x, z)) put(x, r.lv[i] - drop * t - 0.12, z, 0.25 + roll() * 0.4, 0.6); }
+      }
       if (roll() < quick * 0.7 + 0.04) { const t = roll(), u = (roll() - 0.5) * 1.2; put(r.x[i] + dx * t + nx * hw * u, r.lv[i] - drop * t - 0.16, r.z[i] + dz * t + nz * hw * u, 0.14 + roll() * 0.2, 0.6); }
     }
   }
@@ -330,12 +343,12 @@ function ribbon(r) {
   // the rocks: one instanced mesh for the whole river
   const stones = stonesFor(r);
   if (stones.length) {
-    const { rockGeo: g, rockMat: m } = rockParts(), inst = new THREE.InstancedMesh(g, m, stones.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
+    const { rockGeo: g, rockMat: m } = rockParts(!!r.heart), inst = new THREE.InstancedMesh(g, m, stones.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
     stones.forEach((s, k) => {
       E.set(Math.sin(s.ry * 3.1) * 0.25, s.ry, Math.cos(s.ry * 2.3) * 0.25); Q.setFromEuler(E);
       P.set(s.x - ox, s.y, s.z - oz); S.set(s.sx, s.sy, s.sz);
       inst.setMatrixAt(k, M.compose(P, Q, S));
-      inst.setColorAt(k, ROCK_TINTS[s.tint]);
+      inst.setColorAt(k, r.heart ? TINT.copy(ROCK_TINTS[s.tint]).multiply(HEART_ROCK) : ROCK_TINTS[s.tint]); // (a heart's stones are darker, with the pink light on them: the owner's picture, `#9e7585`)
     });
     inst.castShadow = true; inst.receiveShadow = true; inst.frustumCulled = false;
     mesh.add(inst); // (its shape and material are shared by every river: not thrown away)

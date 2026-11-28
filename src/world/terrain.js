@@ -504,6 +504,11 @@ function groundDetail(mat, textured) {
           float joint = smoothstep(0.035, 0.0, abs(fract(along * (0.1 + 0.08 * kb) + kb * 7.0) - 0.5)) * step(0.35, gNoise(vec2(floor(along * (0.1 + 0.08 * kb) + kb * 7.0) * 3.1, nb * 5.3))); // (upright cracks, not through every bed)
           float grit = gNoise(vec2(along * 1.3, vGround.y * 2.6)) * 0.6 + gNoise(vec2(along * 0.21, vGround.y * 0.5 + 5.0)) * 0.4;
           vec3 stone = mix(vec3(0.43, 0.41, 0.43), vec3(0.64, 0.6, 0.57), kb * 0.6 + grit * 0.4) * (0.84 + 0.3 * grit) * (1.0 - 0.42 * max(seam, joint * 0.8));
+          // in a blossom grove the rock is darker and warmer, with moss on it in patches (the cliffs of the owner's picture: grey-brown under green)
+          float gRock = smoothstep(0.2, 0.8, vGrove);
+          stone = mix(stone, stone * vec3(0.7, 0.64, 0.6), gRock);
+          float mossP = smoothstep(0.5, 0.72, gNoise(vGround.xz * 0.09 + vGround.y * 0.07) * 0.6 + gNoise(vec2(along * 0.5, vGround.y * 0.35)) * 0.5);
+          stone = mix(stone, vec3(0.25, 0.34, 0.13) * (0.75 + 0.5 * grit), mossP * 0.8 * gRock);
           // by a heart's falls the rock is wet and dark, with moss in streaks down it (by the pixel, from where the falls leave the lip)
           float wet = 0.0;
           for (int i = 0; i < 3; i++) wet = max(wet, uFalls[i].z * (1.0 - smoothstep(3.0, 9.5, length(vGround.xz - uFalls[i].xy))));

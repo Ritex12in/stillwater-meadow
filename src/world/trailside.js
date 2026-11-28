@@ -27,19 +27,21 @@ function build() {
   stone.castShadow = true; stone.receiveShadow = true;
 }
 
+/** Is a spot in a river or on its bank? (Within 1.5 m of the water: a heart's path runs along its stream.) */
+const wet = (x, z) => { const q = riverNear(x, z); return !!q && q.d < q.w / 2 + 1.5; };
 /** The lanterns' places near a spot: along each trail, where it runs through a grove. */
 export function lanternSpots(x, z, r = REACH) {
   const out = [];
   for (const s of trailsNear(x, z, r)) {
-    const n = Math.floor(s.len / GAP);
+    const gap = s.inner ? 10 : GAP, n = Math.floor(s.len / gap) + (s.inner ? 1 : 0); // (closer together on a heart's own paths, and one at each length's end)
     for (let k = 1; k < n; k++) {
-      const t = (k * GAP) / s.len, p = trailPoint(s, t), side = k % 2 ? 1 : -1;
+      const t = Math.min(1, (k * gap) / s.len), p = trailPoint(s, t), side = k % 2 ? 1 : -1;
       if (Math.hypot(p.x - x, p.z - z) > r) continue;
       // beside the trail, square to the way it runs just there
       const q = trailPoint(s, Math.min(1, t + 2 / s.len)), dx = q.x - p.x, dz = q.z - p.z, dl = Math.hypot(dx, dz) || 1;
       const lx = p.x - (dz / dl) * OFF * side, lz = p.z + (dx / dl) * OFF * side;
-      if (groveAt(lx, lz) < 0.5 || !walkable(lx, lz) || lakeAt(lx, lz).t(lx, lz) < 1.5 || riverNear(lx, lz) || siteAt(lx, lz, -1)) continue;
-      out.push({ x: lx, z: lz, ry: Math.atan2(dx, dz), s: 0.92 + 0.2 * hash(Math.round(lx * 3), Math.round(lz * 3)) });
+      if (groveAt(lx, lz) < 0.5 || !walkable(lx, lz) || lakeAt(lx, lz).t(lx, lz) < 1.5 || wet(lx, lz) || siteAt(lx, lz, -1)) continue;
+      out.push({ x: lx, z: lz, ry: Math.atan2(dx, dz), s: (s.inner ? 1.25 : 0.92) + 0.2 * hash(Math.round(lx * 3), Math.round(lz * 3)) });
     }
   }
   return out;
@@ -60,6 +62,6 @@ export function updateTrailside(x, z, now = false) {
   for (const m of [stone, light]) { m.count = count; m.instanceMatrix.needsUpdate = true; }
 }
 /** The lanterns' windows: lit as the evening comes on (`eve` 0..1). */
-export function lightTrailside(eve) { if (light) light.material.emissiveIntensity = eve * 2.2; }
+export function lightTrailside(eve) { if (light) light.material.emissiveIntensity = Math.max(0.7, eve * 2.2); } // (never quite out: under the blossom they glow a little by day, as in the owner's picture)
 /** For tests: how many lanterns stand just now. */
 export const trailsideShown = () => count;

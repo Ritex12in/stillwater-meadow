@@ -255,7 +255,7 @@ function airOfPlace() {
   toward(cur.top, '#c3a2ea', 0.6); toward(cur.horizon, '#f8c3dd', 0.75, 1.2); toward(cur.glow, '#ffc7dc', 0.5);
   toward(cur.light, '#ffdfeb', 0.4); toward(cur.hemiSky, '#f5cde6', 0.55, 1.2); toward(cur.hemiGround, '#d6a0b6', 0.6, 1.25);
   if (cur.cloud) toward(cur.cloud, '#ffe3ef', 0.5);
-  cur.fogNear *= 1 - 0.35 * g; cur.fogFar *= 1 - 0.3 * g;
+  cur.fogNear *= 1 - 0.2 * g; cur.fogFar *= 1 - 0.12 * g; // (it was a third nearer: from the seat of a heart's view the cliff, 110 m off, was a pale ghost)
   cur.hemiI *= 1 + 0.22 * g; cur.amb *= 1 + 0.2 * g;
 }
 function applySky() {

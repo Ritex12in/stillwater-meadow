@@ -35,7 +35,7 @@ export default {
       { commit: 'da8f185', query: OWN, hash: '#15', frame: close(), cue: 'Spikes.' },
       { commit: 'd9e1567', query: OWN, hash: '#15', frame: close(), cue: 'With' },
     ] },
-    { text: 'About twenty five tries in one day, and not one modelling program.', shots: [{ commit: 'd9e1567', query: OWN, hash: '#15', frame: `(c, t, u) => { const m = c.m; if (!m || !m.camState) return; m.camState.yaw = m.player.rot + 0.55 + 1.6 * u; m.camState.dist = 2.6; m.camState.pitch = 0.1; }` }] },
+    { text: 'About twenty five tries in one day, and not one modelling program. Just words, and code.', shots: [{ commit: 'd9e1567', query: OWN, hash: '#15', frame: `(c, t, u) => { const m = c.m; if (!m || !m.camState) return; m.camState.yaw = m.player.rot + 0.55 + 1.6 * u; m.camState.dist = 2.6; m.camState.pitch = 0.1; }` }] },
     { text: 'Then his hair got springs, so it bounces when he lands.', shots: [{ commit: NOW, query: Q, hash: '#15', frame: `(c, t, u) => { const m = c.m; m.camState.yaw = m.player.rot + 0.75; m.camState.dist = 3.3; m.camState.pitch = 0.1; if (!c.jumped && t > 0.3) { c.jumped = 1; m.jump(); } }` }] },
     { text: 'Now he rolls out of long falls, and he glides.', shots: [
       { commit: NOW, query: Q, hash: '#16', frame: drop(14, 3, 1.1, 6), still: 0.6 },

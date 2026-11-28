@@ -26,14 +26,14 @@ The shots are in `tools/shorts/shorts/013-grey-falls-at-night.mjs` (each one's v
 |---|---|---|---|
 | 1 | I'm building a whole game with AI. I haven't written a single line of code. | the opener | today |
 | 2 | I sent the AI a report: the waterfall looks wrong at night. |  | `75b5b3b` |
-| 3 | The game has a report command. It saves a screenshot, with the seed, the place and the time. |  | `75b5b3b` |
+| 3 | The game has a report command. It saves a screenshot, with the seed, the place and the time, so I can show the AI exactly what I saw. |  | `75b5b3b` |
 | 4 | It read the report. Winter, after midnight, low graphics. The falls had frozen into flat grey slabs. |  | `75b5b3b` |
 | 5 | Its fix: icicles, pale in the moonlight. |  | `d313a7d` |
 | 6 | I said it looked static. A waterfall shouldn't change with the season. Make it glow at night. |  | `d313a7d` |
 | 7 | So now these falls never freeze, and after dark they glow. |  | `932d97a` |
 | 8 | I play, I report, it fixes. |  | today |
 
-Words: 109, with the end card.
+Words: 119, with the end card.
 
 ## Claims check
 

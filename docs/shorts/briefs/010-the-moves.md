@@ -27,13 +27,13 @@ The shots are in `tools/shorts/shorts/010-the-moves.mjs` (each one's version, pl
 | 1 | I'm building a whole game with AI. I haven't written a single line of code. | the opener | today |
 | 2 | I told the AI: he can't climb, he can't jump, he can't glide. |  | `df1e170` |
 | 3 | So first it planned every move, frame by frame. The crouch, the push, the tuck, the landing. |  | today |
-| 4 | A short drop, he lands softly. A long one, he rolls out of it. |  | today, today |
-| 5 | Push into a steep face, and he takes hold and climbs. |  | today |
+| 4 | A short drop, he lands softly. A higher one, heavily. A long one, he rolls out of it. |  | today, today |
+| 5 | Push into a steep face, and he takes hold and climbs, and at the top he heaves himself over. |  | today |
 | 6 | And somewhere near home, a glider lies by a cairn. |  | today |
-| 7 | Find it, and you can jump off anything and fly. |  | today |
+| 7 | Find it, and you can jump off anything high and fly, over the woods and over the lakes. |  | today |
 | 8 | Every move is code. Not one animation file. |  | today |
 
-Words: 104, with the end card.
+Words: 124, with the end card.
 
 ## Claims check
 

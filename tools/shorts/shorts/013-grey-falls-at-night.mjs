@@ -12,7 +12,7 @@ export default {
   lines: [
     { text: OPENER, shots: [{ commit: NOW, query: Q, hash: '#22.5', still: 0.5, frame: door(0.15, 8) }] },
     { text: 'I sent the AI a report: the waterfall looks wrong at night.', shots: [{ commit: GREY, query: QW, hash: '#0.5', still: 0.5, frame: door(0.1) }] },
-    { text: 'The game has a report command. It saves a screenshot, with the seed, the place and the time.', shots: [{ commit: GREY, query: QW, hash: '#0.5', still: 0.5, frame: door(-0.3, 9, 0.08) }] },
+    { text: 'The game has a report command. It saves a screenshot, with the seed, the place and the time, so I can show the AI exactly what I saw.', shots: [{ commit: GREY, query: QW, hash: '#0.5', still: 0.5, frame: door(-0.3, 9, 0.08) }] },
     { text: 'It read the report. Winter, after midnight, low graphics. The falls had frozen into flat grey slabs.', shots: [{ commit: GREY, query: QW, hash: '#0.5', still: 0.5, frame: close(0.15) }] },
     { text: 'Its fix: icicles, pale in the moonlight.', shots: [{ commit: ICE, query: QW, hash: '#0.5', still: 0.5, frame: close(-0.1) }] },
     { text: "I said it looked static. A waterfall shouldn't change with the season. Make it glow at night.", shots: [{ commit: ICE, query: QW, hash: '#0.5', still: 0.5, frame: door(0.2, 8, 0.02) }] },

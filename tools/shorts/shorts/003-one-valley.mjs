@@ -8,7 +8,7 @@ const Q = 'seed=1&weather=clear';
 /** Go somewhere once (a debug command of the game's, or a spot), then hold the camera at `yaw` from his face, turning by `turn` over the shot. */
 const at = (go, yaw, dist, pitch, turn = 0) => `(c, t, u) => { const m = c.m; if (!c.set) { c.set = 1; ${go} } m.camState.yaw = m.player.rot + ${yaw} + ${turn} * u; m.camState.dist = ${dist}; m.camState.pitch = ${pitch}; }`;
 /** Gliding high over home: lifted `h` metres and the glider opened; the camera behind, turning by `turn` over the shot. */
-const glide = (h, turn) => `(c, t, u) => { const m = c.m; m.camState.yaw = m.player.rot + 3.14 + 0.25 - ${turn} * u; m.camState.dist = 7.5; m.camState.pitch = 0.2; if (!c.go && t > 0.02) { c.go = 1; m.dropFrom(${h}, 7); } if (c.go === 1 && t > 0.2) { c.go = 2; m.jump(); } }`;
+const glide = (h, turn, go = '') => `(c, t, u) => { const m = c.m; if (!c.set) { c.set = 1; ${go} } m.camState.yaw = m.player.rot + 3.14 + 0.25 - ${turn} * u; m.camState.dist = 7.5; m.camState.pitch = 0.2; if (!c.go && t > 0.02) { c.go = 1; m.dropFrom(${h}, 7); } if (c.go === 1 && t > 0.2) { c.go = 2; m.jump(); } }`;
 
 export default {
   id: '003', name: 'one-valley', voice: 'en-US-AndrewNeural',
@@ -16,7 +16,7 @@ export default {
     // the opener: gliding high over the woods round home
     { text: "I'm building a whole game with AI. I haven't written a single line of code.", shots: [{ commit: NOW, query: Q + '&glider=1', hash: '#16', still: 0.5, frame: glide(70, 0.2) }] },
     // the hook: gliding on, the land running to the horizon
-    { text: 'This world has no edge. Two weeks ago, it was one small valley.', shots: [{ commit: NOW, query: Q + '&glider=1', hash: '#16', still: 0.5, frame: glide(70, 0.35) }] },
+    { text: 'This world has no edge. Two weeks ago, it was one small valley.', shots: [{ commit: NOW, query: Q + '&glider=1', hash: '#16', still: 0.5, frame: glide(70, 0.35, `m.command('goto coast');`) }] },
     { text: 'Day one. A meadow, a lake, and mountains painted round it, that you could never reach.', shots: [{ commit: '620f25a', query: '', hash: '#15' }] },
     { text: 'Then the land was grown from one number. Type any word, and you get a different world.', shots: [{ commit: NOW, query: Q, hash: '#10', still: 0.5,
       frame: at(`m.travelTo(m.home.x + 2100, m.home.z + 700);`, 3.14 - 0.4, 15, 0.34, 0.9) }] },

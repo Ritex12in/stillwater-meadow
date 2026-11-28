@@ -26,14 +26,14 @@ The shots are in `tools/shorts/shorts/007-shaking-petals.mjs` (each one's versio
 |---|---|---|---|
 | 1 | I'm building a whole game with AI. I haven't written a single line of code. | the opener | today |
 | 2 | I asked for the cherry trees to glow at night. Then the petals on the ground started to shake. |  | `aa550e9` |
-| 3 | Every petal was drawn on its own. Smaller than a pixel, they flickered as the camera moved. |  | `aa550e9` |
+| 3 | Every petal was drawn on its own. Far away, smaller than a pixel, they flickered as the camera moved. |  | `aa550e9` |
 | 4 | The first fix hid the far ones. I said: now they only show round the camera. |  | `20bc2b4` |
 | 5 | Then I asked: why can't we just paint the petals on the ground, like the grass? |  | `20bc2b4` |
 | 6 | So it did. One picture of scattered petals, made in code, laid over the ground. |  | `fab26a5` |
-| 7 | No flicker, and they reach as far as you can see. |  | `fab26a5` |
+| 7 | No flicker now, not even up close, and they reach as far as you can see. |  | `fab26a5` |
 | 8 | My idea. The AI wrote the code. |  | today |
 
-Words: 122, with the end card.
+Words: 129, with the end card.
 
 ## Claims check
 

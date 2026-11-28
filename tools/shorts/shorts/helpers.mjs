@@ -11,6 +11,7 @@ export const END = { title: 'Stillwater Meadow', sub: 'free · in your browser',
 export const SPOT = {
   heartView: [-845.5, 282.4], heartFall: [-791.3, 312.7], heartBig: [-805.7, 335.4],   // a grove's heart: its front door, its main fall, its large pagoda
   wideFallAt: [1335.2, -825.5], wideFallLip: [1348.3, -800.3],                          // the broadest waterfall near home (river 1:-1), from below
+  calmBank: [1005.0, -1715.4], calmMid: [1016.1, -1722.2], calmAlong: [995.2, -1756.3], // the widest calm stretch near home (river 1:-3, 20 m): its bank, its middle, downstream
   hill: [518.3, 261.5], hillTop: [573.5, 284.8],                                        // a long walkable slope east of home
   face: [207.2, 540.1], faceTop: [208.2, 554.1],                                        // the foot of a steep face, and the way up it
 };

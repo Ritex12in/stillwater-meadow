@@ -10,9 +10,9 @@ export default {
   lines: [
     { text: OPENER, shots: [{ commit: NOW, query: Q, hash: '#16', still: 0.5, frame: heart(0.15) }] },
     { text: 'This was my first waterfall. A flat blue ribbon, with white stripes.', shots: [{ commit: FIRST, query: QS, hash: '#15', still: 0.5, frame: belowFall(3.14, 6, -0.05) }] },
-    { text: 'Rivers came in on day ten. Springs in the hills, running down to the lakes, stepping down in falls.', shots: [{ commit: FIRST, query: QS, hash: '#15', still: 0.5, frame: belowFall(3.14 - 0.6, 9, 0.15, 0.5) }] },
+    { text: 'Rivers came in on day ten. Springs in the hills, running down to the lakes, stepping down in falls.', shots: [{ commit: FIRST, query: QS, hash: '#15', still: 0.5, frame: belowFall(3.14 + 0.5, 9, 0.3, 0.3) }] },
     { text: 'Five days later I told the AI: rivers and waterfalls literally need a better look.', shots: [{ commit: FIRST, query: QS, hash: '#15', still: 0.5, frame: belowFall(3.14 + 0.4, 5, 0.0) }] },
-    { text: 'So: white water in ropes, mist rising from the foot, rocks beside it, and a pool.', shots: [{ commit: REDONE, query: QS, hash: '#15', still: 0.5, frame: belowFall(3.14, 6, -0.05, 0.3) }] },
+    { text: 'So: white water in ropes, mist rising from the foot, rocks beside it, and a pool.', shots: [{ commit: REDONE, query: QS, hash: '#15', still: 0.5, frame: belowFall(3.14 + 0.3, 11, 0.25, 0.3) }] },
     { text: 'Then I asked it how a waterfall should look, and to build exactly that. Three falls, one pool, wet rock with moss.', shots: [{ commit: HEART, query: QS, hash: '#16', still: 0.5, frame: heart(0.2) }] },
     { text: 'And now, at night, they glow.', shots: [{ commit: NOW, query: Q, hash: '#22.5', still: 0.5, frame: heart(-0.15) }], pad: 0.4 },
     { text: 'Six days, from a ribbon to this.', shots: [{ commit: NOW, query: Q, hash: '#22.5', still: 0.4, tail: 3.2, frame: heart(0.2, 9) }], pad: 0.3 },

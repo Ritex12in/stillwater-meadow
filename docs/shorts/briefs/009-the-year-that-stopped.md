@@ -27,14 +27,14 @@ The shots are in `tools/shorts/shorts/009-the-year-that-stopped.mjs` (each one's
 | 1 | I'm building a whole game with AI. I haven't written a single line of code. | the opener | today |
 | 2 | In winter, my cherry blossom valley was nothing but bare trees in the snow. |  | `932d97a` |
 | 3 | The game had a whole year. Every two real days, a new season. |  | `932d97a` |
-| 4 | Leaves turned, snow came and went, and the lakes froze over. |  | `932d97a` |
+| 4 | Leaves turned, snow came and went, and the lakes froze over. A snowman stood by the home lake, but only in winter. |  | `932d97a` |
 | 5 | But a blossom valley without blossom has lost its point. So I said: remove the seasons. Each place keeps its own. |  | `932d97a` |
 | 6 | Now cold country is always winter, |  | today |
 | 7 | the valley is always in blossom, |  | today |
 | 8 | and everywhere else, it is summer. |  | today |
 | 9 | Where you are decides the season. Not the date. |  | today |
 
-Words: 107, with the end card.
+Words: 118, with the end card.
 
 ## Claims check
 

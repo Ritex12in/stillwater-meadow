@@ -26,14 +26,15 @@ The shots are in `tools/shorts/shorts/011-one-number.mjs` (each one's version, p
 |---|---|---|---|
 | 1 | I'm building a whole game with AI. I haven't written a single line of code. | the opener | today |
 | 2 | Type any word, and you get a world nobody has ever seen. |  | today |
-| 3 | Every world in my game grows from one number, called a seed. |  | today |
+| 3 | Every world in my game grows from one number, called a seed. Any word you type becomes that number. |  | today |
 | 4 | The same seed always grows the same land. The same hills, the same rivers, the same coasts. |  | today |
 | 5 | A different word, a different world. This one is moon. |  | today |
 | 6 | This one is pizza. |  | today |
-| 7 | And no world has an edge. It keeps growing as you walk. |  | today |
-| 8 | Your own name is a world, too. |  | today |
+| 7 | Every world has its own lakes, rivers, continents and harbours, and its own places to find. |  | today |
+| 8 | And no world has an edge. It keeps growing as you walk. |  | today |
+| 9 | Your own name is a world, too. |  | today |
 
-Words: 95, with the end card.
+Words: 118, with the end card.
 
 ## Claims check
 
@@ -43,8 +44,9 @@ Words: 95, with the end card.
 | 2 | Any word gives a world nobody has seen. | Yes: any text is a seed. "Nobody has ever seen" holds for a new word; loosely said. |
 | 3 | One number, called a seed. | Yes. |
 | 4 | The same seed, the same land. | Yes: the test "one seed, one world". |
-| 7 | No edge; it grows as you walk. | Yes. |
-| 8 | Your name is a world. | Yes: any text. |
+| 7 | Each world has its own lakes, rivers, continents, harbours and places. | Yes: all from the seed. |
+| 8 | No edge; it grows as you walk. | Yes. |
+| 9 | Your name is a world. | Yes: any text. |
 
 ## Sound
 

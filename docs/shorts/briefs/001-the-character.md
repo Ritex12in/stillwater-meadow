@@ -36,12 +36,12 @@ Rewritten 2026-11-28 to 40 to 60 seconds: the opener, the hook, then the story i
 | 4 | Day two, he was sculpted, all in code. | The first sculpted child, close. | `c9b7c6f` (14 Nov) |
 | 5 | But he didn't feel like mine. So I drew him on paper, and described what I saw. | The first version of 22 November, the camera closing in. | `e469097` (22 Nov) |
 | 6 | Round head. No, oval. Bigger hair. Spikes. With a curve. | Five real versions, one per phrase, same pose and camera. | `20fcba4`, `9d2b54f`, `36e98f0`, `da8f185`, `d9e1567` (22 Nov) |
-| 7 | About twenty five tries in one day, and not one modelling program. | The flame-spiked version, the camera going round him. | `d9e1567` |
+| 7 | About twenty five tries in one day, and not one modelling program. Just words, and code. | The flame-spiked version, the camera going round him. | `d9e1567` |
 | 8 | Then his hair got springs, so it bounces when he lands. | He jumps and lands; the hair bounces. | today |
 | 9 | Now he rolls out of long falls, and he glides. | A 14 m fall and the roll; then a drop and the glider opening. | today |
 | 10 | I describe him. The AI writes the code. | Wide: him by the lake at dusk; the end card. | today |
 
-Words: 115, with the end card. About 50 s at the voice's pace.
+Words: 119, with the end card. About 50 s at the voice's pace.
 
 ## Claims check
 

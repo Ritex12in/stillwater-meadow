@@ -28,12 +28,12 @@ The shots are in `tools/shorts/shorts/008-into-the-hill.mjs` (each one's version
 | 2 | At ten times his speed, he ran straight into the hill. |  | `fab26a5` |
 | 3 | The game has commands for testing. I typed speed ten, and ran up a slope. |  | `fab26a5` |
 | 4 | He sank into the ground as he climbed, and only came up again when he stopped. |  | `fab26a5` |
-| 5 | His height chased the ground at a fixed rate. Go fast enough, and it fell behind. |  | `fab26a5` |
+| 5 | His height chased the ground at a fixed rate. Go fast enough, and it fell behind, by most of a metre. |  | `fab26a5` |
 | 6 | The first fix made it keep up. Uphill was right. Downhill, he floated. |  | `4a5d09c`, `4a5d09c` |
 | 7 | So now he stays within three centimetres of any slope, either way. |  | `0e2f0c4`, `0e2f0c4` |
-| 8 | And a test now runs that hill every time, so the bug cannot come back. |  | today |
+| 8 | And now a test runs up and down that hill at speed ten, every time, so the bug cannot come back. |  | today |
 
-Words: 119, with the end card.
+Words: 130, with the end card.
 
 ## Claims check
 

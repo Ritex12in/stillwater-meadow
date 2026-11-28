@@ -16,7 +16,7 @@ On day one the mountains were a ridge painted round the one valley (`620f25a`). 
 
 ## The hook
 
-The painted ridge of day one. "These mountains were a painting. You could never walk to them."
+The painted ridge of day one. "These mountains used to be just a painting. You could never walk to them, however far you went."
 
 ## The script
 
@@ -25,15 +25,15 @@ The shots are in `tools/shorts/shorts/012-the-mountains.mjs` (each one's version
 | # | Line (voice and caption) | Note | Filmed from |
 |---|---|---|---|
 | 1 | I'm building a whole game with AI. I haven't written a single line of code. | the opener | today |
-| 2 | These mountains were a painting. You could never walk to them. |  | `620f25a` |
+| 2 | These mountains used to be just a painting. You could never walk to them, however far you went. |  | `620f25a` |
 | 3 | On day one, they were a ridge drawn round a single valley. |  | `620f25a` |
 | 4 | That evening they got pointed peaks, snow, and a forest in front. Still out of reach. |  | `df8bfa5` |
 | 5 | A week later the land lost its edge, and the mountains became real ground you could walk up. |  | `1dbed87` |
-| 6 | Then they were worn by water, given a treeline, and snow on the faces turned away from the sun. |  | today |
-| 7 | Now you can climb them, and glide off the top. |  | today |
+| 6 | Then they were worn by water, given a treeline, snow on the faces turned away from the sun, and rocks heaped at the foot of every cliff. |  | today |
+| 7 | Now you can climb all the way up, and glide off the top. |  | today |
 | 8 | From a painting, to somewhere you can stand. |  | today |
 
-Words: 115, with the end card.
+Words: 133, with the end card.
 
 ## Claims check
 

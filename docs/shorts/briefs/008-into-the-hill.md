@@ -1,6 +1,6 @@
 # 008. Into the hill
 
-- **Status:** filming: written and made on 2026-11-28 at the owner's word ("write 10 more short scripts and make videos"; the ideas and scripts are Claude's)
+- **Status:** review: filmed on 2026-11-28 (42 s), waiting for the owner. The video: e:/Games/_assets/shorts/008-into-the-hill/008-into-the-hill.mp4. Not posted. (Before: filming: written and made on 2026-11-28 at the owner's word ("write 10 more short scripts and make videos"; the ideas and scripts are Claude's))
 - **Idea:** B6 (new) in [IDEAS.md](../IDEAS.md)
 - **Length:** about 52 seconds (set by the voice when made)
 - **Shows only what is live on the site?** yes, from the publish of 2026-11-28

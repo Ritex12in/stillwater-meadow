@@ -59,5 +59,6 @@ Story first, then a hook, then the video ([ADR 0003](adr/0003-story-then-hook-th
 ## Status
 
 The pipeline is set up on paper (2026-11-27). Two tools exist (2026-11-28): one that runs and opens any
-past version of the game, and a test of the tall frame with its safe areas. The maker is built and three shorts are made (2026-11-28), waiting for
-the owner's review: see [PLAN.md](PLAN.md).
+past version of the game, and a test of the tall frame with its safe areas. The maker is built. Thirteen shorts are made (2026-11-28), all 40 to 60 seconds with the opener first
+([ADR 0013](adr/0013-ai-said-first-then-hook-then-story-40-to-60-seconds.md)), waiting for the owner's review;
+none is posted. The videos are in e:/Games/_assets/shorts/<id>-<name>/. See [PLAN.md](PLAN.md).

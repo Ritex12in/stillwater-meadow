@@ -1,6 +1,6 @@
 # 013. Grey falls at night
 
-- **Status:** filming: written and made on 2026-11-28 at the owner's word ("write 10 more short scripts and make videos"; the ideas and scripts are Claude's)
+- **Status:** review: filmed on 2026-11-28 (43.5 s), waiting for the owner. The video: e:/Games/_assets/shorts/013-grey-falls-at-night/013-grey-falls-at-night.mp4. Not posted. (Before: filming: written and made on 2026-11-28 at the owner's word ("write 10 more short scripts and make videos"; the ideas and scripts are Claude's))
 - **Idea:** B7 (new) in [IDEAS.md](../IDEAS.md)
 - **Length:** about 47 seconds (set by the voice when made)
 - **Shows only what is live on the site?** yes, from the publish of 2026-11-28

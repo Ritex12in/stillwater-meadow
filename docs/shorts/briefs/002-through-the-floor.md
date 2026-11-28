@@ -1,6 +1,6 @@
 # 002. Through the floor
 
-- **Status:** re-making: rewritten on 2026-11-28 to 40 to 60 seconds, the opener first ([ADR 0013](../adr/0013-ai-said-first-then-hook-then-story-40-to-60-seconds.md)), at the owner's word ("too short and missing some points"); the earlier cut waits to be replaced
+- **Status:** review: filmed on 2026-11-28 (45.4 s), waiting for the owner. The video: e:/Games/_assets/shorts/002-through-the-floor/002-through-the-floor.mp4. Not posted. (Before: re-making: rewritten on 2026-11-28 to 40 to 60 seconds, the opener first ([ADR 0013](../adr/0013-ai-said-first-then-hook-then-story-40-to-60-seconds.md)), at the owner's word ("too short and missing some points"); the earlier cut waits to be replaced)
 - **Idea:** B3 in [IDEAS.md](../IDEAS.md)
 - **Length:** about 55 seconds (to be set by the voice when made)
 - **Shows only what is live on the site?** yes (the fix is live; the bug is shown as it was)

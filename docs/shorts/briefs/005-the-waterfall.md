@@ -1,6 +1,6 @@
 # 005. The waterfall
 
-- **Status:** filming: written and made on 2026-11-28 at the owner's word ("write 10 more short scripts and make videos"; the ideas and scripts are Claude's)
+- **Status:** review: filmed on 2026-11-28 (41.2 s), waiting for the owner. The video: e:/Games/_assets/shorts/005-the-waterfall/005-the-waterfall.mp4. Not posted. (Before: filming: written and made on 2026-11-28 at the owner's word ("write 10 more short scripts and make videos"; the ideas and scripts are Claude's))
 - **Idea:** A3 in [IDEAS.md](../IDEAS.md)
 - **Length:** about 51 seconds (set by the voice when made)
 - **Shows only what is live on the site?** yes, from the publish of 2026-11-28

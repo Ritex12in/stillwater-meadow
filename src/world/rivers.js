@@ -198,6 +198,7 @@ function stonesFor(r) {
       // calm and quick water: a stone on the bank now and then; in quick water more of them, some in the stream
       const quick = Math.min(1, Math.max(0, drop / len) * 6);
       if (roll() < 0.3 + quick * 0.5) { const side = roll() < 0.5 ? -1 : 1, t = roll(); put(r.x[i] + dx * t + nx * side * (hw + 0.15 + roll() * 0.5), r.lv[i] - drop * t - 0.12, r.z[i] + dz * t + nz * side * (hw + 0.15 + roll() * 0.5), 0.16 + roll() * 0.3); }
+      if (r.heart && i >= r.n - 4 && r.w[i] >= 9) for (let k = 0; k < 4; k++) { const side = k % 2 ? -1 : 1, t = roll(), s = 0.9 + roll() * 1.1, off = hw + 0.3 + roll() * 1.2; put(r.x[i] + dx * t + nx * side * off, r.lv[i] + 0.15, r.z[i] + dz * t + nz * side * off, s, 0.8); } // (great boulders round the pond at its end)
       if (r.heart && r.lv[i] < r.lv[0] - 5 && r.w[i] < 12) { // (a heart's stream, below its pool: boulders along both banks and stones in the water)
         const clear = (x, z) => !(r.bridges || []).some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < 49);
         for (let k = 0; k < 5; k++) { const side = k % 2 ? -1 : 1, t = roll(), s = 0.5 + roll() * roll() * 1.7, off = hw + 0.1 + roll() * 1.3, x = r.x[i] + dx * t + nx * side * off, z = r.z[i] + dz * t + nz * side * off; if (clear(x, z)) put(x, r.lv[i] - drop * t + 0.05, z, s, 0.85); }

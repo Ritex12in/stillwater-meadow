@@ -482,6 +482,9 @@ function groundDetail(mat, textured) {
           float gv = smoothstep(0.25, 0.8, vGrove);
           float gl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(gl), 0.6) * vec3(0.63, 0.59, 0.57) + vec3(0.045, 0.02, 0.045), gv * 0.8); // (moss in shadow, toward mauve: the picture's ground is 473a3d, not olive)
+          // (and moss in the light: patches of yellow-green over it, as the banks and the path's edges are in the owner's picture)
+          float mossy = smoothstep(0.4, 0.62, gNoise(vGround.xz * 0.06 + 3.0) * 0.6 + gNoise(vGround.xz * 0.27 + 11.0) * 0.4);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.47, 0.15) * (0.8 + 0.4 * gNoise(vGround.xz * 1.3)), gv * mossy * 0.62 * (1.0 - smoothstep(0.05, 0.4, vSheer)));
           // petals: painted on the ground as the grass is (the picture above, laid twice at two sizes and turns so it is not seen to repeat),
           // fewer of them where few have drifted. The picture's own smaller copies do the work of distance: no flicker, and nothing here reads the camera.
           float drift = smoothstep(0.3, 0.72, gNoise(vGround.xz * 0.09 + 7.0) * 0.6 + gNoise(vGround.xz * 0.37 + 2.0) * 0.5);

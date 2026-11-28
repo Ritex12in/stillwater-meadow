@@ -277,6 +277,8 @@ function applySky() {
   if (world.wild && world.wildOn !== wildOn) { world.wildOn = wildOn; world.wild.forEach((h) => { h.visible = wildOn; }); }
   groundU.autumn.value += ((seasonState.leavesHere === 'autumn' ? 1 : 0) - groundU.autumn.value) * 0.02; // leaves gather and melt away slowly
   scene.fog.color.copy(cur.horizon);
+  // (in a blossom grove the distance is violet against the pink sky: the far cliffs and the peak of the owner's picture, `#8780b8`)
+  { const g = smooth(0.15, 0.7, groveAir); if (g > 0.002) { airC.set('#8f86c8'); scene.fog.color.lerp(airC.multiplyScalar(Math.min(1.7, lumOf(scene.fog.color) * 0.92 / lumOf(airC))), 0.6 * g); } }
   scene.fog.near = cur.fogNear; scene.fog.far = cur.fogFar;
   waterU.fogColor.value.copy(cur.horizon);
   waterU.fogGlow.value.copy(cur.glow); waterU.fogSun.value.copy(sunDir);

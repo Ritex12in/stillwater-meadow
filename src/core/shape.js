@@ -553,8 +553,9 @@ export function height(x, z) {
 }
 /** The height, but for the rivers (see height()). */
 function heightBeforeRivers(x, z) {
-  const h = rawHeight(x, z);
+  let h = rawHeight(x, z);
   if (shaped) return h;
+  if (sitesReady) h += peakRise(x, z); // (the snow peak behind a grove's heart)
   const s = shrineSiteAt(x, z, PAD_OUT);
   if (s) return h + (s.y - h) * (1 - smooth(PAD_FLAT, PAD_OUT, Math.hypot(x - s.x, z - s.z)));
   if (sitesReady) { const ht = heartAt(x, z); if (ht) return heartRise(ht, x, z, h); }
@@ -1111,9 +1112,54 @@ export function gladeAt(x, z) {
   // (a lane 15 m either side of the line from the view to the fall, a little way on behind the view; the trees stand to its sides and frame it)
   const L = heartLayout(s), ax = L.fall.x, az = L.fall.z, bx = L.view.x + (L.view.x - ax) * 0.45, bz = L.view.z + (L.view.z - az) * 0.45, ux = bx - ax, uz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz)));
   if ((x - ax - ux * t) ** 2 + (z - az - uz * t) ** 2 < 225) return true;
-  // (and a lane down the stream to the seat of the view, 10 m either side; nothing within 10 m of the great cherry there)
+  // (and a lane down the stream to the seat of the view; nothing within 10 m of the great cherry there)
   const Q = heartSeat(s), ex = Q.seat.x + Q.ux * 6, ez = Q.seat.z + Q.uz * 6, vx = ex - ax, vz = ez - az, t2 = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));
-  return (x - ax - vx * t2) ** 2 + (z - az - vz * t2) ** 2 < 100 || (x - Q.cherry.x) ** 2 + (z - Q.cherry.z) ** 2 < 100;
+  const half = 10 + 17 * (1 - t2) * smooth(0, 0.25, t2 + 0.25); // (a funnel: 10 m either side at the seat, opening to 27 m before the cliff, so the whole face, its pagodas and the peak behind show from there)
+  return (x - ax - vx * t2) ** 2 + (z - az - vz * t2) ** 2 < half * half || (x - Q.cherry.x) ** 2 + (z - Q.cherry.z) ** 2 < 100;
+}
+/**
+ * The snow peak behind a grove's heart (the owner's picture of the valley: one cone over the falls,
+ * the sun by it): land raised into a cone straight behind the falls as the seat of the view sees
+ * them. Real ground: you can climb it; it is high enough to be bare rock and snow. A heart has one
+ * only where no sea, shrine, other heart or home lies under it, and no lake near its top. Like a heart it is settled
+ * from the land as it was (rawHeight), and asks after no other kind of place.
+ */
+export const PEAK = { back: 620, radius: 520, height: 420 }; // (at 240 m high it did not show over the cliff and its trees from the seat of the view)
+export function peakOf(s) {
+  if (s.peak !== undefined) return s.peak;
+  s.peak = null;
+  // (straight behind the falls if the land allows; else a little to one side, or nearer, or farther)
+  for (const [da, back] of [[0, PEAK.back], [0.22, PEAK.back], [-0.22, PEAK.back], [0, PEAK.back + 150], [0.2, PEAK.back + 150], [-0.2, PEAK.back + 150], [0.42, PEAK.back], [-0.42, PEAK.back]]) { const p = peakTry(s, s.th + s.side * 0.5 + da, back); if (p) return (s.peak = p); }
+  return null;
+}
+function peakTry(s, a, back) {
+  const x = s.x - Math.cos(a) * back, z = s.z - Math.sin(a) * back, R = PEAK.radius;
+  // (lakes are everywhere: one may lie on its flank, in a hollow of its own, but its own ground not within 75 m of the top)
+  const lakes = lakesNear(x, z, R + 60).map((L) => ({ x: L.x, z: L.z, r: (L.rmax || L.R0 * 1.4) * (L.bowl || 1.6) + 12 }));
+  if (Math.hypot(x - HOME.x, z - HOME.z) < R + 500 || lakes.some((L) => Math.hypot(L.x - x, L.z - z) < L.r + 75) || shrineSitesNear(x, z, R + 60).length) return null;
+  for (let k = 0; k < 24; k++) { const b = k * 2.4, d = R * Math.sqrt((k + 0.5) / 24), px = x + Math.cos(b) * d, pz = z + Math.sin(b) * d; if (rawHeight(px, pz) < 2) return null; }
+  const K = SITE_KINDS.heart, cx = Math.floor(x / K.cell), cz = Math.floor(z / K.cell);
+  for (let j = cz - 1; j <= cz + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) { const o = siteOfCell('heart', i, j); if (o && o !== s && Math.hypot(o.x - x, o.z - z) < R + HEART.reach + 20) return null; }
+  return { x, z, lakes };
+}
+let peakCell = null;
+/** How much the peaks behind the hearts about raise a spot (m). */
+function peakRise(x, z) {
+  const K = SITE_KINDS.heart, cx = Math.floor(x / K.cell), cz = Math.floor(z / K.cell);
+  if (!peakCell || peakCell.cx !== cx || peakCell.cz !== cz) {
+    const list = [];
+    for (let j = cz - 2; j <= cz + 2; j++) for (let i = cx - 2; i <= cx + 2; i++) { const s = siteOfCell('heart', i, j), p = s && peakOf(s); if (p) list.push(p); } // (a peak may stand 770 m behind its heart and reach 520 m: two squares off)
+    peakCell = { cx, cz, list };
+  }
+  let add = 0;
+  for (const p of peakCell.list) {
+    const d = Math.hypot(x - p.x, z - p.z); if (d >= PEAK.radius) continue;
+    const t = d / PEAK.radius; // (a cone with a sharp top and a long foot, its flanks ridged)
+    let k = PEAK.height * (1 - t) ** 1.7 * (0.8 + 0.4 * fbm(x * 0.011 + 5.3, z * 0.011 - 3.1) * smooth(0, 0.25, t)) * smooth(1, 0.8, t);
+    for (const L of p.lakes) k *= smooth(L.r, L.r + 90, Math.hypot(x - L.x, z - L.z)); // (down to a lake's own ground round it)
+    add = Math.max(add, k);
+  }
+  return add;
 }
 let lastHeart = null;
 /** The heart whose terrace reaches a spot (or comes within `pad` metres of it), or null. */
@@ -1167,7 +1213,8 @@ function siteOfCell(kind, cx, cz) {
     for (let k = 0; k < K.tries; k++) {
       const x = (cx + 0.25 + R() * 0.5) * K.cell, z = (cz + 0.25 + R() * 0.5) * K.cell, turn = R(), variant = R();
       if (Math.hypot(x - HOME.x, z - HOME.z) < 600 || Math.hypot(x - home.x, z - home.z) < 120) continue;
-      if (kind !== 'heart' && heartNear(x, z, (K.cone || K.out || 0) + 14)) continue; // (nothing else on a heart's terrace: its own pagodas stand there. A heart asks after no other kind, so the two never chase each other.)
+      if (kind !== 'heart' && heartNear(x, z, (K.cone || K.out || 0) + 14)) continue;
+      if (kind !== 'heart' && kind !== 'cairn' && peakRise(x, z) > 0) continue; // (nor on the peak behind one, but a summit's cairn) // (nothing else on a heart's terrace: its own pagodas stand there. A heart asks after no other kind, so the two never chase each other.)
       const h = rawHeight(x, z);
       if (!K.ship && h < 1 && seaAt(x, z) > 0) continue; // (nothing but ships out at sea)
       if (K.sink && h - K.sink < 1.5) continue; // (a sunk basin stays above the water)

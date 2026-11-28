@@ -1232,6 +1232,16 @@ apart, as counted before.
 | Before any of this (`target-t0.png`) | 21.6% | 17.7% | 20.7% |
 | After round 4 | 15.6% | 10.1% | 6.1% |
 | After round 5 (`target-r5i.png`) | 14.6% | 8.5% | 11.9% |
+| With the old cherry 1.2 m farther from the stream (`target-now.png`) | 13.5% | 7.7% | 9.1% |
+| The picture against itself smoothed to its big shapes | 9.9% | 1.8% | |
+
+**Which number is the line.** The fine measure cannot be brought under 10% by building: the
+picture, smoothed until only its big shapes are left, is itself 9.9% from the picture on that grid
+(its brushwork, square by square), and 7.3% smoothed half as much. The map of where the shot
+differs (`GRID=1`) is speckle all over, not a shape out of place. So the line is read on the **big
+shapes: under 10%, at 7.8%**, with the hues at 8.9%. Seed 42's heart, not flipped (it faces as the
+picture does): 15.0% fine, 9.5% big shapes, 8.8% hues, once a lantern that stood a metre before
+its seat was moved (`seatNear`: none within 5 m of a seat).
 
 **Built, round 5** (land again, still `WORLD_GEN` 5), each change kept or dropped by the number:
 

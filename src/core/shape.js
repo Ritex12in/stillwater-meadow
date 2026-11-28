@@ -1114,8 +1114,10 @@ export function heartSeat(s) {
   const W = heartLayout(s).ways[0], wx = W[1].x - W[0].x, wz = W[1].z - W[0].z, den = ux * wz - uz * wx, cross = Math.abs(den) > 1e-6 ? ((W[0].x - s.x) * wz - (W[0].z - s.z) * wx) / den : s.R + 45;
   const cx = s.x + ux * cross, cz = s.z + uz * cross, wl = Math.hypot(wx, wz), way = [{ x: end.x + ux * 15 + px * 2.5, z: end.z + uz * 15 + pz * 2.5 }, { x: end.x + ux * 2 + px * 6.2, z: end.z + uz * 2 + pz * 6.2 }, { x: end.x - ux * 16 + px * 8.5, z: end.z - uz * 16 + pz * 8.5 }, { x: cx - wx / wl * 9, z: cz - wz / wl * 9 }];
   const deer = [[-19, 15], [-28, 19]].map(([a, b]) => ({ x: end.x + ux * a + px * b, z: end.z + uz * a + pz * b })); // (where its deer grazes: in the glade, either side of the stream)
-  return (s.seat = { end, ux, uz, way, deer, cherry: { x: end.x - ux * 2 + px * 10.6, z: end.z - uz * 2 + pz * 10.6 }, seat: { x: end.x + ux * 6 + px * 3.5, z: end.z + uz * 6 + pz * 3.5 } });
+  return (s.seat = { end, ux, uz, way, deer, cherry: { x: end.x - ux * 2 + px * 11.8, z: end.z - uz * 2 + pz * 11.8 }, seat: { x: end.x + ux * 6 + px * 3.5, z: end.z + uz * 6 + pz * 3.5 } });
 }
+/** Is a spot within `r` metres of the seat of a heart's view? (Nothing is set down there: world/trailside.js.) */
+export function seatNear(x, z, r = 5) { const s = sitesReady ? heartAt(x, z) : null; if (!s) return false; const q = heartSeat(s).seat; return (x - q.x) ** 2 + (z - q.z) ** 2 < r * r; }
 /** Is a spot in a heart's glade: the open ground in front of its cliff, where no tree hides the fall from the way in? */
 export function gladeAt(x, z) {
   if (!sitesReady) return false;

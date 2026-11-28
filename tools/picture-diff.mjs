@@ -4,7 +4,7 @@
 // as a share of the most it could be (0% the same, 100% black against white). Also the same on a
 // coarser grid (8 x 5: the big shapes only) and the hues' shares apart (tools/hue-count.mjs's bins).
 //   node tools/picture-diff.mjs <picture> [<picture> ...]      MIRROR=1 flips ours left to right first
-//   REF=<picture> to compare against another. GRID=1 also writes <picture>-grid.png: the two grids, side by side.
+//   REF=<picture> to compare against another. GRID=1 also writes <picture>-grid.png: the two grids side by side, and where they differ.
 import { chromium } from 'playwright';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -21,7 +21,10 @@ for (const f of process.argv.slice(2)) {
     const hues = (im) => { const d = cells(im, 320, 180, false).d, bins = [0, 0, 0, 0, 0, 0, 0]; for (let i = 0; i < d.length; i += 4) { const R = d[i] / 255, G = d[i + 1] / 255, Bl = d[i + 2] / 255, v = Math.max(R, G, Bl), m = Math.min(R, G, Bl), s = v ? (v - m) / v : 0; let hue = 0; if (v > m) { hue = v === R ? ((G - Bl) / (v - m)) % 6 : v === G ? (Bl - R) / (v - m) + 2 : (R - G) / (v - m) + 4; hue = (hue * 60 + 360) % 360; } bins[s < 0.12 || v < 0.15 ? 6 : hue >= 285 && hue < 350 ? 0 : hue >= 350 || hue < 40 ? 1 : hue < 70 ? 2 : hue < 170 ? 3 : hue < 250 ? 4 : 5]++; } return bins.map((q) => q / (320 * 180)); };
     const ha = hues(A), hb = hues(B); let hd = 0; for (let i = 0; i < 7; i++) hd += Math.abs(ha[i] - hb[i]);
     let png = null;
-    if (grid) { const c = Object.assign(document.createElement('canvas'), { width: 1280, height: 360 }), g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(cells(A, 32, 18, false).c, 0, 0, 640, 360); g.drawImage(cells(B, 32, 18, mirror).c, 640, 0, 640, 360); png = c.toDataURL('image/png'); }
+    if (grid) { const c = Object.assign(document.createElement('canvas'), { width: 1920, height: 360 }), g = c.getContext('2d'); g.imageSmoothingEnabled = false; const ca = cells(A, 32, 18, false), cb = cells(B, 32, 18, mirror); g.drawImage(ca.c, 0, 0, 640, 360); g.drawImage(cb.c, 640, 0, 640, 360);
+      // (and a third: where they differ, white the most: a square's difference three times over)
+      for (let i = 0; i < 32 * 18; i++) { const e = (Math.abs(ca.d[i * 4] - cb.d[i * 4]) + Math.abs(ca.d[i * 4 + 1] - cb.d[i * 4 + 1]) + Math.abs(ca.d[i * 4 + 2] - cb.d[i * 4 + 2])) / 3; g.fillStyle = `rgb(${Math.min(255, e * 3)},${Math.min(255, e * 3)},${Math.min(255, e * 3)})`; g.fillRect(1280 + (i % 32) * 20, Math.floor(i / 32) * 20, 20, 20); }
+      png = c.toDataURL('image/png'); }
     return { fine: diff(32, 18), coarse: diff(8, 5), hue: hd / 2, png };
   }, [data(REF), data(f), !!process.env.MIRROR, !!process.env.GRID]);
   if (r.png) writeFileSync(f.replace(/\.png$/, '-grid.png'), Buffer.from(r.png.split(',')[1], 'base64'));

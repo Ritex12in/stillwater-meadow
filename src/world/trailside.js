@@ -7,7 +7,7 @@
 // the camera and refilled when you have moved a way. You can walk through them: they block nothing.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
-import { trailsNear, trailPoint, groveAt, heightAt, walkable, lakeAt, riverNear, siteAt } from '../core/shape.js';
+import { trailsNear, trailPoint, groveAt, heightAt, walkable, lakeAt, riverNear, siteAt, seatNear } from '../core/shape.js';
 import { std, mergeGeos } from '../core/materials.js';
 import { hash } from '../core/math.js';
 
@@ -40,7 +40,7 @@ export function lanternSpots(x, z, r = REACH) {
       // beside the trail, square to the way it runs just there
       const q = trailPoint(s, Math.min(1, t + 2 / s.len)), dx = q.x - p.x, dz = q.z - p.z, dl = Math.hypot(dx, dz) || 1;
       const lx = p.x - (dz / dl) * OFF * side, lz = p.z + (dx / dl) * OFF * side;
-      if (groveAt(lx, lz) < 0.5 || !walkable(lx, lz) || lakeAt(lx, lz).t(lx, lz) < 1.5 || wet(lx, lz) || siteAt(lx, lz, -1)) continue;
+      if (groveAt(lx, lz) < 0.5 || !walkable(lx, lz) || lakeAt(lx, lz).t(lx, lz) < 1.5 || wet(lx, lz) || seatNear(lx, lz) || siteAt(lx, lz, -1)) continue; // (nor before the seat of a heart's view: in seed 42 one stood a metre in front of it)
       out.push({ x: lx, z: lz, ry: Math.atan2(dx, dz), s: (s.inner ? 1.25 : 0.92) + 0.2 * hash(Math.round(lx * 3), Math.round(lz * 3)) });
     }
   }

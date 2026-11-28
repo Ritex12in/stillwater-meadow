@@ -15,7 +15,8 @@ export default {
     { text: 'This was my grove before. Mostly green, with a few pink trees.', shots: [{ commit: BEFORE, query: QS, hash: '#17', still: 0.5, frame: door(0.1) }] },
     { text: 'It counted the colours first. The picture was a third pink, and almost no green. My grove was mostly green.', hi: ['pink,', 'green.'],
       show: [{ kind: 'chips', items: ['the picture: ⅓ pink', 'my grove: mostly green'], at: 'picture', gap: 1.6 }],
-      shots: [{ commit: BEFORE, query: QS, hash: '#17', still: 0.5, frame: door(-0.3, 9, 0.1) }] },
+      shots: [{ commit: BEFORE, query: QS, hash: '#17', still: 0.5, frame: door(-0.15, 7, 0.08) }] },
+      // (from 9 m back and turned 0.3, the camera sat inside a tree for the shot's first three seconds)
     { text: 'So, colour first. Pink blossom, petals lying on the ground, and a pink haze in the air.', hi: ['colour', 'haze'],
       shots: [{ commit: COLOUR, query: QS, hash: '#17', still: 0.5, frame: door(0.2) }] },
     { text: 'Then stone lanterns along the paths, lit at dusk.', hi: ['lanterns'],

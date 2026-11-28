@@ -147,7 +147,12 @@ async function filmWeb(s, dir) {
     const p = await ctx.newPage();
     await p.goto(s.web.url, { waitUntil: 'networkidle', timeout: 90000 }).catch(() => {});
     await p.waitForTimeout(2500);
-    await p.screenshot({ path: png, fullPage: true });
+    // (only the top 16,000 px of a long page: shape.js whole came out 91,205 px tall, and the video of it was blank)
+    // (and a window as tall as the picture: in a 768 px window GitHub draws only the first 120 lines of a file, the rest came out blank)
+    const h = await p.evaluate(() => document.documentElement.scrollHeight);
+    await p.setViewportSize({ width: 432, height: Math.min(h, 16000) });
+    await p.waitForTimeout(2500);
+    await p.screenshot({ path: png, fullPage: true, clip: { x: 0, y: 0, width: 432, height: Math.min(h, 16000) } });
     await ctx.close();
   }
   const D = s.dur.toFixed(3), A = s.web.from || 0, B = s.web.to === undefined ? 0.3 : s.web.to, x = `min(t/${D}\\,1)`;
@@ -215,7 +220,7 @@ await lp.setContent(`<!doctype html><link rel="preconnect" href="https://fonts.g
 .value .l,.pair .l{margin-top:14px;font:800 44px/1.1 Manrope,sans-serif;-webkit-text-stroke:7px rgba(0,0,0,.9);paint-order:stroke fill}
 .pair .row{display:flex;justify-content:center;align-items:center;gap:26px;font:900 116px/1 Montserrat,sans-serif;-webkit-text-stroke:11px rgba(0,0,0,.9);paint-order:stroke fill}
 .pair .b{color:#cfd6de}.pair .a{color:#ffd84a}.pair .arrow{font-size:80px}
-.chip{position:absolute;padding:20px 34px;border-radius:999px;background:rgba(255,255,255,.93);color:#14181e;font:900 62px/1 Montserrat,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);transform:translateX(-50%)}
+.chip{position:absolute;white-space:nowrap;padding:18px 32px;border-radius:999px;background:rgba(255,255,255,.93);color:#14181e;font:900 54px/1 Montserrat,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);transform:translateX(-50%)}
 .chat{display:inline-block;max-width:860px;text-align:left;padding:26px 32px;border-radius:30px;background:rgba(255,255,255,.96);color:#14181e;box-shadow:0 12px 34px rgba(0,0,0,.35)}
 .chat .who{font:800 28px/1 Manrope,sans-serif;color:#6b7684;letter-spacing:.06em;margin-bottom:12px}.chat .who i{display:inline-block;width:14px;height:14px;border-radius:50%;background:#34c759;margin-right:10px}
 .chat .tx{font:700 46px/1.2 Manrope,sans-serif}
@@ -236,10 +241,13 @@ await lp.evaluate((TL) => {
     const lv = TL.lives.find((x) => on(x, t)); if (lv) { const v = lv.vals[Math.min(lv.vals.length - 1, lv.f0 + Math.floor((t - lv.from) * TL.fps))]; if (v !== null && v !== undefined) h += `<div class="live">${esc(lv.label)}: <b>${esc(v)}</b></div>`; }
     for (const p of TL.items.filter((x) => on(x, t))) {
       const s = pop(t, p.from);
-      if (p.kind === 'value') h += `<div class="pic value" style="transform:scale(${s})"><div class="v">${esc(p.value)}</div>${p.label ? `<div class="l">${esc(p.label)}</div>` : ''}</div>`;
+      // (a long value shrinks to stay on one line: '2.4 – 5.8 m' at full size broke before its unit)
+      const fit = (v) => `font-size:${Math.min(170, Math.floor(1400 / Math.max(1, String(v).length)))}px`;
+      if (p.kind === 'value') h += `<div class="pic value" style="transform:scale(${s})"><div class="v" style="white-space:nowrap;${fit(p.value)}">${esc(p.value)}</div>${p.label ? `<div class="l">${esc(p.label)}</div>` : ''}</div>`;
       if (p.kind === 'count') { const k = Math.min(1, (t - p.from) / (p.over || 0.9)), e = 1 - (1 - k) ** 3, val = p.start + (p.end - p.start) * e; h += `<div class="pic value" style="transform:scale(${s})"><div class="v">${esc(val.toFixed(p.dec || 0) + (p.unit || ''))}</div>${p.label ? `<div class="l">${esc(p.label)}</div>` : ''}</div>`; }
       if (p.kind === 'pair') { const s2 = pop(t, p.from + 0.45); h += `<div class="pic pair" style="transform:scale(${s})"><div class="row"><span class="b">${esc(p.before)}</span><span class="arrow">→</span><span class="a" style="display:inline-block;transform:scale(${t >= p.from + 0.45 ? s2 : 0})">${esc(p.after)}</span></div>${p.label ? `<div class="l">${esc(p.label)}</div>` : ''}</div>`; }
-      if (p.kind === 'chips') p.items.forEach((it, k) => { const f = p.from + k * (p.gap || 0.35); if (t < f) return; const pos = [[50, 0], [24, 150], [76, 150], [50, 300], [24, 450], [76, 450]][k % 6]; h += `<div class="chip" style="left:${pos[0]}%;top:${560 + pos[1]}px;transform:translateX(-50%) scale(${pop(t, f)})">${esc(it)}</div>`; });
+      // (chips stand in one centred column, each on one line: placed side by side they ran off the frame's edge)
+      if (p.kind === 'chips') p.items.forEach((it, k) => { const f = p.from + k * (p.gap || 0.35); if (t < f) return; h += `<div class="chip" style="left:50%;top:${560 + k * 125}px;transform:translateX(-50%) scale(${pop(t, f)})">${esc(it)}</div>`; });
       if (p.kind === 'chat') h += `<div class="pic" style="transform:scale(${s})"><div class="chat"><div class="who"><i></i>${esc(p.who || 'me, to the AI')}</div><div class="tx">${esc(p.text)}</div></div></div>`;
     }
     const cap = TL.caps.find((x) => on(x, t)); if (cap) h += `<div class="cap" style="transform:scale(${pop(t, cap.from, 0.12)})">${cap.words.map((w) => w.hi ? `<span class="hi">${esc(w.w)}</span>` : esc(w.w)).join(' ')}</div>`;

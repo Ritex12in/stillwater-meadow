@@ -1,8 +1,8 @@
 # 011. One number
 
-- **Status:** review: filmed on 2026-11-28 (40.8 s), waiting for the owner. The video: e:/Games/_assets/shorts/011-one-number/011-one-number.mp4. Not posted. (Before: filming: written and made on 2026-11-28 at the owner's word ("write 10 more short scripts and make videos"; the ideas and scripts are Claude's))
+- **Status:** review: remade on 2026-11-28 to [ADR 0014](../adr/0014-each-short-its-own-hook-a-loop-and-the-numbers-on-screen.md) (42.7 s), at the owner's word ("remake all 13 this way"), waiting for the owner. The video: e:/Games/_assets/shorts/011-one-number/011-one-number.mp4. Not posted. (Before: the cut of 40.8 s, made to [ADR 0013](../adr/0013-ai-said-first-then-hook-then-story-40-to-60-seconds.md), replaced)
 - **Idea:** D1 in [IDEAS.md](../IDEAS.md)
-- **Length:** about 41 seconds (set by the voice when made)
+- **Length:** 42.7 seconds (set by the voice)
 - **Shows only what is live on the site?** yes
 - **Approved by the owner on:** 2026-11-28, by asking for it to be made ([ADR 0012](../adr/0012-asking-for-a-short-is-the-yes-to-film-it.md)); the script itself they have not read
 

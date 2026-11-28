@@ -27,6 +27,6 @@ export default {
       shots: [{ commit: NOW, query: 'seed=1&weather=clear', hash: '#10', still: 0.5, frame: at(`m.travelTo(m.home.x + 2100, m.home.z + 700);`, 3.14 - 0.4, 15, 0.34, 0.9) }] },
     { text: "And the code that grows them is public. I didn't write a line of it. An AI did.", hi: ['public.', 'AI'],
       show: [{ kind: 'value', value: '1,759 lines', label: 'shape.js: the land from a seed', at: 'public.' }],
-      shots: [{ ...GH.code('src/core/shape.js', 0.0, 0.08), tail: 1.4 }] },
+      shots: [{ ...GH.code('src/core/shape.js', 0.0, 0.18), tail: 1.4 }] },
   ],
 };

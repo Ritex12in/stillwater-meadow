@@ -135,19 +135,6 @@ export function updatePlayer(dt, petting) {
     if ((!player.slide.rescue && mag > 0.05) || left < 0.05) { player.slide = null; rescued = false; }
   }
 
-  // on a floating island: walk its flat top, its edge stops you
-  if (player.floor) {
-    const f = player.floor;
-    if (mag > 0.05) {
-      const nx = player.x + dx * speed * dt, nz = player.z + dz * speed * dt;
-      if (Math.hypot(nx - f.x, nz - f.z) < f.r) { player.x = nx; player.z = nz; }
-      player.rot = turnTo(player.rot, Math.atan2(dx, dz), dt * 9);
-    }
-    player.move = damp(player.move, mag > 0.05 ? speed : 0, 8, dt);
-    player.y = damp(player.y, f.y, 14, dt);
-    poseHero(dt);
-    return;
-  }
   // on a frozen lake you skate: you gather speed, and glide on when you let go
   const skating = !player.slide && onIce(player.x, player.z);
   player.skating = skating;

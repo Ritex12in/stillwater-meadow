@@ -138,7 +138,7 @@ const GLYPH = {
   circle: { d: 'M8 3a5 5 0 1 0 0.010 0z', line: true },
   cairn: { d: 'M8 3l5 11H3z' }, volcano: { d: 'M2 14l4-9h4l4 9z' },
   spring: { d: 'M8 2c3 4 4.500 6 4.500 8a4.500 4.500 0 0 1-9 0c0-2 1.500-4 4.500-8z' },
-  grotto: { d: 'M8 2l5 6-5 6-5-6z' }, skyisle: { d: 'M2 6h12l-6 8z' },
+  grotto: { d: 'M8 2l5 6-5 6-5-6z' },
   ship: { d: 'M2 10h12l-2 4H4zM7.500 2v7h1V4l3.500 5H8.500' },
   camp: { d: 'M8 3l6 11H9l-1-4-1 4H2z' },
   waystone: { d: 'M5.500 14l1-11.500h3l1 11.500z' },

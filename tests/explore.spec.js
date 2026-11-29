@@ -1,5 +1,5 @@
 // Exploring: places found and gone back to, postcards, your own camp and lanterns, skating, the
-// floating islands' updraft, the flower journal, the view distance, and the characters.
+// the flower journal, the view distance, and the characters.
 import { test, expect } from './harness.js';
 import { open, step, teleport, press, actions, noErrors } from './helpers.js';
 
@@ -96,24 +96,6 @@ test('skating: on a frozen lake you gather speed and glide on after you let go',
   noErrors(errors);
 });
 
-test('floating islands: the updraft lifts you onto one, you walk its top, its edge stops you, and you glide back down', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&season=summer', '#12');
-  const s = await nearestSite(page, 'skyisle');
-  expect(s, 'floating islands somewhere near').not.toBeNull();
-  await page.evaluate((s) => { const m = window.__meadow; m.travelTo(s.x, s.z); for (let i = 0; i < 40; i++) m.tick(1 / 30); }, s);
-  expect((await actions(page)).map((a) => a.id)).toContain('updraft');
-  await press(page, 'KeyE', 0.5);
-  const up = await page.evaluate(() => ({ y: window.__meadow.player.y, floor: window.__meadow.player.floor }));
-  expect(up.floor, 'on the island').toBeTruthy();
-  expect(up.y - s.y, 'high above the ground').toBeGreaterThan(40);
-  await page.keyboard.down('KeyW'); await step(page, 12); await page.keyboard.up('KeyW');
-  const edge = await page.evaluate(() => { const p = window.__meadow.player; return Math.hypot(p.x - p.floor.x, p.z - p.floor.z) - p.floor.r; });
-  expect(edge, 'the edge stops you').toBeLessThan(0.01);
-  await page.evaluate(() => { const p = window.__meadow.player; p.x = p.floor.x; p.z = p.floor.z; });
-  await press(page, 'KeyE', 0.5);
-  expect(await page.evaluate(() => !window.__meadow.player.floor && Math.abs(window.__meadow.player.y - window.__meadow.geo.height(window.__meadow.player.x, window.__meadow.player.z)) < 1), 'back on the ground').toBe(true);
-  noErrors(errors);
-});
 
 test('the flower journal keeps each kind you pick, and where; the view distance setting draws less land when near', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#11');

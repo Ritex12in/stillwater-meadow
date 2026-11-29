@@ -18,7 +18,7 @@ import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
 import { store, saveSoon } from '../systems/save.js';
 import { toast } from '../ui/hud.js';
-import { placeName, islandTops } from '../world/landmarks.js';
+import { placeName } from '../world/landmarks.js';
 import { track } from './waypoints.js';
 
 const SPAN = 2.9, CHORD = 1.15, NX = 12, NZ = 4;
@@ -125,7 +125,7 @@ export const gliderView = () => { while (!findSpot()); return { has: hasGlider()
 export function initGlider() {
   wing = makeWing(); roll = makeRoll(); makePuffs();
   setMovesWorld({
-    hasGlider, islandTops,
+    hasGlider,
     fx: { puff, wing: (on) => { if (on && !open) openT = 0; open = on; }, splash: (x, z) => puff(x, 0.05, z, 8, '#eef6fb', 2.4) },
     // a long fall without it: where it is said to lie, and the way there
     onFall: () => {

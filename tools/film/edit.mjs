@@ -12,8 +12,8 @@ const FF = execFileSync('python', ['-c', 'import imageio_ffmpeg; print(imageio_f
 const OUT = 'e:/Games/_assets/film' + (SET ? '-' + SET : ''), FPS = 30;
 const ff = (args) => execFileSync(FF, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: 'inherit' });
 // the order on screen (the seasons before the day ends; night after)
-const ORDER = mod.ORDER || ['dawn', 'friends', 'boat', 'rise', 'cascade', 'bridge', 'stones', 'pagoda', 'skyisles', 'ship', 'winter', 'dusk', 'campfire', 'end'];
-const QUICK = new Set(mod.QUICK || ['skyisles', 'ship']); // (cut quickly into these: the montage)
+const ORDER = mod.ORDER || ['dawn', 'friends', 'boat', 'rise', 'cascade', 'bridge', 'stones', 'pagoda', 'ship', 'winter', 'dusk', 'campfire', 'end'];
+const QUICK = new Set(mod.QUICK || ['ship']); // (cut quickly into these: the montage)
 const byName = Object.fromEntries(shots.map((s) => [s.name, s]));
 
 // 1. each shot's frames into a clip, scaled down from the larger frames for clean edges

@@ -11,7 +11,7 @@
 //   slide   Push over the edge of a steep face that drops before you, or land on one, and you slide
 //           down it: A and D steer, Space jumps off it, pushing back into the face takes hold of it.
 //   glide   With the glider (features/glider.js), Space in the air with room below opens it: A and D
-//           turn, W dives, S flares, Space folds it again. An updraft under floating islands lifts you.
+//           turn, W dives, S flares, Space folds it again.
 // Water: you splash, and are back on the shore.
 //
 // All of it is the player's alone: `walkable` and the others' rules are as they were. `player.mode`
@@ -37,7 +37,6 @@ export const MOVES = {
   PUSH: 0.22,       // s you must push into a steep face before you take hold of it or go over its edge
   GLIDE: 7, SINK: 1.5, DIVE: 11.5, DIVE_SINK: 4.6, FLARE: 4.6, FLARE_SINK: 1.0, TURN: 1.5, // the glider
   ROOM: 2,          // m of air below before the glider will open
-  LIFT: 8,          // m/s an updraft carries you up
 };
 
 const fresh = () => ({ ox: 0, oy: 0, oz: 0, crouch: 0, air: 0, vy: 0, run: 0, long: 0, land: 0, heavy: 0, roll: -1, climb: 0, cphase: 0, ctilt: 0.5, clook: 1, cmove: 0, cside: 0, shake: 0, hang: 0, top: -1, slide: 0, glide: 0, bank: 0, pitch: 0, open: 1 });
@@ -45,9 +44,9 @@ const fresh = () => ({ ox: 0, oy: 0, oz: 0, crouch: 0, air: 0, vy: 0, run: 0, lo
 export const mv = fresh();
 const S = { vy: 0, ax: 0, az: 0, peak: 0, crouchT: 0, pushT: 0, landT: 0, landDur: 0, lock: 0, rollT: -1, rollDir: null, v: 0, topT: -1, top: null, restT: 0, shakeT: -1, fallT: 0, launch: null };
 let P = null; // (the player: characters/player.js hands it over, so neither module needs the other to load first)
-let hasGlider = () => false, islandTops = () => [], fx = { puff() {}, wing() {}, splash() {} }, onFall = () => {};
+let hasGlider = () => false, fx = { puff() {}, wing() {}, splash() {} }, onFall = () => {};
 /** The glider, the islands and the dust come from outside (features/glider.js, world/landmarks.js). */
-export function setMovesWorld(o) { if (o.hasGlider) hasGlider = o.hasGlider; if (o.islandTops) islandTops = o.islandTops; if (o.fx) Object.assign(fx, o.fx); if (o.onFall) onFall = o.onFall; }
+export function setMovesWorld(o) { if (o.hasGlider) hasGlider = o.hasGlider; if (o.fx) Object.assign(fx, o.fx); if (o.onFall) onFall = o.onFall; }
 
 const water = (x, z) => heightAt(x, z) <= 0.22 && !onIce(x, z) && groundAt(x, z) <= heightAt(x, z) + 0.01; // (not ice, a jetty, a bridge or a stepping stone)
 const steep = (x, z) => heightAt(x, z) > 0.22 && slopeAt(x, z) >= MAX_SLOPE;
@@ -75,7 +74,6 @@ export function resetMoves() {
 // ── leaving the ground ──
 function launch(vy, ax, az) {
   S.vy = vy; S.ax = ax; S.az = az; S.peak = P.y; S.fallT = 0;
-  if (P.floor) P.floor = null;
   setMode('air');
 }
 /** Space: jump, jump off, open or fold the glider. Returns whether it did anything. */
@@ -101,18 +99,14 @@ export function pressJump() {
   return true;
 }
 
-/** The ground or the floating island's top under a spot. */
-function floorUnder(x, z) {
-  let g = groundAt(x, z);
-  for (const f of islandTops()) if (Math.hypot(x - f.x, z - f.z) < f.r && P.y >= f.y - 0.6) g = Math.max(g, f.y);
-  return g;
-}
+/** The ground under a spot. */
+const floorUnder = (x, z) => groundAt(x, z);
 function land(x, z, g) {
-  const fell = S.peak - g, f = islandTops().find((q) => Math.hypot(x - q.x, z - q.z) < q.r && Math.abs(g - q.y) < 0.01) || null;
+  const fell = S.peak - g;
   P.y = g; S.vy = 0;
   fx.wing(false);
-  if (!f && water(x, z)) return splash(x, z);
-  if (!f && steep(x, z)) { // a steep face: take hold of it if you are pushing into it, else slide down it
+  if (water(x, z)) return splash(x, z);
+  if (steep(x, z)) { // a steep face: take hold of it if you are pushing into it, else slide down it
     const u = uphill(x, z), into = S.in ? S.in.x * u.x + S.in.z * u.z : 0;
     fx.puff(x, g, z, 3);
     if (into > 0.3) { P.mode = 'climb'; P.rot = Math.atan2(u.x, u.z); mv.cphase = 0; return; }
@@ -121,9 +115,8 @@ function land(x, z, g) {
   }
   const speed = Math.hypot(S.ax, S.az), wasGlide = P.mode === 'glide';
   setMode(null);
-  if (f) P.floor = f;
   P.move = Math.min(speed, 5.4); // (a running landing runs on)
-  if (!wasGlide && fell > MOVES.ROLL && !f) { S.rollT = 0; S.rollDir = speed > 0.5 ? { x: S.ax / speed, z: S.az / speed } : { x: Math.sin(P.rot), z: Math.cos(P.rot) }; S.lock = 0.95; activity.enter('aloft'); fx.puff(x, g, z, 7); }
+  if (!wasGlide && fell > MOVES.ROLL) { S.rollT = 0; S.rollDir = speed > 0.5 ? { x: S.ax / speed, z: S.az / speed } : { x: Math.sin(P.rot), z: Math.cos(P.rot) }; S.lock = 0.95; activity.enter('aloft'); fx.puff(x, g, z, 7); }
   else if (!wasGlide && fell > MOVES.HEAVY) { S.landT = 0; S.landDur = 0.62; mv.heavy = 1; S.lock = 0.42; P.move = 0; fx.puff(x, g, z, 5); }
   else { S.landT = 0; S.landDur = wasGlide ? 0.3 : 0.24; mv.heavy = 0; if (fell > 0.5) fx.puff(x, g, z, 2); }
   mv.land = 1;
@@ -192,7 +185,7 @@ function ground(dt, c) {
     return false; // (still on the ground: you may walk through the crouch)
   }
   // pushing into ground too steep to walk: up it, take hold; down it, over the edge and slide
-  if (c.mag > 0.05 && activity.free && !P.seat && !P.floor && !P.skating && !(P.slide && P.slide.rescue) && walkable(P.x, P.z)) {
+  if (c.mag > 0.05 && activity.free && !P.seat && !P.skating && !(P.slide && P.slide.rescue) && walkable(P.x, P.z)) {
     const nx = P.x + c.dx * 0.45, nz = P.z + c.dz * 0.45;
     if (steep(nx, nz) && !water(P.x + c.dx * 1.5, P.z + c.dz * 1.5)) {
       S.pushT += dt;
@@ -210,7 +203,7 @@ function ground(dt, c) {
   } else S.pushT = 0;
   return false;
 }
-const floorNow = () => (P.floor ? P.floor.y : groundAt(P.x, P.z));
+const floorNow = () => groundAt(P.x, P.z);
 
 function air(dt, c) {
   S.vy -= MOVES.G * dt;
@@ -238,9 +231,7 @@ function glide(dt, c) {
   P.rot -= mv.bank * MOVES.TURN * dt;
   const dive = Math.max(0, mv.pitch), flare = Math.max(0, -mv.pitch);
   S.v = damp(S.v, MOVES.GLIDE + (MOVES.DIVE - MOVES.GLIDE) * dive - (MOVES.GLIDE - MOVES.FLARE) * flare, 1.4, dt);
-  let sink = -(MOVES.SINK + (MOVES.DIVE_SINK - MOVES.SINK) * dive - (MOVES.SINK - MOVES.FLARE_SINK) * flare);
-  // an updraft: the ring of light under floating islands carries you up past their top
-  for (const f of islandTops()) if (Math.hypot(P.x - f.base.x, P.z - f.base.z) < 4.5 && P.y < f.y + 5) sink = MOVES.LIFT;
+  const sink = -(MOVES.SINK + (MOVES.DIVE_SINK - MOVES.SINK) * dive - (MOVES.SINK - MOVES.FLARE_SINK) * flare);
   S.vy = damp(S.vy, sink, sink > 0 ? 2.5 : 3.5, dt);
   S.ax = Math.sin(P.rot) * S.v; S.az = Math.cos(P.rot) * S.v;
   S.peak = P.y; // (a glide is never a fall)

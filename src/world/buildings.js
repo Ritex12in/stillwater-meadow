@@ -293,31 +293,6 @@ export function volcanoTop() {
 }
 
 /**
- * Floating islands: a large one above an updraft (its flat grassy top is where you stand: `top`,
- * local to the group) and smaller ones about it, rock beneath like an upturned cone, waterfalls
- * pouring off their edges into the air; a ring of light on the ground marks the updraft.
- */
-export function skyIsles(variant = 0) {
-  const R = mulberry32(9700 + variant * 53), k = new Kit(), m = buildingMats();
-  if (!M.isleGrass) M.isleGrass = weatherize(std('#7fb04e', { flatShading: true }), 'std');
-  if (!M.fall) M.fall = new THREE.MeshBasicMaterial({ color: '#dff3ff', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
-  if (!M.updraft) M.updraft = new THREE.MeshBasicMaterial({ color: '#bff4ff', transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
-  const isles = [{ x: 0, z: 0, y: 70 + R() * 25, r: 13 }];
-  for (let i = 0; i < 4; i++) { const a = R() * TAU, d = 28 + R() * 30; isles.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, y: 55 + R() * 55, r: 4 + R() * 6 }); }
-  for (const is of isles) {
-    k.add(m.darkStone, new THREE.ConeGeometry(is.r, is.r * 1.9, 9).rotateX(Math.PI).translate(is.x, is.y - is.r * 0.95, is.z));
-    k.add(M.isleGrass, new THREE.CylinderGeometry(is.r * 1.02, is.r, 0.8, 12).translate(is.x, is.y - 0.4, is.z));
-    // a little tree or two
-    for (let t = 0; t < Math.round(is.r / 5); t++) { const a = R() * TAU, d = R() * is.r * 0.6, tx = is.x + Math.cos(a) * d, tz = is.z + Math.sin(a) * d; k.add(m.wood, new THREE.CylinderGeometry(0.15, 0.22, 2.2, 5).translate(tx, is.y + 1.1, tz)); k.add(M.isleGrass, new THREE.IcosahedronGeometry(1.4, 0).translate(tx, is.y + 2.8, tz)); }
-    // a waterfall off its edge: a long thin sheet hanging into the air
-    if (is.r > 5 || R() < 0.5) { const a = R() * TAU; k.add(M.fall, new THREE.PlaneGeometry(1.2 + is.r * 0.1, 40).translate(0, -20, 0).rotateY(-a + Math.PI / 2).translate(is.x + Math.cos(a) * is.r, is.y, is.z + Math.sin(a) * is.r), false); }
-  }
-  k.add(M.updraft, new THREE.RingGeometry(1.6, 2.4, 24).rotateX(-Math.PI / 2).translate(0, 0.15, 0), false);
-  k.add(M.updraft, new THREE.CylinderGeometry(2, 2, 14, 16, 1, true).translate(0, 7, 0), false);
-  return { group: k.build(), radius: 60, height: isles[0].y, top: { x: 0, z: 0, y: isles[0].y, r: isles[0].r - 1.2 } };
-}
-
-/**
  * What stands on the heart of a blossom grove (core/shape.js: a terrace with a cliff before it): a
  * tall pagoda toward the back and a lesser one to one side, a stone lantern or two between. Local +z
  * is the way the cliff faces; the stream crosses the top on the other side from the lesser pagoda.

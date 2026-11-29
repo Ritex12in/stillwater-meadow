@@ -1,6 +1,6 @@
 // Kinds of country: every biome in the world, how far the nearest stretch of each is from you, and a
 // Go button that takes you there (in the World popover). The land is searched outward from you in
-// rings, up to SEARCH_REACH; the wonders (floating islands, crystal grottos, the volcano) are
+// rings, up to SEARCH_REACH; the wonders (crystal grottos, the volcano) are
 // building sites, found by their own rule.
 import { height, walkable, cliffsAt, sitesNear, moistAt, coldAt, snowCold, snowOf, dryOf, lushOf, groveAt, VOLCANO } from '../core/shape.js';
 import { biomesAt } from '../core/biome.js';
@@ -24,7 +24,6 @@ const KINDS = [
   { id: 'enchanted', name: 'Enchanted wood', is: (c) => c.b.enchanted > ENOUGH },
   { id: 'volcanic', name: 'Volcanic country', is: (c) => c.b.volcanic > ENOUGH },
   { id: 'coast', name: 'Coast and sea', is: (c) => c.b.beach > ENOUGH },
-  { id: 'skyisle', name: 'Floating islands', site: 'skyisle', off: 14 },
   { id: 'grotto', name: 'Crystal grotto', site: 'grotto', off: 16 },
   { id: 'volcano', name: 'The volcano', site: 'volcano', off: VOLCANO.radius + 30 }, // (at the foot of its cone)
 ];

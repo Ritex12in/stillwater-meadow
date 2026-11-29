@@ -1321,6 +1321,14 @@ and lanterns, the blossom grove, a peak behind. What each one is like is its own
 Pictures: `hearts-six.png` (six hearts from their seats: seed 1's four nearest, seed 7's and seed 42's)
 and `hearts-six-wide.png` (the same from 150 m out and 55 m up), in `e:/Games/_assets/previews/`.
 
+### The floating islands removed (2026-11-30, the owner: "remove sky islands")
+
+No floating islands are placed any more (the `skyisle` site kind is gone from `core/shape.js`), and
+with them the updraft, walking an island's top and gliding back down (`characters/moves.js`,
+`characters/player.js`, `world/landmarks.js`), their building (`world/buildings.js`), their place
+name, map mark, country entry and `goto`, their test, and their shots in both films. Other places
+may now stand where they stood, so this is under `WORLD_GEN` 5 with the rest (not yet on `main`).
+
 ### A way to build it (ours; nothing agreed)
 
 Colour first, since it is the largest gap and changes no land: (a) the grove's own look where you

@@ -97,14 +97,6 @@ export const shots = [
     text: [{ cls: 'lower', from: 0.5, to: 10.4, fade: 0.7, html: 'every kind of country' }],
   },
   {
-    name: 'skyisles', dur: 3.4, url: { hour: 16.8 }, at: [-1300, -1260],
-    setup: (c) => { c.hideHero = true; c.hideFriend = true; },
-    frame: (c, t, u) => {
-      const s = c.P.skyisle, a = 0.4 + 0.25 * u, r = 120;
-      return { pos: [s.x + Math.sin(a) * r, s.y + 34, s.z + Math.cos(a) * r], look: [s.x, s.y + 44, s.z], fov: 52 };
-    },
-  },
-  {
     name: 'ship', dur: 3.4, url: { hour: 17.2 }, at: [-2290, -640],
     setup: (c) => { c.hideHero = true; c.hideFriend = true; },
     frame: (c, t, u) => {

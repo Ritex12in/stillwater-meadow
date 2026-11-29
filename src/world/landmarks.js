@@ -10,11 +10,7 @@ import { sitesNear, harboursNear, VOLCANO, heartLayout, heartSeat, groundAt } fr
 import { hooks, obstacles } from '../core/state.js';
 import { cur } from '../systems/time.js';
 import * as THREE from 'three';
-import { heartPlace, harbour, waystone, pagoda, castle, ruinArch, colonnade, stiltHut, windmill, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, skyIsles, ship, buildingMats } from './buildings.js';
-import { player } from '../characters/player.js';
-import { activity } from '../systems/activity.js';
-import { registerAction } from '../systems/actions.js';
-import { toast } from '../ui/hud.js';
+import { heartPlace, harbour, waystone, pagoda, castle, ruinArch, colonnade, stiltHut, windmill, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
 import { seats } from '../core/state.js';
 import { glowTex } from '../core/materials.js';
 import { biomesAt } from '../core/biome.js';
@@ -34,13 +30,12 @@ const KINDS = {
   volcano: { view: 2600, pool: 1, make: [() => volcanoTop()] },
   beachhut: { view: 380, pool: 3, make: [0, 1, 2].map((v) => () => stiltHut(v + 3)) },
   ship: { view: 1400, pool: 2, make: [0, 1, 2].map((v) => () => ship(v)) },
-  skyisle: { view: 1400, pool: 1, make: [0, 1].map((v) => () => skyIsles(v)) },
   waystone: { view: 520, pool: 2, make: [0, 1, 2].map((v) => () => waystone(v)) },
   harbour: { view: 900, pool: 3, make: [0, 1, 2].map((v) => () => harbour(v)) },
   heart: { view: 1300, pool: 1, make: [0, 1, 2, 3].map((v) => () => heartPlace(v)) }, // (four kinds: their own pagodas and old cherry)
 };
 /** The names the places are found by (world/landmarks.js placeName). */
-const KIND_NAMES = { heart: 'Blossom terrace', harbour: 'Harbour', beachhut: 'Beach hut', ship: 'Ship', skyisle: 'Floating islands', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', waystone: 'Waystone' };
+const KIND_NAMES = { heart: 'Blossom terrace', harbour: 'Harbour', beachhut: 'Beach hut', ship: 'Ship', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', waystone: 'Waystone' };
 const NAME_A = ['Old', 'Grey', 'Silver', 'High', 'Quiet', 'Misty', 'Golden', 'Hollow', 'Wind', 'Star', 'Moss', 'Dawn', 'Ember', 'Frost', 'Willow', 'Raven'];
 const WAY_B = ['fell', 'wick', 'holt', 'combe', 'dale', 'stow', 'rise', 'ford', 'haven', 'moor', 'garth', 'mere'];
 /** A place's name, by rule from its site: "the Misty Stone circle"; a waystone has a name of its own ("Ravenmoor waystone"). */
@@ -48,7 +43,7 @@ export const placeName = (s) => s.kind === 'harbour' ? s.name : s.kind === 'ways
 /** Blockers round a building (local coordinates): a ring at its radius, and its middle. */
 function footprint(kind, made) {
   const r = made.radius, out = [[0, 0, Math.min(r * 0.6, 4)]];
-  if (kind === 'volcano' || kind === 'skyisle') return [];
+  if (kind === 'volcano') return [];
   if (kind === 'castle' || kind === 'icecastle') { const S = r - 3; for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; out.push([Math.cos(a) * S, Math.sin(a) * S, 2]); } out.push([0, -2, 6]); return out; }
   if (kind === 'hut') return [[0, 0, 2.5]];
   if (kind === 'waystone') return [[0, 0, 0.85]];
@@ -68,7 +63,7 @@ function copyFor(kind, v) {
     const group = slot.copies.length ? slot.proto.group.clone() : slot.proto.group;
     const sails = slot.proto.sails ? (slot.copies.length ? group.children[group.children.length - 1] : slot.proto.sails) : null;
     c = { group, sails, site: null, blocks: footprint(kind, slot.proto).map(([x, z, r]) => ({ lx: x, lz: z, r0: r, o: { x: 4e5, z: 4e5, r } })),
-      top: slot.proto.top || null, floor: null,
+     
       seats: (slot.proto.seats || []).map((q) => ({ q, o: { name: kind === 'spring' ? 'spring' : 'bench', x: 4e5, z: 4e5, baseY: 0, top: q.top, rot: 0, standOff: 1.1, warm: !!q.warm } })), steam: null };
     if (slot.proto.steam) {
       // steam rising from the water: a few soft puffs that climb, spread and fade
@@ -103,8 +98,6 @@ function place(c, s, kind) {
   for (const b of c.blocks) { b.o.x = s.x + b.lx * cs + b.lz * sn; b.o.z = s.z - b.lx * sn + b.lz * cs; if (!obstacles.includes(b.o)) obstacles.push(b.o); }
   for (const st of c.seats) { st.o.x = s.x + st.q.x * cs + st.q.z * sn; st.o.z = s.z - st.q.x * sn + st.q.z * cs; st.o.baseY = s.y; st.o.rot = s.turn + st.q.rot; if (!seats.includes(st.o)) seats.push(st.o); }
   if (kind === 'waystone') lightWaystone(c);
-  // a floating island's top: where the updraft carries you
-  if (c.top) c.floor = { x: s.x + c.top.x * cs + c.top.z * sn, z: s.z - c.top.x * sn + c.top.z * cs, y: s.y + c.top.y, r: c.top.r, base: { x: s.x, z: s.z } };
 }
 /** Is the waystone at a site awake? (features/waypoints.js says.) */
 let awake = () => false;
@@ -146,27 +139,8 @@ export function updateLandmarks(x, z) {
   }
 }
 
-/** The floating island whose updraft is near (x, z), or the one you stand on: its floor. */
-const islandFloor = (near) => { for (const vs of made.skyisle || []) if (vs) for (const c of vs.copies) if (c.site && c.floor && (!near || Math.hypot(c.floor.base.x - near.x, c.floor.base.z - near.z) < 3)) return c.floor; return null; };
-
-/** The floating islands standing just now: their tops (`x`, `z`, `y`, `r`) and the updraft below (`base`). */
-export const islandTops = () => { const out = []; for (const vs of made.skyisle || []) if (vs) for (const c of vs.copies) if (c.site && c.floor) out.push(c.floor); return out; };
-
 export function initLandmarks() {
   let lookIn = 0;
-  // the updraft: step into the ring of light and it lifts you onto the island; from the island's middle, glide back down
-  registerAction({
-    id: 'updraft', key: 'KeyE', keyLabel: 'E', score: () => 30,
-    available: () => activity.free && !player.floor && !!islandFloor(player),
-    label: () => 'Ride the updraft up',
-    run: () => { const f = islandFloor(player); if (!f) return; player.floor = f; player.x = f.x; player.z = f.z; player.y = f.y; toast('The wind lifts you onto the floating island. Come back to its middle to glide down.', 5); },
-  });
-  registerAction({
-    id: 'glide', key: 'KeyE', keyLabel: 'E', score: () => 30,
-    available: () => activity.free && !!player.floor && Math.hypot(player.x - player.floor.x, player.z - player.floor.z) < 2.5,
-    label: () => 'Glide back down',
-    run: () => { const f = player.floor; player.floor = null; player.x = f.base.x + 3; player.z = f.base.z; },
-  });
   const mats = buildingMats();
   hooks.frame.push((dt, t, camera) => {
     lookIn -= dt;

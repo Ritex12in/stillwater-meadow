@@ -1014,7 +1014,6 @@ const SITE_KINDS = {
   heart: { cell: 1100, flat: 0, out: 0, mesa: true, salt: 0x4EA27, tries: 16, chance: 0.8, rule: (x, z, h) => heartFits(x, z, h) },
   // a volcano: a great cone with a crater, raised in a wonder in the mountains (no levelled ground: its cone, see height())
   volcano: { cell: 2200, flat: 0, out: 0, cone: 430, salt: 0xB01C, tries: 10, rule: (x, z, h) => wonderAt(x, z).b > 0.55 && rangeAt(x, z) > 0.2 },
-  // floating islands over a wonder in the hills, an updraft below to ride up
   // by the sea: a hut on stilts on the beach, and ships riding at anchor offshore (on the water, no levelled ground)
   beachhut: { cell: 700, flat: 5, out: 9, salt: 0xBEAC4, tries: 14, chance: 0.6, rule: (x, z, h) => h > 1.2 && h < 4.5 && seaAt(x, z) > 0.03 && snowOf(coldAt(x, z, h)) < 0.3 },
   ship: { cell: 1500, flat: 0, out: 0, ship: true, salt: 0x5419, tries: 12, chance: 0.7, rule: (x, z, h) => h < -6 && seaAt(x, z) > 0.5 },
@@ -1022,7 +1021,6 @@ const SITE_KINDS = {
   // continent's own land: nothing sails to the islands yet), on
   // fairly level dry ground clear of water, rivers and the other buildings (no levelled ground: it changes nothing of the land)
   waystone: { cell: WAYSTONE_CELL, flat: 0, out: 0, salt: 0x3A75, tries: 48, rule: (x, z, h) => h > 1.5 && h < 220 && seaAt(x, z) < 0.02 && onContinent(x, z) && reliefAt(x, z, h) < 5 && !otherSiteNear(x, z, 70) && !riverHere(x, z) },
-  skyisle: { cell: 1900, flat: 6, out: 11, salt: 0x5C15, tries: 12, rule: (x, z, h) => h > 4 && h < 90 && wonderAt(x, z).a > 0.3 && rangeAt(x, z) < 0.45 },
 };
 /** The volcano's cone: how much it raises the land (m) at a distance `r` from its middle; a crater at the top. */
 export const VOLCANO = { height: 160, radius: 430, crater: 58, deep: 46 };
@@ -1430,7 +1428,7 @@ export const nearReserved = (x, z, r) => chairSpots.some((c) => Math.hypot(x - c
 // either side of the straight line (by a slow sine, fixed by its two ends), and keeps off lakes.
 // Worked out per square of TRAIL_CELL metres (the trails that pass near it), and kept.
 const TRAIL_CELL = 800, TRAIL_REACH = 1400, TRAIL_W = 2.2;
-const TRAIL_KINDS = new Set(['heart', 'beachhut', 'pagoda', 'castle', 'ruin', 'hut', 'windmill', 'circle', 'cairn', 'spring', 'icecastle', 'grotto', 'skyisle']);
+const TRAIL_KINDS = new Set(['heart', 'beachhut', 'pagoda', 'castle', 'ruin', 'hut', 'windmill', 'circle', 'cairn', 'spring', 'icecastle', 'grotto']);
 const trailCells = new Map();
 function placesAbout(x, z, r) {
   const out = [];

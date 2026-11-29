@@ -104,7 +104,7 @@ export const shots = [
     },
     text: [{ cls: 'lower', from: 1.0, to: 6.0, html: 'snow where it is cold' }],
   },
-  // every kind of country, quickly: the desert, the volcano, the floating islands
+  // every kind of country, quickly: the desert, the volcano
   {
     name: 'desert', dur: 3.4, url: { hour: 13.5 },
     setup: (c) => { c.hideHero = true; c.hideFriend = true; c.M.command('goto desert'); c.spot = { x: c.player.x, z: c.player.z, a: c.player.rot }; },
@@ -122,20 +122,6 @@ export const shots = [
       return { pos: [px, c.g(px, pz) + 45, pz], look: [v.x, rim - 35, v.z], fov: 46 };
     },
   },
-  // the floating islands, from beside the nearest one's top (found once the land module is in)
-  {
-    name: 'skyisle', dur: 3.4, url: { hour: 16.6 },
-    setup: (c) => {
-      c.hideHero = true; c.hideFriend = true; c.M.command('goto skyisle'); c.spot = { x: c.player.x, z: c.player.z, a: c.player.rot };
-      const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/world/landmarks.js')); if (url) import(url).then((L) => { c.L = L; });
-    },
-    frame: (c, t, u) => {
-      const s = c.spot, tops = c.L ? c.L.islandTops() : [], top = tops.sort((p, q) => Math.hypot(p.x - s.x, p.z - s.z) - Math.hypot(q.x - s.x, q.z - s.z))[0];
-      if (!top) { const y = c.g(s.x, s.z), a = s.a + 3.14 + 0.3 * u; return { pos: [s.x + Math.sin(a) * 40, y + 10, s.z + Math.cos(a) * 40], look: [s.x - Math.sin(a) * 60, y + 40, s.z - Math.cos(a) * 60], fov: 54 }; }
-      const a = Math.atan2(s.x - top.x, s.z - top.z) + 0.3 * u, R = (top.r || 10) * 3.2 + 26;
-      return { pos: [top.x + Math.sin(a) * R, top.y + 6, top.z + Math.cos(a) * R], look: [top.x, top.y - 4, top.z], fov: 52 };
-    },
-  },
   keep('dusk'),
   // the valley at night: the blossom and the falls glowing
   {
@@ -151,6 +137,6 @@ export const shots = [
   keep('end'),
 ];
 /** The order on screen, the quick cuts, and the shot where the music turns to night (edit.mjs). */
-export const ORDER = ['dawn', 'friends', 'rise', 'coast', 'harbour', 'widefall', 'valley', 'gardenbridge', 'glide', 'snow', 'desert', 'skyisle', 'dusk', 'glow', 'campfire', 'end'];
-export const QUICK = ['skyisle']; // (the volcano shot is kept above but left out: from outside, nearer hills hid the cone)
+export const ORDER = ['dawn', 'friends', 'rise', 'coast', 'harbour', 'widefall', 'valley', 'gardenbridge', 'glide', 'snow', 'desert', 'dusk', 'glow', 'campfire', 'end'];
+export const QUICK = []; // (the volcano shot is kept above but left out: from outside, nearer hills hid the cone)
 export const NIGHT = 'dusk';

@@ -18,12 +18,12 @@ const out = await p.evaluate(async () => {
   brs.sort((a, b) => Math.hypot(a.x - H.x, a.z - H.z) - Math.hypot(b.x - H.x, b.z - H.z)); P.bridges = brs.slice(0, 3);
   const isl = S.lakesNear(H.x, H.z, 3000).filter((L) => L.isle).sort((a, b) => Math.hypot(a.x - H.x, a.z - H.z) - Math.hypot(b.x - H.x, b.z - H.z)).slice(0, 3);
   P.islands = isl.map((L) => ({ lake: { x: L.x, z: L.z, R0: L.R0 }, isle: { x: L.isle.x, z: L.isle.z, r: L.isle.r, top: L.isle.top }, stones: (({ ax, az, bx, bz }) => ({ ax, az, bx, bz }))(S.stonesOf(L)) }));
-  for (const k of ['pagoda', 'castle', 'windmill', 'ship', 'volcano', 'circle', 'skyisle', 'beachhut']) { const s = S.sitesNear(H.x, H.z, 7000, k)[0]; if (s) P[k] = { x: s.x, z: s.z, y: s.y, turn: s.turn, d: Math.round(Math.hypot(s.x - H.x, s.z - H.z)) }; }
+  for (const k of ['pagoda', 'castle', 'windmill', 'ship', 'volcano', 'circle', 'beachhut']) { const s = S.sitesNear(H.x, H.z, 7000, k)[0]; if (s) P[k] = { x: s.x, z: s.z, y: s.y, turn: s.turn, d: Math.round(Math.hypot(s.x - H.x, s.z - H.z)) }; }
   P.countries = C.nearestCountries(H.x, H.z);
   return P;
 });
 writeFileSync('tools/film/places.json', JSON.stringify(out, null, 1));
 console.log(Object.keys(out).join(' '));
-for (const k of ['pagoda', 'castle', 'windmill', 'ship', 'volcano', 'circle', 'skyisle']) console.log(k, JSON.stringify(out[k]));
+for (const k of ['pagoda', 'castle', 'windmill', 'ship', 'volcano', 'circle']) console.log(k, JSON.stringify(out[k]));
 console.log('countries', Object.entries(out.countries).map(([k, v]) => k + ':' + v.far).join(' '));
 await b.close();

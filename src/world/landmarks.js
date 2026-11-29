@@ -37,7 +37,7 @@ const KINDS = {
   skyisle: { view: 1400, pool: 1, make: [0, 1].map((v) => () => skyIsles(v)) },
   waystone: { view: 520, pool: 2, make: [0, 1, 2].map((v) => () => waystone(v)) },
   harbour: { view: 900, pool: 3, make: [0, 1, 2].map((v) => () => harbour(v)) },
-  heart: { view: 1300, pool: 1, make: [0, 1].map((v) => () => heartPlace(v)) },
+  heart: { view: 1300, pool: 1, make: [0, 1, 2, 3].map((v) => () => heartPlace(v)) }, // (four kinds: their own pagodas and old cherry)
 };
 /** The names the places are found by (world/landmarks.js placeName). */
 const KIND_NAMES = { heart: 'Blossom terrace', harbour: 'Harbour', beachhut: 'Beach hut', ship: 'Ship', skyisle: 'Floating islands', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', waystone: 'Waystone' };
@@ -67,7 +67,7 @@ function copyFor(kind, v) {
   if (!c && slot.copies.length < K.pool) {
     const group = slot.copies.length ? slot.proto.group.clone() : slot.proto.group;
     const sails = slot.proto.sails ? (slot.copies.length ? group.children[group.children.length - 1] : slot.proto.sails) : null;
-    c = { group, sails, site: null, blocks: footprint(kind, slot.proto).map(([x, z, r]) => ({ lx: x, lz: z, o: { x: 4e5, z: 4e5, r } })),
+    c = { group, sails, site: null, blocks: footprint(kind, slot.proto).map(([x, z, r]) => ({ lx: x, lz: z, r0: r, o: { x: 4e5, z: 4e5, r } })),
       top: slot.proto.top || null, floor: null,
       seats: (slot.proto.seats || []).map((q) => ({ q, o: { name: kind === 'spring' ? 'spring' : 'bench', x: 4e5, z: 4e5, baseY: 0, top: q.top, rot: 0, standOff: 1.1, warm: !!q.warm } })), steam: null };
     if (slot.proto.steam) {
@@ -91,7 +91,7 @@ function place(c, s, kind) {
   const cs = Math.cos(s.turn), sn = Math.sin(s.turn);
   if (kind === 'heart') { // (its pagodas at the lip of this heart, either side of its fall)
     const L = heartLayout(s);
-    [L.big, L.small, ...L.more].forEach((p, i) => { const dx = p.x - s.x, dz = p.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, ch = c.group.children[i < 2 ? i : i < 4 ? i + 3 : i + 4], b = c.blocks[i < 2 ? i : i + 1]; ch.position.x = lx; ch.position.z = lz; b.lx = lx; b.lz = lz; if (i === 3) ch.position.y = groundAt(p.x, p.z) - s.y; }); // (the last stands on the crag, down on the shelf)
+    [L.big, L.small, ...L.more].forEach((p, i) => { const dx = p.x - s.x, dz = p.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, ch = c.group.children[i < 2 ? i : i < 4 ? i + 3 : i + 4], b = c.blocks[i < 2 ? i : i + 1]; ch.position.x = lx; ch.position.z = lz; b.lx = lx; b.lz = lz; ch.visible = L.show[i]; b.o.r = L.show[i] ? b.r0 : 0; ch.position.y = i === 3 ? groundAt(p.x, p.z) - s.y : 0; }); // (a heart has its own number of pagodas: those it has not stand hidden and block nothing) // (the last stands on the crag, down on the shelf)
     // (and its great cherry at the seat of the view, down on the shelf by the stream's end)
     const q = heartSeat(s).cherry, dx = q.x - s.x, dz = q.z - s.z, lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, tree = c.group.children[3];
     const V0 = heartSeat(s), ddx = -0.9 * s.side * V0.uz - 0.45 * V0.ux, ddz = 0.9 * s.side * V0.ux - 0.45 * V0.uz; // (its two long boughs, the tree's own -x, reach over the stream and a little toward the cliff)

@@ -1299,6 +1299,28 @@ ending like that"). Land again, still `WORLD_GEN` 5.
   through it at 42 m; at 21 m across, the stream's banks cut a ramp into it), and that way is kept
   40 m from the rim where it passes (it was 50).
 
+### Every heart its own (2026-11-29, on "let every heart different with same feeling", then "still all look same")
+
+Every heart has the same things (the feeling): a cliff with falls into a pool, a stream stepping down
+past a garden bridge to a pond, the old cherry at the seat of the view, pagodas on the rim, slab paths
+and lanterns, the blossom grove, a peak behind. What each one is like is its own, by its own numbers
+(`core/shape.js heartShape`, `ch`, from the site's `variant`):
+
+| | Kinds |
+|---|---|
+| Shape | a round **drum**; a **bay**, the cliff drawn in round the pool like a horseshoe (`ch.bay`); a **long wall**, broad and shallow (`ch.wall`, terrace 70 to 86 m) |
+| Cliff | 18 to 36 m high |
+| Great fall | a ribbon (3.4 m), a broad one (7 m) or a curtain (12 m) |
+| Falls on the cliff | three, five or seven, 6.5 to 9 m apart; the pool 28, 46 or 60 m across |
+| Crag | in about seven hearts in ten, 12 to 21 m high, 58 to 66 m out and 33 to 37 m across (at 27 m the far bank's path ran into its foot in seeds 7 and 42) |
+| Pagodas | four to seven |
+| Stream | winds 2.5 to 5 m, comes down one to three steps |
+| Blossom | four palettes, round the heart and on its old cherry (`world/vegetation.js BLOSSOM_PALETTES`): the owner's soft pink; white, blushing; soft pink with white; a warmer peach-pink |
+| Buildings | four kinds of heart building (`world/landmarks.js`), each its own pagoda designs and its own old cherry (`cherryOld(n)`: forking higher or lower, leaning more or less) |
+
+Pictures: `hearts-six.png` (six hearts from their seats: seed 1's four nearest, seed 7's and seed 42's)
+and `hearts-six-wide.png` (the same from 150 m out and 55 m up), in `e:/Games/_assets/previews/`.
+
 ### A way to build it (ours; nothing agreed)
 
 Colour first, since it is the largest gap and changes no land: (a) the grove's own look where you

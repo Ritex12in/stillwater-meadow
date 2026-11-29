@@ -322,16 +322,16 @@ export function skyIsles(variant = 0) {
  * tall pagoda toward the back and a lesser one to one side, a stone lantern or two between. Local +z
  * is the way the cliff faces; the stream crosses the top on the other side from the lesser pagoda.
  */
-let HERO = null;
+const HEROS = []; // (one old cherry for each kind of heart: world/proctrees.js cherryOld(n))
 /**
  * The great cherry at the seat of a heart's view (world/landmarks.js sets it down by the stream's end,
  * core/shape.js heartSeat): an old spreading tree grown from code (world/proctrees.js cherryOld), whose
  * trunk and boughs frame the falls from under it. It glows by night as the grove does.
  */
-function greatCherry() {
-  const t = HERO || (HERO = cherryOld()), g = new THREE.Group();
+function greatCherry(n = 0) {
+  const t = HEROS[n] || (HEROS[n] = cherryOld(n)), g = new THREE.Group();
   const blossom = blossomGlow(weatherize(addWind(std('#ffffff', { map: t.blossomTex, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true, emissive: '#ff8db4', emissiveIntensity: 0.14 }), 0.0007, null, null, 0.12), 'std')); // (a little light of its own: seen from beneath, its blossom was in its own shade and a third darker than the picture's)
-  blossom.color.set('#ff8db4').multiply(new THREE.Color(1.5, 1.24, 1.34)); // (the grove's one pink)
+  blossom.color.set(['#ff8db4', '#fff2f6', '#ff8db4', '#ffa0bf'][n]).multiply(new THREE.Color(1.5, 1.24, 1.34)); blossom.emissive.set(blossom.color).multiplyScalar(0.6); // (its heart's blossom colour: world/vegetation.js BLOSSOM_PALETTES)
   const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std');
   [[t.blossom, blossom], [t.bark, bark]].forEach(([geo, mat]) => {
     const m = new THREE.Mesh(geo, mat);
@@ -346,7 +346,8 @@ function greatCherry() {
   return g;
 }
 export function heartPlace(variant = 0) {
-  const g = new THREE.Group(), big = pagoda(variant ? 1 : 0), small = pagoda(2), m = buildingMats(), k = new Kit();
+  // (four kinds of heart, each with its own pagodas and its own old cherry: the first two as they were)
+  const off = variant < 2 ? 0 : variant * 11, g = new THREE.Group(), big = pagoda(variant < 2 ? variant : off), small = pagoda(2 + off), m = buildingMats(), k = new Kit();
   // (the two pagodas are the group's first two children: world/landmarks.js sets each at the lip of its own heart, core/shape.js heartLayout)
   big.group.position.set(0, 0, -11); big.group.scale.setScalar(1.25); // (half as big again as they were, all four: from the seat of the view they were toys beside the picture's)
   small.group.scale.setScalar(1.0); small.group.position.set(variant ? 19 : -19, 0, 5); small.group.rotation.y = variant ? -0.5 : 0.5;
@@ -355,13 +356,13 @@ export function heartPlace(variant = 0) {
     k.add(m.stone, cyl(0.34, 0.28, 0.18, 6, x, 0, z)); k.add(m.stone, cyl(0.14, 0.11, 0.8, 6, x, 0.18, z)); k.add(m.stone, cyl(0.17, 0.29, 0.13, 6, x, 0.98, z));
     k.add(m.glass, box(0.3, 0.3, 0.3, x, 1.12, z), false); k.add(m.stone, cone(0.44, 0.28, 6, x, 1.44, z));
   }
-  const tree = greatCherry();
-  const more = [0, 1].map((i) => { const p = pagoda(2 - i); p.group.scale.setScalar(0.95 - 0.07 * i); p.group.rotation.y = i ? 0.7 : -0.6; return p.group; }); // (two lesser ones, farther round the rim: core/shape.js heartLayout `more`)
+  const tree = greatCherry(variant);
+  const more = [0, 1].map((i) => { const p = pagoda(2 - i + off); p.group.scale.setScalar(0.95 - 0.07 * i); p.group.rotation.y = i ? 0.7 : -0.6; return p.group; }); // (two lesser ones, farther round the rim: core/shape.js heartLayout `more`)
   // (a great stone lantern by the water, across the pond from the seat: the group's last child, set down by world/landmarks.js)
   const kl = new Kit(), x = 0, z = 0;
   kl.add(m.stone, cyl(0.62, 0.52, 0.3, 6, x, 0, z)); kl.add(m.stone, cyl(0.24, 0.2, 1.3, 6, x, 0.3, z)); kl.add(m.stone, cyl(0.3, 0.52, 0.22, 6, x, 1.6, z));
   kl.add(m.paper, box(0.56, 0.5, 0.56, x, 1.82, z), false); kl.add(m.stone, cone(0.86, 0.5, 6, x, 2.32, z)); kl.add(m.stone, cyl(0.1, 0.1, 0.2, 6, x, 2.8, z));
-  const extra = [1, 0, 2].map((v, i) => { const p = pagoda(v); p.group.scale.setScalar([0.9, 1.35, 0.8][i]); p.group.rotation.y = [0.9, 0.1, -0.8][i]; return p.group; }); // (three more: core/shape.js heartLayout `more`, the last three)
+  const extra = [1, 0, 2].map((v, i) => { const p = pagoda(v + off); p.group.scale.setScalar([0.9, 1.35, 0.8][i]); p.group.rotation.y = [0.9, 0.1, -0.8][i]; return p.group; }); // (three more: core/shape.js heartLayout `more`, the last three)
   g.add(big.group, small.group, k.build(), tree, tree.userData.bushes, more[0], more[1], kl.build(), ...extra);
   return { group: g, radius: 26, height: big.height || 16, small: variant ? 19 : -19 };
 }

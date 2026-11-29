@@ -4,6 +4,7 @@
 // owner's picture is taken (e:/Games/_assets/reference/blossom-valley-target.png). Needs `npm run dev`.
 //   node tools/target-view.mjs                 -> e:/Games/_assets/previews/target.png (and target-pair.png, beside the owner's picture)
 //   TAG=r1 HOUR=17.5 D=2 SIDE=-1 EYE=1.6 UP=9 FOV=55 SEED=1 node tools/target-view.mjs
+//   HEART=2: the third heart from home instead of the nearest (each heart is its own: core/shape.js heartShape `ch`)
 // D: metres back from the seat of the view along the stream; SIDE: metres across it; EYE: the camera's
 // height over the ground; UP: how far above the fall's foot it looks; AT: metres out from the fall it looks at.
 import { chromium } from 'playwright';
@@ -21,7 +22,7 @@ await p.addStyleTag({ content: 'body > *:not(canvas):not(#world) { display: none
 const info = await p.evaluate(async (o) => {
   const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), imp = (n) => import(url(n));
   const [S, ST, R, PL, Q] = await Promise.all(['/src/core/shape.js', '/src/core/state.js', '/src/core/render.js', '/src/characters/player.js', '/src/systems/quality.js'].map(imp));
-  const H = S.HOME, s = S.sitesNear(H.x, H.z, 8000, 'heart')[0]; if (!s) return null;
+  const H = S.HOME, s = S.sitesNear(H.x, H.z, 12000, 'heart')[o.HEART]; if (!s) return null;
   const r = S.riversNear(s.x, s.z, 200).find((q) => q.heart), lipI = Array.from(r.fall).indexOf(1);
   const fx = Math.cos(s.th), fz = Math.sin(s.th), fall = [r.x[lipI], r.z[lipI]];
   // (the seat of the heart's view, core/shape.js heartSeat: by the great cherry past the stream's end; D and SIDE move it, along the stream and across)
@@ -39,8 +40,8 @@ const info = await p.evaluate(async (o) => {
     if (PL.hero) PL.hero.root.visible = false;
     return true;
   });
-  return { heart: [Math.round(s.x), Math.round(s.z)], pos: pos.map((v) => +v.toFixed(1)), look: look.map((v) => +v.toFixed(1)) };
-}, { D: num('D', 0), SIDE: num('SIDE', 0), EYE: num('EYE', 1.4), UP: num('UP', 9), AT: num('AT', 6), FOV: num('FOV', 55), ULTRA: E.ULTRA !== '0' });
+  return { heart: [Math.round(s.x), Math.round(s.z)], ch: s.ch && { kind: s.ch.kind, palette: s.ch.palette, fallW: s.ch.fallW, falls: s.ch.falls, rise: Math.round(s.ch.rise), crag: s.ch.crag, pagodas: S.heartLayout(s).show.filter(Boolean).length, steps: s.ch.steps, peak: !!S.peakOf(s) }, pos: pos.map((v) => +v.toFixed(1)), look: look.map((v) => +v.toFixed(1)) };
+}, { HEART: num('HEART', 0), D: num('D', 0), SIDE: num('SIDE', 0), EYE: num('EYE', 1.4), UP: num('UP', 9), AT: num('AT', 6), FOV: num('FOV', 55), ULTRA: E.ULTRA !== '0' });
 if (!info) { console.log('no heart near home'); await b.close(); process.exit(0); }
 await p.waitForTimeout(num('WAIT', 9000));
 await p.screenshot({ path: OUT });

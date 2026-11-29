@@ -473,7 +473,7 @@ function mossyBark(seed) {
   };
 }
 const OLD = { blob: 1.75, perBlob: 15, blobs: 136, coneBlobs: false, leaf: 1.9, scatter: 0.8, seed: 9100 };
-function oldSkeleton(r) {
+function oldSkeleton(r, n = 0) {
   const branches = [], sites = [];
   const stem = (p0, dir, len, r0, depth, bend, wob = 0.16) => {
     const n = Math.max(3, Math.round(len / 0.9)), pts = [p0.clone()], radii = [r0], d = dir.clone();
@@ -485,8 +485,9 @@ function oldSkeleton(r) {
     return { pts, radii, d };
   };
   // the trunk: thick, flared into the ground, leaning, with a slow twist
-  const tp = [], tr = [], TH = 7;
-  for (let i = 0; i <= 10; i++) { const t = i / 10; tp.push(V(-1.9 * t * t + Math.sin(t * 4) * 0.18, -0.7 + (TH + 0.7) * t, 0.5 * t * t + Math.cos(t * 3.1) * 0.14)); tr.push(1.12 * (1 - 0.36 * t) * (1 + 0.75 * Math.exp(-i * 0.85))); }
+  // (each heart's old cherry its own, `n`: forking higher or lower, leaning more or less; the first is the one the target shot was built round)
+  const vr = mulberry32(OLD.seed * 3 + n), TH = n ? 6.1 + 1.8 * vr() : 7, lean = n ? 1.2 + 1.3 * vr() : 1.9, tp = [], tr = [];
+  for (let i = 0; i <= 10; i++) { const t = i / 10; tp.push(V(-lean * t * t + Math.sin(t * 4) * 0.18, -0.7 + (TH + 0.7) * t, 0.5 * t * t + Math.cos(t * 3.1) * 0.14)); tr.push(1.12 * (1 - 0.36 * t) * (1 + 0.75 * Math.exp(-i * 0.85))); }
   branches.push({ pts: tp, radii: tr, depth: 0 });
   const top = tp[tp.length - 1], a0 = r() * TAU;
   // five great boughs from the fork, reaching out and a little up, levelling off and drooping at their ends
@@ -524,17 +525,17 @@ function oldSkeleton(r) {
   return { branches, sites };
 }
 /** The old cherry at the seat of a heart's view (world/buildings.js): { bark, blossom } geometries in metres, and their textures. */
-export function cherryOld() {
-  const r = mulberry32(OLD.seed), { branches, sites } = oldSkeleton(r);
+export function cherryOld(n = 0) {
+  const r = mulberry32(OLD.seed + n * 977), { branches, sites } = oldSkeleton(r, n);
   const wood = new Mesh();
   for (const b of branches) if (b.radii[0] > 0.02) tube(wood, b.pts, b.radii, b.depth === 0 ? 14 : b.depth === 1 ? 7 : 4, (p) => (b.depth === 0 ? lerp(0.62, 1, clamp(p.y / 1.8, 0, 1)) : 0.85), b.depth === 0 ? 3 : 1, 0.3);
-  const blossom = crown(r, OLD, sites), rt = mulberry32(OLD.seed + 31);
+  const blossom = crown(r, OLD, sites), rt = mulberry32(OLD.seed + 31 + n * 977);
   const blossomTex = leafAtlas(1024, (x, S) => { for (let c = 0; c < 4; c++) blossomCluster(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, rt); }, [215, 215, 215], true);
   // (and a low bush in flower, of the same blossom: a few stand by the seat, the pink in the near corner of the owner's picture)
-  const rb = mulberry32(OLD.seed + 7), bs = [];
+  const rb = mulberry32(OLD.seed + 7 + n * 977), bs = [];
   for (let k = 0; k < 8; k++) { const a = rb() * TAU, d = 0.75 * Math.sqrt(rb()); bs.push({ p: V(Math.cos(a) * d, 0.3 + 0.6 * rb() * (1 - d * 0.6), Math.sin(a) * d), d: V(0, 1, 0), end: true }); }
   const bush = crown(rb, { blob: 0.5, perBlob: 12, blobs: 8, coneBlobs: false, leaf: 0.62, scatter: 0.8 }, bs);
-  return { bark: wood.geometry(), blossom, bush, barkTex: barkTexture(512, 512, mossyBark(91)), blossomTex };
+  return { bark: wood.geometry(), blossom, bush, barkTex: barkTexture(512, 512, mossyBark(91 + n)), blossomTex };
 }
 
 /** Generated trees and their textures, in the kit's shape: { models, tex }. */

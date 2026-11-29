@@ -23,6 +23,8 @@ export const MODEL_FAR = 118;         // beyond this a tree is drawn as a flat c
 export const TREE_REACH = { value: MODEL_FAR };
 const TREE_SLOTS = 512;               // how many trees of one shape can be drawn at once
 /** Summer leaf colours by kind of tree (the valley's trees and the wild ones share them). */
+/** A blossom grove's colours, by the heart it lies round (core/shape.js `ch.palette`): the owner's soft pink; white, blushing; soft pink with white among it; and a warmer, peach-pink. All lifted as the grove's pink is. */
+export const BLOSSOM_PALETTES = [['#ff8db4'], ['#fff2f6', '#ffe2ec'], ['#ff8db4', '#ffd3e4'], ['#ffa0bf', '#ffb5a6']].map((p) => p.map((h) => col(h).multiply(new THREE.Color(1.5, 1.24, 1.34))));
 export const TREE_COLOURS = {
   pine: ['#2f5a3a', '#3b6a40', '#2a4e37', '#456f43'].map(col),
   round: ['#5b8f3e', '#6fa04a', '#4d7f3a', '#86a948', '#7a9c3c'].map(col),

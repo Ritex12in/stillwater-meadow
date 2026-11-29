@@ -546,6 +546,11 @@ export function rawHeight(x, z) {
  * are built from it. A shrine never stands on a lake's own ground, so that is left as it is.
  */
 export function height(x, z) {
+  const h = heightBeforePaths(x, z);
+  return sitesReady ? pathShaped(x, z, h) : h; // (the land shaped to the paths: see "Paths")
+}
+/** The height, but for the paths (see height()). */
+function heightBeforePaths(x, z) {
   const h = heightBeforeRivers(x, z);
   if (!sitesReady) return h;
   const r = riverNear(x, z);
@@ -1422,19 +1427,47 @@ export function anchorTo(lake) {
   chairSpots.forEach((c, i) => Object.assign(c, m.chairs[i]));
 }
 export const nearReserved = (x, z, r) => chairSpots.some((c) => Math.hypot(x - c.x, z - c.z) < r) || Math.hypot(x - FIRE_SPOT.x, z - FIRE_SPOT.z) < r + 1.6;
-// ── Trails ─────────────────────────────────────────────────────
-// Worn paths between places, as walkers would wear them: each place (the home lake, the shrines,
-// the buildings) is joined to its nearest neighbour within TRAIL_REACH. A trail wanders a little
-// either side of the straight line (by a slow sine, fixed by its two ends), and keeps off lakes.
-// Worked out per square of TRAIL_CELL metres (the trails that pass near it), and kept.
-const TRAIL_CELL = 800, TRAIL_REACH = 1400, TRAIL_W = 2.2;
-const TRAIL_KINDS = new Set(['heart', 'beachhut', 'pagoda', 'castle', 'ruin', 'hut', 'windmill', 'circle', 'cairn', 'spring', 'icecastle', 'grotto']);
-const trailCells = new Map();
+// ── Paths ──────────────────────────────────────────────────────
+// One network of walkable paths joining every place worth going to (the owner, 2026-11-30: "walkable
+// path which connects all waypoints and important locations ... where world shape according to path
+// also"): the waystones, the home lake, the shrines and the buildings (TRAIL_KINDS). Not the harbours:
+// where they stand is found by walking a continent's coast, which took ten seconds at load when every
+// square of the network asked after them.
+//
+// Which places are joined: two are, when no third place is nearer to both of them than they are to each
+// other (the relative neighbourhood graph), they are no more than PATH_MAX apart, and the straight way
+// between them does not cross the sea. That is decided from the places near the two alone, so it is
+// the same however the world is walked, and it joins every place to the rest wherever they lie closer
+// than PATH_MAX (it holds the shortest tree that joins them all). Each place has two or three paths.
+// (Before, each place was joined to its nearest one only: in seed 1, within 5 km of home, 83 places
+// fell into 21 groups that no path joined, and no waystone had a path.)
+//
+// How a path runs: found over a grid of ROUTE metres about the straight line between its doors, each
+// step costing its length, more the steeper it climbs (four times over at PATH_GRADE, seventeen at twice
+// it), more again where it crosses a river and for every metre over it (so square on, where it is narrow); lakes, the sea, hearts' terraces, the volcano, shrines' and
+// other buildings' ground not crossed at all. So it follows the land round hills and zigzags up them.
+// Where no way is found it runs straight, pushed out of what it should not cross. Then it is smoothed.
+//
+// The land is shaped to it: along each path a grade is worked out from the land (the land smoothed, and
+// no steeper than PATH_GRADE where cutting PATH_CUT or filling PATH_FILL metres will do), and the
+// ground about the path is eased to that grade, over banks as wide as the cut is deep. Not over a river
+// or a lake (a bridge or the shore takes it), not on any place's own ground (a shrine's, a building's
+// levelled ground, a heart's land), not at its ends, and not on a heart's own paths.
+//
+// What it costs: each path is worked out once (the network per place, the run and grade per path),
+// and then drawn into a grid per square of TRAIL_CELL metres: at every GRID metres, which 4 m length of
+// path is nearest. `trailAt` and the land measure a spot against the lengths named at the four corners
+// about it: a look-up, exact, whatever the number of paths. (Before, every look measured a spot against
+// every trail near it, sine wander and all: the ground asks at every point it draws, the trees, grass
+// and flowers at each of theirs.) The grids last used are kept (GRID_KEEP), the others made again when wanted.
+const TRAIL_CELL = 800, TRAIL_W = 2.2, PATH_MAX = 2600, PATH_GRADE = 0.16, PATH_CUT = 10, PATH_FILL = 7, NODE_TILE = 1000;
+const GRID = 4, GN = TRAIL_CELL / GRID + 1, GR = 24, GRID_KEEP = 64, ROUTE = 20;
+const TRAIL_KINDS = new Set(['heart', 'beachhut', 'pagoda', 'castle', 'ruin', 'hut', 'windmill', 'circle', 'cairn', 'spring', 'icecastle', 'grotto', 'waystone']);
 function placesAbout(x, z, r) {
   const out = [];
   if (Math.hypot(HOME.x - x, HOME.z - z) < r) { const d = Math.max(1, Math.hypot(SPAWN.x - HOME.x, SPAWN.z - HOME.z)); out.push({ id: 'home', name: HOME.name, x: SPAWN.x + (SPAWN.x - HOME.x) / d * 6, z: SPAWN.z + (SPAWN.z - HOME.z) / d * 6 }); }
-  for (const s of shrineSitesNear(x, z, r)) out.push({ id: 'shrine:' + s.id, name: s.name, x: s.x + s.fx * 24, z: s.z + s.fz * 24 });
-  for (const s of sitesNear(x, z, r)) if (TRAIL_KINDS.has(s.kind)) out.push({ id: s.id, kind: s.kind, variant: s.variant, x: s.x, z: s.z, out: s.out || 10, site: s.kind === 'heart' ? s : null });
+  for (const s of shrineSitesNear(x, z, r)) out.push({ id: 'shrine:' + s.id, name: s.name, x: s.x + s.fx * 24, z: s.z + s.fz * 24, shrine: s });
+  for (const s of sitesNear(x, z, r)) if (TRAIL_KINDS.has(s.kind)) out.push({ id: s.id, kind: s.kind, variant: s.variant, x: s.x, z: s.z, out: s.kind === 'waystone' ? 3 : s.out || 10, site: s.kind === 'heart' ? s : null, at: s });
   return out;
 }
 /** Where a trail to a place ends: at the place; at a heart, at its front door (the view) or its back one, whichever the other end is on the side of. */
@@ -1443,54 +1476,257 @@ function doorOf(p, q) {
   const L = heartLayout(p.site);
   let phi = Math.atan2(q.z - p.z, q.x - p.x) - p.site.th; phi = Math.atan2(Math.sin(phi), Math.cos(phi));
   const d = Math.abs(phi) < 1.75 ? L.view : L.back;
-  return { id: p.id, kind: p.kind, variant: p.variant, x: d.x, z: d.z, out: 3 };
+  return { id: p.id, kind: p.kind, variant: p.variant, x: d.x, z: d.z, out: 3, site: p.site, at: p.at };
 }
-/** The trails that pass near a square: [{ a, b, len, ux, uz, phase }]. */
+
+// the places, by squares of NODE_TILE metres
+const nodeTiles = new Map();
+function nodesOfTile(tx, tz) {
+  const key = tx + ':' + tz;
+  if (nodeTiles.has(key)) return nodeTiles.get(key);
+  const x0 = tx * NODE_TILE, z0 = tz * NODE_TILE, mx = x0 + NODE_TILE / 2, mz = z0 + NODE_TILE / 2, inTile = (q) => q.x >= x0 && q.x < x0 + NODE_TILE && q.z >= z0 && q.z < z0 + NODE_TILE;
+  const out = placesAbout(mx, mz, NODE_TILE * 0.75).filter(inTile);
+  nodeTiles.set(key, out);
+  return out;
+}
+function nodesNear(x, z, r) {
+  const out = [];
+  for (let tz = Math.floor((z - r) / NODE_TILE); tz <= Math.floor((z + r) / NODE_TILE); tz++) for (let tx = Math.floor((x - r) / NODE_TILE); tx <= Math.floor((x + r) / NODE_TILE); tx++) for (const q of nodesOfTile(tx, tz)) if (Math.hypot(q.x - x, q.z - z) <= r) out.push(q);
+  return out;
+}
+/** Does the straight way between two places cross the sea? */
+function overSea(a, b) {
+  const L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(L / 40);
+  for (let i = 1; i < n; i++) { const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n; if (seaAt(x, z) > 0.02 && rawHeight(x, z) < 1) return true; }
+  return false;
+}
+// the places each place is joined to (the relative neighbourhood graph: see above)
+const nodeLinks = new Map();
+function linksOf(a) {
+  if (nodeLinks.has(a.id)) return nodeLinks.get(a.id);
+  const near = nodesNear(a.x, a.z, PATH_MAX).filter((q) => q.id !== a.id), out = [];
+  for (const b of near) {
+    const d = Math.hypot(b.x - a.x, b.z - a.z);
+    if (d < 1 || near.some((c) => c !== b && Math.hypot(c.x - a.x, c.z - a.z) < d && Math.hypot(c.x - b.x, c.z - b.z) < d)) continue;
+    if (!overSea(a, b)) out.push(b);
+  }
+  nodeLinks.set(a.id, out);
+  return out;
+}
+
+// a path's run and grade, worked out once
+/** A heap of [cost, node] for routeFind. */
+function heapPush(h, c, n) { h.push([c, n]); let i = h.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; } }
+function heapPop(h) { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m; } } return top; }
+/**
+ * The way from `a` to `b` over the land (see "Paths"): points every ROUTE metres or so, or null if there
+ * is none in the band searched (as wide as 0.35 of the way, 150 to 450 m either side of the straight line).
+ */
+function routeFind(a, b, ends) {
+  const L = Math.hypot(b.x - a.x, b.z - a.z); if (L < ROUTE * 2) return null;
+  const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, NI = Math.ceil(L / ROUTE), NJ = Math.ceil(Math.min(450, Math.max(150, L * 0.35)) / ROUTE), W = 2 * NJ + 1, S = L / NI;
+  const own = (s) => ends.some((e) => e && (e.at === s || e.site === s || e.shrine === s));
+  const at = (i, j) => [a.x + ux * S * i - uz * ROUTE * j, a.z + uz * S * i + ux * ROUTE * j];
+  const H = new Float32Array((NI + 1) * W).fill(NaN), B = new Uint8Array((NI + 1) * W); // (height; 1 blocked, 2 a river, 3 open: 0 not looked at yet)
+  const look = (o, i, j) => {
+    if (B[o]) return;
+    const [x, z] = at(i, j), h = heightBeforeRivers(x, z), endNear = Math.min(Math.hypot(x - a.x, z - a.z), Math.hypot(x - b.x, z - b.z)) < 30;
+    H[o] = h; B[o] = 3;
+    if (endNear) return;
+    if ((seaAt(x, z) > 0.02 && h < 1) || lakeAt(x, z).t(x, z) < 1.42) { B[o] = 1; return; }
+    const ht = heartAt(x, z, 40); if (ht && !own(ht) && Math.hypot(x - ht.x, z - ht.z) < ht.R * 1.6 + 12) { B[o] = 1; return; }
+    const vo = volcanoAt(x, z); if (vo && Math.hypot(x - vo.x, z - vo.z) < VOLCANO.radius * 0.7) { B[o] = 1; return; }
+    const sh = shrineSiteAt(x, z, PAD_OUT + 6); if (sh && !own(sh)) { B[o] = 1; return; }
+    const st = siteAt(x, z, undefined, 4); if (st && !own(st) && st.out > 0) { B[o] = 1; return; }
+    const rv = riverNear(x, z); if (rv && rv.d < rv.w / 2 + 2) B[o] = 2;
+  };
+  const goal = NI * W + NJ, G2 = new Float32Array((NI + 1) * W).fill(Infinity), from = new Int32Array((NI + 1) * W).fill(-1), heap = [];
+  G2[NJ] = 0; look(NJ, 0, 0); heapPush(heap, L, NJ);
+  let seen = 0;
+  while (heap.length) {
+    const [f, o] = heapPop(heap), i = Math.floor(o / W), j = o % W - NJ;
+    if (o === goal) break;
+    if (f - Math.hypot((NI - i) * S, j * ROUTE) > G2[o] + 1e-3) continue;
+    if (++seen > 40000) return null;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      if (!di && !dj) continue;
+      const i2 = i + di, j2 = j + dj; if (i2 < 0 || i2 > NI || j2 < -NJ || j2 > NJ) continue;
+      const o2 = i2 * W + j2 + NJ; look(o2, i2, j2); if (B[o2] === 1) continue;
+      const d = Math.hypot(di * S, dj * ROUTE), s = Math.abs(H[o2] - H[o]) / d, c = G2[o] + d * (1 + (s / PATH_GRADE) ** 4) + (B[o2] === 2 ? (B[o] !== 2 ? 40 : 0) + d * 4 : 0); // (a river: crossed where it is narrowest and square on, as a bridge would be)
+      if (c < G2[o2]) { G2[o2] = c; from[o2] = o; heapPush(heap, c + Math.hypot((NI - i2) * S, j2 * ROUTE), o2); }
+    }
+  }
+  if (from[goal] < 0) return null;
+  const out = []; for (let o = goal; o >= 0; o = from[o]) { const i = Math.floor(o / W), j = o % W - NJ; out.push(at(i, j)); }
+  out.reverse(); out[0] = [a.x, a.z]; out[out.length - 1] = [b.x, b.z];
+  return out;
+}
+const runs = new Map();
+let pathBusy = false;
+/**
+ * A path from `a` to `b` (each a place, or a point): its points every GRID metres (`px`, `pz`), how far
+ * along each is (`cum`), its grade's height there (`gy`) and how much the land is shaped to it (`gk`).
+ * `inner`: one of a heart's own paths (laid by hand: not pushed about, the land not shaped).
+ */
+function makeRun(id, a, b, inner, ends) {
+  const L0 = Math.hypot(b.x - a.x, b.z - a.z) || 1, ux = (b.x - a.x) / L0, uz = (b.z - a.z) / L0, phase = hash(Math.round(a.x), Math.round(b.z)) * TAU, n = Math.max(2, Math.ceil(L0 / 12));
+  let P = inner ? null : routeFind(a, b, ends);
+  if (P) {
+    // (smoothed: corners cut a third of the way along each length, twice)
+    for (let it = 0; it < 2; it++) { const Q = [P[0]]; for (let i = 0; i < P.length - 1; i++) { const [x0, z0] = P[i], [x1, z1] = P[i + 1]; if (i > 0) Q.push([x0 * 0.7 + x1 * 0.3, z0 * 0.7 + z1 * 0.3]); if (i < P.length - 2) Q.push([x0 * 0.3 + x1 * 0.7, z0 * 0.3 + z1 * 0.7]); } Q.push(P[P.length - 1]); P = Q; }
+  } else {
+  P = [];
+  for (let i = 0; i <= n; i++) { const t = i / n, w = Math.sin(t * L0 / 90 + phase) * Math.min(14, L0 * 0.03) * Math.sin(Math.PI * t); P.push([a.x + ux * L0 * t - uz * w, a.z + uz * L0 * t + ux * w]); }
+  if (!inner) {
+    // pushed out of what it should not cross, a few times over, smoothing between
+    const own = (s) => ends.some((e) => e && (e.at === s || e.site === s || e.shrine === s));
+    for (let it = 0; it < 5; it++) {
+      for (let i = 1; i < n; i++) {
+        let [x, z] = P[i];
+        for (const Lk of lakesNear(x, z, 40)) { const t = Lk.t(x, z); if (t < 1.42) { const dx = x - Lk.x, dz = z - Lk.z, d = Math.hypot(dx, dz) || 1, k = 1.44 / Math.max(t, 0.05); x = Lk.x + dx * k; z = Lk.z + dz * k; if (d < 0.5) x += 1; } }
+        const ht = heartAt(x, z, 40); if (ht && !own(ht)) { const dx = x - ht.x, dz = z - ht.z, d = Math.hypot(dx, dz) || 1, R = ht.R * 1.6 + 12; if (d < R) { x = ht.x + dx / d * R; z = ht.z + dz / d * R; } }
+        const vo = volcanoAt(x, z); if (vo) { const dx = x - vo.x, dz = z - vo.z, d = Math.hypot(dx, dz) || 1, R = VOLCANO.radius * 0.7; if (d < R) { x = vo.x + dx / d * R; z = vo.z + dz / d * R; } }
+        const sh = shrineSiteAt(x, z, PAD_OUT + 6); if (sh && !own(sh)) { const dx = x - sh.x, dz = z - sh.z, d = Math.hypot(dx, dz) || 1, R = PAD_OUT + 8; if (d < R) { x = sh.x + dx / d * R; z = sh.z + dz / d * R; } }
+        const st = siteAt(x, z, undefined, 4); if (st && !own(st) && st.out > 0) { const dx = x - st.x, dz = z - st.z, d = Math.hypot(dx, dz) || 1, R = st.out + 6; if (d < R) { x = st.x + dx / d * R; z = st.z + dz / d * R; } }
+        P[i] = [x, z];
+      }
+      const Q = P.map((p) => p.slice());
+      for (let i = 1; i < n; i++) { Q[i][0] = (P[i - 1][0] + 2 * P[i][0] + P[i + 1][0]) / 4; Q[i][1] = (P[i - 1][1] + 2 * P[i][1] + P[i + 1][1]) / 4; }
+      P = Q;
+    }
+  }
+  }
+  // its points every GRID metres
+  const px = [P[0][0]], pz = [P[0][1]], cum = [0];
+  for (let i = 1; i < P.length; i++) {
+    const sx = P[i - 1][0], sz = P[i - 1][1], dx = P[i][0] - sx, dz = P[i][1] - sz, l = Math.hypot(dx, dz), m = Math.max(1, Math.round(l / GRID));
+    for (let k = 1; k <= m; k++) { px.push(sx + dx * k / m); pz.push(sz + dz * k / m); cum.push(cum[cum.length - 1] + l / m); }
+  }
+  const N = px.length, gy = new Float32Array(N), gk = new Float32Array(N);
+  if (!inner) {
+    // the grade: the land along it smoothed, then no steeper than PATH_GRADE, cutting and filling no more than PATH_CUT and PATH_FILL
+    const base = new Float32Array(N), wet = new Uint8Array(N);
+    for (let i = 0; i < N; i++) { base[i] = heightBeforePaths(px[i], pz[i]); const rv = riverNear(px[i], pz[i]), st = siteAt(px[i], pz[i]); wet[i] = (rv && rv.d < rv.w / 2 + 4) || lakeAt(px[i], pz[i]).t(px[i], pz[i]) < 1.38 || shrineSiteAt(px[i], pz[i], PAD_OUT + 4) || (st && st.out > 0) || heartAt(px[i], pz[i]) ? 1 : 0; } // (`wet`: not shaped there: a river, a lake, or a place's own ground, a shrine's, a building's, a heart's)
+    for (let i = 0; i < N; i++) { let s = 0, c = 0; for (let j = Math.max(0, i - 6); j <= Math.min(N - 1, i + 6); j++) { s += base[j]; c++; } gy[i] = s / c; }
+    gy[0] = base[0]; gy[N - 1] = base[N - 1];
+    const step = PATH_GRADE * GRID;
+    for (let i = 1; i < N; i++) gy[i] = Math.min(Math.max(gy[i], gy[i - 1] - step), gy[i - 1] + step);
+    for (let i = N - 2; i >= 0; i--) gy[i] = Math.min(Math.max(gy[i], gy[i + 1] - step), gy[i + 1] + step);
+    // (at its ends the place's own ground; over water none, easing back over 24 m either side)
+    const endA = (ends[0] && ends[0].out || 6) + 10, endB = (ends[1] && ends[1].out || 6) + 10, L = cum[N - 1];
+    for (let i = 0; i < N; i++) { gy[i] = Math.min(Math.max(gy[i], base[i] - PATH_CUT), base[i] + PATH_FILL); gk[i] = wet[i] ? 0 : smooth(endA - 6, endA + 10, cum[i]) * smooth(endB - 6, endB + 10, L - cum[i]); }
+    const k0 = gk.slice();
+    for (let i = 0; i < N; i++) { let m = 1; for (let j = Math.max(0, i - 6); j <= Math.min(N - 1, i + 6); j++) m = Math.min(m, k0[j] + Math.abs(j - i) / 6); gk[i] = Math.min(k0[i], m); }
+  }
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < N; i++) { x0 = Math.min(x0, px[i]); x1 = Math.max(x1, px[i]); z0 = Math.min(z0, pz[i]); z1 = Math.max(z1, pz[i]); }
+  return { id, a, b, len: cum[N - 1], ux, uz, px, pz, cum, gy, gk, bb: [x0, z0, x1, z1], inner: !!inner };
+}
+function runBetween(p, q) {
+  const a0 = p.id < q.id ? p : q, b0 = a0 === p ? q : p, id = a0.id + '|' + b0.id;
+  if (runs.has(id)) return runs.get(id);
+  const was = pathBusy; pathBusy = true;
+  try { const a = doorOf(a0, b0), b = doorOf(b0, a0), r = makeRun(id, a, b, false, [a, b]); runs.set(id, r); return r; } finally { pathBusy = was; }
+}
+function innerRun(p, w, k, way) {
+  const a = { id: p.id + '~' + w + k, x: way[k].x, z: way[k].z }, b = { id: p.id + '~' + w + (k + 1), x: way[k + 1].x, z: way[k + 1].z }, id = a.id + '|' + b.id;
+  if (!runs.has(id)) runs.set(id, makeRun(id, a, b, true, []));
+  return runs.get(id);
+}
+
+/** The paths that pass near a square (each a run: see makeRun), worked out once. */
+const trailCells = new Map();
 function trailsOfCell(cx, cz) {
   const key = cx + ':' + cz;
   if (trailCells.has(key)) return trailCells.get(key);
-  const mx = (cx + 0.5) * TRAIL_CELL, mz = (cz + 0.5) * TRAIL_CELL;
-  const ps = placesAbout(mx, mz, TRAIL_REACH + TRAIL_CELL), segs = [], seen = new Set();
-  for (const p of ps) {
-    let best = null, bd = TRAIL_REACH;
-    for (const q of ps) { if (q === p) continue; const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; best = q; } }
-    if (!best) continue;
-    const id = p.id < best.id ? p.id + '|' + best.id : best.id + '|' + p.id;
+  const x0 = cx * TRAIL_CELL, z0 = cz * TRAIL_CELL, x1 = x0 + TRAIL_CELL, z1 = z0 + TRAIL_CELL, mx = x0 + TRAIL_CELL / 2, mz = z0 + TRAIL_CELL / 2;
+  const meets = (bb, pad) => bb[2] >= x0 - pad && bb[0] <= x1 + pad && bb[3] >= z0 - pad && bb[1] <= z1 + pad;
+  const ps = nodesNear(mx, mz, PATH_MAX / 2 + TRAIL_CELL + 260), segs = [], seen = new Set();
+  for (const p of ps) for (const q of linksOf(p)) {
+    const id = p.id < q.id ? p.id + '|' + q.id : q.id + '|' + p.id;
     if (seen.has(id)) continue;
     seen.add(id);
-    const a0 = p.id < best.id ? p : best, b0 = a0 === p ? best : p, a = doorOf(a0, b0), b = doorOf(b0, a0), len = Math.hypot(b.x - a.x, b.z - a.z);
-    const seg = { id, a, b, len, ux: (b.x - a.x) / len, uz: (b.z - a.z) / len, phase: hash(Math.round(a.x), Math.round(b.z)) * TAU };
-    // (only the ones that come near this square)
-    const nx = Math.max(Math.min(mx, Math.max(a.x, b.x)), Math.min(a.x, b.x)), nz = Math.max(Math.min(mz, Math.max(a.z, b.z)), Math.min(a.z, b.z));
-    if (Math.abs(nx - mx) < TRAIL_CELL && Math.abs(nz - mz) < TRAIL_CELL) segs.push(seg);
+    // (the straight way first: a path is pushed at most a few hundred metres from it)
+    if (!meets([Math.min(p.x, q.x), Math.min(p.z, q.z), Math.max(p.x, q.x), Math.max(p.z, q.z)], 300)) continue;
+    const r = runBetween(p, q);
+    if (meets(r.bb, GR + 4)) segs.push(r);
   }
-  // (a heart's own path: short straight lengths, trails like the others but with no signposts: `inner`)
+  // (a heart's own path: short lengths, trails like the others but with no signposts and the land left as it is: `inner`)
   for (const p of ps) if (p.site) heartLayout(p.site).ways.concat(heartSeat(p.site).ways).forEach((way, w) => {
-    for (let k = 0; k < way.length - 1; k++) {
-      const a = { id: p.id + '~' + w + k, x: way[k].x, z: way[k].z }, b = { id: p.id + '~' + w + (k + 1), x: way[k + 1].x, z: way[k + 1].z }, len = Math.hypot(b.x - a.x, b.z - a.z);
-      if (Math.abs((a.x + b.x) / 2 - mx) < TRAIL_CELL && Math.abs((a.z + b.z) / 2 - mz) < TRAIL_CELL) segs.push({ id: a.id + '|' + b.id, a, b, len, ux: (b.x - a.x) / len, uz: (b.z - a.z) / len, phase: hash(Math.round(a.x), Math.round(b.z)) * TAU, inner: true });
-    }
+    for (let k = 0; k < way.length - 1; k++) { const r = innerRun(p, w, k, way); if (meets(r.bb, GR + 4)) segs.push(r); }
   });
   trailCells.set(key, segs);
   return segs;
 }
-/** How far a trail wanders from the straight line at `t` (0..1) along it. */
-const wander = (seg, t) => Math.sin(t * seg.len / 90 + seg.phase) * Math.min(14, seg.len * 0.03) * Math.sin(Math.PI * t);
+
+// the grid per square: at every GRID metres, which length of path (4 m, from the runs' points) is nearest within GR, or none.
+// A look measures the spot against the lengths named at the four corners about it: exact, whatever the grid's size.
+const grids = new Map(), NONE = 65535;
+function gridOf(cx, cz) {
+  const key = cx + ':' + cz;
+  if (grids.has(key)) { const g = grids.get(key); grids.delete(key); grids.set(key, g); return g; }
+  const was = pathBusy; pathBusy = true;
+  let g = null;
+  try {
+    const segs = trailsOfCell(cx, cz), x0 = cx * TRAIL_CELL, z0 = cz * TRAIL_CELL;
+    if (segs.length) {
+      // the lengths near the square, each [ax, az, bx, bz, grade at a, grade at b, shaping at a, shaping at b]
+      const L = [];
+      for (const s of segs) for (let i = 0; i < s.px.length - 1; i++) {
+        const ax = s.px[i], az = s.pz[i], bx = s.px[i + 1], bz = s.pz[i + 1];
+        if (Math.max(ax, bx) < x0 - GR || Math.min(ax, bx) > x0 + TRAIL_CELL + GR || Math.max(az, bz) < z0 - GR || Math.min(az, bz) > z0 + TRAIL_CELL + GR) continue;
+        L.push(ax, az, bx, bz, s.gy[i], s.gy[i + 1], s.gk[i], s.gk[i + 1]);
+      }
+      const n = L.length / 8;
+      if (n && n < NONE) {
+        g = { P: new Float32Array(L), I: new Uint16Array(GN * GN).fill(NONE) };
+        const best = new Float32Array(GN * GN).fill(GR);
+        for (let q = 0; q < n; q++) {
+          const ax = L[q * 8], az = L[q * 8 + 1], bx = L[q * 8 + 2], bz = L[q * 8 + 3], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1e-6;
+          const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - GR - x0) / GRID)), i1 = Math.min(GN - 1, Math.ceil((Math.max(ax, bx) + GR - x0) / GRID));
+          const j0 = Math.max(0, Math.floor((Math.min(az, bz) - GR - z0) / GRID)), j1 = Math.min(GN - 1, Math.ceil((Math.max(az, bz) + GR - z0) / GRID));
+          for (let j = j0; j <= j1; j++) for (let ii = i0; ii <= i1; ii++) {
+            const x = x0 + ii * GRID, z = z0 + j * GRID, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t), o = j * GN + ii;
+            if (d < best[o]) { best[o] = d; g.I[o] = q; }
+          }
+        }
+      }
+    }
+  } finally { pathBusy = was; }
+  grids.set(key, g);
+  if (grids.size > GRID_KEEP) grids.delete(grids.keys().next().value);
+  return g;
+}
+/** The nearest path at a spot: `d` how far (m), `y` its grade's height, `k` how much the land is shaped to it. False if none within GR. */
+const G = { d: 0, y: 0, k: 0 };
+function pathGridAt(x, z) {
+  const cx = Math.floor(x / TRAIL_CELL), cz = Math.floor(z / TRAIL_CELL), g = gridOf(cx, cz);
+  if (!g) return false;
+  const fx = (x - cx * TRAIL_CELL) / GRID, fz = (z - cz * TRAIL_CELL) / GRID, i = Math.min(GN - 2, Math.floor(fx)), j = Math.min(GN - 2, Math.floor(fz)), o = j * GN + i;
+  let bd = Infinity, bq = -1, bt = 0;
+  for (const oo of [o, o + 1, o + GN, o + GN + 1]) {
+    const q = g.I[oo]; if (q === NONE || q === bq) continue;
+    const P = g.P, ax = P[q * 8], az = P[q * 8 + 1], dx = P[q * 8 + 2] - ax, dz = P[q * 8 + 3] - az, l2 = dx * dx + dz * dz || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    if (d < bd) { bd = d; bq = q; bt = t; }
+  }
+  if (bq < 0 || bd >= GR) return false;
+  const P = g.P;
+  G.d = bd; G.y = P[bq * 8 + 4] + (P[bq * 8 + 5] - P[bq * 8 + 4]) * bt; G.k = P[bq * 8 + 6] + (P[bq * 8 + 7] - P[bq * 8 + 6]) * bt;
+  return true;
+}
 /** How much a spot is on a trail (0 off it .. 1 in its middle). */
 export function trailAt(x, z) {
-  if (!sitesReady) return 0;
-  const segs = trailsOfCell(Math.floor(x / TRAIL_CELL), Math.floor(z / TRAIL_CELL));
-  let best = 0;
-  for (const s of segs) {
-    const dx = x - s.a.x, dz = z - s.a.z, along = dx * s.ux + dz * s.uz;
-    if (along < 0 || along > s.len) continue;
-    const t = along / s.len, across = -dx * s.uz + dz * s.ux - wander(s, t);
-    if (Math.abs(across) > TRAIL_W * 1.6) continue;
-    const w = 1 - smooth(TRAIL_W * 0.55, TRAIL_W * 1.6, Math.abs(across));
-    if (w > best) best = w;
-  }
-  if (best > 0 && lakeAt(x, z).t(x, z) < 1.35) return 0; // (not through a lake, nor its shore)
-  return best;
+  if (!sitesReady || !pathGridAt(x, z)) return 0;
+  const w = 1 - smooth(TRAIL_W * 0.55, TRAIL_W * 1.6, G.d);
+  if (w > 0 && lakeAt(x, z).t(x, z) < 1.35) return 0; // (not through a lake, nor its shore)
+  return w;
+}
+/** The land shaped to the paths (see "Paths"): the height before them, eased toward the nearest path's grade. */
+function pathShaped(x, z, h) {
+  if (pathBusy || !pathGridAt(x, z) || G.k <= 0) return h;
+  const lt = lakeAt(x, z).t(x, z); if (lt < 1.7) return h; // (a lake's own ground, its bowl, shore and path, is as the seed gave it: the banks of a path beside it reached onto it)
+  const bank = 2.5 + 1.6 * Math.abs(G.y - h), w = G.k * (1 - smooth(TRAIL_W * 0.7, TRAIL_W * 0.7 + bank, G.d)) * smooth(1.7, 1.9, lt);
+  return w > 0 ? h + (G.y - h) * w : h;
 }
 /** The trails that pass within about `r` metres of a spot (each: `id`, `len`, and its ends `a`, `b`). */
 export function trailsNear(x, z, r) {
@@ -1499,17 +1735,21 @@ export function trailsNear(x, z, r) {
   for (let cz = Math.floor((z - r) / TRAIL_CELL); cz <= Math.floor((z + r) / TRAIL_CELL); cz++) for (let cx = Math.floor((x - r) / TRAIL_CELL); cx <= Math.floor((x + r) / TRAIL_CELL); cx++) for (const s of trailsOfCell(cx, cz)) segs.set(s.id, s);
   return [...segs.values()];
 }
-/** The point `t` (0..1) of the way along a trail, as it wanders. */
-export const trailPoint = (s, t) => { const w = wander(s, t); return { x: s.a.x + s.ux * s.len * t - s.uz * w, z: s.a.z + s.uz * s.len * t + s.ux * w }; };
+/** The point `t` (0..1) of the way along a trail. */
+export const trailPoint = (s, t) => {
+  const want = Math.max(0, Math.min(1, t)) * s.len, c = s.cum;
+  let lo = 0, hi = c.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= want) lo = m; else hi = m; }
+  const u = c[hi] > c[lo] ? (want - c[lo]) / (c[hi] - c[lo]) : 0;
+  return { x: s.px[lo] + (s.px[hi] - s.px[lo]) * u, z: s.pz[lo] + (s.pz[hi] - s.pz[lo]) * u };
+};
 /** For signposts: the trails leaving places near a spot, each with the place at its far end. */
 export function trailEndsNear(x, z, r) {
-  const out = [], segs = new Map();
-  for (let cz = Math.floor((z - r) / TRAIL_CELL); cz <= Math.floor((z + r) / TRAIL_CELL); cz++) for (let cx = Math.floor((x - r) / TRAIL_CELL); cx <= Math.floor((x + r) / TRAIL_CELL); cx++) for (const s of trailsOfCell(cx, cz)) segs.set(s.id, s);
-  for (const s of segs.values()) for (const [from, to, dir] of [[s.a, s.b, 1], [s.b, s.a, -1]]) {
+  const out = [];
+  for (const s of trailsNear(x, z, r)) for (const [from, to, dir] of [[s.a, s.b, 1], [s.b, s.a, -1]]) {
     if (s.inner || Math.hypot(from.x - x, from.z - z) > r) continue;
-    const off = (from.out || 8) + 6, t = dir > 0 ? off / s.len : 1 - off / s.len;
-    const px = s.a.x + s.ux * s.len * t - s.uz * wander(s, t), pz = s.a.z + s.uz * s.len * t + s.ux * wander(s, t);
-    out.push({ id: s.id + ':' + dir, x: px + s.uz * 2.4 * dir, z: pz - s.ux * 2.4 * dir, toward: Math.atan2(to.x - px, to.z - pz), to, far: Math.round(s.len) });
+    const off = (from.out || 8) + 6, t = dir > 0 ? off / s.len : 1 - off / s.len, p = trailPoint(s, t), q = trailPoint(s, t + 2 * dir / s.len), dx = q.x - p.x, dz = q.z - p.z, dl = Math.hypot(dx, dz) || 1;
+    out.push({ id: s.id + ':' + dir, x: p.x + (dz / dl) * 2.4, z: p.z - (dx / dl) * 2.4, toward: Math.atan2(dx, dz), to, far: Math.round(s.len) });
   }
   return out;
 }
@@ -1813,10 +2053,10 @@ export function bridgesOf(r) {
   const segs = new Map();
   for (let cz = Math.floor(z0 / TRAIL_CELL); cz <= Math.floor(z1 / TRAIL_CELL); cz++) for (let cx = Math.floor(x0 / TRAIL_CELL); cx <= Math.floor(x1 / TRAIL_CELL); cx++) for (const s of trailsOfCell(cx, cz)) segs.set(s.id, s);
   for (const s of segs.values()) {
-    // the trail as a line of points 4 m apart, as it wanders
+    // the trail as a line of points 4 m apart (its run's own)
     let px = null, pz = null;
-    for (let d = 0; d <= s.len; d += 4) {
-      const t = d / s.len, w = wander(s, t), qx = s.a.x + s.ux * d - s.uz * w, qz = s.a.z + s.uz * d + s.ux * w;
+    for (let k = 0; k < s.px.length; k++) {
+      const qx = s.px[k], qz = s.pz[k];
       if (px !== null && qx >= x0 - 8 && qx <= x1 + 8 && qz >= z0 - 8 && qz <= z1 + 8) {
         for (let i = 0; i < r.n - 1; i++) {
           const ax = r.x[i], az = r.z[i], bx = r.x[i + 1] - ax, bz = r.z[i + 1] - az, cx = qx - px, cz = qz - pz, den = bx * cz - bz * cx;
@@ -1824,7 +2064,9 @@ export function bridgesOf(r) {
           const u = ((px - ax) * cz - (pz - az) * cx) / den, v = ((px - ax) * bz - (pz - az) * bx) / den;
           if (u < 0 || u > 1 || v < 0 || v > 1) continue;
           if (r.fall[i] || (i && r.fall[i - 1])) continue; // (not over a fall)
-          const x = ax + bx * u, z = az + bz * u, cl = Math.hypot(cx, cz), ux = cx / cl, uz = cz / cl, w2 = r.w[i] + (r.w[i + 1] - r.w[i]) * u, lv = r.lv[i] + (r.lv[i + 1] - r.lv[i]) * u;
+          // (the bridge lies along the path's way through the crossing, 16 m either side, not just the 4 m length that meets the water: so its ends come down on the path where it turns off the bank)
+          const k0 = Math.max(0, k - 5), k1 = Math.min(s.px.length - 1, k + 4), wx = s.px[k1] - s.px[k0], wz = s.pz[k1] - s.pz[k0], wl = Math.hypot(wx, wz) || 1;
+          const x = ax + bx * u, z = az + bz * u, ux = wx / wl, uz = wz / wl, w2 = r.w[i] + (r.w[i + 1] - r.w[i]) * u, lv = r.lv[i] + (r.lv[i + 1] - r.lv[i]) * u;
           // over the water from bank to bank, each end resting on the ground before rivers
           const half = w2 / 2 / Math.max(0.35, Math.abs(ux * (-bz) + uz * bx) / Math.hypot(bx, bz)) + 1.8;
           const ya = heightBeforeRivers(x - ux * half, z - uz * half), yb = heightBeforeRivers(x + ux * half, z + uz * half);

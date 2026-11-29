@@ -131,13 +131,16 @@ test('trails join the places: worn paths with no trees on them, and signposts na
     const url = (name) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(name));
     const SH = await import(url('/src/core/shape.js')), m = window.__meadow, S = 57.6;
     const ends = SH.trailEndsNear(m.home.x, m.home.z, 3000);
-    // walk the first trail from the home end: the ground is a trail all the way, and no tree stands on it
+    // walk the first trails from their home ends, along each as it runs (round hills and up them: core/shape.js "Paths"): the ground is a trail all the way, and no tree stands on it
     let onTrail = 0, trees = 0, looked = 0;
-    for (const e of ends.slice(0, 6)) for (let d = 10; d < Math.min(e.far - 10, 400); d += 7) {
-      const x = e.x + Math.sin(e.toward) * d, z = e.z + Math.cos(e.toward) * d;
-      let best = 0, bx = x, bz = z; for (let k = -16; k <= 16; k += 0.5) { const xx = x + Math.cos(e.toward) * k, zz = z - Math.sin(e.toward) * k, t = SH.trailAt(xx, zz); if (t > best) { best = t; bx = xx; bz = zz; } }
-      looked++; if (best > 0.9) onTrail++;
-      for (const t of m.wilds.square(Math.floor(bx / S), Math.floor(bz / S))) if (Math.hypot(t.x - bx, t.z - bz) < 1.2) trees++;
+    const runs = SH.trailsNear(m.home.x, m.home.z, 3000);
+    for (const e of ends.slice(0, 6)) {
+      const cut = e.id.lastIndexOf(':'), dir = +e.id.slice(cut + 1), s = runs.find((q) => q.id === e.id.slice(0, cut)); if (!s) continue;
+      for (let d = 10; d < Math.min(s.len - 10, 400); d += 7) {
+        const pt = SH.trailPoint(s, dir > 0 ? d / s.len : 1 - d / s.len), bx = pt.x, bz = pt.z, best = SH.trailAt(bx, bz);
+        looked++; if (best > 0.9) onTrail++;
+        for (const t of m.wilds.square(Math.floor(bx / S), Math.floor(bz / S))) if (Math.hypot(t.x - bx, t.z - bz) < 1.2) trees++;
+      }
     }
     return { ends: ends.length, signs: m.signs(m.spawn.x, m.spawn.z), share: onTrail / looked, trees };
   });

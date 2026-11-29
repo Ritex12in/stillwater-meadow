@@ -1329,6 +1329,47 @@ with them the updraft, walking an island's top and gliding back down (`character
 name, map mark, country entry and `goto`, their test, and their shots in both films. Other places
 may now stand where they stood, so this is under `WORLD_GEN` 5 with the rest (not yet on `main`).
 
+### Paths that join everything, and the land shaped to them (2026-11-30)
+
+The owner: "walkable path which connects all waypoints and important locations", then "why it cost,
+write a better algo, where world shape according to path also". Built in `core/shape.js` ("Paths"),
+replacing the trails (each place joined to its nearest neighbour only):
+
+- **Which places are joined:** the waystones, the home lake, the shrines and the buildings, by the
+  relative neighbourhood graph (two are joined when no third is nearer to both), up to 2.6 km apart,
+  never across the sea. Decided from the places near each pair alone: the same however the world is
+  walked, and connected wherever places lie closer than 2.6 km. **Harbours are not on it:** where
+  they stand is found by walking a continent's coast, and asking that for every square of the
+  network took ten seconds at load.
+- **How each runs:** found over a 20 m grid about the straight line (A*), each step costing its length
+  times 1 + (slope / 0.16)^4, more over a river (crossed square on); lakes, the sea, hearts' terraces,
+  the volcano, shrines' and buildings' ground not crossed. So paths go round hills and zigzag up them.
+  Smoothed after. Where none is found it runs straight, pushed out of what it should not cross.
+- **The land shaped to it:** along each path a grade (the land smoothed, no steeper than 0.16 where a
+  cut of 10 m or a fill of 7 m will do); the ground eased to it over banks as wide as the cut is deep.
+  Not over rivers or a lake's own ground, not on any place's own ground (shrines, buildings, hearts).
+- **The cost:** each path is worked out once; then a grid per 800 m square names, every 4 m, the
+  nearest 4 m length of path, and a look measures the spot against the lengths at the four corners:
+  exact, a look-up whatever the number of paths. Bridges lie along the path's way through a crossing.
+
+Measured (`tools/paths-check.mjs`, seed 1, within 5 km of home; the old trails first):
+
+| | Trails before | Paths now |
+|---|---|---|
+| Groups no path joins | 21 | 7 (some only cut off by the 5 km edge) |
+| Waystones on a path | 0 of 17 | 17 of 17 |
+| Length | 35 km | 79 km |
+| Not walkable | 4,550 m | 810 m |
+| Steeper than 0.45 | 3,205 m (9%) | 2,580 m (3%) |
+| World ready (this computer) | 11.5 s | 13.2 to 14.3 s |
+| Arriving somewhere new | 2.1, 2.9, 2.5 s | 2.0, 3.0, 2.5 s |
+
+Pictures (`tools/path-view.mjs`): `path-cut.png`, a slab path cut 6 m into a grove's hillside;
+`path-fill.png`, a path carried along a hillside on 8 m of fill. **Still off:** what steepness is
+left is mountain ground rougher than the grade can take, and some lake basins that end in a wall
+(an old fault of the land: a basin meets ground 38 m higher within 4 m). The paths' runs are kept
+for as long as the game runs (not let go when far behind).
+
 ### A way to build it (ours; nothing agreed)
 
 Colour first, since it is the largest gap and changes no land: (a) the grove's own look where you

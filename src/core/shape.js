@@ -1169,7 +1169,7 @@ export function peakOf(s) {
   if (s.peak !== undefined) return s.peak;
   s.peak = null;
   // (straight behind the falls if the land allows; else a little to one side, or nearer, or farther)
-  for (const [da, back] of [[0, PEAK.back], [0.22, PEAK.back], [-0.22, PEAK.back], [0, PEAK.back + 150], [0.2, PEAK.back + 150], [-0.2, PEAK.back + 150], [0.42, PEAK.back], [-0.42, PEAK.back]]) { const p = peakTry(s, s.th + s.side * 0.5 + da, back); if (p) return (s.peak = p); }
+  for (const [da, back] of [[0, PEAK.back], [0.22, PEAK.back], [-0.22, PEAK.back], [0, PEAK.back + 150], [0.2, PEAK.back + 150], [-0.2, PEAK.back + 150], [0.42, PEAK.back], [-0.42, PEAK.back], [0, PEAK.back + 320], [0.3, PEAK.back + 300], [-0.3, PEAK.back + 300], [0.6, PEAK.back + 100], [-0.6, PEAK.back + 100]] /* (and farther, or farther round, before going without) */) { const p = peakTry(s, s.th + s.side * 0.5 + da, back); if (p) return (s.peak = p); }
   return null;
 }
 function peakTry(s, a, back) {
@@ -1183,6 +1183,8 @@ function peakTry(s, a, back) {
   return { x, z, lakes };
 }
 let peakCell = null;
+/** How much a heart's peak raises a spot (m; 0 off every peak). */
+export const peakRiseAt = (x, z) => (sitesReady ? peakRise(x, z) : 0);
 /** How much the peaks behind the hearts about raise a spot (m). */
 function peakRise(x, z) {
   const K = SITE_KINDS.heart, cx = Math.floor(x / K.cell), cz = Math.floor(z / K.cell);

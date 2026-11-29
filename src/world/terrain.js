@@ -21,7 +21,7 @@ import { SEASON_GLSL, seasonU } from '../core/year.js';
 import { quality } from '../systems/quality.js';
 import { biomesAt } from '../core/biome.js';
 import { wxU, neonU } from '../core/materials.js';
-import { heartSeat, height, lakeAt, setGroundSampler, trailAt, riverNear, riverBank, isleQ, coldBase, slopeLook, feltHeight, ASPECT, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, yearAt, seaAt, groveAt, heartAt, heartLayout, sitesNear } from '../core/shape.js';
+import { peakRiseAt, heartSeat, height, lakeAt, setGroundSampler, trailAt, riverNear, riverBank, isleQ, coldBase, slopeLook, feltHeight, ASPECT, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, yearAt, seaAt, groveAt, heartAt, heartLayout, sitesNear } from '../core/shape.js';
 import { col, weatherize, camU } from '../core/materials.js';
 import { world } from '../core/state.js';
 import { kit } from '../core/assets.js';
@@ -171,7 +171,8 @@ function* fill(t) {
       // (bare rock on cliffs and high ground; grey scree at the foot of a cliff)
       // (and a face too steep for anything to grow on, as the cliff of a grove's heart is: bare rock)
       // (seen from far off the ground is drawn too coarse to measure a 3 m wide cliff as steep: there, by a heart, it is the drop to the next point that tells)
-      const sheer = Math.max(smooth(1.4, 2.4, slope), cs >= 2.4 && heartAt(x, z, cs * 2) ? smooth(7, 14, Math.max(Math.abs(dx), Math.abs(dz))) : 0), wRock = Math.max(rockAmt(h, slope, felt) * 0.85, scree * 0.8, sheer * 0.95), wMoss = Math.max(smooth(0.35, 0.8, slope), smooth(14, 40, h)) * 0.6 * (1 - sheer * 0.7);
+      const ht = cs >= 2.4 ? heartAt(x, z, cs * 2) : null, sheer = Math.max(smooth(1.4, 2.4, slope), ht && Math.hypot(x - ht.x, z - ht.z) < ht.R * 1.3 + cs * 2 ? smooth(7, 14, Math.max(Math.abs(dx), Math.abs(dz))) : 0), // (only by the heart's own cliff: its reach grew to take in the peak behind it, and the peak's faces were drawn as cliff in blocks the size of the ground's squares)
+        wRock = Math.max(rockAmt(h, slope, felt) * 0.85, scree * 0.8, sheer * 0.95), wMoss = Math.max(smooth(0.35, 0.8, slope), smooth(14, 40, h)) * 0.6 * (1 - sheer * 0.7);
       // the climate here: snow lies longer on slopes facing north, and not on cliffs; lush country is a deeper green
       const rain = moistAt(x, z), dry = dryOf(rain), chill = coldAt(x, z, h + ASPECT * north, base), cold = snowCold(chill, rain) * (1 - smooth(0.9, 1.5, slope) * 0.55);
       // cold country where little snow lies (it is too dry) is tundra: low olive-brown moss and sedge
@@ -188,7 +189,7 @@ function* fill(t) {
       const bw = biomesAt(x, z, h, base, rain);
       // (and with it, how sheer the ground is: bare stone there, drawn over whatever the ground is)
       grv[k * 2] = groveAt(x, z) * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic)); grv[k * 2 + 1] = sheer;
-      look[k * 4] = Math.max(bw.desert, bw.beach); look[k * 4 + 1] = bw.swamp; look[k * 4 + 2] = bw.enchanted; look[k * 4 + 3] = bw.volcanic;
+      look[k * 4] = Math.max(bw.desert * (1 - smooth(55, 110, h)) * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach); // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow) look[k * 4 + 1] = bw.swamp; look[k * 4 + 2] = bw.enchanted; look[k * 4 + 3] = bw.volcanic;
       c.multiplyScalar(1 - lushOf(rain) * 0.16);
       if (textured) {
         // the grass patches become a tint around 1 (the texture brings the colour); weights go apart

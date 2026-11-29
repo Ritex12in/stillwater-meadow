@@ -189,7 +189,7 @@ function* fill(t) {
       const bw = biomesAt(x, z, h, base, rain);
       // (and with it, how sheer the ground is: bare stone there, drawn over whatever the ground is)
       grv[k * 2] = groveAt(x, z) * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic)); grv[k * 2 + 1] = sheer;
-      look[k * 4] = Math.max(bw.desert * (1 - smooth(55, 110, h)) * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach); // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow) look[k * 4 + 1] = bw.swamp; look[k * 4 + 2] = bw.enchanted; look[k * 4 + 3] = bw.volcanic;
+      look[k * 4] = Math.max(bw.desert * (1 - smooth(55, 110, h)) * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach) * (1 - wDirt); // (a path shows through the sand: the harbours' paths cross the beach, and the sand was laid over them) // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow) look[k * 4 + 1] = bw.swamp; look[k * 4 + 2] = bw.enchanted; look[k * 4 + 3] = bw.volcanic;
       c.multiplyScalar(1 - lushOf(rain) * 0.16);
       if (textured) {
         // the grass patches become a tint around 1 (the texture brings the colour); weights go apart

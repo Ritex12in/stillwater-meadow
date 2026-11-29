@@ -110,7 +110,7 @@ Each one leaves the game playable and tested.
 | T | **Teleport points** (asked for by the owner, 2026-11-27; the owner took our picks): waystones, standing stones you wake and then travel to from the map; the lists that took you anywhere at once are gone from play. | Stones are fixed by the seed and change nothing of the land; a woken stone stays woken per world (`tests/map.spec.js`). | done (see "How travelling works"); the stone's look is for the owner to judge |
 | L | **Seasons by latitude** (planned 2026-11-27, not started; see "Plan: seasons by latitude"). The endless world in lands 12 km north to south, each pole, equator, pole; the kind of year a place has follows its latitude, and the two halves of a land are half a year apart. | Pictures agreed by the owner before the build; every kind of country still findable; one full run of the suite; speed checked on the owner's computer. | built 2026-11-28 (see "How seasons by latitude work"); speed on the owner's computer not yet checked |
 | W | **A world worth looking at** (planned 2026-11-28; see "Plan: a world with places in it"). Oceans, continents and islands; regions each with a heart, a composed place like Stillwater Meadow; each biome's own look after the owner's six pictures; rivers that grow and real waterfalls. | Pictures agreed by the owner before each change to the land; all the changes to the land shipped as one. | begun: the waterfall's look; continents and islands; harbours and passages |
-| 9 | **The main story** (planned; premise and telling to be decided with the owner). Long: a dozen chapters or more. Its places are found by rule from the seed. | |
+| 9 | **The main story** (premise chosen 2026-11-30, see "Plan: the main story"; how it is told still to be decided with the owner). Long: a dozen chapters or more. Its places are found by rule from the seed. | |
 
 ## Rules for milestone 4
 
@@ -1338,9 +1338,13 @@ replacing the trails (each place joined to its nearest neighbour only):
 - **Which places are joined:** the waystones, the home lake, the shrines and the buildings, by the
   relative neighbourhood graph (two are joined when no third is nearer to both), up to 2.6 km apart,
   never across the sea. Decided from the places near each pair alone: the same however the world is
-  walked, and connected wherever places lie closer than 2.6 km. **Harbours are not on it:** where
-  they stand is found by walking a continent's coast, and asking that for every square of the
-  network took ten seconds at load.
+  walked, and connected wherever places lie closer than 2.6 km. **Harbours** (added 2026-11-30, the
+  owner: "add harbours to the network too"): where they stand is found by walking a continent's
+  coast, a little each frame, and asking that for every square of the network took ten seconds at
+  load. So as each continent's harbours become known, each gets its own path from its landing to the
+  nearest place on the network (`spurOf`), and the squares it passes are worked out again. It crosses
+  no river and the land is not shaped to it. In seed 1 the three harbours within 4 km are on paths;
+  the time to ready measured the same with and without (16.5 and 17.4 s against 18.6 and 17.8).
 - **How each runs:** found over a 20 m grid about the straight line (A*), each step costing its length
   times 1 + (slope / 0.16)^4, more over a river (crossed square on); lakes, the sea, hearts' terraces,
   the volcano, shrines' and buildings' ground not crossed. So paths go round hills and zigzag up them.
@@ -2008,6 +2012,50 @@ Asked or suggested, not decided: names and completion goals for each land ("34% 
 40 waystones"); dividing lands east to west; hiding the World panel and its keys from play;
 latitude lines on the map; rules of their own for the enchanted wood and volcanic country (no
 leaf fall, no lying snow).
+
+## Plan: the main story (milestone 9; premise chosen 2026-11-30, nothing built)
+
+### What the owner said
+
+"I'm thinking of 2 player game, both player spawn on different continent and goal is to find each
+other, twist is they will swap bodies, get the evidences, explore different location, make
+progress, make friends in journey and lot more." Then: "starting a boy find himself in a girl body,
+and the girl find herself in boy body on different place. then they started leaving clue behind and
+solve that their bodies are connected. Then they decide to meet and also solve why they are
+connected."
+
+### The story in three parts (the owner's)
+
+1. **Swapped.** From the first moment the boy wakes in the girl's body and the girl in the boy's,
+   each on a different continent of the same world.
+2. **Connected.** They leave clues behind for each other and work out that their bodies are
+   connected.
+3. **Meeting.** They decide to meet, travel toward each other, and find out why they are connected.
+
+### Our picks (offered 2026-11-30; the owner may overturn any)
+
+- **Clues are the world itself.** Both are in one seed, so what one sees is a true clue to where
+  the other is: snow or blossom (latitude), the heart they stand in (each heart is one of a kind),
+  the coast and the sun, a harbour's signboard naming the continent, the backpack, the journal and
+  the postcards. Clues are pinned on the map and narrow the search: continent, then region, then
+  heart. Of the three earlier directions, "the girl's postcards home" fits here as a kind of clue.
+- **Friends.** People and animals met in one body meet the other in that body: they know the face,
+  not the person. Hearts have no people yet (see "Decisions not yet answered by the owner" under
+  "A world with places in it").
+- **Length.** One continent or heart a chapter, about fourteen chapters, the meeting place a heart
+  between the two starts chosen by the seed.
+
+### Still open (the owner's)
+
+- Whether they stay swapped until they meet, or swap back and forth (and so find each other's
+  notes on waking in their own bodies); what sets a swap off. Not by season (the year does not
+  turn); day and night follow the real clock.
+- What "2 player" means: two people online at once (a server or relay; the site today is a static
+  page with no networking), two people taking turns on one seed and passing clues by a code, or
+  one person playing both children.
+- Why they are connected: the answer to the mystery.
+- The girl's place today as a companion who travels with the player.
+- Where the second child starts: a second home on another continent is a change to the generator.
 
 ## Tools
 

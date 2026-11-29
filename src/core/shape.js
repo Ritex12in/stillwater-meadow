@@ -483,6 +483,7 @@ function* harbourJob(c) {
   if (!list.length) for (let k = 0; k < 24 && !list.length; k++) { yield* coastFoot(c, (k / 24) * TAU, got); yield; const f = got.foot; if (f) { const h = { id: `harbour:${c.cx}:${c.cz}:0`, kind: 'harbour', name: `${c.name} Harbour`, x: f.x, z: f.z, y: 0, turn: Math.atan2(f.dx, f.dz), variant: 0, flat: 0, out: 0, ax: f.x - f.dx * 3, az: f.z - f.dz * 3, cont: c, serves: ns.slice() }; list.push(h); for (const o of ns) toward.set(o, h); } }
   c.toward = toward;
   c.harbours = list;
+  harboursKnown(list); // (each gets its path: see "Paths")
 }
 /** Where a passage from a harbour goes: the harbours facing it on the continents it serves. */
 export function passagesFrom(h) {
@@ -1431,8 +1432,12 @@ export const nearReserved = (x, z, r) => chairSpots.some((c) => Math.hypot(x - c
 // One network of walkable paths joining every place worth going to (the owner, 2026-11-30: "walkable
 // path which connects all waypoints and important locations ... where world shape according to path
 // also"): the waystones, the home lake, the shrines and the buildings (TRAIL_KINDS). Not the harbours:
-// where they stand is found by walking a continent's coast, which took ten seconds at load when every
-// square of the network asked after them.
+// where they stand is found by walking a continent's coast, a few milliseconds a frame (harbourWork),
+// and when every square of the network asked after them at once that took ten seconds at load. Instead,
+// as each continent's harbours become known, each harbour gets a path of its own (`spurOf`) from its
+// landing to the nearest place on the network, and the squares it passes are worked out again. That
+// path is found as the others are, but it crosses no river (no bridge would know of it) and the land is
+// not shaped to it (it does not change the land's height, only where the path is drawn).
 //
 // Which places are joined: two are, when no third place is nearer to both of them than they are to each
 // other (the relative neighbourhood graph), they are no more than PATH_MAX apart, and the straight way
@@ -1522,7 +1527,7 @@ function heapPop(h) { const top = h[0], last = h.pop(); if (h.length) { h[0] = l
  * The way from `a` to `b` over the land (see "Paths"): points every ROUTE metres or so, or null if there
  * is none in the band searched (as wide as 0.35 of the way, 150 to 450 m either side of the straight line).
  */
-function routeFind(a, b, ends) {
+function routeFind(a, b, ends, noRiver = false) {
   const L = Math.hypot(b.x - a.x, b.z - a.z); if (L < ROUTE * 2) return null;
   const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, NI = Math.ceil(L / ROUTE), NJ = Math.ceil(Math.min(450, Math.max(150, L * 0.35)) / ROUTE), W = 2 * NJ + 1, S = L / NI;
   const own = (s) => ends.some((e) => e && (e.at === s || e.site === s || e.shrine === s));
@@ -1538,7 +1543,7 @@ function routeFind(a, b, ends) {
     const vo = volcanoAt(x, z); if (vo && Math.hypot(x - vo.x, z - vo.z) < VOLCANO.radius * 0.7) { B[o] = 1; return; }
     const sh = shrineSiteAt(x, z, PAD_OUT + 6); if (sh && !own(sh)) { B[o] = 1; return; }
     const st = siteAt(x, z, undefined, 4); if (st && !own(st) && st.out > 0) { B[o] = 1; return; }
-    const rv = riverNear(x, z); if (rv && rv.d < rv.w / 2 + 2) B[o] = 2;
+    const rv = riverNear(x, z); if (rv && rv.d < rv.w / 2 + 2) B[o] = noRiver ? 1 : 2;
   };
   const goal = NI * W + NJ, G2 = new Float32Array((NI + 1) * W).fill(Infinity), from = new Int32Array((NI + 1) * W).fill(-1), heap = [];
   G2[NJ] = 0; look(NJ, 0, 0); heapPush(heap, L, NJ);
@@ -1568,9 +1573,10 @@ let pathBusy = false;
  * along each is (`cum`), its grade's height there (`gy`) and how much the land is shaped to it (`gk`).
  * `inner`: one of a heart's own paths (laid by hand: not pushed about, the land not shaped).
  */
-function makeRun(id, a, b, inner, ends) {
+function makeRun(id, a, b, inner, ends, spur = false) {
   const L0 = Math.hypot(b.x - a.x, b.z - a.z) || 1, ux = (b.x - a.x) / L0, uz = (b.z - a.z) / L0, phase = hash(Math.round(a.x), Math.round(b.z)) * TAU, n = Math.max(2, Math.ceil(L0 / 12));
-  let P = inner ? null : routeFind(a, b, ends);
+  let P = inner ? null : routeFind(a, b, ends, spur);
+  if (spur && !P) return null; // (a harbour's path goes only where a way is found: never straight over a river)
   if (P) {
     // (smoothed: corners cut a third of the way along each length, twice)
     for (let it = 0; it < 2; it++) { const Q = [P[0]]; for (let i = 0; i < P.length - 1; i++) { const [x0, z0] = P[i], [x1, z1] = P[i + 1]; if (i > 0) Q.push([x0 * 0.7 + x1 * 0.3, z0 * 0.7 + z1 * 0.3]); if (i < P.length - 2) Q.push([x0 * 0.3 + x1 * 0.7, z0 * 0.3 + z1 * 0.7]); } Q.push(P[P.length - 1]); P = Q; }
@@ -1603,7 +1609,7 @@ function makeRun(id, a, b, inner, ends) {
     for (let k = 1; k <= m; k++) { px.push(sx + dx * k / m); pz.push(sz + dz * k / m); cum.push(cum[cum.length - 1] + l / m); }
   }
   const N = px.length, gy = new Float32Array(N), gk = new Float32Array(N);
-  if (!inner) {
+  if (!inner && !spur) {
     // the grade: the land along it smoothed, then no steeper than PATH_GRADE, cutting and filling no more than PATH_CUT and PATH_FILL
     const base = new Float32Array(N), wet = new Uint8Array(N);
     for (let i = 0; i < N; i++) { base[i] = heightBeforePaths(px[i], pz[i]); const rv = riverNear(px[i], pz[i]), st = siteAt(px[i], pz[i]); wet[i] = (rv && rv.d < rv.w / 2 + 4) || lakeAt(px[i], pz[i]).t(px[i], pz[i]) < 1.38 || shrineSiteAt(px[i], pz[i], PAD_OUT + 4) || (st && st.out > 0) || heartAt(px[i], pz[i]) ? 1 : 0; } // (`wet`: not shaped there: a river, a lake, or a place's own ground, a shrine's, a building's, a heart's)
@@ -1634,6 +1640,28 @@ function innerRun(p, w, k, way) {
   return runs.get(id);
 }
 
+/** A harbour's own path: from its landing to the nearest place on the network (see "Paths"), or null. */
+const spurs = new Map();
+function spurOf(h) {
+  if (spurs.has(h.id)) return spurs.get(h.id);
+  const was = pathBusy; pathBusy = true;
+  try {
+    const a = { id: h.id, kind: 'harbour', name: h.name, x: h.ax === undefined ? h.x : h.ax, z: h.az === undefined ? h.z : h.az, out: 4 };
+    let best = null, bd = PATH_MAX;
+    for (const q of nodesNear(a.x, a.z, PATH_MAX)) { const d = Math.hypot(q.x - a.x, q.z - a.z); if (d < bd && !overSea(a, q)) { bd = d; best = q; } }
+    const r = best ? makeRun(h.id + '|' + best.id, a, doorOf(best, a), false, [a, doorOf(best, a)], true) : null;
+    spurs.set(h.id, r);
+    return r;
+  } finally { pathBusy = was; }
+}
+/** A continent's harbours are known (harbourWork): the squares their paths pass are worked out again. */
+function harboursKnown(list) {
+  if (!sitesReady) return;
+  for (const h of list) {
+    const r = spurOf(h); if (!r) continue;
+    for (let cz = Math.floor((r.bb[1] - GR - 4) / TRAIL_CELL); cz <= Math.floor((r.bb[3] + GR + 4) / TRAIL_CELL); cz++) for (let cx = Math.floor((r.bb[0] - GR - 4) / TRAIL_CELL); cx <= Math.floor((r.bb[2] + GR + 4) / TRAIL_CELL); cx++) { trailCells.delete(cx + ':' + cz); grids.delete(cx + ':' + cz); }
+  }
+}
 /** The paths that pass near a square (each a run: see makeRun), worked out once. */
 const trailCells = new Map();
 function trailsOfCell(cx, cz) {
@@ -1651,6 +1679,8 @@ function trailsOfCell(cx, cz) {
     const r = runBetween(p, q);
     if (meets(r.bb, GR + 4)) segs.push(r);
   }
+  // (the harbours' own paths, those whose continents' harbours are known: see harboursKnown)
+  for (const h of harboursNear(mx, mz, PATH_MAX + TRAIL_CELL, true)) { const r = spurOf(h); if (r && meets(r.bb, GR + 4)) segs.push(r); }
   // (a heart's own path: short lengths, trails like the others but with no signposts and the land left as it is: `inner`)
   for (const p of ps) if (p.site) heartLayout(p.site).ways.concat(heartSeat(p.site).ways).forEach((way, w) => {
     for (let k = 0; k < way.length - 1; k++) { const r = innerRun(p, w, k, way); if (meets(r.bb, GR + 4)) segs.push(r); }

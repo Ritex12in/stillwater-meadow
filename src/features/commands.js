@@ -100,7 +100,7 @@ export function initCommands({ go, visitLake, report }) {
   };
   registerCommand('goto', 'goto (lists what there is) | goto <kind>', (a) => {
     const kind = (a[0] || '').toLowerCase();
-    if (!kind) return [...nearestCountries(player.x, player.z).map((c) => `${c.id.padEnd(10)} ${c.name} · ${c.far === null ? 'none within 6 km' : far(c.far)}`), 'also: ' + ['lake', 'harbour', 'glider', ...SITES.filter((s) => !['skyisle', 'grotto', 'volcano'].includes(s))].join(' ')];
+    if (!kind) return [...nearestCountries(player.x, player.z).map((c) => `${c.id.padEnd(10)} ${c.name} · ${c.far === null ? 'none within 6 km' : far(c.far)}`), 'also: ' + ['lake', 'harbour', 'glider', ...SITES.filter((s) => !['grotto', 'volcano'].includes(s))].join(' ')];
     const t = nearest(kind);
     if (!t) return `Nothing of that kind within reach: ${kind}.`;
     if (t.lake) visitLake(t.lake); else go(t.x, t.z, t.faceX, t.faceZ);

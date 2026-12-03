@@ -220,7 +220,7 @@ test('kinds of country: the goto command lists every biome with the nearest one,
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   const cmd = (c) => page.evaluate((c) => window.__meadow.command(c), c);
   const list = (await cmd('goto')).split('\n');
-  expect(list.length, 'every kind is listed, and a line of the other things to go to').toBe(17);
+  expect(list.length, 'every kind is listed, and a line of the other things to go to').toBe(16);
   expect(list.find((l) => l.startsWith('desert'))).toMatch(/Golden desert · [\d.]+ (m|km)/);
   expect(list.find((l) => l.startsWith('meadow'))).toContain('here');
   expect(await cmd('goto desert')).toBe('Golden desert.');

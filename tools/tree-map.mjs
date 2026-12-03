@@ -28,9 +28,10 @@ const out = await p.evaluate(async ([R, PX, CX, CZ]) => {
     for (const [a, bb] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const o = ((j + bb) * PX + i + a) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; }
   }
   x.putImageData(img, 0, 0);
-  const count = {};
+  const count = {}, from = {};
   for (const t of trees) {
     count[t.family] = (count[t.family] || 0) + 1;
+    if (t.from) { const k = t.from + ':' + t.family; from[k] = (from[k] || 0) + 1; }
     x.fillStyle = COL[t.family] || '#000'; x.strokeStyle = 'rgba(0,0,0,0.5)'; x.lineWidth = 0.6;
     x.beginPath(); x.arc((t.x - H.x + R) * k, (t.z - H.z + R) * k, Math.max(1.5, 1.6 * t.s * k * 2.2), 0, Math.PI * 2); x.fill(); x.stroke();
   }
@@ -48,9 +49,9 @@ const out = await p.evaluate(async ([R, PX, CX, CZ]) => {
   });
   const shares = Object.values(count).map((c) => c / trees.length), random = shares.reduce((a, s) => a + s * s, 0);
   const sizes = trees.map((t) => t.s).sort((a, b) => a - b);
-  return { png: cv.toDataURL('image/png'), trees: trees.length, count, sameNeighbour: +(same / n).toFixed(3), ifRandom: +random.toFixed(3), sizes: [sizes[Math.floor(sizes.length * 0.1)], sizes[Math.floor(sizes.length * 0.5)], sizes[Math.floor(sizes.length * 0.9)]].map((v) => +v.toFixed(2)) };
+  return { png: cv.toDataURL('image/png'), trees: trees.length, count, from, sameNeighbour: +(same / n).toFixed(3), ifRandom: +random.toFixed(3), sizes: [sizes[Math.floor(sizes.length * 0.1)], sizes[Math.floor(sizes.length * 0.5)], sizes[Math.floor(sizes.length * 0.9)]].map((v) => +v.toFixed(2)) };
 }, [R, PX, E.X || '', E.Z || '']);
 const file = 'e:/Games/_assets/previews/tree-map' + (E.TAG ? '-' + E.TAG : '') + '.png';
 fs.writeFileSync(file, Buffer.from(out.png.split(',')[1], 'base64'));
-console.log(file, JSON.stringify({ trees: out.trees, sameNeighbour: out.sameNeighbour, ifRandom: out.ifRandom, sizes10_50_90: out.sizes, count: out.count }));
+console.log(file, JSON.stringify({ from: out.from, trees: out.trees, sameNeighbour: out.sameNeighbour, ifRandom: out.ifRandom, sizes10_50_90: out.sizes, count: out.count }));
 await b.close();

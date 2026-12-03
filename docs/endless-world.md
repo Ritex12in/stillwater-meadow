@@ -2141,3 +2141,20 @@ end up inside a trunk. The pines' share was kept near what it was (37%, from 38%
 broadleaf crowns cost far more to draw (in the tests' software drawing a frame went from 6 to 10 seconds, and a
 test's reload ran out of time). Pictures: tree-map-before.png / tree-map-after.png, woods-before.png / woods-after.png
 (tools/woods-view.mjs).
+
+### Trees along the water, and lone trees in the open
+
+The owner: "keep going". Two things a walker expects that a wood of patches does not give: a line of trees along a
+river's banks and round a lake's shore, and now and then a single tree standing in open country. Both are grown after
+a square's own trees, from a stream of their own (world/wilds.js growSquare), so every tree there was keeps its
+place: on a bank (within some 12 m of a river's edge, or the shore band of a lake) a tree as often as not, of the
+kinds water calls for (speciesAt with `bank`: willows, maples, birches; never a pine); in open country (where the
+woods give out) one tree in a few squares, broad and old, an oak mostly. None in the home valley (within 220 m of
+home: its lake is set as it is) and none within 4 m of a camp or a lantern you have set down. The cheap tests go
+first (most tries are far from water, or in a wood). Seed 1, within 1.5 km of home: about 300 trees on banks and 60
+lone trees; growing a square no dearer (1.5 ms). Pictures: newtrees-world-lone-oak.png, newtrees-world-bank-willow.png
+(tools/newtrees-world.mjs FROM=lone|bank).
+
+The test "the year does not turn" reloaded the page twice with the default 30 s allowance; in the tests' software
+drawing a reload builds the world again in 25 to 35 s, on the last commit as on this one, so it failed or passed by
+chance. Its reloads now have the 150 s that opening the page has.

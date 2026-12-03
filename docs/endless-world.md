@@ -2065,3 +2065,27 @@ connected."
   prove a refactor moved nothing, and that one seed always gives the same world.
 - `MEADOW_RUNNER=1 MEADOW_WORKERS=1 node tests/run.mjs` (Git Bash): the test suite, one test at a
   time. The software renderer used by headless Chrome is slow, so two at once time out on load.
+
+## New kinds of tree
+
+Ten kinds grown from code to be judged before any goes into the world (the owner, 2026-12-03: "show in
+coded tree before using, and i asked for new kind of trees"): oak, Japanese maple, ginkgo, cloud pine,
+cypress, baobab, acacia, wisteria, bamboo and a dead, charred tree (world/newtrees.js; the game does not
+load it). `tools/studio/newtrees.html` sets them out (`?kind=Oak`, `&close=1` near the crown, `&atlas=1`
+the leaf picture); `node tools/newtrees-sheet.mjs` takes every picture to e:/Games/_assets/previews.
+
+Their leaves ("all leafs look same"): each kind paints its own spray of twig and leaves, after photographs
+of the real tree from Wikimedia Commons (kept in e:/Games/_assets/reference/trees, not in the project):
+how the leaves sit on the twig matters as much as their outline (world/leafsprays.js):
+
+| kind | leaf | how they sit |
+|---|---|---|
+| oak | four rounded lobes a side about a narrow middle, a lobe at the tip | rosettes at the twig ends |
+| Japanese maple | a star of seven narrow toothed lobes | on long thin stalks, in pairs down fine twigs, overlapping flat |
+| ginkgo | a fan, notched in the middle, veins radiating | three to five on long stalks from each knobby spur down a bare branch |
+| pine | needles | bursting all round the twig ends, a pale new shoot at the tip |
+| cypress | none flat: cords of tiny scales | forking again and again, rising |
+| baobab | a hand of five to seven leaflets | on long stalks at the twig ends |
+| acacia | twice divided into tiny leaflets | down a zigzag twig with pale paired thorns |
+| wisteria | nine to fifteen pointed leaflets in pairs, one at the tip | long arching stalks |
+| bamboo | long narrow blades drawn to a fine point | hanging in fans of three to six from thin twigs |

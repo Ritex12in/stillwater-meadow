@@ -19,69 +19,12 @@
 // (and Wisteria_Flowers) }, tex[<kind>_bark | _leaves | _flowers], the leaves grey (tinted per tree).
 import * as THREE from 'three';
 import { TAU, lerp, clamp, mulberry32 } from '../core/math.js';
-import { Mesh, tube, leafAtlas, barkTexture, furrowed, grow, cluster, LEAF } from './proctrees.js';
+import { Mesh, tube, leafAtlas, barkTexture, furrowed, grow } from './proctrees.js';
+import { paintSprays } from './leafsprays.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-// ───────────── more leaves (drawn pointing up the canvas from the stalk at 0, 0, `len` long) ─────────────
-// oak: an oblong leaf with rounded lobes down both sides
-LEAF.lobed = (x, len) => {
-  const N = 14, L = [], R = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, w = len * 0.3 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.05)), 0.7) * (0.72 + 0.28 * Math.abs(Math.cos(t * Math.PI * 4.5)));
-    R.push([w, -len * t]); L.push([-w, -len * t]);
-  }
-  x.beginPath(); x.moveTo(0, 0);
-  R.forEach(([a, b]) => x.lineTo(a, b)); L.reverse().forEach(([a, b]) => x.lineTo(a, b));
-  x.closePath(); x.fill();
-};
-// ginkgo: a fan on a stalk, notched in the middle of its rim
-LEAF.fan = (x, len) => {
-  const s = len * 0.35, R = len * 0.65;
-  x.beginPath(); x.moveTo(-len * 0.02, 0); x.lineTo(-len * 0.02, -s);
-  x.lineTo(Math.sin(-0.95) * R, -s - Math.cos(-0.95) * R * 0.9);
-  x.quadraticCurveTo(Math.sin(-0.45) * R * 1.1, -s - R * 1.05, -len * 0.04, -s - R * 0.82);
-  x.lineTo(len * 0.04, -s - R * 0.82);
-  x.quadraticCurveTo(Math.sin(0.45) * R * 1.1, -s - R * 1.05, Math.sin(0.95) * R, -s - Math.cos(0.95) * R * 0.9);
-  x.lineTo(len * 0.02, -s); x.lineTo(len * 0.02, 0); x.closePath(); x.fill();
-};
-// Japanese maple: seven narrow pointed fingers spread round from the stalk
-LEAF.hand = (x, len) => {
-  x.beginPath();
-  for (let k = 0; k < 7; k++) {
-    const a = (k - 3) * 0.48, l = len * (1 - Math.abs(k - 3) * 0.13), tip = [Math.sin(a) * l, -Math.cos(a) * l], sa = Math.cos(a), ca = Math.sin(a), w = len * 0.11;
-    x.moveTo(0, 0);
-    x.quadraticCurveTo(tip[0] * 0.45 + sa * w, tip[1] * 0.45 + ca * w, tip[0], tip[1]);
-    x.quadraticCurveTo(tip[0] * 0.45 - sa * w, tip[1] * 0.45 - ca * w, 0, 0);
-  }
-  x.fill();
-};
-// pine: a tuft of needles fanning out from one point
-LEAF.needles = (x, len) => {
-  x.beginPath();
-  for (let k = 0; k < 15; k++) {
-    const a = (k / 14 - 0.5) * 1.5, l = len * (0.75 + 0.25 * Math.cos(a * 1.6)), w = len * 0.022;
-    x.moveTo(-w, 0); x.lineTo(Math.sin(a) * l, -Math.cos(a) * l); x.lineTo(w, 0);
-  }
-  x.fill();
-};
-// bamboo: a long narrow blade
-LEAF.blade = (x, len) => {
-  x.beginPath(); x.moveTo(0, 0);
-  x.bezierCurveTo(len * 0.12, -len * 0.25, len * 0.1, -len * 0.7, 0, -len);
-  x.bezierCurveTo(-len * 0.1, -len * 0.7, -len * 0.12, -len * 0.25, 0, 0);
-  x.fill();
-};
-// acacia and wisteria leaves: a leaf of many tiny leaflets in pairs down a stalk
-LEAF.tiny = (x, len) => {
-  x.beginPath(); x.rect(-len * 0.015, -len, len * 0.03, len);
-  for (let k = 1; k <= 8; k++) {
-    const y = -len * (0.12 + 0.86 * (k / 8)), r = len * 0.075 * (1 - 0.25 * (k / 8));
-    x.moveTo(r * 2.6, y); x.ellipse(r * 1.4, y, r * 1.3, r * 0.65, -0.3, 0, TAU);
-    x.moveTo(-r * 0.2, y); x.ellipse(-r * 1.4, y, r * 1.3, r * 0.65, 0.3, 0, TAU);
-  }
-  x.fill();
-};
+// (how each kind carries its leaves, studied from photographs: world/leafsprays.js)
 
 // ───────────── bark ─────────────
 const grey = (v) => { const k = clamp(Math.round(v), 0, 255); return `rgb(${k},${k},${k})`; };
@@ -230,55 +173,55 @@ export const KINDS = {
   Oak: {
     h: 8.5, leaf: '#58823a', note: 'broad and low; gnarled limbs reaching out nearly level; lobed leaves',
     P: T({ seed: 9100, trunk: 2.4, radius: 0.36, lean: 0.15, limbs: 5, limbAngle: 1.0, limbLen: 4.4, depth: 3, side: [0.15, 0.6, 0.55], sideFrom: [0.5, 0.15, 0.1], sideAngle: [0.9, 0.9, 0.8], sideLen: [0.5, 0.55, 0.5], shorten: 0.5, wiggle: [0.25, 0.45, 0.5, 0.55], rise: [0.02, 0.0, 0.0, 0.0], minRise: 0.1, leafFrom: 0.45 }),
-    C: { blobs: 22, blob: 1.35, perBlob: 28, leaf: 1.0, flat: 0.8 },
-    leaves: { shape: 'lobed', size: 0.15, nodes: 8, reach: 0.42, fill: 60 }, bark: furrowed('#6e5d4c', 'rgba(30,24,20,0.85)', 911),
+    C: { blobs: 22, blob: 1.35, perBlob: 48, leaf: 0.7, flat: 0.8 },
+    spray: 'oak', bark: furrowed('#6e5d4c', 'rgba(30,24,20,0.85)', 911),
   },
   JapaneseMaple: {
     h: 4.8, leaf: '#c4402c', note: 'small, several stems; the crown in thin flat layers; fine seven-fingered leaves',
     P: T({ seed: 9200, trunk: 1.0, radius: 0.14, lean: 0.3, limbs: 5, limbAngle: 0.55, limbLen: 2.8, step: 0.3, depth: 3, side: [0.2, 0.6, 0.55], sideFrom: [0.5, 0.2, 0.1], sideAngle: [0.9, 1.1, 1.0], sideLen: [0.55, 0.5, 0.45], shorten: 0.5, wiggle: [0.15, 0.3, 0.4, 0.5], rise: [0.02, -0.015, -0.01, 0], minRise: 0.25, leafDepth: 2, leafFrom: 0.3 }),
     C: { blobs: 36, blob: 0.72, perBlob: 22, leaf: 0.48, flat: 0.32, lift: 0.3, scatter: 0.45 },
-    leaves: { shape: 'hand', size: 0.12, nodes: 9, reach: 0.42, fill: 80 }, bark: furrowed('#7a6c66', 'rgba(50,42,40,0.5)', 921),
+    spray: 'maple', bark: furrowed('#7a6c66', 'rgba(50,42,40,0.5)', 921),
   },
   Ginkgo: {
     h: 10, leaf: '#d9b23a', note: 'tall and upright; short level branches; fan-shaped leaves',
     P: T({ seed: 9300, trunk: 8, radius: 0.22, lean: 0.05, taper: 0.8, depth: 2, side: [0.6, 0.45], sideFrom: [0.3, 0.25], sideAngle: [0.85, 0.7], sideLen: [0.3, 0.45], shorten: 0.8, wiggle: [0.05, 0.2, 0.3], rise: [0.02, 0.02, 0.01], minRise: 0.35, leafFrom: 0.3, topLeaves: 0.5 }),
     C: { blobs: 32, blob: 0.75, perBlob: 16, leaf: 0.65, scatter: 0.9 },
-    leaves: { shape: 'fan', size: 0.13, nodes: 8, reach: 0.4, fill: 50 }, bark: furrowed('#857565', 'rgba(40,32,26,0.8)', 931),
+    spray: 'ginkgo', bark: furrowed('#857565', 'rgba(40,32,26,0.8)', 931),
   },
   CloudPine: {
     h: 5.5, leaf: '#3d6a3e', note: 'a leaning, crooked trunk; needles in flat pads at the ends of level boughs (the garden pine)',
     P: T({ seed: 9400, trunk: 4.6, radius: 0.22, lean: 0.8, taper: 0.7, depth: 1, side: [0.5], sideFrom: [0.28], sideAngle: [1.4], sideLen: [0.45], shorten: 0.45, wiggle: [0.32, 0.3], rise: [0.0, -0.005], minRise: -0.05, leafFrom: 0.82, topLeaves: 0.92 }),
     C: { blobs: 9, blob: 1.3, perBlob: 34, leaf: 0.8, flat: 0.36, lift: 0.4, scatter: 0.5 },
-    leaves: { shape: 'needles', size: 0.2, nodes: 8, reach: 0.38, fill: 40 }, bark: platedBark(941),
+    spray: 'pine', bark: platedBark(941),
   },
   Cypress: {
     h: 11, leaf: '#34573b', note: 'a narrow flame of dark green, tight to its trunk',
     P: T({ seed: 9500, trunk: 10, radius: 0.22, lean: 0.04, taper: 0.85, depth: 1, side: [0.5], sideFrom: [0.1], sideAngle: [0.45], sideLen: [0.08], shorten: 0.6, wiggle: [0.03, 0.2], rise: [0.0, 0.02], leafFrom: 2 }),
     C: { blobs: 40, blob: 0.8, perBlob: 30, leaf: 0.45, flat: 1.25, scatter: 0.7 }, column: true,
-    leaves: { shape: 'needles', size: 0.16, nodes: 9, reach: 0.36, fill: 60 }, bark: furrowed('#7a5a45', 'rgba(40,26,18,0.8)', 951),
+    spray: 'cypress', bark: furrowed('#7a5a45', 'rgba(40,26,18,0.8)', 951),
   },
   Baobab: {
     h: 9, leaf: '#6f9447', note: 'a vast bottle of a trunk; short crooked limbs; a sparse crown on top',
     P: T({ seed: 9600, trunk: 6.2, radius: 1.25, lean: 0.04, taper: 0.55, limbs: 7, limbAngle: 1.1, limbLen: 4.0, step: 0.45, depth: 2, side: [0, 0.6], sideFrom: [1, 0.2], sideAngle: [0, 0.8], sideLen: [0, 0.5], shorten: 0.4, wiggle: [0.02, 0.4, 0.45], rise: [0.0, 0.02, 0.02], minRise: 0.2, leafFrom: 0.6 }),
     C: { blobs: 20, blob: 1.0, perBlob: 16, leaf: 0.8, flat: 0.6, scatter: 0.9 }, bottle: true,
-    leaves: { shape: 'hand', size: 0.13, nodes: 7, reach: 0.38, fill: 30 }, bark: baobabBark(961),
+    spray: 'baobab', bark: baobabBark(961),
   },
   Acacia: {
     h: 7, leaf: '#859a48', note: 'a leaning trunk forking up into a wide, flat-topped umbrella of tiny leaves',
     P: T({ seed: 9700, trunk: 2.2, radius: 0.2, lean: 0.35, limbs: 3, limbAngle: 0.6, limbLen: 4.0, depth: 3, side: [0.1, 0.35, 0.3], sideFrom: [0.6, 0.6, 0.3], sideAngle: [0.8, 1.0, 1.0], sideLen: [0.4, 0.45, 0.4], shorten: 0.4, wiggle: [0.2, 0.3, 0.3, 0.35], rise: [0.02, 0.01, 0.0, 0.0], minRise: 0.35, leafDepth: 1, leafFrom: 0.7 }),
     C: { blobs: 20, blob: 1.6, perBlob: 36, leaf: 0.8, flat: 0.32, level: 0.75, above: 0.62, scatter: 0.6 },
-    leaves: { shape: 'tiny', size: 0.16, nodes: 8, reach: 0.42, fill: 40 }, bark: furrowed('#5a4a3c', 'rgba(25,18,14,0.85)', 971),
+    spray: 'acacia', bark: furrowed('#5a4a3c', 'rgba(25,18,14,0.85)', 971),
   },
   Wisteria: {
     h: 5.8, leaf: '#6f9a45', flowers: '#a68be6', note: 'a twisted trunk, arching limbs, and long hanging spikes of violet flowers',
     P: T({ seed: 9800, trunk: 2.6, radius: 0.24, lean: 0.4, limbs: 4, limbAngle: 1.0, limbLen: 3.4, step: 0.35, depth: 3, side: [0.25, 0.55, 0.5], sideFrom: [0.4, 0.2, 0.1], sideAngle: [0.8, 1.0, 1.0], sideLen: [0.5, 0.5, 0.45], shorten: 0.5, wiggle: [0.45, 0.5, 0.5, 0.5], rise: [0.02, -0.03, -0.04, -0.03], minRise: 0.15, leafFrom: 0.4 }),
     C: { blobs: 18, blob: 1.0, perBlob: 16, leaf: 0.7, flat: 0.55 }, hang: [90, 1.2],
-    leaves: { shape: 'tiny', size: 0.16, nodes: 8, reach: 0.42, fill: 40 }, bark: furrowed('#857c70', 'rgba(40,36,30,0.75)', 981),
+    spray: 'wisteria', bark: furrowed('#857c70', 'rgba(40,36,30,0.75)', 981),
   },
   Bamboo: {
     h: 9, leaf: '#7fa64a', note: 'a clump of tall green ringed canes, sprays of long thin leaves up their tops',
     C: { blobs: 110, blob: 0.42, perBlob: 7, leaf: 0.62, flat: 0.7, scatter: 1.0 }, canes: true,
-    leaves: { shape: 'blade', size: 0.26, nodes: 7, reach: 0.4, fill: 20 }, bark: bambooBark,
+    spray: 'bamboo', bark: bambooBark,
   },
   DeadTree: {
     h: 6, note: 'bare and crooked, its bark charred grey (for the volcanic country)',
@@ -336,7 +279,7 @@ export function newTrees() {
   for (const [name, K] of Object.entries(KINDS)) {
     for (let v = 1; v <= 5; v++) models[name + '_' + v] = buildKind(name, K, v);
     const t = name.toLowerCase(), r = mulberry32((K.P ? K.P.seed : 9050) + 13);
-    if (K.leaves) tex[t + '_leaves'] = leafAtlas(512, (x, S) => { for (let c = 0; c < 4; c++) cluster(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, r, K.leaves); });
+    if (K.spray) tex[t + '_leaves'] = leafAtlas(1024, paintSprays(K.spray, r));
     if (K.hang) tex[t + '_flowers'] = leafAtlas(512, (x, S) => { for (let c = 0; c < 4; c++) racemeCell(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, r); });
     tex[t + '_bark'] = barkTexture(256, 256, K.bark);
   }

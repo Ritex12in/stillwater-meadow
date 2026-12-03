@@ -156,11 +156,14 @@ function dressTree(x, z, h, felt, c, roll, size, turn, tint, B, more, lone = fal
 
 /**
  * How much room a tree at a spot wants (m: half the least distance to its neighbour), by the size it will grow to
- * (dressTree's own reckoning, but for an oak's in the open): 1.65 for a middling tree, as every tree had before.
+ * (dressTree's own reckoning, but for an oak's in the open): ROOM for a middling tree, as every tree had before.
  */
+const ROOM = Math.sqrt(11) / 2; // (the 3.3 m apart every tree kept before)
+/** How far apart (squared) two trees with these rooms must stand: exactly the 11 m² of before, for two middling trees. */
+const apart2 = (a, b) => (a === ROOM && b === ROOM ? 11 : Math.max(a, b) ** 2 * 4);
 function roomOf(x, z, wood, more) {
   const sz = clamp(0.12 + smooth(0.35, 0.85, wood) * 0.6 + (hash(Math.round(x * 5) + 3, Math.round(z * 5) - 11) - 0.5) * 0.45 + (hash(Math.round(z * 5) + 1, Math.round(x * 5) + 9) < 0.04 ? 0.5 : 0) + more, 0, 1.4);
-  return 1.65 * (0.8 + sz * 0.7) / 1.15;
+  return ROOM * (0.8 + sz * 0.7) / 1.15;
 }
 
 /** The trees of one square. The same answer every time. */
@@ -191,9 +194,10 @@ export function growSquare(ix, iz) {
     if (slope > 0.62 || rockAmt(h, slope, felt) > 0.3) continue;
     if (gladeAt(x, z)) continue; // (the open ground before a heart's cliff)
     // room by size: a big tree keeps its neighbours further off than a young one does (roomOf: by the size it will grow to)
-    const young = -0.6 * thicket, room = 1.65 + (roomOf(x, z, wood, young) - 1.65) * far;
-    if (trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < Math.max(t.room || 1.65, room) ** 2 * 4)) continue;
-    if (onSaved(x, z)) continue;
+    const young = -0.6 * thicket, room = ROOM + (roomOf(x, z, wood, young) - ROOM) * far;
+    if (trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < apart2(t.room || ROOM, room))) continue;
+    // (a tree that would not have stood here before, a thicket's, does not stand on a camp or a lantern you have set down; one that always stood here stays)
+    if ((keep > wooded * (0.35 + clump) || trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 11)) && onSaved(x, z)) continue;
     const t = dressTree(x, z, h, felt, { cold, dry, lush, snow, grove }, roll, size, turn, tint, B, young);
     t.room = room;
     trees.push(t);

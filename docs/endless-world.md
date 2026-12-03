@@ -2167,19 +2167,22 @@ of their size and a quarter wider, and leaning the one way the wind takes them, 
 the world's frame, so the lean is the same for every tree). Only their shape changes (world/wilds.js dressTree,
 `sx`/`sy`/`sz`): no tree moves, and the far cards take the same squat shape (world/farforest.js cardOf), so nothing
 jumps when a card gives way to the tree. Not the blossom trees (a grove keeps its own shapes) and not in the
-enchanted wood. Pictures: treeline-side.png, treeline-downhill.png (tools/treeline-view.mjs).
+enchanted wood. The hills about home reach it too (seed 1: 26 such trees within 260 m of home). Pictures: treeline-side.png, treeline-downhill.png (tools/treeline-view.mjs).
 
 ### Gaps and thickets inside a wood
 
 The owner: "keep going". A wood was the same density all through, with only a soft clumping. Now, deep in a wood,
 that clumping (the same noise, some 33 m to a swing) is made sharper: where it is low a gap, open ground 20 to 40 m
-across with the wood standing round it, as where a big tree fell; where it is high a thicket, young trees crowding
-in, smaller and closer. And a tree keeps its neighbours off by its size (roomOf, from the size dressTree will give
-it): a big old tree stands apart, young ones close; a middling tree has the 3.3 m it always had. No new draws from a
-square's stream, so most trees keep their place; those in a gap are gone and a thicket has a few more. Not in the
-blossom groves, nor in the home valley (fading in from 160 m to 260 m off home), which are kept as they are; and now
-no tree of a square's own on a camp or a lantern you have set down (as the trees along the water had already).
-Seed 1, within 700 m of home: 9056 trees against 9556 (fewer to draw), the pines' share 36% against 37%, the kinds as
-much in stands as before (same-kind nearest neighbour 0.789); growing a square no dearer (1.13 ms). Pictures:
-tree-map-gaps-zoom-before.png / -after.png (tools/tree-map.mjs R=100 X=1764 Z=336), woods-gap-above.png,
-woods-gap-ground.png (tools/woods-view.mjs, which now takes X and Z to look from somewhere other than home).
+across with the wood standing round it; where it is high a thicket, a little thicker, of younger, smaller trees
+standing closer. And a tree keeps its neighbours off by its size (roomOf, from the size dressTree will give it): a big
+old tree stands apart, young ones closer; two middling trees keep the 3.3 m they always did. No new draws from a
+square's stream, so most trees keep their place; those in a gap are gone. Not in the blossom groves, nor in the home
+valley (fading in from 160 m to 260 m off home): within 160 m of home every tree is where it was, to the millimetre.
+A thicket's tree, one that would not have stood there before, does not stand on a camp or a lantern you have set
+down; a tree that always stood there stays.
+Seed 1: within 700 m of home 9056 trees against 9556; in a wood well away from home (500 m about 1400, 700) 3379
+against 3812, 11% fewer to draw; the middle size a little smaller (1.15 against 1.27: where two would crowd, the
+later and bigger is the one left out); the pines' share 36% against 37%; the kinds as much in stands as before
+(same-kind nearest neighbour 0.79); growing a square no dearer (1.13 ms). Pictures: tree-map-gaps-zoom-before.png /
+-after.png (tools/tree-map.mjs R=100 X=1764 Z=336), woods-gap-above.png, woods-gap-ground.png (tools/woods-view.mjs,
+which now takes X and Z to look from somewhere other than home).

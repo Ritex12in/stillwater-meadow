@@ -293,15 +293,17 @@ test('journeys: skate along the trails to any waystone, asleep or awake, instead
   // skated to the end, at speed, with tricks, a wave to a place passed, and more than one shot
   const ride = await page.evaluate(async () => {
     const m = window.__meadow, url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), S = await import(url('/src/core/shape.js'));
-    let t = 0, off = 0, top = 0;
-    while (m.journey.view.on && t < 600) { m.tick(1 / 20); t += 1 / 20; top = Math.max(top, m.journey.view.v); if (!S.walkable(m.player.x, m.player.z)) off++; }
-    return { t, off, top, view: m.journey.view, at: { x: m.player.x, z: m.player.z }, activity: m.activity.current, ride: !!m.player.ride };
+    let t = 0, off = 0, top = 0, skating = 0, skated = 0, gears = new Set();
+    while (m.journey.view.on && t < 600) { const s0 = m.journey.view.s; m.tick(1 / 20); t += 1 / 20; const v = m.journey.view; top = Math.max(top, v.v); gears.add(v.gear); if (v.gait === 'skate') { skating += 1 / 20; skated += v.s - s0; } if (!S.walkable(m.player.x, m.player.z)) off++; }
+    return { t, off, top, speed: skated / Math.max(skating, 1e-3), gears: [...gears], view: m.journey.view, at: { x: m.player.x, z: m.player.z }, activity: m.activity.current, ride: !!m.player.ride };
   });
   expect(ride.view.last.how, 'it arrives').toBe('arrived');
   expect(Math.hypot(ride.at.x - to.x, ride.at.z - to.z), 'at the stone').toBeLessThan(8);
-  expect(ride.view.len / ride.t, 'at a good speed').toBeGreaterThan(12);
-  expect(ride.top).toBeLessThan(26);
-  expect(ride.view.tricks.jump + ride.view.tricks.spin, 'a jump or a spin on the way').toBeGreaterThan(0);
+  expect(ride.speed, 'at a good speed on the skates (twice a jog, at least)').toBeGreaterThan(10);
+  expect(ride.gears, 'on skates').toContain('skates');
+  expect(ride.top).toBeLessThan(27);
+  const t = ride.view.tricks;
+  expect(t.jump + t.spin + t.kickflip + t.grab + t.boost360 + t.boostgrab, 'a trick in the air on the way: an ollie, a kickflip, a 360, a grab or a boost').toBeGreaterThan(0);
   expect(ride.view.tricks.wave, 'a wave to a place passed').toBeGreaterThan(0);
   expect(ride.view.shots.length, 'the camera cuts between shots').toBeGreaterThan(2);
   expect(ride.activity).toBe('free');

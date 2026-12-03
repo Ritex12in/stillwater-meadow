@@ -2349,3 +2349,41 @@ own texture"; asked about green trails, "green on parts of trails, fix all".
   enchanted wood's tint are laid beside it, not on it (the enchanted wood's trail is dark loam); rock and a cliff's stone
   are drawn under a trail, not over it; and far off, where the ground is drawn coarser than a trail is wide, each point
   looks for a trail about it, so a far trail stays a line and is not lost to the grass.
+
+### Journeys: skates, a thruster board and shoes; a film's camera
+
+The owner: "how can you skate up on stone step or high slope"; then "go with your pick, build it, let's do few more,
+more camera work, distant view, more focus on showing beautiful environment while travelling like movies, more
+animation and stunt on curves, slope and environment"; "foot with skate going down in ground while skating"; "how about a
+skateboard which has thruster, walking only on stairs, sands and snow need skateboard thrust because can't skate on
+it"; "we can have cool pose and animation and stunt with skate board"; "make sure board stays above ground"; "what about
+transition between shoe, skate and board". Asked: skates + board + shoes; the changes quick and stylish.
+
+- **Three ways of going** (features/journey.js): skates on the trails; a skateboard with a thruster over sand and snow
+  (the desert, a beach, snow), hovering 24 cm up on its jet at 17 m/s and kicking up a spray; shoes on the stairs (a
+  jog, 5 m/s). On skates, a herringbone up a moderate climb (5.5 m/s), a plough down one (8), a tuck and up to 26 m/s
+  down a gentle one; down the stairs now and then a grind along the edging stones, with sparks. Once on foot, kept on
+  foot till the stairs are done for 40 m; up a herringbone, till the climb eases for 30 (a broken climb had the skates
+  off and on sixteen times). No stairs are laid on sand or snow (world/trailstones.js): there the board carries you.
+- **The changes**, in a hop: the skates' wheels fold up into the soles, or flick out with a stamp; the board, carried
+  on the backpack the whole way, swings down over your shoulder under your feet, or is stomped up by its tail and goes
+  back on the pack. At the start the wheels flick out (or the board comes down, on sand or snow); arriving, they fold,
+  the board goes back on the pack, and a cheer.
+- **The board**, drawn in code: a deck with both tails turned up, grip, a stripe; trucks, four wheels; a jet pod under
+  the tail, its nozzle glowing, its flame (blue, a white core) growing with the thrust and flickering. A third larger than
+  a real one, beside a child of these proportions. On it you stand across it, front foot forward, looking over the front
+  shoulder.
+- **Stunts**: a carve leaning deep into a fast bend, the inside hand trailing by the ground; off a crest a big air with a
+  grab or a 360 (on the board a boost on the jet, the front arm thrown forward); an ollie, a kickflip, a 360, a grab now
+  and then (Space, R); a manual across a bridge on the board; a slalom weave on a straight through a wood; the head
+  turning to a lake or a place passed; a wave; a cheer on arriving. At the top of a climb of 18 m or more, a breather: you
+  stop, a hand to the brow, looking out over the view.
+- **On the ground, always**: with the pose set, on skates the lowest wheel is found against the ground under it, on the
+  board the lower sole against the deck, and you are raised or lowered to stand there; the board's wheels likewise
+  against the ground under each (over a hump, a hollow, across a slope). Measured on a ride: no wheel below the ground.
+- **The camera, a film's**: black bars top and bottom; the lens a little wider at speed and longer for a far shot; far
+  shots where the land opens (a drone's, 34 m out and 17 up; a vista, 58 m out and 21 up, you small in the land); the
+  side each is taken from the one with the finer view behind you (water, mountains, a blossom grove, the low sun at the
+  golden hour); low and close on a climb; at a breather, close on you, then a slow crane up and back over the view.
+
+Tools: tools/journey-view.mjs (BACK=1 rides from a waystone home; it logs the gait, the shot, the tricks).

@@ -362,3 +362,9 @@ body.cinematic > *:not(#world):not(.letterbox):not(.toast):not(#toast):not(scrip
 .travel-bar { width: min(260px, 60vw); height: 3px; margin-top: 18px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
 .travel-bar i { display: block; height: 100%; width: 0; background: #ffd27a; border-radius: 2px; transition: width 0.25s ease; }
 @media (prefers-reduced-motion: reduce) { .travel-rose { animation: none; } .travel, .travel-in { transition: none; } }
+/* the film's bars while you journey (features/journey.js letterbox): they slide in from the edges, under the prompts */
+.filmbar { position: fixed; left: 0; right: 0; height: 9vh; background: #000; z-index: 2; pointer-events: none; transition: transform 1.2s ease; }
+.filmbar.top { top: 0; transform: translateY(-100%); }
+.filmbar.bottom { bottom: 0; transform: translateY(100%); }
+.filmbar.on { transform: translateY(0); }
+body.journeying .prompts { z-index: 3; }

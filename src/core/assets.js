@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { query } from './env.js';
 import { procTrees } from '../world/proctrees.js';
+import { newTrees, GROWN } from '../world/newtrees.js';
 
 const ROOT = (import.meta.env && import.meta.env.BASE_URL ? import.meta.env.BASE_URL : '/') + 'assets/';
 const BASE = ROOT + 'nature/', PROPS_BASE = ROOT + 'props/';
@@ -121,6 +122,9 @@ export async function loadKit(onProgress) {
     // trees grown from code (world/proctrees.js), under the same names the loaded ones had
     const gen = procTrees();
     Object.assign(out.models, gen.models); Object.assign(out.tex, gen.tex);
+    // (and the kinds grown from code since: world/newtrees.js GROWN)
+    const more = newTrees(Object.values(GROWN));
+    Object.assign(out.models, more.models); Object.assign(out.tex, more.tex);
     kit = out;
   } catch (e) {
     console.warn('Nature models could not be loaded; using the hand-built shapes.', e);

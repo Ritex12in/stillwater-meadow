@@ -57,6 +57,7 @@ function palOf(it) {
   if (!it.pal) {
     const roll = mulberry32(Math.floor(hash(Math.round(it.x * 9) + 5, Math.round(it.z * 9) - 3) * 4294967296));
     it.pal = { spring: springOf(it, roll), summer: it.color.clone(), autumn: autumnOf(it, roll), winter: pickWith(roll)(WINTER) };
+    if (it.keep) it.pal.spring = it.pal.autumn = it.color.clone(); // (a Japanese maple is red and bamboo green whatever the season: world/wilds.js)
   }
   return it.pal;
 }

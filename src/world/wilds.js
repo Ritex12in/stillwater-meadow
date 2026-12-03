@@ -18,7 +18,7 @@
 // Everything is drawn from fixed slots that are refilled; nothing is made or thrown away as you
 // walk.
 import { TAU, mulberry32, hash, smooth, clamp, fbm } from '../core/math.js';
-import { heartAt, gladeAt, height, lakeT, lakeAt, lakesNear, PATH_T, WORLD, northness, feltHeight, screeAt, aboveTrees, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, groveAt, clearingAt, seaAt, coldBase, cliffsAt, islePoint } from '../core/shape.js';
+import { shrineSiteAt, heartAt, gladeAt, height, lakeT, lakeAt, lakesNear, PATH_T, WORLD, northness, feltHeight, screeAt, aboveTrees, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, groveAt, clearingAt, seaAt, coldBase, cliffsAt, islePoint } from '../core/shape.js';
 import { col } from '../core/materials.js';
 import { world, obstacles } from '../core/state.js';
 import { kit } from '../core/assets.js';
@@ -27,6 +27,34 @@ import { setWildTrees, MODEL_FAR, TREE_COLOURS, BLOSSOM_PALETTES, dressFlower } 
 import { setFarTrees } from './farforest.js';
 import { treeFamily } from './kitplants.js';
 import { biomesAt } from '../core/biome.js';
+import { TREE_HEIGHT } from './kitplants.js';
+
+// The kinds of tree grown from code since (world/newtrees.js GROWN; the owner, 2026-12-03: "add them where you
+// suggested"), each with its colour and how much room its trunk takes (`br`, times its size):
+const KIND_OF = {
+  oak: { color: '#58823a', br: 0.45 }, japanesemaple: { color: '#e04a30', br: 0.25, keep: true }, cloudpine: { color: '#517f4a', br: 0.3 },
+  baobab: { color: '#6f9447', br: 1.35 }, acacia: { color: '#9db354', br: 0.28 }, wisteria: { color: '#6f9a45', br: 0.35 },
+  bamboo: { color: '#8fba55', br: 0.75, keep: true }, deadtree: { color: '#ffffff', br: 0.3 },
+};
+/**
+ * Which of them a tree is, if any: its own roll (a hash of where it stands, so no other tree moves), and the
+ * country about it. About a heart or a shrine, Japanese maples and cloud pines among the blossom (not in a
+ * grove's depth, which is all blossom); in the volcanic country only dead trees; at the desert's edge acacias,
+ * and now and then a baobab; in the enchanted wood wisteria among the giants; in lush woods clumps of bamboo;
+ * in the meadows an oak here and there.
+ */
+function newKindOf(t, B, lush, dry, grove) {
+  const v = hash(Math.round(t.x * 3) + 71, Math.round(t.z * 3) - 29), v2 = hash(Math.round(t.z * 3) - 7, Math.round(t.x * 3) + 13);
+  if (t.type !== 'blossom' && grove < 0.7 && (heartAt(t.x, t.z, 30) || shrineSiteAt(t.x, t.z, 55)) && v < 0.4) return v2 < 0.55 ? 'japanesemaple' : 'cloudpine';
+  if (t.type === 'blossom') return null;
+  if (B.volcanic > 0.35) return 'deadtree';
+  if (B.desert > 0.2 && t.type === 'round') return v < 0.22 ? 'baobab' : 'acacia';
+  if (t.family === 'giant') return null;
+  if (B.enchanted > 0.3 && t.type === 'round' && v < 0.5) return 'wisteria';
+  if (lush > 0.55 && t.type === 'round' && t.family !== 'willow' && fbm(t.x * 0.006 - 41.3, t.z * 0.006 + 17.9) > 0.68 && v < 0.75) return 'bamboo'; // (in stands here and there in a lush wood, not scattered through it)
+  if (dry < 0.5 && t.type === 'round' && /common|maple|normal/.test(t.family) && v < 0.1) return 'oak';
+  return null;
+}
 
 const S = TILE_N * CELL;
 /**
@@ -52,7 +80,7 @@ export function growSquare(ix, iz) {
   const R = seedOf(ix, iz, 0);
   const x0 = ix * S, z0 = iz * S, trees = [];
   // the biome at the square's middle: no woods in the desert, thick old woods in the enchanted wood
-  const B = biomesAt(x0 + S / 2, z0 + S / 2, height(x0 + S / 2, z0 + S / 2)), biomeWood = (1 - B.desert * 0.97) * (1 - B.volcanic * 0.9) * (1 - B.plains * 0.85);
+  const B = biomesAt(x0 + S / 2, z0 + S / 2, height(x0 + S / 2, z0 + S / 2)), biomeWood = (1 - B.desert * 0.93) * (1 - B.volcanic * 0.85) * (1 - B.plains * 0.85); // (a few trees even so: acacias and baobabs in the desert, dead trees in the volcanic country)
   for (let k = 0; k < WILD.tries; k++) {
     // (every try takes the same draws, so turning one spot down never moves the trees after it)
     const x = x0 + R() * S, z = z0 + R() * S, roll = R(), size = R(), turn = R(), tint = R(), keep = R();
@@ -86,6 +114,12 @@ export function growSquare(ix, iz) {
       if (type === 'round' && kit.models.GiantTree_1) {
         if (tint < B.enchanted * 0.75) { t.family = 'giant'; t.s *= 1.7; t.top *= 1.7; }
         else if (tint < B.swamp * 0.8) t.family = 'willow';
+      }
+      const nk = kit.models.Oak_1 && newKindOf(t, B, lush, dry, grove);
+      if (nk) {
+        const K = KIND_OF[nk];
+        t.family = nk; t.type = nk === 'cloudpine' ? 'pine' : 'round'; t.color = col(K.color); t.keep = !!K.keep;
+        t.top = TREE_HEIGHT[nk] * t.s; t.br = K.br;
       }
     }
     trees.push(t);

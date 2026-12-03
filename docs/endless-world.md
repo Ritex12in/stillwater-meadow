@@ -2094,3 +2094,26 @@ In the game's own light: the debug command `trees` (the `/` key) sets the ten in
 the nearest dry ground out along its bearing from 30 m, in the meadow's leaf and bark materials (wind,
 weather, soft edges) and tinted as its kind; `trees off` takes them away. world/newtrees.js is loaded only
 when asked for. `node tools/newtrees-ingame.mjs` photographs the ring from above and each tree from 18 m.
+
+### Where they grow
+
+The owner: "add them where you suggested". Eight of the ten grow in the world (world/newtrees.js `GROWN`, built
+with the meadow's own trees at load); the ginkgo and the cypress stay in the studio. Which a wild tree is
+comes from its own roll (a hash of where it stands, so no other tree moves) and the country about it
+(world/wilds.js `newKindOf`):
+
+| kind | where |
+|---|---|
+| Japanese maple, cloud pine | about a heart (within 30 m past its reach) or a shrine (55 m), four in ten of the trees that are not blossom, but not in a grove's depth (all blossom) |
+| dead tree | the volcanic country (more trees let in there: a sparse stand) |
+| acacia, and one in five a baobab | the desert (its edge, and a few trees let into it) |
+| wisteria | half the broadleaves of the enchanted wood (not the giants) |
+| bamboo | stands of it in lush woods (broad patches), not scattered |
+| oak | one in ten of the meadows' common trees, maples and "normal" trees |
+
+Each is drawn in its own sets (world/kitplants.js: the cloud pine with the pines; the wisteria's flowers a
+set of their own in their violet), has its own far card (world/farforest.js) and blocks as much ground as
+its trunk takes (a baobab 1.35 m, a stand of bamboo 0.75 m, times its size). The Japanese maple keeps its
+red and the bamboo its green whatever the season (features/seasons.js `keep`).
+`node tools/newtrees-world.mjs` finds the nearest of each to home and photographs it, and counts them within
+1.5 km. Seed 1: within 1.5 km, 192 maples, 164 cloud pines, 267 bamboo in stands, the oaks one in ten.

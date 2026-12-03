@@ -9,6 +9,7 @@ import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, sl
 import { kit, fit } from '../core/assets.js';
 import { variantAt } from './detail.js';
 import { world } from '../core/state.js';
+import { GROWN, KINDS } from './newtrees.js';
 
 export const KIT_GRASS_FADE = [6, 22];   // detailed grass thins out from near you; the light tufts fill in
 export const KIT_FLOWER_FADE = [26, 54];
@@ -128,6 +129,7 @@ export function treeFamily(t) {
 }
 /** How tall each family's model stands at scale 1 (the far cards are sized to match). */
 export const TREE_HEIGHT = { pine: 6.4, slimpine: 7.6, common: 6.2, blossom: 6.6, maple: 6.6, birch: 7.4, normal: 6.8, giant: 7.6, willow: 6.0 };
+for (const [fam, name] of Object.entries(GROWN)) TREE_HEIGHT[fam] = KINDS[name].h; // (the kinds grown from code since: world/newtrees.js)
 
 /**
  * Kit trees in place of the hand-built ones. `lists` holds four lists of trees: `pines` and
@@ -177,6 +179,27 @@ export function kitTrees(lists, lod) {
       const kind = (t) => (t.family === fam ? variantAt(t.x, t.z, 5, salt) : -1);
       lodSetOf(mb, mb.map((b) => farBark(b, 3)), warpedBark(tex(fam + '_bark')), 'rounds', kind, Object.assign({}, L, { depthMat: barkDepth() }));
       crowns.push(lodSetOf(ml, ml.map((l) => farLeaves(l, FAR_KEEP)), treeWarp(crownStd(tex(fam + '_leaves'))), 'roundItems', kind, Object.assign({}, L, { depthMat: leafDepth(tex(fam + '_leaves')) })));
+    });
+  }
+  if (kit.models.Oak_1) {
+    // the kinds grown from code since (world/newtrees.js GROWN; world/wilds.js says where each grows): each its
+    // own bark and leaves like the meadow's broadleaves, the cloud pine with the pines, the wisteria's hanging
+    // flowers a set of their own in their own violet, the dead tree bare
+    Object.entries(GROWN).forEach(([fam, name], k) => {
+      const K = KINDS[name], models = [1, 2, 3, 4, 5].map((i) => fit(pieces(name + '_' + i), K.h, 0.15)), pine = fam === 'cloudpine';
+      const kind = (t) => (t.family === fam ? variantAt(t.x, t.z, 5, 40 + k) : -1), mb = models.map((m) => first(m, /Bark/));
+      if (pine) lodSetOf(mb, mb.map((b) => farBark(b, 0)), weatherize(std('#ffffff', { map: tex(fam + '_bark'), flatShading: false, vertexColors: true }), 'std'), 'pines', kind, L);
+      else lodSetOf(mb, mb.map((b) => farBark(b, 3)), warpedBark(tex(fam + '_bark')), 'rounds', kind, Object.assign({}, L, { depthMat: barkDepth() }));
+      if (!K.bare) {
+        const ml = models.map((m) => first(m, /Leaves/));
+        if (pine) lodSetOf(ml, ml.map((l) => farLeaves(l, FAR_KEEP)), crownStd(tex(fam + '_leaves')), 'pineItems', kind, Object.assign({}, L, { depthMat: cutoutDepth(tex(fam + '_leaves')) }));
+        else crowns.push(lodSetOf(ml, ml.map((l) => farLeaves(l, FAR_KEEP)), treeWarp(crownStd(tex(fam + '_leaves'))), 'roundItems', kind, Object.assign({}, L, { depthMat: leafDepth(tex(fam + '_leaves')) })));
+      }
+      if (K.hang) {
+        const mf = models.map((m) => first(m, /Flowers/)), mat = treeWarp(crownStd(tex(fam + '_flowers')));
+        mat.color.set(K.flowers);
+        lodSetOf(mf, mf.map((f) => farLeaves(f, FAR_KEEP)), mat, 'rounds', kind, Object.assign({}, L, { depthMat: leafDepth(tex(fam + '_flowers')) }));
+      }
     });
   }
   if (slim) {

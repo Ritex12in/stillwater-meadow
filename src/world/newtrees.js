@@ -1,6 +1,7 @@
-// New kinds of tree grown from code, for the owner to judge before any goes into the world (the owner,
-// 2026-12-03: "show in coded tree before using, and i asked for new kind of trees"). Nothing in the game
-// loads this file: tools/studio/newtrees.html sets them out, tools/newtrees-sheet.mjs takes the pictures.
+// New kinds of tree grown from code (the owner, 2026-12-03: "show in coded tree before using, and i asked for
+// new kind of trees", then "add them where you suggested"). Eight of them grow in the world (`GROWN`, loaded with
+// the meadow's trees by core/assets.js; world/wilds.js says where); the ginkgo and the cypress are only seen in
+// tools/studio/newtrees.html. tools/newtrees-sheet.mjs takes the studio's pictures, tools/newtrees-world.mjs the world's.
 //
 // Each is grown the way world/proctrees.js grows the meadow's trees (a seeded skeleton of tapering
 // tubes, rounded clumps of leaf cards at its twigs, leaves and bark painted on a canvas), with what each
@@ -230,6 +231,14 @@ export const KINDS = {
   },
 };
 
+/**
+ * The kinds that grow in the world (the owner, 2026-12-03: "add them where you suggested"), by family (world/wilds.js
+ * says where): the oak in the meadows, the Japanese maple and the cloud pine about the hearts and shrines, the
+ * baobab and the acacia at the desert's edge, the wisteria in the enchanted wood, the bamboo in lush woods and
+ * the dead tree in the volcanic country. (The ginkgo and the cypress are not grown: only seen in the studio.)
+ */
+export const GROWN = { oak: 'Oak', japanesemaple: 'JapaneseMaple', cloudpine: 'CloudPine', baobab: 'Baobab', acacia: 'Acacia', wisteria: 'Wisteria', bamboo: 'Bamboo', deadtree: 'DeadTree' };
+
 /** A clump of bamboo: canes leaning a little out from the clump's middle, leaf sprays up their tops. */
 function canes(r) {
   const wood = new Mesh(), sites = [], N = 18 + Math.floor(r() * 8);
@@ -274,9 +283,10 @@ function buildKind(name, K, v) {
 }
 
 /** Every new kind, five of each, and their textures. */
-export function newTrees() {
+export function newTrees(only = null) {
   const models = {}, tex = {};
   for (const [name, K] of Object.entries(KINDS)) {
+    if (only && !only.includes(name)) continue;
     for (let v = 1; v <= 5; v++) models[name + '_' + v] = buildKind(name, K, v);
     const t = name.toLowerCase(), r = mulberry32((K.P ? K.P.seed : 9050) + 13);
     if (K.spray) tex[t + '_leaves'] = leafAtlas(1024, paintSprays(K.spray, r));

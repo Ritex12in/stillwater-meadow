@@ -10,6 +10,7 @@ import { weatherize, camU, softEdges, neonU } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
 import { world } from '../core/state.js';
 import { TREE_HEIGHT } from './kitplants.js';
+import { GROWN } from './newtrees.js';
 import { groundU, farHaze } from './terrain.js';
 
 /** The card meshes, so the distant-forest setting can hide them. */
@@ -30,6 +31,8 @@ const FAMILIES = [
   { name: 'slimpine', model: 'PineTree_2', leaves: 'slimpine_leaves', bark: 'slimpine_bark' },
   { name: 'giant', model: 'GiantTree_2', leaves: 'giant_leaves', bark: 'giant_bark' },
   { name: 'willow', model: 'WillowTree_2', leaves: 'willow_leaves', bark: 'willow_bark' },
+  // (the kinds grown from code since: world/newtrees.js GROWN)
+  ...Object.entries(GROWN).map(([name, kind]) => ({ name, model: kind + '_2', leaves: name + '_leaves', bark: name + '_bark', flowers: name + '_flowers' })),
 ];
 
 /** Render each family's tree, side on, into one texture (grey leaves: the cards tint them). */
@@ -53,8 +56,8 @@ function bakeAtlas(renderer) {
     const parts = fit(Object.fromEntries(Object.entries(kit.models[f.model]).map(([k, g]) => [k, g.clone()])), 2);
     const group = new THREE.Group();
     Object.entries(parts).forEach(([name, g]) => {
-      const leaf = /Leaves/.test(name);
-      const mat = new THREE.MeshLambertMaterial({ map: kit.tex[leaf ? f.leaves : f.bark], alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: false, color: leaf ? '#ffffff' : '#bbbbbb' });
+      const leaf = /Leaves/.test(name), flower = /Flowers/.test(name);
+      const mat = new THREE.MeshLambertMaterial({ map: kit.tex[flower ? f.flowers : leaf ? f.leaves : f.bark], alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: false, color: leaf || flower ? '#ffffff' : '#bbbbbb' });
       group.add(new THREE.Mesh(g, mat));
     });
     const box = new THREE.Box3().setFromObject(group), w = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
@@ -139,7 +142,7 @@ function cards(atlas, cells) {
   return { mesh: m, geo: g, arr };
 }
 
-const GREENS = { pine: ['#3d6b45', '#4a7a4c', '#355f40'], slimpine: ['#3f6e47', '#4b7d4e'], common: ['#6fa04a', '#7fb050', '#5d9142'], normal: ['#7aab4e', '#8ab85a'], maple: ['#76a64c', '#86b356'], birch: ['#9cc061', '#8db857'], blossom: ['#f0b8c8', '#e9a6bc'] };
+const GREENS = { oak: ['#58823a', '#4f7834'], japanesemaple: ['#e04a30', '#c9402a'], cloudpine: ['#517f4a', '#47733f'], baobab: ['#6f9447'], acacia: ['#9db354', '#8fa64a'], wisteria: ['#7d8fb0', '#6f9a45'], bamboo: ['#8fba55', '#7fae4a'], deadtree: ['#ffffff'], pine: ['#3d6b45', '#4a7a4c', '#355f40'], slimpine: ['#3f6e47', '#4b7d4e'], common: ['#6fa04a', '#7fb050', '#5d9142'], normal: ['#7aab4e', '#8ab85a'], maple: ['#76a64c', '#86b356'], birch: ['#9cc061', '#8db857'], blossom: ['#f0b8c8', '#e9a6bc'] };
 const tmp = new THREE.Color();
 /** The card that stands for a tree: its picture, size and tint (fixed by where the tree stands). */
 function cardOf(t) {

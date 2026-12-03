@@ -1,0 +1,53 @@
+// Dev tool: the new kinds of tree grown from code (src/world/newtrees.js), none of them in the game yet.
+//   /tools/studio/newtrees.html              one of each, side by side, at their own heights
+//   /tools/studio/newtrees.html?kind=Oak     five of that kind
+//   &night=1  under the night light
+import * as THREE from 'three';
+import { fit } from '/src/core/assets.js';
+import { newTrees, KINDS } from '/src/world/newtrees.js';
+const q = new URLSearchParams(location.search), kind = q.get('kind'), night = q.has('night');
+const gen = newTrees();
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(night ? '#1c2040' : '#a9c3d6');
+scene.add(new THREE.HemisphereLight(night ? '#5a6aa0' : '#d6e6f5', night ? '#202030' : '#5d6b3a', night ? 0.5 : 0.85));
+const sun = new THREE.DirectionalLight(night ? '#9fb0ff' : '#fff1d6', night ? 0.35 : 1.0); sun.position.set(-25, 40, 30); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 40, bottom: -40, far: 200 }); sun.shadow.mapSize.set(4096, 4096); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: '#6d8a45' })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const lift = (hex) => new THREE.Color(hex);
+const place = [];
+const put = (name, v, x, z) => {
+  const K = KINDS[name], t = name.toLowerCase();
+  const parts = fit(Object.fromEntries(Object.entries(gen.models[name + '_' + v]).map(([k, g]) => [k, g.clone()])), K.h, 0.15);
+  for (const [part, g] of Object.entries(parts)) {
+    const leaf = /Leaves$/.test(part), flower = /Flowers$/.test(part);
+    const mat = new THREE.MeshLambertMaterial({ map: gen.tex[t + (flower ? '_flowers' : leaf ? '_leaves' : '_bark')], vertexColors: true, color: flower ? lift(K.flowers) : leaf ? lift(K.leaf) : '#ffffff', alphaTest: leaf || flower ? 0.5 : 0, side: leaf || flower ? THREE.DoubleSide : THREE.FrontSide });
+    if (leaf || flower) mat.color.multiplyScalar(1.25); // (the leaf pictures are grey: lifted, as the game lifts its tints)
+    const m = new THREE.Mesh(g, mat); m.position.set(x, 0, z); m.castShadow = m.receiveShadow = true; scene.add(m);
+  }
+  place.push({ name, x, z, h: K.h, note: K.note });
+};
+const names = Object.keys(KINDS);
+// (each tree's width, measured, so they stand apart and the camera takes them all in)
+const widthOf = (name, v) => { const b = new THREE.Box3(); Object.values(gen.models[name + '_' + v]).forEach((g) => { g.computeBoundingBox(); b.union(g.boundingBox); }); const k = KINDS[name].h / (b.max.y - Math.max(0, b.min.y)); return Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * k; };
+const row = (list, z) => { const w = list.map(([n, v]) => widthOf(n, v) * 0.85 + 1.5), total = w.reduce((a, b) => a + b, 0); let x = -total / 2; list.forEach(([n, v], i) => { put(n, v, x + w[i] / 2, z); x += w[i]; }); return total; };
+let cam, span, tall;
+if (kind) {
+  span = row([1, 2, 3, 4, 5].map((v) => [kind, v]), 0); tall = KINDS[kind].h;
+} else {
+  span = Math.max(row(['Ginkgo', 'Cypress', 'Bamboo', 'Baobab', 'Oak'].map((n) => [n, 2]), -24), row(names.filter((n) => !['Ginkgo', 'Cypress', 'Bamboo', 'Baobab', 'Oak'].includes(n)).map((n) => [n, 2]), 4)); tall = 11;
+}
+{
+  const fov = 34, aspect = innerWidth / innerHeight, d = Math.max(span * 0.56 / (Math.tan((fov / 2) * Math.PI / 180) * aspect), tall * 1.15 / Math.tan((fov / 2) * Math.PI / 180)) + (kind ? 4 : 14);
+  cam = new THREE.PerspectiveCamera(fov, aspect, 0.1, 800); cam.position.set(0, tall * 0.55 + d * (kind ? 0.12 : 0.3), d); cam.lookAt(0, tall * 0.42, kind ? 0 : -8);
+}
+renderer.render(scene, cam);
+// names under each tree
+for (const p of place) {
+  if (kind && p !== place[2]) continue;
+  const s = new THREE.Vector3(p.x, 0, p.z + 1.5).project(cam), el = document.createElement('div');
+  el.className = 'tag'; el.style.left = ((s.x + 1) / 2 * innerWidth) + 'px'; el.style.top = ((1 - s.y) / 2 * innerHeight + 6) + 'px';
+  el.innerHTML = p.name.replace(/([a-z])([A-Z])/g, '$1 $2') + (kind ? '<small>' + p.note + '</small>' : '');
+  document.body.appendChild(el);
+}
+let tris = 0; scene.traverse((o) => { if (o.isMesh && o !== ground) tris += o.geometry.index.count / 3; });
+window.__info = { trees: place.length, trianglesEach: Math.round(tris / place.length) };
+window.__ready = true;

@@ -18,7 +18,7 @@
 // Everything is drawn from fixed slots that are refilled; nothing is made or thrown away as you
 // walk.
 import { TAU, mulberry32, hash, smooth, clamp, fbm } from '../core/math.js';
-import { shrineSiteAt, heartAt, gladeAt, height, lakeT, lakeAt, lakesNear, PATH_T, WORLD, northness, feltHeight, screeAt, aboveTrees, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, groveAt, clearingAt, seaAt, coldBase, cliffsAt, islePoint } from '../core/shape.js';
+import { riverNear, shrineSiteAt, heartAt, gladeAt, height, lakeT, lakeAt, lakesNear, PATH_T, WORLD, northness, feltHeight, screeAt, aboveTrees, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, groveAt, clearingAt, seaAt, coldBase, cliffsAt, islePoint } from '../core/shape.js';
 import { col } from '../core/materials.js';
 import { world, obstacles } from '../core/state.js';
 import { kit } from '../core/assets.js';
@@ -37,24 +37,62 @@ const KIND_OF = {
   bamboo: { color: '#8fba55', br: 0.75, keep: true }, deadtree: { color: '#ffffff', br: 0.3 },
 };
 /**
- * Which of them a tree is, if any: its own roll (a hash of where it stands, so no other tree moves), and the
- * country about it. About a heart or a shrine, Japanese maples and cloud pines among the blossom (not in a
- * grove's depth, which is all blossom); in the volcanic country only dead trees; at the desert's edge acacias,
- * and now and then a baobab; in the enchanted wood wisteria among the giants; in lush woods clumps of bamboo;
- * in the meadows an oak here and there.
+ * What a wild tree is, by its place, not by chance (the owner, 2026-12-03: "currently there is no good logic about
+ * distribution of tree, most of the time i feel like they are just randomly distributed"). Each kind has a fit to
+ * what is about it, things you can see as you walk:
+ *   - water near: willows and maples, birches; no pines;
+ *   - a ridge or a hollow (the ground against the ground 30 m about): pines on the ridges, maples in the hollows;
+ *   - the face: pines on the north faces, oaks on the south;
+ *   - the wood's edge or its depth (woodAt): birches and the light "normal" trees at the edges and in the open,
+ *     the common trees and maples inside, an oak standing alone in the open;
+ *   - the height and the cold (pines, and the slim pines higher), the heath's dry (birches, light trees), the lush;
+ *   - the biome at the tree: willows in the swamp, giants deep in the enchanted wood and wisteria at its edges,
+ *     acacias and baobabs in the desert, dead trees in the volcanic country; bamboo in lush country;
+ *   - about a heart or a shrine, Japanese maples (low and by water) and cloud pines (on the rises).
+ * And each kind its own broad patches (`standOf`, some 150 m across): where two kinds fit alike, the patches say
+ * which, so a wood is in stands of one kind with mixed edges, not a scatter. The best fit times its patch wins
+ * (a little jitter, so the edges between stands mingle).
  */
-function newKindOf(t, B, lush, dry, grove) {
-  const v = hash(Math.round(t.x * 3) + 71, Math.round(t.z * 3) - 29), v2 = hash(Math.round(t.z * 3) - 7, Math.round(t.x * 3) + 13);
-  if (t.type !== 'blossom' && grove < 0.7 && (heartAt(t.x, t.z, 30) || shrineSiteAt(t.x, t.z, 55)) && v < 0.4) return v2 < 0.55 ? 'japanesemaple' : 'cloudpine';
-  if (t.type === 'blossom') return null;
-  if (B.volcanic > 0.35) return 'deadtree';
-  if (B.desert > 0.2 && t.type === 'round') return v < 0.22 ? 'baobab' : 'acacia';
-  if (t.family === 'giant') return null;
-  if (B.enchanted > 0.3 && t.type === 'round' && v < 0.5) return 'wisteria';
-  if (lush > 0.55 && t.type === 'round' && t.family !== 'willow' && fbm(t.x * 0.006 - 41.3, t.z * 0.006 + 17.9) > 0.68 && v < 0.75) return 'bamboo'; // (in stands here and there in a lush wood, not scattered through it)
-  if (dry < 0.5 && t.type === 'round' && /common|maple|normal/.test(t.family) && v < 0.1) return 'oak';
-  return null;
+const STAND = 0.0065;
+const standOf = (k, x, z) => fbm(x * STAND + k * 17.31, z * STAND - k * 11.13);
+function envAt(x, z, h, base) {
+  const wood = woodAt(x, z), deep = smooth(0.35, 0.85, wood), open = 1 - smooth(0.15, 0.45, wood);
+  const around = (height(x + 30, z) + height(x - 30, z) + height(x, z + 30) + height(x, z - 30)) / 4, ridge = clamp((h - around) / 8, -1, 1);
+  const rv = riverNear(x, z), river = rv ? smooth(rv.w / 2 + 30, rv.w / 2 + 4, rv.d) : 0, water = Math.max(smooth(1.9, 1.3, lakeT(x, z)), river);
+  return Object.assign(base, { deep, open, ridge, north: northness(x, z, h), water, B: biomesAt(x, z, h) });
 }
+const FAM_KEYS = ['pine', 'slimpine', 'common', 'maple', 'birch', 'normal', 'oak', 'willow', 'giant', 'wisteria', 'bamboo', 'acacia', 'baobab', 'deadtree', 'japanesemaple', 'cloudpine'];
+function speciesAt(x, z, e) {
+  const { h, cold, dry, lush, snow, grove, nearLine, B, deep, open, ridge, north, water } = e, m = kit ? kit.models : {};
+  const mild = (1 - cold * 0.9) * (1 - snow), up = Math.max(0, ridge), down = Math.max(0, -ridge), N = Math.max(0, north), S = Math.max(0, -north);
+  const sacred = grove < 0.7 && m.Oak_1 && (heartAt(x, z, 30) || shrineSiteAt(x, z, 55)) ? 1 : 0;
+  const fit = {
+    pine: 0.62 + cold * 1.2 + up * 0.6 + N * 0.35 + smooth(25, 70, h) * 0.5 + nearLine * 2 + dry * 0.25 - water * 0.5 - lush * 0.15,
+    slimpine: m.PineTree_1 ? 0.48 + cold * 1.0 + smooth(40, 100, h) * 0.7 + nearLine * 1.5 + N * 0.3 + deep * 0.2 : 0,
+    common: (0.5 + lush * 0.25 + deep * 0.2) * mild,
+    maple: m.MapleTree_1 ? (0.35 + down * 0.7 + water * 0.35 + deep * 0.2 - dry * 0.4) * mild : 0,
+    birch: m.BirchTree_1 ? (0.1 + (1 - deep) * 0.5 + open * 0.3 + dry * 0.6 + water * 0.25 + cold * 0.3) * (1 - snow * 0.85) : 0,
+    normal: m.NormalTree_1 ? (0.25 + dry * 0.55 + open * 0.2) * mild : 0,
+    oak: m.Oak_1 ? (0.05 + open * 0.95 + S * 0.35 + up * 0.15 - water * 0.3 - dry * 0.3) * mild * (1 - lush * 0.3) : 0,
+    willow: m.GiantTree_1 ? (water * 1.5 + B.swamp * 1.4) * mild : 0,
+    giant: m.GiantTree_1 ? B.enchanted * 1.5 * (0.3 + deep) : 0,
+    wisteria: m.Oak_1 ? B.enchanted * (0.7 + (1 - deep) * 0.6) : 0,
+    bamboo: m.Oak_1 && lush > 0.6 && standOf(41, x, z) > 0.63 ? 2.5 * mild : 0, // (stands of it, sharp-edged, here and there in lush country)
+    acacia: m.Oak_1 ? B.desert * 2.2 : 0,
+    baobab: m.Oak_1 ? B.desert * 1.3 : 0,
+    deadtree: m.Oak_1 ? B.volcanic * 3 : 0,
+    japanesemaple: sacred * (1.1 + water * 0.5 + down * 0.4),
+    cloudpine: sacred * (0.9 + up * 0.8 + N * 0.2),
+  };
+  let best = 'common', bs = -1;
+  FAM_KEYS.forEach((f, k) => {
+    const v = fit[f]; if (!(v > 0)) return;
+    const sc = v * (0.15 + 1.7 * standOf(k + 1, x, z)) + hash(Math.round(x * 3) + k * 7, Math.round(z * 3) - k * 5) * 0.12;
+    if (sc > bs) { bs = sc; best = f; }
+  });
+  return best;
+}
+const PINE_KINDS = new Set(['pine', 'slimpine', 'cloudpine']);
 
 const S = TILE_N * CELL;
 /**
@@ -98,29 +136,25 @@ export function growSquare(ix, iz) {
     if (slope > 0.62 || rockAmt(h, slope, felt) > 0.3) continue;
     if (gladeAt(x, z)) continue; // (the open ground before a heart's cliff)
     if (trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 11)) continue;
-    // pines in the cold and up the mountains, few on the heath; blossom trees in their groves
-    // (near the treeline only pines, and stunted ones)
+    // blossom trees in their groves (in the depth of a grove every tree is in blossom: the owner's picture of the
+    // valley has no green tree in it); every other tree is the kind its place calls for (speciesAt)
     const nearLine = smooth(TREELINE - 34, TREELINE - 8, felt);
-    const pines = clamp(0.36 + cold * 0.7 + smooth(22, 60, h) * 0.3 - dry * 0.22 - grove + nearLine * 0.8, 0, 0.97);
-    const type = roll < pines ? 'pine' : roll > 0.975 - grove * 0.8 - smooth(0.9, 1, grove) * 0.2 ? 'blossom' : 'round'; // (in the depth of a grove every tree is in blossom: the owner's picture of the valley has no green tree in it)
-    const s = (0.8 + size * 0.7) * (1 + lush * 0.14 - snow * 0.12 + B.enchanted * 0.6) * (1 - 0.4 * smooth(TREELINE - 28, TREELINE, felt)), cols = TREE_COLOURS[type];
+    const blossom = roll > 0.975 - grove * 0.8 - smooth(0.9, 1, grove) * 0.2;
+    const e = blossom ? null : envAt(x, z, h, { h, cold, dry, lush, snow, grove, nearLine });
+    const fam = blossom ? 'blossom' : speciesAt(x, z, e), type = blossom ? 'blossom' : PINE_KINDS.has(fam) ? 'pine' : 'round';
+    // how big: bigger deep in a wood, smaller at its edge, an oak in the open broad and old, and now and then a
+    // veteran half as big again (blossom trees keep their own sizes, below)
+    const sz = blossom ? size : clamp(0.12 + e.deep * 0.6 + (hash(Math.round(x * 5) + 3, Math.round(z * 5) - 11) - 0.5) * 0.45 + (hash(Math.round(z * 5) + 1, Math.round(x * 5) + 9) < 0.04 ? 0.5 : 0) + (fam === 'oak' ? e.open * 0.45 : 0), 0, 1.4);
+    const s = (0.8 + sz * 0.7) * (1 + lush * 0.14 - snow * 0.12 + B.enchanted * 0.6) * (1 - 0.4 * smooth(TREELINE - 28, TREELINE, felt)), cols = TREE_COLOURS[type];
     const t = { x, z, y: h - 0.15, type, s, ry: turn * TAU, color: cols[Math.floor(tint * cols.length)], top: (kit ? 6.2 : 5.2) * s, wild: true, chill: cold };
     if (type === 'blossom') { const hs = heartAt(x, z, 80); if (hs) { const P = BLOSSOM_PALETTES[hs.ch.palette]; t.color = P[Math.floor(tint * P.length)]; } } // (round a heart, its own blossom colour)
     if (type === 'blossom') { const k = grove > 0.7 && size > 0.9 ? (2.5 + (size - 0.9) * 6) / t.s : 0.7 + 1.15 * size * size; t.s *= k; t.top *= k; } // (blossom trees of many sizes, saplings to big ones; deep in a grove, one in ten a great old cherry two or three times the rest)
     const wind = cliffsAt(x, z); if (wind > 0.2) t.rx = wind * (0.22 + 0.12 * tint); // (bent by the wind on the windy cliffs, all one way)
     if (kit) {
-      // on the heath the broadleaf trees are the light, airy ones: birches and the open-crowned "normal" trees
-      t.family = type === 'round' && dry > 0.5 && kit.models.BirchTree_1 ? (tint < 0.62 || !kit.models.NormalTree_1 ? 'birch' : 'normal') : treeFamily(t);
-      if (type === 'round' && kit.models.GiantTree_1) {
-        if (tint < B.enchanted * 0.75) { t.family = 'giant'; t.s *= 1.7; t.top *= 1.7; }
-        else if (tint < B.swamp * 0.8) t.family = 'willow';
-      }
-      const nk = kit.models.Oak_1 && newKindOf(t, B, lush, dry, grove);
-      if (nk) {
-        const K = KIND_OF[nk];
-        t.family = nk; t.type = nk === 'cloudpine' ? 'pine' : 'round'; t.color = col(K.color); t.keep = !!K.keep;
-        t.top = TREE_HEIGHT[nk] * t.s; t.br = K.br;
-      }
+      t.family = fam;
+      if (fam === 'giant') { t.s *= 1.7; t.top *= 1.7; }
+      const K = KIND_OF[fam];
+      if (K) { t.color = col(K.color); t.keep = !!K.keep; t.top = TREE_HEIGHT[fam] * t.s; t.br = K.br; }
     }
     trees.push(t);
   }

@@ -2117,3 +2117,27 @@ its trunk takes (a baobab 1.35 m, a stand of bamboo 0.75 m, times its size). The
 red and the bamboo its green whatever the season (features/seasons.js `keep`).
 `node tools/newtrees-world.mjs` finds the nearest of each to home and photographs it, and counts them within
 1.5 km. Seed 1: within 1.5 km, 192 maples, 164 cloud pines, 267 bamboo in stands, the oaks one in ten.
+
+## Which tree stands where: by place, in stands
+
+The owner: "currently there is no good logic about distribution of tree, most of the time i feel like they are just
+randomly distributed". They were: where trees stand followed the woods (`woodAt`), but what each one was (pine or
+broadleaf, maple or birch) and how big were each its own throw, so every wood was the same confetti of kinds.
+`tools/tree-map.mjs` draws every tree within 700 m of home from above, coloured by kind, and counts the share of
+trees whose nearest neighbour is of the same kind: 0.305 then (0.14 would be a pure shuffle).
+
+Now (world/wilds.js `speciesAt`) each kind has a fit to what is about the tree, things a walker sees: water near
+(willows, maples, birches; no pines), a ridge or a hollow against the ground 30 m about (pines on the ridges, maples
+in the hollows), the face (pines north, oaks south), the wood's edge or depth (birches and the light trees at the
+edges and in the open, common trees and maples inside, an oak alone in the open), the height and the cold, the
+heath's dry, the lush, the biome at the tree itself (not the square's middle), and about a heart or a shrine the
+Japanese maples low and the cloud pines on the rises. Each kind also has its own broad patches, some 150 m across
+(`standOf`): where two kinds fit alike the patches choose, so a wood is in stands with mixed edges. Bamboo grows
+only in sharp-edged stands. Size follows the wood: bigger inside, smaller at the edge, an oak in the open broad,
+one tree in twenty-five a veteran. Seed 1: same-kind neighbours 0.79.
+
+No tree moved: only what each one is and its size changed (from hashes of where it stands), so nothing saved can
+end up inside a trunk. The pines' share was kept near what it was (37%, from 38%): a first try gave them 11%, and
+broadleaf crowns cost far more to draw (in the tests' software drawing a frame went from 6 to 10 seconds, and a
+test's reload ran out of time). Pictures: tree-map-before.png / tree-map-after.png, woods-before.png / woods-after.png
+(tools/woods-view.mjs).

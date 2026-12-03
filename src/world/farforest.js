@@ -150,8 +150,8 @@ function cardOf(t) {
   const cell = set.idx[fam] !== undefined ? set.idx[fam] : 0, px = Math.round(t.x * 7), pz = Math.round(t.z * 7);
   const r1 = hash(px + 11, pz), r2 = hash(px, pz + 23), r3 = hash(px - 5, pz - 9), greens = GREENS[fam] || GREENS.common;
   tmp.set(greens[Math.floor(r1 * greens.length)]).multiplyScalar(0.9 + r2 * 0.2);
-  const h = (TREE_HEIGHT[fam] || 6.2) * t.s * set.aspects[cell]; // the card is taller than the tree when the crown is wide
-  return { h, w: h * (CELL_W / CELL_H), cell, r: r3, c: [tmp.r, tmp.g, tmp.b], leafy: /common|normal|maple|birch/.test(fam) ? 1 : 0 }; // (leafy ones turn in autumn; pines and blossom don't)
+  const k = (TREE_HEIGHT[fam] || 6.2) * set.aspects[cell], h = k * (t.sy || t.s); // the card is taller than the tree when the crown is wide (and a squat tree at the treeline has a squat card)
+  return { h, w: k * (t.sx || t.s) * (CELL_W / CELL_H), cell, r: r3, c: [tmp.r, tmp.g, tmp.b], leafy: /common|normal|maple|birch/.test(fam) ? 1 : 0 }; // (leafy ones turn in autumn; pines and blossom don't)
 }
 
 /** Show a card for each of these trees (replacing the last lot). Returns how many found no free slot. */

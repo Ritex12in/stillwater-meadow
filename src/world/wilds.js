@@ -142,6 +142,15 @@ function dressTree(x, z, h, felt, c, roll, size, turn, tint, B, more, lone = fal
     const K = KIND_OF[fam];
     if (K) { t.color = col(K.color); t.keep = !!K.keep; t.top = TREE_HEIGHT[fam] * t.s; t.br = K.br; }
   }
+  // the last trees below the treeline low and wind-bent (the owner: "keep going"): broader than they are tall, and
+  // all leaning the one way the wind takes them, as on the windy cliffs (rx turns in the world's frame, so it is
+  // the same way for every tree). Only their shape: none moves
+  const krum = blossom ? 0 : smooth(TREELINE - 22, TREELINE - 4, felt) * (1 - B.enchanted); // (not the blossom: a grove keeps its own shapes)
+  if (krum > 0.02) {
+    const flat = 1 - 0.45 * krum;
+    t.sx = t.sz = t.s * (1 + 0.25 * krum); t.sy = t.s * flat; t.top *= flat;
+    t.rx = Math.max(t.rx || 0, krum * (0.16 + 0.12 * tint));
+  }
   return t;
 }
 

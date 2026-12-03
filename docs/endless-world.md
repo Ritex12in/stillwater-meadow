@@ -2158,3 +2158,13 @@ lone trees; growing a square no dearer (1.5 ms). Pictures: newtrees-world-lone-o
 The test "the year does not turn" reloaded the page twice with the default 30 s allowance; in the tests' software
 drawing a reload builds the world again in 25 to 35 s, on the last commit as on this one, so it failed or passed by
 chance. Its reloads now have the 150 s that opening the page has.
+
+### The treeline: low, wind-bent trees
+
+The owner: "keep going". The last trees below the treeline (the felt height from 22 m to 4 m short of it) grow low
+and broad, as trees do where the wind and the cold keep them down: at the line itself near half as tall as a tree
+of their size and a quarter wider, and leaning the one way the wind takes them, as the trees on the windy cliffs do (`rx`, which turns in
+the world's frame, so the lean is the same for every tree). Only their shape changes (world/wilds.js dressTree,
+`sx`/`sy`/`sz`): no tree moves, and the far cards take the same squat shape (world/farforest.js cardOf), so nothing
+jumps when a card gives way to the tree. Not the blossom trees (a grove keeps its own shapes) and not in the
+enchanted wood. Pictures: treeline-side.png, treeline-downhill.png (tools/treeline-view.mjs).

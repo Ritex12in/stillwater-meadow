@@ -177,7 +177,7 @@ export const KINDS = {
     spray: 'oak', bark: furrowed('#6e5d4c', 'rgba(30,24,20,0.85)', 911),
   },
   JapaneseMaple: {
-    h: 4.8, leaf: '#c4402c', note: 'small, several stems; the crown in thin flat layers; fine seven-fingered leaves',
+    h: 4.8, leaf: '#e04a30', note: 'small, several stems; the crown in thin flat layers; fine seven-fingered leaves',
     P: T({ seed: 9200, trunk: 1.0, radius: 0.14, lean: 0.3, limbs: 5, limbAngle: 0.55, limbLen: 2.8, step: 0.3, depth: 3, side: [0.2, 0.6, 0.55], sideFrom: [0.5, 0.2, 0.1], sideAngle: [0.9, 1.1, 1.0], sideLen: [0.55, 0.5, 0.45], shorten: 0.5, wiggle: [0.15, 0.3, 0.4, 0.5], rise: [0.02, -0.015, -0.01, 0], minRise: 0.25, leafDepth: 2, leafFrom: 0.3 }),
     C: { blobs: 36, blob: 0.72, perBlob: 22, leaf: 0.48, flat: 0.32, lift: 0.3, scatter: 0.45 },
     spray: 'maple', bark: furrowed('#7a6c66', 'rgba(50,42,40,0.5)', 921),
@@ -189,7 +189,7 @@ export const KINDS = {
     spray: 'ginkgo', bark: furrowed('#857565', 'rgba(40,32,26,0.8)', 931),
   },
   CloudPine: {
-    h: 5.5, leaf: '#3d6a3e', note: 'a leaning, crooked trunk; needles in flat pads at the ends of level boughs (the garden pine)',
+    h: 5.5, leaf: '#517f4a', note: 'a leaning, crooked trunk; needles in flat pads at the ends of level boughs (the garden pine)',
     P: T({ seed: 9400, trunk: 4.6, radius: 0.22, lean: 0.8, taper: 0.7, depth: 1, side: [0.5], sideFrom: [0.28], sideAngle: [1.4], sideLen: [0.45], shorten: 0.45, wiggle: [0.32, 0.3], rise: [0.0, -0.005], minRise: -0.05, leafFrom: 0.82, topLeaves: 0.92 }),
     C: { blobs: 9, blob: 1.3, perBlob: 34, leaf: 0.8, flat: 0.36, lift: 0.4, scatter: 0.5 },
     spray: 'pine', bark: platedBark(941),
@@ -207,19 +207,19 @@ export const KINDS = {
     spray: 'baobab', bark: baobabBark(961),
   },
   Acacia: {
-    h: 7, leaf: '#859a48', note: 'a leaning trunk forking up into a wide, flat-topped umbrella of tiny leaves',
+    h: 7, leaf: '#9db354', note: 'a leaning trunk forking up into a wide, flat-topped umbrella of tiny leaves',
     P: T({ seed: 9700, trunk: 2.2, radius: 0.2, lean: 0.35, limbs: 3, limbAngle: 0.6, limbLen: 4.0, depth: 3, side: [0.1, 0.35, 0.3], sideFrom: [0.6, 0.6, 0.3], sideAngle: [0.8, 1.0, 1.0], sideLen: [0.4, 0.45, 0.4], shorten: 0.4, wiggle: [0.2, 0.3, 0.3, 0.35], rise: [0.02, 0.01, 0.0, 0.0], minRise: 0.35, leafDepth: 1, leafFrom: 0.7 }),
-    C: { blobs: 20, blob: 1.6, perBlob: 36, leaf: 0.8, flat: 0.32, level: 0.75, above: 0.62, scatter: 0.6 },
+    C: { blobs: 22, blob: 1.6, perBlob: 64, leaf: 1.0, flat: 0.38, level: 0.75, above: 0.62, scatter: 0.6 },
     spray: 'acacia', bark: furrowed('#5a4a3c', 'rgba(25,18,14,0.85)', 971),
   },
   Wisteria: {
-    h: 5.8, leaf: '#6f9a45', flowers: '#a68be6', note: 'a twisted trunk, arching limbs, and long hanging spikes of violet flowers',
+    h: 5.8, leaf: '#6f9a45', flowers: '#bba2f2', note: 'a twisted trunk, arching limbs, and long hanging spikes of violet flowers',
     P: T({ seed: 9800, trunk: 2.6, radius: 0.24, lean: 0.4, limbs: 4, limbAngle: 1.0, limbLen: 3.4, step: 0.35, depth: 3, side: [0.25, 0.55, 0.5], sideFrom: [0.4, 0.2, 0.1], sideAngle: [0.8, 1.0, 1.0], sideLen: [0.5, 0.5, 0.45], shorten: 0.5, wiggle: [0.45, 0.5, 0.5, 0.5], rise: [0.02, -0.03, -0.04, -0.03], minRise: 0.15, leafFrom: 0.4 }),
     C: { blobs: 18, blob: 1.0, perBlob: 16, leaf: 0.7, flat: 0.55 }, hang: [90, 1.2],
     spray: 'wisteria', bark: furrowed('#857c70', 'rgba(40,36,30,0.75)', 981),
   },
   Bamboo: {
-    h: 9, leaf: '#7fa64a', note: 'a clump of tall green ringed canes, sprays of long thin leaves up their tops',
+    h: 9, leaf: '#8fba55', note: 'a clump of tall green ringed canes, sprays of long thin leaves up their tops',
     C: { blobs: 110, blob: 0.42, perBlob: 7, leaf: 0.62, flat: 0.7, scatter: 1.0 }, canes: true,
     spray: 'bamboo', bark: bambooBark,
   },
@@ -247,7 +247,7 @@ function flame(r, H) {
   const sites = [];
   for (let k = 0; k < 40; k++) {
     const u = 0.08 + 0.9 * (k / 39), R = 1.0 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 0.95 + 0.05)), 0.6) * (u > 0.4 ? 1 - (u - 0.4) * 1.1 : 1) + 0.15, a = k * 2.4 + r() * 0.5;
-    sites.push({ p: V(Math.cos(a) * R * 0.35, u * H, Math.sin(a) * R * 0.35), d: V(0, 1, 0), end: true, rb: Math.max(0.35, R * 0.85) });
+    sites.push({ p: V(Math.cos(a) * R * 0.35, u * H, Math.sin(a) * R * 0.35), d: V(0, 1, 0), end: true, rb: Math.max(0.3, R * 0.85 * (0.6 + 0.4 * Math.min(1, u / 0.35))) });
   }
   return sites;
 }

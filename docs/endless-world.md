@@ -2089,3 +2089,8 @@ how the leaves sit on the twig matters as much as their outline (world/leafspray
 | acacia | twice divided into tiny leaflets | down a zigzag twig with pale paired thorns |
 | wisteria | nine to fifteen pointed leaflets in pairs, one at the tip | long arching stalks |
 | bamboo | long narrow blades drawn to a fine point | hanging in fans of three to six from thin twigs |
+
+In the game's own light: the debug command `trees` (the `/` key) sets the ten in a ring round you, each on
+the nearest dry ground out along its bearing from 30 m, in the meadow's leaf and bark materials (wind,
+weather, soft edges) and tinted as its kind; `trees off` takes them away. world/newtrees.js is loaded only
+when asked for. `node tools/newtrees-ingame.mjs` photographs the ring from above and each tree from 18 m.

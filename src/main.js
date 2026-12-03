@@ -1,6 +1,6 @@
 // Stillwater Meadow: boot, build the world in a fixed order, and run the frame loop.
 import './style.css';
-import { updateAtmosphere } from './core/atmosphere.js'; // patches the fog shader; keep first
+import { updateAtmosphere, setCoolHaze } from './core/atmosphere.js'; // patches the fog shader; keep first
 import * as THREE from 'three';
 import { clamp, smooth, rng } from './core/math.js';
 import { reduceMotion, debug, query } from './core/env.js';
@@ -245,7 +245,7 @@ const sunScreen = new THREE.Vector3();
 // a mist closes in (after the owner's picture of a cherry blossom valley: a third of it pink, a third of
 // it bright, almost none of it green). Eased in as you walk into one; less at night, and under snow.
 let groveAir = 0;
-const airC = new THREE.Color(), lumOf = (c) => 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+const airC = new THREE.Color(), coolC = new THREE.Color(), lumOf = (c) => 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
 function airOfPlace() {
   groveAir += ((seasonState.groveHere || 0) * (seasonState.winterHere ? 0.35 : 1) - groveAir) * 0.02;
   const g = smooth(0.15, 0.7, groveAir);
@@ -264,7 +264,12 @@ function applySky() {
   skyU.sunDir.value.copy(sunDir);
   skyU.moonDir.value.copy(moonDir);
   skyU.moonAmt.value = (1 - smooth(-4, 8, solar.sunElev)) * (1 - wx.cloud * 0.9) * (1 - smooth(0.35, 0.75, wx.cloud)); // (no moon behind rain clouds, nor the sun's disc: the owner's report of a grey evening with both in it)
+  skyU.moonAmt.value *= smooth(0.997, 0.985, moonDir.dot(sunDir)); // (the moon's path starts where the sun sets: not on its disc)
   skyU.sunDisc.value = 1 - smooth(0.35, 0.75, wx.cloud);
+  skyU.dusk.value = smooth(14, 3, solar.sunElev) * smooth(-9, -1, solar.sunElev) * (1 - smooth(0.3, 0.7, wx.cloud)) * (1 - wx.fog * 0.7); // (the sunset's bands: world/sky.js)
+  // (and the haze away from the sun cool, lavender and blue, as the far hills are at dusk, not the sunset's beige)
+  coolC.copy(cur.top).lerp(airC.set('#8c8ccc'), 0.6); coolC.multiplyScalar(Math.min(2, (lumOf(cur.horizon) * 0.8 + 0.01) / (lumOf(coolC) + 0.01)));
+  setCoolHaze(coolC, Math.min(1, skyU.dusk.value * 1.2) * 0.85);
   skyU.moonPhase.value = solar.moonPhase;
   skyU.topColor.value.copy(cur.top);
   skyU.horizonColor.value.copy(cur.horizon);

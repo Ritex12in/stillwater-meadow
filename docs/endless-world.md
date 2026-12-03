@@ -2186,3 +2186,29 @@ later and bigger is the one left out); the pines' share 36% against 37%; the kin
 (same-kind nearest neighbour 0.79); growing a square no dearer (1.13 ms). Pictures: tree-map-gaps-zoom-before.png /
 -after.png (tools/tree-map.mjs R=100 X=1764 Z=336), woods-gap-above.png, woods-gap-ground.png (tools/woods-view.mjs,
 which now takes X and Z to look from somewhere other than home).
+
+## The owner's reports of 2026-12-03, and the evening
+
+Three reports (the `report` command), at 8:36 to 8:40 pm in rain near Birchtarn:
+- "why is this white": a pine pale lilac, near white. Every tree near you was given a leafy tree's season colour as it
+  came near, pines with them, and where the leaves are at spring three in ten take a pale blossom (pink or white).
+  Pines (the cloud pine with them) now keep their green (features/seasons.js tintTree). An old fault; the trees'
+  kinds by place put more pines where it showed.
+- "night not looking like night": the day's length came from the season, and the places are held at midsummer, whose
+  sun set at 8:50. The day is now the equinox's length, sunrise near 6:40 and sunset near 7:05, the same all year (a
+  season held for a look keeps its own); the midday sun is as high as before (systems/time.js). Under rain clouds no
+  stars, no moon and no sun's disc.
+- "if it's evening it should look mesmerising": the evening, made over (the owner: "yes, make the evening
+  mesmerising"):
+  - a golden hour (5:40 pm), the sun going down orange and red (6:30), a pink afterglow (7:05), then the blue hour
+    with the first stars (7:30), before the night (8:45): new keyframes in systems/time.js;
+  - the sky in a sunset's bands (world/sky.js `dusk`): toward the sun a red-orange line on the horizon under gold, then
+    pink; across the sky from it the earth's blue-grey shadow with the pink belt of Venus above it. Not under rain
+    clouds, less in fog;
+  - the clouds take the sunset's pink and gold;
+  - the haze cool, lavender and blue, on the side away from the sun (core/atmosphere.js meadowHazeCool, on the
+    ground too: world/terrain.js), so far hills do not go beige or flat pink;
+  - the moon kept off the setting sun's disc (its path begins where the sun sets), and its dark side only dims the
+    sky behind it.
+  Pictures: evening-after-<hour>-west.png / -east.png against evening-before-...; evening-rain-18.9-west.png
+  (tools/evening-view.mjs, HOURS, WEATHER, X and Z).

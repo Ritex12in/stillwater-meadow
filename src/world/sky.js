@@ -15,6 +15,7 @@ export const skyU = {
   moonPhase: { value: 0.5 },   // 0 new, 0.5 full, 1 new again
   stars: { value: 0 },         // how much of the night sky shows (0 by day or under cloud)
   sunDisc: { value: 1 },       // how much the sun's disc shows (none behind rain clouds)
+  dusk: { value: 0 },          // how much a sunset's bands show (0 by day and night, and under rain clouds)
   uTime: { value: 0 },         // star twinkle clock (set with the lake's, so it slows with reduced motion)
   uPA: { value: 0.001 },       // the angle one screen pixel covers, so stars stay pin sharp
   aurora: { value: 0 },        // how strong the northern lights are (over cold country, on clear nights)
@@ -74,7 +75,7 @@ export function buildSky() {
       fragmentShader: GRADE_GLSL + `
         uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 sunColor; uniform vec3 sunDir;
         uniform vec3 moonDir; uniform float moonAmt; uniform float moonPhase;
-        uniform float stars; uniform float uTime; uniform float uPA; uniform float aurora; uniform float sunDisc;
+        uniform float stars; uniform float uTime; uniform float uPA; uniform float aurora; uniform float sunDisc; uniform float dusk;
         varying vec3 vDir;
         ` + NIGHT_GLSL + `
         // the northern lights: curtains hanging in the northern sky (north is -z), folding slowly,
@@ -107,6 +108,19 @@ export function buildSky() {
           vec3 c = mix(horizonColor, topColor, pow(smoothstep(0.0, 1.0, max(h, 0.0)), 0.5));
           c = mix(c, horizonColor * 0.92, smoothstep(0.0, -0.3, h));
           float s = max(dot(d, normalize(sunDir)), 0.0);
+          if (dusk > 0.01) {
+            // a sunset's bands: toward the sun a red-orange line on the horizon under gold, then pink; across the sky
+            // from it the earth's blue-grey shadow on the horizon with the pink "belt of Venus" above it
+            vec2 sh = normalize(sunDir.xz + vec2(1e-4)), dh = normalize(d.xz + vec2(1e-4));
+            float toward = 0.5 + 0.5 * dot(sh, dh), hb = max(h, 0.0);
+            float side = pow(toward, 2.2), away = pow(1.0 - toward, 2.0);
+            vec3 band = mix(vec3(1.0, 0.36, 0.16), vec3(1.0, 0.66, 0.3), smoothstep(0.0, 0.06, hb));
+            band = mix(band, vec3(0.96, 0.5, 0.62), smoothstep(0.06, 0.2, hb));
+            c = mix(c, band, side * dusk * (1.0 - smoothstep(0.1, 0.34, hb)) * 0.75 * above);
+            float belt = smoothstep(0.035, 0.09, hb) * (1.0 - smoothstep(0.12, 0.26, hb));
+            c = mix(c, vec3(0.93, 0.6, 0.72), away * belt * dusk * 0.6);
+            c = mix(c, vec3(0.36, 0.4, 0.6), away * (1.0 - smoothstep(0.0, 0.05, hb)) * dusk * 0.45 * (1.0 - smoothstep(-3.0, 1.0, sunDir.y * 57.3)));
+          }
           if (stars > 0.01) c += nightSky(d) * stars * smoothstep(0.0, 0.12, h);
           if (aurora > 0.01) c += auroraSky(d) * aurora * stars;
           c += sunColor * (pow(s, 5.0) * 0.16 + pow(s, 40.0) * 0.3 + pow(s, 2.0) * 0.08) * (1.0 - 0.4 * max(h, 0.0)); // same glow as meadowHaze (core/atmosphere.js)
@@ -128,7 +142,7 @@ export function buildSky() {
           float lit = smoothstep(-0.08, 0.08, dot(vec3(q, z), sunSide));
           float maria = fbm3(vec3(q * 2.6, 3.0));               // darker seas on the bright side
           vec3 moonCol = mix(vec3(0.16, 0.18, 0.24), vec3(0.97, 0.95, 0.87) * (1.0 - 0.2 * smoothstep(0.4, 0.68, maria)), lit);
-          c = mix(c, moonCol, disc * moonAmt * above);
+          c = mix(c, moonCol, disc * moonAmt * above * mix(0.3, 1.0, lit)); // (the dark side only dims the sky behind it: in a twilight sky it is not a black disc)
           gl_FragColor = vec4(meadowGrade(c), 1.0);
         }`,
     })

@@ -332,7 +332,7 @@ export function farHaze(sh) {
     #ifdef USE_FOG
       float gFar = 1.0 - exp(-length(vFogPos) / 3500.0);
       float gFog = smoothstep(fogNear, fogFar, fogDepth) * uHazeCap + (1.0 - uHazeCap) * gFar;
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, meadowHaze(fogColor, fogGlow, vFogPos, fogSunView), gFog);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, meadowHazeCool(meadowHaze(fogColor, fogGlow, vFogPos, fogSunView), vFogPos, fogSunView, fogCool), gFog); // (cool away from the sun at dusk: core/atmosphere.js)
     #endif
     gl_FragColor.rgb = meadowGrade(gl_FragColor.rgb);`);
 }

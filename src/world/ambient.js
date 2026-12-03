@@ -120,7 +120,7 @@ export function tintClouds(cloudColor, glow, sunDir, camPos) {
   for (const c of clouds) {
     cTmp.copy(c.position).sub(camPos).normalize();
     const near = Math.pow(Math.max(0, cTmp.dot(sunDir)), 3);
-    cCol.copy(cloudColor).lerp(glow, near * 0.6).multiplyScalar(1 + near * 0.35);
+    cCol.copy(cloudColor).lerp(glow, near * 0.6).multiplyScalar(1 + near * 0.35); // (at sunset the sky's own cloud colour is pink and gold: systems/time.js)
     c.userData.mat.color.copy(cCol);
   }
 }

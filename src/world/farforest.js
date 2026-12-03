@@ -108,8 +108,10 @@ function cardMaterial(atlas, cells, distant) {
         if (aLeafy > 0.5) vColor.rgb = mix(vColor.rgb, mix(vec3(0.85, 0.36, 0.14), vec3(0.95, 0.72, 0.26), aRand), uAutumn * 0.85);`);
     sh.uniforms.uNeon = neonU;
     sh.fragmentShader = 'uniform float uNeon; varying float vBloss;\n' + sh.fragmentShader.replace('#include <fog_fragment>', `if (uNeon * vBloss > 0.001) {
-        vec3 bc = diffuseColor.rgb; float bm = max(max(bc.r, bc.g), bc.b);
-        gl_FragColor.rgb = max(gl_FragColor.rgb, mix(bc / max(bm, 1e-3), vec3(1.0, 0.58, 0.82), 0.4) * (0.58 + 0.3 * min(bm, 1.0)) * uNeon * vBloss);
+        // (as the tree itself glows, core/materials.js blossomGlow: the owner found a far blossom tree glowing bright, then
+        // dimmer as it came near and its card gave way to the tree; the card had kept the old, strong glow)
+        vec3 bc = diffuseColor.rgb, soft = mix(bc, vec3(dot(bc, vec3(0.3333))), 0.35);
+        gl_FragColor.rgb = max(gl_FragColor.rgb, soft * 0.38 * uNeon * vBloss);
       }
       #include <fog_fragment>`);
     if (distant) {

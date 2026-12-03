@@ -283,12 +283,12 @@ test('journeys: skate along the trails to any waystone, asleep or awake, instead
   const way = await page.evaluate(async () => {
     const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n));
     const S = await import(url('/src/core/shape.js')), m = window.__meadow, pts = m.journey.points();
-    return { view: m.journey.view, n: pts.length, bad: pts.filter(([x, z]) => !S.walkable(x, z)).length, off: pts.slice(3).filter(([x, z]) => S.trailAt(x, z) < 0.15 && S.pathAmt(x, z) < 0.15).length, activity: m.activity.current };
+    return { view: m.journey.view, n: pts.length, bad: pts.filter(([x, z]) => !S.walkable(x, z) && S.trailAt(x, z) < 0.5).length, off: pts.slice(3).filter(([x, z]) => S.trailAt(x, z) < 0.15 && S.pathAmt(x, z) < 0.15).length, activity: m.activity.current };
   });
   expect(way.view.on, 'it sets off').toBe(true);
   expect(way.activity).toBe('journey');
   expect(way.view.len, 'along the paths, not the straight line').toBeGreaterThan(to.far * 0.9);
-  expect(way.bad, 'walkable all along (a step or two of steep path at most)').toBeLessThan(way.n * 0.02);
+  expect(way.bad, 'walkable all along, where it is not on a trail (a trail may climb a steep pitch)').toBeLessThan(way.n * 0.01);
   expect(way.off, 'on the trails all the way').toBeLessThan(way.n * 0.01);
   // skated to the end, at speed, with tricks, a wave to a place passed, and more than one shot
   const ride = await page.evaluate(async () => {

@@ -2279,3 +2279,46 @@ trails". Asked how the camera should feel: "smooth, few cuts".
   alongside, high, low by the wheels, wide over a view opening below, from ahead looking back on a straight), drifting a
   little all the while. The one cut left is a fly-by now and then on a long straight. Losing sight of you behind a tree
   or a rise, it swings round behind and up, quickly; only if you stay hidden is it a cut. C eases to the next framing.
+
+## The owner's findings of 2026-12-04
+
+"structures are in between trail, i dont know if we fix structure position or trail, check bridges also they are
+floating in air or not connected to ground, when skating character crossed the mountain without path from heart then
+find a path, i told you every path should be connected, also when character swing or jump while skating it get opacity
+or visibility low. Also low poly assets are old, i found old glowing cherryblossom tree while in distant and it changes
+to low glowing, may be same for other trees. Also why is there cherry blossom in desert, sand need a real texture,
+trails texture should vary place to place"; then "reduce the trees near trail".
+
+- **The trails, not the places, were moved** (core/shape.js ringOf, doorOf, ringRun): every trail ran to the middle of
+  the place it joins, so every waystone, hut, ruin, pagoda, spring and windmill stood in the path (all of them within 3
+  km of home, tools/trail-clash.mjs). Now a trail ends at the edge of the place, on the side it comes from, and a path
+  runs round the place to join them (a waystone in a small round clearing; a building, a spring, a grotto's ring of
+  crystals with a path round outside). A journey goes round that ring, the shorter way, to the trail it leaves by. A
+  swamp hut on its stilts is kept off as levelled places are.
+- **Bridges** (core/shape.js bridgesOf): each end rests on the ground as it is there (they were set on the ground before
+  the rivers and paths shaped it, and stood up to 3 m in the air); where two rivers run in one channel, one bridge, the
+  first-numbered river's, whichever is asked first, and you stand on it from either river.
+- **From a heart**: a journey sets off by the heart's own paths (onto the nearest of them, at any point of it) to the
+  door its way leaves by; from anywhere else off a trail, by a way found over the land, not a straight line.
+- **Jumps** now leave the ground (the ground's easing had pulled each jump back down). The fading while jumping or
+  spinning was not found: the kid's materials are all opaque, and nothing fades it; at the owner's settings (quality
+  low) frames through a jump and a spin show it whole. A `report` when it happens again would show it.
+- **Far blossom trees** glow at night as the trees do (world/farforest.js: the cards kept the old, strong glow, so a far
+  tree glowed bright and dimmed as it came near). Checked at night for the blossom; the other trees' cards have no glow.
+- **No blossom in the desert**: no blossom grove (nor a shrine, which stands in one) in the desert (groveRaw, as
+  biomesAt has the desert); and the odd blossom tree of the country not in the desert, the volcanic country, the swamp
+  or the snow. Seed 1, within 6 km: no shrine and no blossom tree where the desert is over half.
+- **Sand drawn in code** (world/sandtex.js): fine grains of many shades, wind ripples that wander, darker in their
+  troughs and bright on their crests, a scatter of pebbles and bits of shell; at two scales and angles so it does not
+  repeat. On the beaches, the lake shores and the desert.
+- **A trail's ground is the country's** (world/terrain.js): earth in the meadows, pale and dusty on the heath, dark and
+  damp in the cold, gravel among the rocks, packed sand (darker, in its ripples) in the desert, mud in the swamp, mossy
+  in the enchanted wood; worn paler down its middle, with small stones.
+- **Fewer trees by the trails** (world/wilds.js offTrail): none within 4.5 m of a trail's middle, so no crown hangs over
+  it, and fewer out to 11 m, so a trail through a wood runs in a lane of its own. By a hash of the spot, so no other tree
+  moves.
+- Old worlds are not cleared for this: the places, waystones and harbours are where they were; only the trails' ends
+  near the places and the groves of the desert have changed.
+
+Tools: tools/trail-clash.mjs (places a trail runs across: KINDS for some kinds), tools/bridge-view.mjs (the bridges
+nearest home), tools/ground-view.mjs (the ground of each kind of country along a trail), tools/journey-route.mjs FROM=heart.

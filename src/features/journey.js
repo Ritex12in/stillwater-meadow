@@ -29,7 +29,7 @@ import { travelToPoint, chime } from './waypoints.js';
 
 /** Cruising speed (m/s), how fast it gathers and sheds speed (m/s²), and how slow the sharpest bend takes it. */
 export const CRUISE = 20;
-const ACCEL = 5, BRAKE = 9, GRIP = 14, PLAN_MS = 8, END_SHORT = 3; // (GRIP: how hard a bend may push you sideways, m/s²)
+const ACCEL = 5, BRAKE = 9, GRIP = 14, PLAN_MS = 8, END_SHORT = 0.3; // (GRIP: how hard a bend may push you sideways, m/s²)
 
 const J = { plan: null, on: false, to: null, pts: null, cum: null, len: 0, s: 0, v: 0, t: 0, armed: false, heading: 0, base: 0, turn: 0,
   trick: null, nextTrick: 8, waved: new Set(), wave: 0, push: 0, tuck: 0, phase: 0, shot: 'behind', shotT: 0, shotLen: 8, held: 0, fix: null, cam: new THREE.Vector3(), look: new THREE.Vector3(), cut: true, seed: 1 };
@@ -76,7 +76,7 @@ function begin(p, w) {
   Object.assign(J, { on: true, to: p, pts: w.pts, cum, len: Math.max(1, cum[cum.length - 1] - (p.kind === 'waystone' ? END_SHORT : 0)), passes: w.passes || [], s: 0, v: 0, t: 0, armed: false, trick: null, nextTrick: 9, wave: 0, push: 1, tuck: 0, shot: 'behind', shotT: 0, shotLen: 8, held: 0, fix: null, cut: true, quick: false, lost: 0, seed: (Math.round(Math.abs(p.x * 7 + p.z * 13)) % 2147483646) + 1 });
   J.waved = new Set(); J.done = { jump: 0, spin: 0, wave: 0 }; J.shots = new Set(['behind']);
   Object.assign(want, FRAMINGS.behind); Object.assign(rig, FRAMINGS.behind, { yaw: headingAt(0) });
-  J.base = J.heading = headingAt(0); player.rot = J.base;
+  J.base = J.heading = headingAt(0); player.rot = J.base; J.gy = undefined;
   player.ride = ride; player.slide = null;
   document.body.classList.add('journeying');
   wheels(true);
@@ -110,7 +110,8 @@ function ride(dt, input) {
   J.t += dt;
   const left = J.len - J.s;
   // how fast: slower into a bend and up a slope, faster down one, braking to arrive
-  const bend = Math.abs(wrapA(headingAt(J.s + 22, 6) - headingAt(J.s, 6))) / 22;
+  // (the sharpest bend in the next 24 m, not the turn over all of it: round a place's ring and out again nets to nothing)
+  let bend = 0; for (let k = 0; k < 4; k++) bend = Math.max(bend, Math.abs(wrapA(headingAt(J.s + (k + 1) * 6, 3) - headingAt(J.s + k * 6, 3))) / 6);
   const here = groundAt(player.x, player.z), ah = pointAt(J.s + 10), slope = (groundAt(ah.x, ah.z) - here) / 10;
   let want = Math.min(CRUISE * clamp(1 - slope * 1.5, 0.7, 1.25), Math.sqrt(GRIP / Math.max(bend, 1e-4))); // (round a bend no faster than the grip allows: v² = grip × radius)
   want = Math.min(want, Math.sqrt(2 * BRAKE * Math.max(0, left)) + 0.3);
@@ -130,8 +131,9 @@ function ride(dt, input) {
   const T = J.trick, u = T ? clamp(T.t / T.dur, 0, 1) : 0;
   player.rot = J.base + (T && T.kind === 'spin' ? u * u * (3 - 2 * u) * Math.PI * 2 : 0);
   const gy = Math.max(groundAt(player.x, player.z), here - 0.5), hop = T && T.kind !== 'wave' ? 4 * T.h * u * (1 - u) : 0;
-  player.y = damp(player.y, gy + LIFT, 30, dt) + (hop - (J.hop || 0)); J.hop = hop;
-  if (Math.abs(player.y - gy - LIFT - hop) > 0.4) player.y = gy + LIFT + hop;
+  // (the ground under you eased; a jump's rise on top of that, not eased away: it was, and a jump hardly left the ground)
+  J.gy = J.gy === undefined || Math.abs(J.gy - gy - LIFT) > 0.4 ? gy + LIFT : damp(J.gy, gy + LIFT, 30, dt);
+  player.y = J.gy + hop;
   if (hero && hero.inline) for (const g of hero.inline) for (const w of g.userData.wheels) w.rotation.x -= J.v * dt / 0.045; // (the wheels turn as you go)
   player.move = 0; player.vx = player.vz = 0; player.slide = null;
   if (J.s >= J.len - 0.01 && J.v < 0.6) { end('arrived'); return false; }

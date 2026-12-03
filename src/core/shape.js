@@ -728,7 +728,9 @@ export function rainAt(x, z) {
 /** From the rain: how parched (0..1) and how lush (0..1) a spot is. */
 export const dryOf = (rain) => smooth(0.475, 0.37, rain), lushOf = (rain) => smooth(0.535, 0.65, rain);
 /** How much a spot is part of a blossom grove (0..1): rare pockets, a hundred metres or so across. */
-const groveRaw = (x, z) => smooth(0.675, 0.74, fbm((x + SX * 17) * 0.0042 + 133.1, (z + SZ * 17) * 0.0042 - 87.5)) * mild(x, z);
+// (no blossom grove, nor a shrine in one, in the desert: the owner, 2026-12-04, "why is there cherry blossom in desert";
+// as biomesAt has the desert, a little wider, so a grove does not stand at its edge either)
+const groveRaw = (x, z) => { const g = smooth(0.675, 0.74, fbm((x + SX * 17) * 0.0042 + 133.1, (z + SZ * 17) * 0.0042 - 87.5)) * mild(x, z); return g > 0 ? g * (1 - smooth(-0.14, -0.3, coldBase(x, z)) * smooth(0.48, 0.4, rainAt(x, z)) * awayFromHome(x, z)) : 0; };
 export function groveAt(x, z) {
   const g = groveRaw(x, z);
   // (round a grove's heart it is all grove, out past the way in: a heart is found in the grove as the noise has it, `groveRaw`, and then spreads it)
@@ -1345,6 +1347,8 @@ function riverIceAt(x, z) {
   if (!r) return null;
   const b = bridgeAt(x, z, r.river);
   if (b !== null) return b; // (on a bridge)
+  // (or on a bridge another river built, where two run in one channel: see sharedWith)
+  for (const v of riversNear(x, z, 30)) if (v !== r.river) { const d = bridgeAt(x, z, v); if (d !== null) return d; }
   return r.d < r.w / 2 + 0.3 && riverIce(r.river) > 0.85 ? r.lv : null;
 }
 /** Over water you can walk on: a bridge's deck, a stepping stone, or a frozen river's ice (its height), or null. */
@@ -1472,11 +1476,19 @@ function placesAbout(x, z, r) {
   const out = [];
   if (Math.hypot(HOME.x - x, HOME.z - z) < r) { const d = Math.max(1, Math.hypot(SPAWN.x - HOME.x, SPAWN.z - HOME.z)); out.push({ id: 'home', name: HOME.name, x: SPAWN.x + (SPAWN.x - HOME.x) / d * 6, z: SPAWN.z + (SPAWN.z - HOME.z) / d * 6 }); }
   for (const s of shrineSitesNear(x, z, r)) out.push({ id: 'shrine:' + s.id, name: s.name, x: s.x + s.fx * 24, z: s.z + s.fz * 24, shrine: s });
-  for (const s of sitesNear(x, z, r)) if (TRAIL_KINDS.has(s.kind)) out.push({ id: s.id, kind: s.kind, variant: s.variant, x: s.x, z: s.z, out: s.kind === 'waystone' ? 3 : s.out || 10, site: s.kind === 'heart' ? s : null, at: s });
+  for (const s of sitesNear(x, z, r)) if (TRAIL_KINDS.has(s.kind)) out.push({ id: s.id, kind: s.kind, variant: s.variant, x: s.x, z: s.z, out: s.kind === 'waystone' ? 3 : s.out || 10, site: s.kind === 'heart' ? s : null, at: s, ring: s.kind === 'heart' ? 0 : ringOf(s) });
   return out;
 }
-/** Where a trail to a place ends: at the place; at a heart, at its front door (the view) or its back one, whichever the other end is on the side of. */
+/**
+ * How far from a place's middle its trails end, and the path round it runs (the owner, 2026-12-04: "structures are in
+ * between trail": every trail ran to the middle of the place it joins, so a waystone, a hut, a ruin stood in the path).
+ * Outside what stands there: a waystone in a small round clearing, a building with a path round its yard.
+ */
+const RING_MORE = { grotto: 6, circle: 4.5 }; // (outside a grotto's ring of crystals, a circle's stones)
+const ringOf = (s) => (s.kind === 'waystone' ? 3.2 : (SITE_KINDS[s.kind] ? SITE_KINDS[s.kind].flat || 3 : 3) + (RING_MORE[s.kind] || 1.5));
+/** Where a trail to a place ends: on its ring, on the side the other end lies; at a heart, at its front door (the view) or its back one, whichever the other end is on the side of. */
 function doorOf(p, q) {
+  if (!p.site && p.ring) { const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1; return { id: p.id, kind: p.kind, variant: p.variant, x: p.x + dx / d * p.ring, z: p.z + dz / d * p.ring, out: 2, at: p.at, ring: p.ring }; }
   if (!p.site) return p;
   const L = heartLayout(p.site);
   let phi = Math.atan2(q.z - p.z, q.x - p.x) - p.site.th; phi = Math.atan2(Math.sin(phi), Math.cos(phi));
@@ -1542,7 +1554,7 @@ function routeFind(a, b, ends, noRiver = false) {
     const ht = heartAt(x, z, 40); if (ht && !own(ht) && Math.hypot(x - ht.x, z - ht.z) < ht.R * 1.6 + 12) { B[o] = 1; return; }
     const vo = volcanoAt(x, z); if (vo && Math.hypot(x - vo.x, z - vo.z) < VOLCANO.radius * 0.7) { B[o] = 1; return; }
     const sh = shrineSiteAt(x, z, PAD_OUT + 6); if (sh && !own(sh)) { B[o] = 1; return; }
-    const st = siteAt(x, z, undefined, 4); if (st && !own(st) && st.out > 0) { B[o] = 1; return; }
+    const st = siteAt(x, z, undefined, 4); if (st && !own(st) && (st.out > 0 || st.kind === 'hut')) { B[o] = 1; return; } // (nor a swamp hut on its stilts, which has no levelled ground)
     const rv = riverNear(x, z); if (rv && rv.d < rv.w / 2 + 2) B[o] = noRiver ? 1 : 2;
   };
   const goal = NI * W + NJ, G2 = new Float32Array((NI + 1) * W).fill(Infinity), from = new Int32Array((NI + 1) * W).fill(-1), heap = [];
@@ -1593,7 +1605,7 @@ function makeRun(id, a, b, inner, ends, spur = false) {
         const ht = heartAt(x, z, 40); if (ht && !own(ht)) { const dx = x - ht.x, dz = z - ht.z, d = Math.hypot(dx, dz) || 1, R = ht.R * 1.6 + 12; if (d < R) { x = ht.x + dx / d * R; z = ht.z + dz / d * R; } }
         const vo = volcanoAt(x, z); if (vo) { const dx = x - vo.x, dz = z - vo.z, d = Math.hypot(dx, dz) || 1, R = VOLCANO.radius * 0.7; if (d < R) { x = vo.x + dx / d * R; z = vo.z + dz / d * R; } }
         const sh = shrineSiteAt(x, z, PAD_OUT + 6); if (sh && !own(sh)) { const dx = x - sh.x, dz = z - sh.z, d = Math.hypot(dx, dz) || 1, R = PAD_OUT + 8; if (d < R) { x = sh.x + dx / d * R; z = sh.z + dz / d * R; } }
-        const st = siteAt(x, z, undefined, 4); if (st && !own(st) && st.out > 0) { const dx = x - st.x, dz = z - st.z, d = Math.hypot(dx, dz) || 1, R = st.out + 6; if (d < R) { x = st.x + dx / d * R; z = st.z + dz / d * R; } }
+        const st = siteAt(x, z, undefined, 4); if (st && !own(st) && (st.out > 0 || st.kind === 'hut')) { const dx = x - st.x, dz = z - st.z, d = Math.hypot(dx, dz) || 1, R = (st.out || 4) + 6; if (d < R) { x = st.x + dx / d * R; z = st.z + dz / d * R; } }
         P[i] = [x, z];
       }
       const Q = P.map((p) => p.slice());
@@ -1634,6 +1646,15 @@ function runBetween(p, q) {
   const was = pathBusy; pathBusy = true;
   try { const a = doorOf(a0, b0), b = doorOf(b0, a0), r = makeRun(id, a, b, false, [a, b]); runs.set(id, r); return r; } finally { pathBusy = was; }
 }
+const rings = new Map();
+function ringRun(p) {
+  if (rings.has(p.id)) return rings.get(p.id);
+  const R = p.ring, n = Math.max(12, Math.ceil((TAU * R) / GRID)), px = [], pz = [], cum = [];
+  for (let i = 0; i <= n; i++) { const a = (i / n) * TAU; px.push(p.x + Math.cos(a) * R); pz.push(p.z + Math.sin(a) * R); cum.push((i / n) * TAU * R); }
+  const r = { id: 'ring:' + p.id, a: p, b: p, len: TAU * R, ux: 0, uz: 0, px, pz, cum, gy: new Float32Array(n + 1), gk: new Float32Array(n + 1), bb: [p.x - R, p.z - R, p.x + R, p.z + R], inner: true, ring: true };
+  rings.set(p.id, r);
+  return r;
+}
 function innerRun(p, w, k, way) {
   const a = { id: p.id + '~' + w + k, x: way[k].x, z: way[k].z }, b = { id: p.id + '~' + w + (k + 1), x: way[k + 1].x, z: way[k + 1].z }, id = a.id + '|' + b.id;
   if (!runs.has(id)) runs.set(id, makeRun(id, a, b, true, []));
@@ -1673,6 +1694,26 @@ function legBetween(id, a, b) {
   } finally { pathBusy = was; }
 }
 const runPts = (r, rev) => { const out = r.px.map((x, i) => [x, r.pz[i]]); return rev ? out.reverse() : out; };
+/**
+ * From anywhere on a heart's ground to one of its doors by its own paths: onto the nearest of them (whatever point of it),
+ * along it to whichever of its ends is the shorter way on, then on by its paths (innerWay); else a way found over the land.
+ */
+function fromHeart(sx, sz, door) {
+  let best = null, bd = 60;
+  for (const r of trailsNear(sx, sz, 80)) { if (!r.inner || r.ring) continue; for (let i = 0; i < r.px.length; i++) { const d = Math.hypot(r.px[i] - sx, r.pz[i] - sz); if (d < bd) { bd = d; best = { r, i }; } } }
+  if (best) {
+    const { r, i } = best, pts = runPts(r, false);
+    let way = null, wl = Infinity;
+    for (const part of [pts.slice(0, i + 1).reverse(), pts.slice(i)]) {
+      const e = part[part.length - 1], rest = Math.hypot(e[0] - door.x, e[1] - door.z) < 3 ? [e, [door.x, door.z]] : innerWay(e, [door.x, door.z]);
+      if (!rest) continue;
+      const all = part.concat(rest); let l = 0; for (let k = 1; k < all.length; k++) l += Math.hypot(all[k][0] - all[k - 1][0], all[k][1] - all[k - 1][1]);
+      if (l < wl) { wl = l; way = all; }
+    }
+    if (way) return [[sx, sz]].concat(way);
+  }
+  return innerWay([sx, sz], [door.x, door.z]) || legBetween('journey:on', { id: 'journey:me', x: sx, z: sz }, door);
+}
 /**
  * From one door of a place to another by its own paths (a heart's: front, seat and back are joined by trails of their
  * own, `inner`), or null: the lengths of path about it joined end to end, and the shortest way over them.
@@ -1735,11 +1776,17 @@ export function* journeyWay(sx, sz, to) {
     for (let i = 0; i < r.px.length; i += 2) { const d = Math.hypot(r.px[i] - sx, r.pz[i] - sz); if (d < bd) { bd = d; best = { r, i }; } }
   }
   yield;
-  if (best) {
+  // (on a heart's ground you set off by its own paths, to whichever of its doors the way leaves by: the owner found a
+  // journey from a heart going straight over the mountain to the nearest trail)
+  const ht = heartAt(sx, sz, 8), hn = ht ? nodesNear(ht.x, ht.z, 300).find((n) => n.site === ht) : null;
+  if (hn) { seed(hn, 0); onto.set(hn.id, 'heart'); }
+  else if (best) {
+    // (onto the nearest trail; from further than a step or two off it, by a way found over the land, not straight)
     const { r, i } = best, pts = runPts(r, false), along = r.cum[i];
+    const lead = bd > 10 ? legBetween('journey:to', { id: 'journey:me', x: sx, z: sz }, { id: 'journey:at', x: r.px[i], z: r.pz[i] }) : [[sx, sz]];
     for (const [end, part, far] of [[r.a, pts.slice(0, i + 1).reverse(), along], [r.b, pts.slice(i), r.len - along]]) {
       const q = nodesNear(end.x, end.z, 400).find((n) => n.id === end.id);
-      if (q && seed(q, bd * 4 + far)) onto.set(q.id, [[sx, sz]].concat(part));
+      if (q && seed(q, bd * 4 + far)) onto.set(q.id, lead.concat(part));
     }
   }
   if (!onto.size) { let about = nodesNear(sx, sz, 700); if (!about.length) about = nodesNear(sx, sz, PATH_MAX); for (const q of about) if (!overSea(me, q)) seed(q, Math.hypot(q.x - sx, q.z - sz) * 4); }
@@ -1759,22 +1806,38 @@ export function* journeyWay(sx, sz, to) {
   for (let id = goal.id; id !== undefined; id = from.get(id)) chain.push(byId.get(id));
   chain.reverse();
   // the paths: onto the network, along it place by place, and off it
-  const parts = [];
+  const parts = [], joins = []; // (joins[k]: the place where part k meets the one before it)
   const first = chain[0], next = chain[1] || end;
-  parts.push(onto.has(first.id) ? onto.get(first.id) : legBetween('journey:on', { id: 'journey:me', x: sx, z: sz }, doorOf(first, next))); yield;
+  const on = onto.get(first.id), door = doorOf(first, next);
+  parts.push(on === 'heart' ? fromHeart(sx, sz, door) : on || legBetween('journey:on', { id: 'journey:me', x: sx, z: sz }, door)); yield;
+  joins.push(null);
   for (let i = 0; i + 1 < chain.length; i++) {
     const p = chain[i], q = chain[i + 1], r = runBetween(p, q);
-    parts.push(runPts(r, r.a.id !== p.id)); yield;
+    parts.push(runPts(r, r.a.id !== p.id)); joins.push(p); yield;
   }
-  if (tail) parts.push(tail);
-  else if (to.kind === 'camp') { parts.push(legBetween('journey:off', doorOf(goal, end), { id: 'journey:camp', x: end.x, z: end.z })); yield; }
+  if (tail) { parts.push(tail); joins.push(goal); }
+  else if (to.kind === 'camp') { parts.push(legBetween('journey:off', doorOf(goal, end), { id: 'journey:camp', x: end.x, z: end.z })); joins.push(goal); yield; }
+  else if (goal.ring && !goal.site) {
+    // (to a waystone: off its trail onto its ring, and round to the side you arrive at, facing it)
+    const lastPart = parts[parts.length - 1], q = lastPart[lastPart.length - 1], a0 = Math.atan2(q[1] - goal.z, q[0] - goal.x), want = Math.atan2((to.az ?? goal.z) - goal.z, (to.ax ?? goal.x) - goal.x);
+    let da = want - a0; da = Math.atan2(Math.sin(da), Math.cos(da));
+    const n = Math.max(1, Math.ceil(Math.abs(da) * goal.ring / GRID)), arc = [];
+    for (let k = 1; k <= n; k++) arc.push([goal.x + Math.cos(a0 + da * k / n) * goal.ring, goal.z + Math.sin(a0 + da * k / n) * goal.ring]);
+    parts.push(arc); joins.push(null);
+  }
   // joined (straight across a place's own ground, door to door), then every 4 m
   const raw = [];
-  for (const part of parts) {
+  for (let pi = 0; pi < parts.length; pi++) {
+    const part = parts[pi], at = joins[pi];
     // (where one trail ends at a place's door and the next leaves by another, as at a heart's front and back: through it
     // by its own paths, or else a way found round its ground; not straight over its terraces)
     const l = raw[raw.length - 1], f = part[0];
-    if (l && Math.hypot(f[0] - l[0], f[1] - l[1]) > 20) { for (const p of innerWay(l, f) || legBetween('journey:round', { id: 'journey:r0', x: l[0], z: l[1] }, { id: 'journey:r1', x: f[0], z: f[1] })) raw.push(p); yield; }
+    if (l && at && at.ring && !at.site && Math.hypot(f[0] - l[0], f[1] - l[1]) > 0.5) {
+      // (round the place's ring, the shorter way)
+      const a0 = Math.atan2(l[1] - at.z, l[0] - at.x); let da = Math.atan2(f[1] - at.z, f[0] - at.x) - a0; da = Math.atan2(Math.sin(da), Math.cos(da));
+      const n = Math.max(1, Math.ceil(Math.abs(da) * at.ring / GRID));
+      for (let k = 1; k < n; k++) raw.push([at.x + Math.cos(a0 + da * k / n) * at.ring, at.z + Math.sin(a0 + da * k / n) * at.ring]);
+    } else if (l && Math.hypot(f[0] - l[0], f[1] - l[1]) > 20) { for (const p of innerWay(l, f) || legBetween('journey:round', { id: 'journey:r0', x: l[0], z: l[1] }, { id: 'journey:r1', x: f[0], z: f[1] })) raw.push(p); yield; }
     for (const p of part) { const q = raw[raw.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.5) raw.push(p); }
   }
   const pts = [raw[0]];
@@ -1815,6 +1878,8 @@ function trailsOfCell(cx, cz) {
   }
   // (the harbours' own paths, those whose continents' harbours are known: see harboursKnown)
   for (const h of harboursNear(mx, mz, PATH_MAX + TRAIL_CELL, true)) { const r = spurOf(h); if (r && meets(r.bb, GR + 4)) segs.push(r); }
+  // (the path round a place, where its trails end: see ringOf)
+  for (const p of ps) if (p.ring && !p.site) { const r = ringRun(p); if (meets(r.bb, GR + 4)) segs.push(r); }
   // (a heart's own path: short lengths, trails like the others but with no signposts and the land left as it is: `inner`)
   for (const p of ps) if (p.site) heartLayout(p.site).ways.concat(heartSeat(p.site).ways).forEach((way, w) => {
     for (let k = 0; k < way.length - 1; k++) { const r = innerRun(p, w, k, way); if (meets(r.bb, GR + 4)) segs.push(r); }
@@ -1863,6 +1928,8 @@ function gridOf(cx, cz) {
 }
 /** The nearest path at a spot: `d` how far (m), `y` its grade's height, `k` how much the land is shaped to it. False if none within GR. */
 const G = { d: 0, y: 0, k: 0 };
+/** How far a spot is from the middle of the nearest trail (m), or Infinity beyond 24 m (a look-up, as trailAt is). */
+export function trailDist(x, z) { return sitesReady && pathGridAt(x, z) ? G.d : Infinity; }
 function pathGridAt(x, z) {
   const cx = Math.floor(x / TRAIL_CELL), cz = Math.floor(z / TRAIL_CELL), g = gridOf(cx, cz);
   if (!g) return false;
@@ -2208,6 +2275,11 @@ export function riversNear(x, z, r) {
 // river, the trails and the island alone, so they are the same whichever way you come; kept once found.
 const BRIDGE_W = 1.0, STONE_W = 0.62, STONE_TOP = 0.2;
 /** Where the trails cross a river: [{ x, z, ux, uz (along the trail), half (half its span), y (its deck at the ends), arch }]. */
+/** Does a river numbered before `r` run through this spot too (so its bridge is the one there)? */
+function sharedWith(r, x, z) {
+  for (const v of riversNear(x, z, 40)) { if (v === r || !(v.id < r.id)) continue; for (let i = 0; i < v.n; i++) if (Math.hypot(v.x[i] - x, v.z[i] - z) < v.w[i] / 2 + 4) return true; }
+  return false;
+}
 export function bridgesOf(r) {
   if (r.bridges) return r.bridges;
   const out = (r.bridges = []);
@@ -2233,8 +2305,10 @@ export function bridgesOf(r) {
           const x = ax + bx * u, z = az + bz * u, ux = wx / wl, uz = wz / wl, w2 = r.w[i] + (r.w[i + 1] - r.w[i]) * u, lv = r.lv[i] + (r.lv[i + 1] - r.lv[i]) * u;
           // over the water from bank to bank, each end resting on the ground before rivers
           const half = w2 / 2 / Math.max(0.35, Math.abs(ux * (-bz) + uz * bx) / Math.hypot(bx, bz)) + 1.8;
-          const ya = heightBeforeRivers(x - ux * half, z - uz * half), yb = heightBeforeRivers(x + ux * half, z + uz * half);
-          if (out.some((b) => Math.hypot(b.x - x, b.z - z) < 12)) continue;
+          // (each end resting on the ground as it is there, the path's grade and all: they were set on the ground before
+          // the rivers and paths shaped it, and stood up to 3 m in the air; the owner: "bridges also they are floating in air")
+          const ya = height(x - ux * half, z - uz * half), yb = height(x + ux * half, z + uz * half);
+          if (out.some((b) => Math.hypot(b.x - x, b.z - z) < 12) || sharedWith(r, x, z)) continue; // (and one bridge only where two rivers run in one channel: the one of the river first numbered, whichever is asked first)
           const grove = r.heart ? 1 : smooth(0.35, 0.6, groveAt(x, z)); // (in a blossom grove the bridge is a garden bridge: a high arch, lacquered red; world/crossings.js)
           out.push({ x, z, ux, uz, half, ya, yb, lv, arch: (0.3 + 0.04 * half) * (1 + 1.5 * grove), grove });
         }

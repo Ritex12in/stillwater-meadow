@@ -18,7 +18,7 @@
 // Everything is drawn from fixed slots that are refilled; nothing is made or thrown away as you
 // walk.
 import { TAU, mulberry32, hash, smooth, clamp, fbm } from '../core/math.js';
-import { HOME, riverNear, shrineSiteAt, heartAt, gladeAt, height, lakeT, lakeAt, lakesNear, PATH_T, WORLD, northness, feltHeight, screeAt, aboveTrees, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, groveAt, clearingAt, seaAt, coldBase, cliffsAt, islePoint } from '../core/shape.js';
+import { trailDist, HOME, riverNear, shrineSiteAt, heartAt, gladeAt, height, lakeT, lakeAt, lakesNear, PATH_T, WORLD, northness, feltHeight, screeAt, aboveTrees, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, groveAt, clearingAt, seaAt, coldBase, cliffsAt, islePoint } from '../core/shape.js';
 import { col } from '../core/materials.js';
 import { world, obstacles } from '../core/state.js';
 import { kit } from '../core/assets.js';
@@ -125,7 +125,9 @@ function dressTree(x, z, h, felt, c, roll, size, turn, tint, B, more, lone = fal
   // blossom trees in their groves (in the depth of a grove every tree is in blossom: the owner's picture of the
   // valley has no green tree in it); every other tree is the kind its place calls for (speciesAt)
   const nearLine = smooth(TREELINE - 34, TREELINE - 8, felt);
-  const blossom = roll > 0.975 - grove * 0.8 - smooth(0.9, 1, grove) * 0.2;
+  // (a blossom tree now and then anywhere mild, but not in the desert, the volcanic country, the swamp or the snow: the
+  // owner, 2026-12-04, "why is there cherry blossom in desert")
+  const blossom = roll > 1 - (0.025 * (1 - B.desert) * (1 - B.volcanic) * (1 - B.swamp) * (1 - snow) + grove * 0.8 + smooth(0.9, 1, grove) * 0.2);
   const e = blossom ? null : envAt(x, z, h, { h, cold, dry, lush, snow, grove, nearLine, lone, bank });
   const fam = blossom ? 'blossom' : speciesAt(x, z, e), type = blossom ? 'blossom' : PINE_KINDS.has(fam) ? 'pine' : 'round';
   // how big: bigger deep in a wood, smaller at its edge, an oak in the open broad and old, and now and then a
@@ -166,6 +168,16 @@ function roomOf(x, z, wood, more) {
   return ROOM * (0.8 + sz * 0.7) / 1.15;
 }
 
+/**
+ * Keep a tree off a trail's verge (the owner, 2026-12-04: "reduce the trees near trail"): none within 4.5 m of its
+ * middle, so no crown hangs over it, and fewer out to 11 m, so a trail runs through a wood in a lane of its own. By a
+ * hash of the spot, not a draw, so no other tree moves.
+ */
+function offTrail(x, z) {
+  const d = trailDist(x, z);
+  return d < 4.5 || (d < 11 && hash(Math.round(x * 7) + 5, Math.round(z * 7) - 3) > 0.3 + 0.7 * smooth(4.5, 11, d));
+}
+
 /** The trees of one square. The same answer every time. */
 export function growSquare(ix, iz) {
   const R = seedOf(ix, iz, 0);
@@ -175,7 +187,7 @@ export function growSquare(ix, iz) {
   for (let k = 0; k < WILD.tries; k++) {
     // (every try takes the same draws, so turning one spot down never moves the trees after it)
     const x = x0 + R() * S, z = z0 + R() * S, roll = R(), size = R(), turn = R(), tint = R(), keep = R();
-    if (lakeT(x, z) < 1.22 || clearingAt(x, z)) continue; // (not in the water, nor where a lake's path, jetty, fire and bench are, nor on the shrine's ground)
+    if (lakeT(x, z) < 1.22 || clearingAt(x, z) || offTrail(x, z)) continue; // (not in the water, nor where a lake's path, jetty, fire and bench are, nor on the shrine's ground, nor by a trail)
     const h = height(x, z), felt = feltAt(x, z, h), line = aboveTrees(felt);
     if (line >= 1) continue; // (above the treeline)
     const cold = coldAt(x, z, h), rain = moistAt(x, z), dry = dryOf(rain), lush = lushOf(rain), snow = snowOf(snowCold(cold, rain)), grove = groveAt(x, z) * (1 - snowOf(cold)); // (no blossom in the cold, snowy or not)
@@ -216,7 +228,7 @@ export function growSquare(ix, iz) {
     let want;
     if (lone) want = 0.22 * smooth(0.25, 0.08, woodAt(x, z));
     else { const rv = riverNear(x, z), river = rv ? smooth(rv.w / 2 + 16, rv.w / 2 + 4, rv.d) : 0; want = Math.max(river, smooth(1.7, 1.3, lt)) * 0.85; }
-    if (!(want > 0.01) || keep > want || clearingAt(x, z)) continue;
+    if (!(want > 0.01) || keep > want || clearingAt(x, z) || offTrail(x, z)) continue;
     const h = height(x, z), felt = feltAt(x, z, h), line = aboveTrees(felt);
     if (line >= 1) continue;
     const cold = coldAt(x, z, h), rain = moistAt(x, z), dry = dryOf(rain), lush = lushOf(rain), snow = snowOf(snowCold(cold, rain)), grove = groveAt(x, z) * (1 - snowOf(cold));

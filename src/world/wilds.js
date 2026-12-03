@@ -169,13 +169,14 @@ function roomOf(x, z, wood, more) {
 }
 
 /**
- * Keep a tree off a trail's verge (the owner, 2026-12-04: "reduce the trees near trail"): none within 4.5 m of its
- * middle, so no crown hangs over it, and fewer out to 11 m, so a trail runs through a wood in a lane of its own. By a
- * hash of the spot, not a draw, so no other tree moves.
+ * Keep a tree off a trail's verge (the owner, 2026-12-04: "reduce the trees near trail"; then "why are there so much
+ * trees so close to trail"): none within 7 m of its middle, so no crown hangs over it and a camera beside you has room,
+ * and fewer out to 18 m, so a trail runs through a wood in a glade of its own. By a hash of the spot, not a draw, so no
+ * other tree moves.
  */
 function offTrail(x, z) {
   const d = trailDist(x, z);
-  return d < 4.5 || (d < 11 && hash(Math.round(x * 7) + 5, Math.round(z * 7) - 3) > 0.3 + 0.7 * smooth(4.5, 11, d));
+  return d < 7 || (d < 18 && hash(Math.round(x * 7) + 5, Math.round(z * 7) - 3) > 0.2 + 0.8 * smooth(7, 18, d));
 }
 
 /** The trees of one square. The same answer every time. */

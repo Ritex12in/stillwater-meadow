@@ -56,7 +56,7 @@ import { initBackpack, backpackView } from './ui/backpack.js';
 import { initFoundPlaces, foundView } from './features/places.js';
 import { initMap, mapView } from './ui/map.js';
 import { initWaypoints, waypointsView, travelToPoint, track } from './features/waypoints.js';
-import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, skipJourney } from './features/journey.js';
+import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, skipJourney, journeyMoment } from './features/journey.js';
 import { initHarbours, harboursView, sail } from './features/harbours.js';
 import { initGlider, gliderView } from './features/glider.js';
 import { initCamp } from './features/camp.js';
@@ -464,7 +464,7 @@ window.__meadow = {
   get map() { return mapView(); },
   /** Waystones (features/waypoints.js): those awake, the points you can travel to, those asleep about you; and a way to travel to a point. */
   get waypoints() { return waypointsView(); }, travelToPoint, track,
-  journey: { start: startJourney, get view() { return journeyView(); }, points: journeyPoints, stop: stopJourney, skip: skipJourney },
+  journey: { start: startJourney, get view() { return journeyView(); }, points: journeyPoints, stop: stopJourney, skip: skipJourney, moment: journeyMoment },
   /** Harbours (features/harbours.js): those about you, those visited, the passages from the nearest; and a way to sail one. */
   /** Jumping, climbing, sliding, gliding (characters/moves.js): how it stands, and Space. */
   /** Run a debug command as typed (ui/console.js). */

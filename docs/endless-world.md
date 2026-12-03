@@ -2386,4 +2386,52 @@ transition between shoe, skate and board". Asked: skates + board + shoes; the ch
   side each is taken from the one with the finer view behind you (water, mountains, a blossom grove, the low sun at the
   golden hour); low and close on a climb; at a breather, close on you, then a slow crane up and back over the view.
 
-Tools: tools/journey-view.mjs (BACK=1 rides from a waystone home; it logs the gait, the shot, the tricks).
+Tools: tools/journey-view.mjs (BACK=1 rides from a waystone home; it logs the gear, the shot, the tricks).
+
+### Journeys: the forces choose skates or the board; stairs hopped; no cuts; moments of your own
+
+The owner, 2026-12-04: "no need to show board on back, no more walking, it will be more on physics when to use skate and
+when to use board, while using skate or board on stairs, player will jump step by step, may one or two or more steps.
+Player can apply force which may not be enough get require speed then he will switch to board. enough speed or slope,
+switch to skate. There are sudden camera cuts, no more cuts, all smooth movement. Add more personality to character, i
+liked when character stopped and think, it's better to have camera on distant if there are trees or mountain because
+they are blocking views sometime. And why are there so much trees so close to trail."
+
+- **Skates or the board, by the forces** (features/journey.js): on skates you push, 3.2 m/s² falling off to nothing at
+  26 m/s (on the flat you settle near 19.5 m/s); against you the slope (g × grade), the ground's drag (0.02 g on a
+  trail, 0.22 g in snow, 0.4 g in sand) and the air. Looking 8 to 14 m ahead, the speed your pushing could hold there is
+  worked out (`skateHold`): under 9 m/s for half a second (a climb steeper than about 1 in 5.5, any sand, nearly any
+  snow) and the board comes, its jet 3.8 m/s² falling off at 24; over 12 m/s (a climb under about 1 in 7.5) for a second
+  and a half on firm ground, or running downhill, back on the skates. On a ride from home to the third waystone: skates
+  152 s, the board 6 s, four changes, each up a steep climb; on the mountain way to the nearest, more (five by 640 m).
+- **No walking, no board on your back**: the shoes and the backpack's board are gone. The board spins into being under
+  you in the hop of a change, with a burst of its jet, and spins away the same way as the skates' wheels flick out.
+- **Stairs hopped**: where world/trailstones.js lays steps, you hop them on skates or the board (an ollie, the nose up),
+  one step at a time when slow and two to four when faster (down more than up), crouching to spring and to land, the
+  arc from one step's height to the next. No faster than 9 m/s on stairs. A big hop (three steps or more) is sometimes
+  followed by a wobble, arms wheeling.
+- **Moments of your own**: a stop to think (a hand to the chin, the other arm across, glancing one way then the other;
+  about once on a quiet stretch after 45 s of riding); a breather at the top of a climb of 18 m (a hand to the brow,
+  looking out over the view); pointing at a lake or a place off to the side as you ride; a stretch riding on, both arms
+  up; a wobble after a hard landing. Faces with them (characters/kid.js): a think; love at the view; wonder
+  pointing and in a big air; joy at speed, in a trick and landing; grit pushing up a climb and on the stairs; worry in a
+  wobble; sleepy in a stretch.
+- **No cuts at all**: the fly-by and the cut when the kid was lost are gone. Every framing is eased, and no faster than
+  45° a second round you (70° to catch a moment), 7 m a second in and out, 5 up and down. The camera rides along with
+  you exactly and glides to where its framing would put it no faster than 12 m/s across and 15 up (10 down): where that
+  place leaps (lifted over a ridge or a cliff's edge: on the mountain way it had jumped 32 m in a frame) it is a glide.
+  It keeps above the ground there and up to 1.6 s ahead of where it is going. It turns with the way's broad run, over
+  up to 60 m of it the farther it stands, so a zigzag up a mountainside does not swing a far camera from side to side.
+  Setting off, it eases from where the camera was; arriving or stopping, it eases over 1.5 s to where the usual camera
+  would be, from the side it was on (it had jumped back behind you). Measured by tools/journey-sim.mjs at 20 frames a
+  second on the mountain way (2.5 km): never more than 1.2 m in a frame beyond the kid's own move; the journeys test
+  holds it under 1.5.
+- **Far and high by trees and mountains**: in a wood, or with ground 8 m above you within 30 m, the framings are high and
+  far (a new one over the trees, 16 m back and 14 up; the drone; the vista). Losing sight of you, the camera rises and
+  draws back, more the longer it is lost, smoothly, holding that a few seconds longer but not for ever.
+- **Fewer trees by a trail** (world/wilds.js `offTrail`): none within 7 m of a trail's middle (it was 4.5), and thinned
+  out to 18 m (it was 11).
+
+Tools: tools/journey-sim.mjs (a journey ridden by ticks: the gear changes and why, the hops, the moments, the tricks, the
+camera's largest jump in a frame), tools/journey-moments.mjs (a picture of each kind of moment as it comes:
+jm-<kind>-<n>.png).

@@ -31,7 +31,7 @@ for (let k = 0; k < SHOTS; k++) {
   const fps = ((r.fr - f0) / ((Date.now() - t0) / 1000)).toFixed(0);
   const out = `e:/Games/_assets/previews/journey-${k}.png`;
   await p.screenshot({ path: out });
-  console.log(k, JSON.stringify({ s: r.v.s, len: r.v.len, v: r.v.v, gait: r.v.gait, rest: r.v.resting, shot: r.v.shot, trick: r.v.trick, tricks: r.v.tricks, waved: r.v.waved, fps, dropped: r.st.dropped, ground: r.g }), out);
+  console.log(k, JSON.stringify({ s: r.v.s, len: r.v.len, v: r.v.v, gear: r.v.gear, moment: r.v.moment, hop: r.v.hop, shot: r.v.shot, trick: r.v.trick, tricks: r.v.tricks, waved: r.v.waved, fps, dropped: r.st.dropped, ground: r.g }), out);
   if (!r.v.on) { console.log('ended', JSON.stringify(r.v.last)); break; }
 }
 await b.close();

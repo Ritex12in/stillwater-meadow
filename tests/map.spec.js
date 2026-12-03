@@ -266,3 +266,64 @@ test('harbours: one on each continent facing each neighbour; coming to one notes
   expect(await page.evaluate((h) => Math.hypot(window.__meadow.player.x - h.x, window.__meadow.player.z - h.z), h)).toBeLessThan(8);
   noErrors(errors);
 });
+
+test('journeys: skate along the paths to a woken waystone instead of going at once, with tricks, waves and the camera\'s shots on the way; a move key stops you where you are, T arrives at once', async ({ page }) => {
+  const errors = await open(page, 'weather=clear');
+  // the nearest waystone, woken (so it is a place you can travel to)
+  const to = await page.evaluate(async () => {
+    const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n));
+    const S = await import(url('/src/core/shape.js')), m = window.__meadow;
+    const s = S.sitesNear(m.player.x, m.player.z, 4000, 'waystone').sort((a, c) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(c.x - m.player.x, c.z - m.player.z))[0];
+    m.store.waypoints = [{ id: s.id, name: 'Test stone', x: s.x, z: s.z }];
+    return { id: s.id, x: s.x, z: s.z, far: Math.hypot(s.x - m.player.x, s.z - m.player.z) };
+  });
+  const point = () => page.evaluate((id) => window.__meadow.waypoints.points.find((p) => p.id === id), to.id);
+  const startTo = async (p) => { await page.evaluate((p) => window.__meadow.journey.start(p), p); for (let i = 0; i < 60 && !(await page.evaluate(() => window.__meadow.journey.view.on)); i++) await step(page, 0.1); };
+  // the way: found over the paths, longer than the straight line, walkable all along
+  await startTo(await point());
+  const way = await page.evaluate(async () => {
+    const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n));
+    const S = await import(url('/src/core/shape.js')), m = window.__meadow, pts = m.journey.points();
+    return { view: m.journey.view, n: pts.length, bad: pts.filter(([x, z]) => !S.walkable(x, z)).length, activity: m.activity.current };
+  });
+  expect(way.view.on, 'it sets off').toBe(true);
+  expect(way.activity).toBe('journey');
+  expect(way.view.len, 'along the paths, not the straight line').toBeGreaterThan(to.far * 0.9);
+  expect(way.bad, 'walkable all along (a step or two of steep path at most)').toBeLessThan(way.n * 0.01);
+  // skated to the end, at speed, with tricks, a wave to a place passed, and more than one shot
+  const ride = await page.evaluate(async () => {
+    const m = window.__meadow, url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), S = await import(url('/src/core/shape.js'));
+    let t = 0, off = 0, top = 0;
+    while (m.journey.view.on && t < 600) { m.tick(1 / 20); t += 1 / 20; top = Math.max(top, m.journey.view.v); if (!S.walkable(m.player.x, m.player.z)) off++; }
+    return { t, off, top, view: m.journey.view, at: { x: m.player.x, z: m.player.z }, activity: m.activity.current, ride: !!m.player.ride };
+  });
+  expect(ride.view.last.how, 'it arrives').toBe('arrived');
+  expect(Math.hypot(ride.at.x - to.x, ride.at.z - to.z), 'at the stone').toBeLessThan(8);
+  expect(ride.view.len / ride.t, 'at a good speed').toBeGreaterThan(12);
+  expect(ride.top).toBeLessThan(26);
+  expect(ride.view.tricks.jump + ride.view.tricks.spin, 'a jump or a spin on the way').toBeGreaterThan(0);
+  expect(ride.view.tricks.wave, 'a wave to a place passed').toBeGreaterThan(0);
+  expect(ride.view.shots.length, 'the camera cuts between shots').toBeGreaterThan(2);
+  expect(ride.activity).toBe('free');
+  expect(ride.ride).toBe(false);
+  // home again, stopped part way by a move key: where you are, on walkable ground
+  const home = await page.evaluate(() => window.__meadow.waypoints.points.find((p) => p.kind === 'home'));
+  await startTo(home);
+  await step(page, 3);
+  await page.keyboard.down('w'); await step(page, 0.3); await page.keyboard.up('w'); await step(page, 0.2);
+  const stopped = await page.evaluate(async () => { const m = window.__meadow, url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), S = await import(url('/src/core/shape.js')); return { last: m.journey.view.last, on: m.journey.view.on, walkable: S.walkable(m.player.x, m.player.z), activity: m.activity.current }; });
+  expect(stopped.on).toBe(false);
+  expect(stopped.last.how, 'a move key stops it').toBe('stopped');
+  expect(stopped.last.at).toBeGreaterThan(10);
+  expect(stopped.walkable).toBe(true);
+  expect(stopped.activity).toBe('free');
+  // and again, T: the rest of the way at once
+  await startTo(home);
+  await step(page, 1);
+  await press(page, 't', 0.6);
+  await page.waitForTimeout(1200); await step(page, 0.5);
+  const skipped = await page.evaluate((h) => ({ last: window.__meadow.journey.view.last, far: Math.hypot(window.__meadow.player.x - h.ax, window.__meadow.player.z - h.az) }), home);
+  expect(skipped.last.how).toBe('skip');
+  expect(skipped.far, 'home at once').toBeLessThan(8);
+  noErrors(errors);
+});

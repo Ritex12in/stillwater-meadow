@@ -1654,6 +1654,94 @@ function spurOf(h) {
     return r;
   } finally { pathBusy = was; }
 }
+
+// ── Journeys (features/journey.js) ─────────────────────────────
+// The owner, 2026-12-03: "travel from one waypoint to another or harbour ... instead of teleporting player can now go
+// through walkable path with cinematic camera movement ... with skate". The way is the network's own paths: the places
+// it passes are found over the network by their straight distances (a path's run is worked out only for those taken),
+// then their paths are joined, with a short way of its own from where you stand onto the network, and from the network
+// to a camp or a harbour's landing.
+/** A short way of its own (a found run, as a harbour's path is: no river crossed, the land not shaped), or straight. */
+function legBetween(id, a, b) {
+  const was = pathBusy; pathBusy = true;
+  try {
+    const r = Math.hypot(b.x - a.x, b.z - a.z) > 30 ? makeRun(id, a, b, false, [null, null], true) : null;
+    if (r) return r.px.map((x, i) => [x, r.pz[i]]);
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / GRID)), out = [];
+    for (let i = 0; i <= n; i++) out.push([a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n]);
+    return out;
+  } finally { pathBusy = was; }
+}
+const runPts = (r, rev) => { const out = r.px.map((x, i) => [x, r.pz[i]]); return rev ? out.reverse() : out; };
+/**
+ * The way a journey takes from a spot to a place you can travel to (`to`: `{ id, kind, x, z, ax, az }`, as
+ * features/waypoints.js travelPoints has them). A generator: each `yield` follows a step that may take some
+ * milliseconds (a path worked out), so the work can be spread over frames. Its value at the end: `{ pts: [[x, z], ...]
+ * about every 4 m, len, passes: [{ x, z, name, kind }] the places on the way }`, or null when there is no way over
+ * the land (across the sea, or off the network).
+ */
+export function* journeyWay(sx, sz, to) {
+  if (!sitesReady) return null;
+  const end = { x: to.ax ?? to.x, z: to.az ?? to.z };
+  // where it leaves the network at the far end: the place itself, a harbour's path's own end, or the place nearest a camp
+  let goal = null, tail = null;
+  if (to.kind === 'harbour') {
+    const r = spurOf(harbourById(to.id) || to); yield;
+    if (!r) return null;
+    goal = nodesNear(r.b.x, r.b.z, 400).find((q) => q.id === r.b.id) || null; tail = runPts(r, true);
+  } else if (to.kind === 'waystone' || to.kind === 'home') {
+    goal = nodesNear(to.x, to.z, 400).find((q) => q.id === to.id) || null;
+  } else {
+    let bd = Infinity;
+    for (const q of nodesNear(end.x, end.z, PATH_MAX)) { const d = Math.hypot(q.x - end.x, q.z - end.z); if (d < bd && !overSea(q, end)) { bd = d; goal = q; } }
+  }
+  if (!goal) return null;
+  // the places it passes: a search over the network from the places about you (getting onto it costs more than
+  // going along it, so the nearest path is taken, not a straight line over the land)
+  const me = { x: sx, z: sz }, byId = new Map(), g = new Map(), from = new Map(), heap = [], hd = (q) => Math.hypot(q.x - goal.x, q.z - goal.z);
+  let about = nodesNear(sx, sz, 700); if (!about.length) about = nodesNear(sx, sz, PATH_MAX);
+  for (const q of about) { if (overSea(me, q)) continue; const c = Math.hypot(q.x - sx, q.z - sz) * 4; byId.set(q.id, q); if (c < (g.get(q.id) ?? Infinity)) { g.set(q.id, c); heapPush(heap, c + hd(q), q.id); } }
+  let found = false, n = 0;
+  while (heap.length) {
+    const [, id] = heapPop(heap), q = byId.get(id);
+    if (id === goal.id) { found = true; break; }
+    if (++n > 3000) break;
+    if (n % 12 === 0) yield;
+    for (const w of linksOf(q)) {
+      const c = g.get(id) + Math.hypot(w.x - q.x, w.z - q.z) * 1.1;
+      if (c < (g.get(w.id) ?? Infinity)) { g.set(w.id, c); from.set(w.id, id); byId.set(w.id, w); heapPush(heap, c + hd(w), w.id); }
+    }
+  }
+  if (!found) return null;
+  const chain = [];
+  for (let id = goal.id; id !== undefined; id = from.get(id)) chain.push(byId.get(id));
+  chain.reverse();
+  // the paths: onto the network, along it place by place, and off it
+  const parts = [];
+  const first = chain[0], next = chain[1] || end;
+  parts.push(legBetween('journey:on', { id: 'journey:me', x: sx, z: sz }, doorOf(first, next))); yield;
+  for (let i = 0; i + 1 < chain.length; i++) {
+    const p = chain[i], q = chain[i + 1], r = runBetween(p, q);
+    parts.push(runPts(r, r.a.id !== p.id)); yield;
+  }
+  if (tail) parts.push(tail);
+  else if (to.kind === 'camp') { parts.push(legBetween('journey:off', doorOf(goal, end), { id: 'journey:camp', x: end.x, z: end.z })); yield; }
+  // joined (straight across a place's own ground, door to door), then every 4 m and smoothed
+  const raw = [];
+  for (const part of parts) for (const p of part) { const l = raw[raw.length - 1]; if (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) > 0.5) raw.push(p); }
+  const pts = [raw[0]];
+  for (let i = 1; i < raw.length; i++) {
+    const [x0, z0] = raw[i - 1], [x1, z1] = raw[i], m = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / GRID));
+    for (let k = 1; k <= m; k++) pts.push([x0 + (x1 - x0) * k / m, z0 + (z1 - z0) * k / m]);
+  }
+  for (let it = 0; it < 3; it++) {
+    const s = pts.map((p) => p.slice());
+    for (let i = 3; i < pts.length - 3; i++) { let ax = 0, az = 0; for (let j = -3; j <= 3; j++) { ax += s[i + j][0]; az += s[i + j][1]; } const nx = ax / 7, nz = az / 7; if (walkable(nx, nz) || !walkable(pts[i][0], pts[i][1])) { pts[i][0] = nx; pts[i][1] = nz; } }
+  }
+  let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  const passes = chain.map((q) => ({ x: q.x, z: q.z, name: q.name || (q.at && q.at.name) || '', kind: q.kind || q.id.split(':')[0] }));
+  return { pts, len, passes };
+}
 /** A continent's harbours are known (harbourWork): the squares their paths pass are worked out again. */
 function harboursKnown(list) {
   if (!sitesReady) return;

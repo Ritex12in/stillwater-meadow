@@ -55,6 +55,7 @@ import { initBackpack, backpackView } from './ui/backpack.js';
 import { initFoundPlaces, foundView } from './features/places.js';
 import { initMap, mapView } from './ui/map.js';
 import { initWaypoints, waypointsView, travelToPoint, track } from './features/waypoints.js';
+import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, skipJourney } from './features/journey.js';
 import { initHarbours, harboursView, sail } from './features/harbours.js';
 import { initGlider, gliderView } from './features/glider.js';
 import { initCamp } from './features/camp.js';
@@ -170,10 +171,13 @@ function travelTo(x, z, faceX, faceZ) {
   shrineNear(x, z, true); // (and the shrine, if a site of its own is nearer here)
   settleSeason(x, z); // (and the season is the one here)
   settleGround(x, z); settleWilds(x, z); updateWater(x, z, true); updateRivers(x, z, true); updateCrossings(x, z, true); updateTrailside(x, z, true); updateLakeLife(x, z);
-  // your companions come with you: your friend if you walk together, and the dogs following you
+  bringCompanions(x, z);
+  flush();
+}
+/** Your companions come with you: your friend if you walk together, and the dogs following you. */
+function bringCompanions(x, z) {
   if (friend && friend.st && friend.st.together) { friend.st.x = x + 1; friend.st.z = z + 0.5; friend.st.y = groundAt(x + 1, z + 0.5); }
   for (const a of animals) if (a.state === 'follow') { const ang = Math.random() * Math.PI * 2; a.x = x + Math.cos(ang) * 2; a.z = z + Math.sin(ang) * 2; if (a.root) a.root.position.set(a.x, groundAt(a.x, a.z), a.z); }
-  flush();
 }
 /** The lakes within reach, for the Places list and the tests. */
 const lakesAbout = (r = 1500) => lakesNear(player.x, player.z, r).map((L) => ({ id: L.id, name: L.name, x: L.x, z: L.z, r: L.R0, rmax: L.rmax, long: L.E, beach: L.beach, ring: L.ring, frozen: L.frozen, settled: !!L.settled, kit: L.settled ? Object.assign({}, kitOf(L)) : null, far: Math.round(Math.max(0, Math.hypot(L.x - player.x, L.z - player.z) - L.R0)) }));
@@ -213,7 +217,7 @@ onQualityChange((o) => {
 window.addEventListener('resize', resize);
 
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initSignposts, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
+const features = { initCloudSea, initSignposts, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initJourney: () => initJourney(bringCompanions), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();
@@ -458,6 +462,7 @@ window.__meadow = {
   get map() { return mapView(); },
   /** Waystones (features/waypoints.js): those awake, the points you can travel to, those asleep about you; and a way to travel to a point. */
   get waypoints() { return waypointsView(); }, travelToPoint, track,
+  journey: { start: startJourney, get view() { return journeyView(); }, points: journeyPoints, stop: stopJourney, skip: skipJourney },
   /** Harbours (features/harbours.js): those about you, those visited, the passages from the nearest; and a way to sail one. */
   /** Jumping, climbing, sliding, gliding (characters/moves.js): how it stands, and Space. */
   /** Run a debug command as typed (ui/console.js). */

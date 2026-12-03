@@ -2212,3 +2212,40 @@ Three reports (the `report` command), at 8:36 to 8:40 pm in rain near Birchtarn:
     sky behind it.
   Pictures: evening-after-<hour>-west.png / -east.png against evening-before-...; evening-rain-18.9-west.png
   (tools/evening-view.mjs, HOURS, WEATHER, X and Z).
+
+## Journeys: skating along the paths
+
+The owner, 2026-12-03: "travel from one waypoint to another or harbour, wherever he can teleport ... instead of
+teleporting player can now go through walkable path with cinematic camera movement not by walking but with skate or
+other mode with good speed. teleport will also be an option"; then "also give actions and animations". The owner chose:
+skating on the ground; a real speed (about 20 m/s), skippable; you watch, and any move key stops you where you are; the
+sea, left as it is for now (see below).
+
+- **Choosing it**: on the map, a place you can travel to (a woken waystone, a harbour you have been to, home, your
+  camp) has "Skate there" beside "Travel there" (not when you are already there).
+- **The way** (core/shape.js journeyWay): the paths' own network (it joins every waystone, the home lake, the shrines
+  and the buildings, and each harbour has a path of its own to it). The places on the way are found over the network
+  by their straight distances, so a path's run is worked out only for those taken; getting onto the network costs four
+  times going along it, so you take the nearest path rather than a way of your own across the land. A short way of its
+  own takes you from where you stand onto the network, and from it to a camp or a harbour's landing. It is found a few
+  milliseconds a frame before you set off (17 to 80 ms in all for 2 to 5 km, seed 1). Where there is no way over the
+  land (across the sea, or off the network) you travel there at once, as before.
+- **The ride** (features/journey.js; characters/player.js hands it the frame, activity `journey`): cruising at 20 m/s,
+  rounding a bend no faster than a grip of 14 m/s² allows (v² = grip × radius), slower climbing and faster running
+  downhill, braking to arrive. 1.8 km took about 95 s; the land kept up (34 to 60 frames a second on the owner's kind of
+  graphics card, no tree without a slot but for a moment).
+- **Animations**: inline skates (a red frame, three wheels) under the boots; pushing off stroke by stroke when
+  gathering speed or climbing, then gliding; a crouch with the arms back running downhill; leaning into bends with the
+  arms out; a jump over every river, and now and then a jump or a spin of your own accord; a wave to each place passed.
+- **Actions**: Space jump, R spin, C another view, T arrive now (the rest of the way at once), X or any move key stop
+  here (keys already held as you set off do not count).
+- **The camera** cuts between shots: behind you; alongside; ahead, looking back as you come on; high over the land;
+  low by the wheels; and a fixed one beside the way that you skate past. A shot that would sit in a tree, or lose sight
+  of you behind a trunk, a crown or a rise, gives way to another. With reduced motion, only the steady one behind. The
+  screen's furniture fades while you skate (only the prompts stay).
+- **The sea**: sailing is not shown yet (the view fades out while the skipper sails you over), so a journey to a
+  harbour across the sea goes at once. The owner, asked whether to film the crossing (at a real speed, or shortened to
+  some 30 s): "3", leave the sea as it is for now.
+
+Tools: tools/journey-route.mjs (ways from home to the waystones about it: their length, how long they took, how much is
+not walkable), tools/journey-view.mjs (a journey ridden for real, with pictures, the shot, the trick, the frame rate).

@@ -23,6 +23,7 @@ import { KIND_LABEL } from '../features/places.js';
 import { freeTravel } from '../core/env.js';
 import { placeName } from '../world/landmarks.js';
 import { travelPoints, pointFor, travelToPoint, isAwake, tracked, track, harbourKnown } from '../features/waypoints.js';
+import { startJourney } from '../features/journey.js';
 
 const $ = (id) => document.getElementById(id);
 const PX = 8, M = CELL / PX, SIDE = SPAN * PX;   // pixels to a cell; metres to a pixel; a region's picture
@@ -338,10 +339,11 @@ function say() {
     const port = chosen.kind === 'harbour', asleep = (chosen.kind === 'waystone' && !isAwake(chosen.id)) || (port && !harbourKnown(chosen.id));
     const what = chosen.kind === 'waystone' ? (asleep ? 'Waystone, asleep' : 'Waystone') : port ? (asleep ? 'Harbour, not yet visited' : 'Harbour') : KIND_LABEL[chosen.kind] || chosen.kind;
     place.replaceChildren(b1, ` · ${what} · ${far < 60 ? 'you are here' : farText(far) + ' to the ' + wayTo(chosen.x - player.x, chosen.z - player.z)}${asleep ? (port ? ' · track it and walk there, or take a passage to it from a harbour facing it' : ' · track it and walk there to wake it') : ''}`);
-  } else place.textContent = T ? `Tracking ${T.name}: follow the marker. Choose another waystone or harbour to track it instead.` : 'Drag to move the map, scroll to zoom. Choose a waystone or a harbour to track it; a woken stone, a harbour you have been to, home or your camp to travel there.';
+  } else place.textContent = T ? `Tracking ${T.name}: follow the marker. Choose another waystone or harbour to track it instead.` : 'Drag to move the map, scroll to zoom. Choose a waystone or a harbour to track it; a woken stone, a harbour you have been to, home or your camp to travel there at once, or to skate there along the paths.';
   tr.hidden = !chosen || (chosen.kind !== 'waystone' && chosen.kind !== 'harbour'); // (waystones and harbours are what you track)
   tr.textContent = chosen && T && T.id === chosen.id ? 'Stop tracking' : 'Track';
   go.hidden = !chosen || !(freeTravel || pointFor(chosen.id));
+  const sk = $('mapSkate'); if (sk) sk.hidden = !chosen || !pointFor(chosen.id) || Math.hypot(chosen.x - player.x, chosen.z - player.z) < 60; // (or skate there, along the paths: features/journey.js)
 }
 
 /** For tests: how the map stands, a way to finish painting it, and the colour drawn at a spot. */
@@ -414,6 +416,8 @@ export function initMap(goTo) {
     track(T && T.id === chosen.id ? null : chosen);
     say(); dirty = true;
   });
+  const sk = $('mapSkate');
+  if (sk) sk.addEventListener('click', () => { if (chosen && pointFor(chosen.id)) startJourney(pointFor(chosen.id)); });
   $('mapGo').addEventListener('click', () => {
     if (!chosen) return;
     const p = pointFor(chosen.id);

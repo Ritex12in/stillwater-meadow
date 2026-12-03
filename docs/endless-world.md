@@ -2168,3 +2168,18 @@ the world's frame, so the lean is the same for every tree). Only their shape cha
 `sx`/`sy`/`sz`): no tree moves, and the far cards take the same squat shape (world/farforest.js cardOf), so nothing
 jumps when a card gives way to the tree. Not the blossom trees (a grove keeps its own shapes) and not in the
 enchanted wood. Pictures: treeline-side.png, treeline-downhill.png (tools/treeline-view.mjs).
+
+### Gaps and thickets inside a wood
+
+The owner: "keep going". A wood was the same density all through, with only a soft clumping. Now, deep in a wood,
+that clumping (the same noise, some 33 m to a swing) is made sharper: where it is low a gap, open ground 20 to 40 m
+across with the wood standing round it, as where a big tree fell; where it is high a thicket, young trees crowding
+in, smaller and closer. And a tree keeps its neighbours off by its size (roomOf, from the size dressTree will give
+it): a big old tree stands apart, young ones close; a middling tree has the 3.3 m it always had. No new draws from a
+square's stream, so most trees keep their place; those in a gap are gone and a thicket has a few more. Not in the
+blossom groves, nor in the home valley (fading in from 160 m to 260 m off home), which are kept as they are; and now
+no tree of a square's own on a camp or a lantern you have set down (as the trees along the water had already).
+Seed 1, within 700 m of home: 9056 trees against 9556 (fewer to draw), the pines' share 36% against 37%, the kinds as
+much in stands as before (same-kind nearest neighbour 0.789); growing a square no dearer (1.13 ms). Pictures:
+tree-map-gaps-zoom-before.png / -after.png (tools/tree-map.mjs R=100 X=1764 Z=336), woods-gap-above.png,
+woods-gap-ground.png (tools/woods-view.mjs, which now takes X and Z to look from somewhere other than home).

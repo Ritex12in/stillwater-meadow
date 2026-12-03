@@ -1934,23 +1934,36 @@ function gridOf(cx, cz) {
     const segs = trailsOfCell(cx, cz), x0 = cx * TRAIL_CELL, z0 = cz * TRAIL_CELL;
     if (segs.length) {
       // the lengths near the square, each [ax, az, bx, bz, grade at a, grade at b, shaping at a, shaping at b]
-      const L = [];
-      for (const s of segs) for (let i = 0; i < s.px.length - 1; i++) {
-        const ax = s.px[i], az = s.pz[i], bx = s.px[i + 1], bz = s.pz[i + 1];
-        if (Math.max(ax, bx) < x0 - GR || Math.min(ax, bx) > x0 + TRAIL_CELL + GR || Math.max(az, bz) < z0 - GR || Math.min(az, bz) > z0 + TRAIL_CELL + GR) continue;
-        L.push(ax, az, bx, bz, s.gy[i], s.gy[i + 1], s.gk[i], s.gk[i + 1]);
-      }
+      const L = [], W = []; // (W: for each length, which trail and how far along it, to tell another stretch of the way from this one)
+      segs.forEach((s, w) => {
+        let along = 0;
+        for (let i = 0; i < s.px.length - 1; i++) {
+          const ax = s.px[i], az = s.pz[i], bx = s.px[i + 1], bz = s.pz[i + 1];
+          const at = along; along += Math.hypot(bx - ax, bz - az);
+          if (Math.max(ax, bx) < x0 - GR || Math.min(ax, bx) > x0 + TRAIL_CELL + GR || Math.max(az, bz) < z0 - GR || Math.min(az, bz) > z0 + TRAIL_CELL + GR) continue;
+          L.push(ax, az, bx, bz, s.gy[i], s.gy[i + 1], s.gk[i], s.gk[i + 1]); W.push(w, at);
+        }
+      });
       const n = L.length / 8;
       if (n && n < NONE) {
-        g = { P: new Float32Array(L), I: new Uint16Array(GN * GN).fill(NONE) };
-        const best = new Float32Array(GN * GN).fill(GR);
+        // each point of the grid keeps the nearest length, and the nearest of any other stretch of the way: where two legs
+        // of a zigzag pass close, a point between them knowing only one, the land beside the other was shaped down (or up)
+        // to it, a pit 5 m deep in a mountain trail (the owner, 2026-12-04: "yes fix the pit")
+        g = { P: new Float32Array(L), I: new Uint16Array(GN * GN).fill(NONE), I2: new Uint16Array(GN * GN).fill(NONE) };
+        const best = new Float32Array(GN * GN).fill(GR), best2 = new Float32Array(GN * GN).fill(GR);
+        const sameStretch = (q, r) => W[q * 2] === W[r * 2] && Math.abs(W[q * 2 + 1] - W[r * 2 + 1]) < 30;
         for (let q = 0; q < n; q++) {
           const ax = L[q * 8], az = L[q * 8 + 1], bx = L[q * 8 + 2], bz = L[q * 8 + 3], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1e-6;
           const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - GR - x0) / GRID)), i1 = Math.min(GN - 1, Math.ceil((Math.max(ax, bx) + GR - x0) / GRID));
           const j0 = Math.max(0, Math.floor((Math.min(az, bz) - GR - z0) / GRID)), j1 = Math.min(GN - 1, Math.ceil((Math.max(az, bz) + GR - z0) / GRID));
           for (let j = j0; j <= j1; j++) for (let ii = i0; ii <= i1; ii++) {
             const x = x0 + ii * GRID, z = z0 + j * GRID, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t), o = j * GN + ii;
-            if (d < best[o]) { best[o] = d; g.I[o] = q; }
+            if (d < best[o]) {
+              const was = g.I[o];
+              if (was !== NONE && !sameStretch(was, q)) { best2[o] = best[o]; g.I2[o] = was; }
+              else if (g.I2[o] !== NONE && sameStretch(g.I2[o], q)) { best2[o] = GR; g.I2[o] = NONE; }
+              best[o] = d; g.I[o] = q;
+            } else if (d < best2[o] && !sameStretch(g.I[o], q)) { best2[o] = d; g.I2[o] = q; }
           }
         }
       }
@@ -1968,17 +1981,37 @@ function pathGridAt(x, z) {
   const cx = Math.floor(x / TRAIL_CELL), cz = Math.floor(z / TRAIL_CELL), g = gridOf(cx, cz);
   if (!g) return false;
   const fx = (x - cx * TRAIL_CELL) / GRID, fz = (z - cz * TRAIL_CELL) / GRID, i = Math.min(GN - 2, Math.floor(fx)), j = Math.min(GN - 2, Math.floor(fz)), o = j * GN + i;
-  let bd = Infinity, bq = -1, bt = 0;
-  for (const oo of [o, o + 1, o + GN, o + GN + 1]) {
-    const q = g.I[oo]; if (q === NONE || q === bq) continue;
-    const P = g.P, ax = P[q * 8], az = P[q * 8 + 1], dx = P[q * 8 + 2] - ax, dz = P[q * 8 + 3] - az, l2 = dx * dx + dz * dz || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (d < bd) { bd = d; bq = q; bt = t; }
-  }
-  if (bq < 0 || bd >= GR) return false;
   const P = g.P;
-  G.d = bd; G.y = P[bq * 8 + 4] + (P[bq * 8 + 5] - P[bq * 8 + 4]) * bt; G.k = P[bq * 8 + 6] + (P[bq * 8 + 7] - P[bq * 8 + 6]) * bt;
+  let bd = Infinity, n = 0;
+  const take = (oo) => {
+    for (const q of [g.I[oo], g.I2[oo]]) {
+      if (q === NONE || n >= CQ.length) continue;
+      let dup = false; for (let m = 0; m < n; m++) if (CQ[m] === q) dup = true;
+      if (dup) continue;
+      const ax = P[q * 8], az = P[q * 8 + 1], dx = P[q * 8 + 2] - ax, dz = P[q * 8 + 3] - az, l2 = dx * dx + dz * dz || 1e-6, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+      CQ[n] = q; CD[n] = d; CT[n] = t; n++;
+      if (d < bd) bd = d;
+    }
+  };
+  take(o); take(o + 1); take(o + GN); take(o + GN + 1);
+  if (!n || bd >= GR) return false;
+  // (two stretches of the way within a few metres as near: look wider, the grid points about these four too, so that
+  // none of them is in the blend at one spot and gone from it at the next, a step in the ground)
+  let near = 0; for (let m = 0; m < n; m++) if (CD[m] - bd < BLEND) near++;
+  if (near > 1) for (let jj = Math.max(0, j - 1); jj <= Math.min(GN - 1, j + 2); jj++) for (let ii = Math.max(0, i - 1); ii <= Math.min(GN - 1, i + 2); ii++) if (ii < i || ii > i + 1 || jj < j || jj > j + 1) take(jj * GN + ii);
+  // the height the land is shaped to: the nearest length's, blended with any other within a few metres as near (two
+  // trails run in one corridor, each graded its own way: taking whichever was a hair nearer, the ground had stepped 5 m
+  // between them, the owner's pit; blended, it passes from one to the other smoothly)
+  let wy = 0, wk = 0, ws = 0;
+  for (let m = 0; m < n; m++) {
+    const u = 1 - (CD[m] - bd) / BLEND; if (u <= 0) continue;
+    const w = u * u, q = CQ[m], t = CT[m];
+    wy += w * (P[q * 8 + 4] + (P[q * 8 + 5] - P[q * 8 + 4]) * t); wk += w * (P[q * 8 + 6] + (P[q * 8 + 7] - P[q * 8 + 6]) * t); ws += w;
+  }
+  G.d = bd; G.y = wy / ws; G.k = wk / ws;
   return true;
 }
+const CQ = new Int32Array(32), CD = new Float32Array(32), CT = new Float32Array(32), BLEND = 4;
 /** How much a spot is on a trail (0 off it .. 1 in its middle). */
 export function trailAt(x, z) {
   if (!sitesReady || !pathGridAt(x, z)) return 0;
@@ -2391,3 +2424,4 @@ function stonesAt(x, z) {
   return Math.hypot(S.ax + dx * t - x, S.az + dz * t - z) < STONE_W ? STONE_TOP : null;
 }
 sitesReady = true; // (from here on the land's height levels the buildings' ground)
+

@@ -2452,6 +2452,14 @@ always"; "while in cinematic mode camera should not be affected by player state,
 - **Skates flat on the ground**: the skates were fixed to the shin, and in the crouch the shin leans forward, so they
   tipped onto the front wheel. Each is now turned to lie along the ground under you (level in the air), and in the
   crouch the shin leans no more than about 20° (the knee bends less), so the shoe sits in its skate.
-- **Found, not yet fixed**: on the mountain way from home to the nearest waystone (seed 1), 1363 m along, the ground on
-  the trail drops 5.5 m into a pit 2.5 m wide and rises again; the kid drops into it. Likely two legs of a switchback
-  near each other, the land shaped to whichever is nearest (core/shape.js pathShaped).
+- **The pit, fixed** (the owner: "yes fix the pit"; core/shape.js gridOf, pathGridAt): on the mountain way from home to
+  the nearest waystone (seed 1), 1363 m along, the ground on the trail dropped 5.5 m into a pit 2.5 m wide; elsewhere on
+  that way it stepped 4, 2.3, 6.9 and 7.7 m. Two causes. The trail grid kept, at each point (every 4 m), only the nearest
+  length of trail, so where two stretches of the way pass close the other could be missing, and the land beside it was
+  shaped to the wrong one; each point now also keeps the nearest of any other stretch (another trail, or the same one
+  30 m and more along it). And where two trails share a corridor, each graded its own way, the land took whichever was a
+  hair nearer and stepped between their heights; it now blends the heights of all within 4 m as near (looking at the
+  grid points about too, where there are such, so none drops out of the blend from one spot to the next). On that way
+  the worst step in half a metre is now 1.7 m (it was 7.7), on a ridge the trail climbs straight over (19 m up and 32 m
+  down in 28 m: that was there before, a trail too steep); on three other ways from home, under 0.3 m. Load time
+  unchanged.

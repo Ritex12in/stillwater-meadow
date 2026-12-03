@@ -1,5 +1,5 @@
 // Dev tool: journeys' ways (core/shape.js journeyWay) from home to the waystones about it: how long each is against the
-// straight line, how long it took to find, and how much of it is not walkable. Needs `npm run dev`.
+// straight line, how long it took to find, how much of it is not walkable, and how much is off the trails (a lake's path counts as one). Needs `npm run dev`.
 //   SEED=1 N=8 node tools/journey-route.mjs
 import { chromium } from 'playwright';
 const E = process.env;
@@ -18,8 +18,8 @@ console.log(await p.evaluate(async (N) => {
     for (;;) { const a = performance.now(); r = it.next(); worst = Math.max(worst, performance.now() - a); steps++; if (r.done) break; }
     const w = r.value;
     if (!w) { rows.push(`${s.id} straight ${Math.round(Math.hypot(s.x - m.player.x, s.z - m.player.z))} m: no way`); continue; }
-    const bad = w.pts.filter(([x, z]) => !S.walkable(x, z)).length;
-    rows.push(`${s.id} straight ${Math.round(Math.hypot(s.x - m.player.x, s.z - m.player.z))} m, way ${Math.round(w.len)} m, ${w.passes.length} places, not walkable ${bad}/${w.pts.length}, ${Math.round(performance.now() - t0)} ms in ${steps} steps (longest ${Math.round(worst)} ms)`);
+    const bad = w.pts.filter(([x, z]) => !S.walkable(x, z)).length, off = w.pts.filter(([x, z]) => S.trailAt(x, z) < 0.15 && S.pathAmt(x, z) < 0.15).length;
+    rows.push(`${s.id} straight ${Math.round(Math.hypot(s.x - m.player.x, s.z - m.player.z))} m, way ${Math.round(w.len)} m, ${w.passes.length} places, not walkable ${bad}/${w.pts.length}, off the trails ${off}, ${Math.round(performance.now() - t0)} ms in ${steps} steps (longest ${Math.round(worst)} ms)`);
   }
   return rows.join('\n');
 }, +(E.N || 8)));

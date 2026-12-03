@@ -2249,3 +2249,33 @@ sea, left as it is for now (see below).
 
 Tools: tools/journey-route.mjs (ways from home to the waystones about it: their length, how long they took, how much is
 not walkable), tools/journey-view.mjs (a journey ridden for real, with pictures, the shot, the trick, the frame rate).
+
+### Journeys, a second pass (the owner's findings)
+
+The owner, after the first: "option to skate is only available for unlocked waypoint, i wanted for all. Camera movement
+need more rework. trails are not visible every, specially in snow, there is no skate and skate pose and animation. When
+i started journey it skipped trails many times, routes are already defined, also every waypoint is connected through
+trails". Asked how the camera should feel: "smooth, few cuts".
+
+- **To any waystone or harbour**: "Skate there" is on the map for every waystone and harbour, asleep or not (ui/map.js
+  skateTo). Arrive now (T) is only for a place you could travel to at once anyway; to one asleep, you skate the whole way
+  (and wake it when you get there). With no way along the trails to it, you are told so and stay.
+- **On the trails, all of it** (core/shape.js journeyWay): you set off along the trail you are on, or the nearest one,
+  to the place at one end of it or the other (never a way of its own across the land to a place); where one trail ends
+  at a heart's door and the next leaves by its other door, you go through by the heart's own paths (innerWay), not over
+  its terraces; and the way is smoothed only a little, so it keeps to the trail through every bend (it was smoothed over
+  some 30 m, and cut the corners off the zigzags). Seed 1, home to the eight nearest waystones: no point of any way off
+  the trails (tools/journey-route.mjs counts them).
+- **Trails in the snow** (world/terrain.js): a trail is trodden, so the snow on it is thin and its earth shows, both the
+  season's snow and the snowfields that lie all year in cold country (that second layer, painted last, had covered every
+  trail in the cold). Picture: journey-snow-trail.png.
+- **Skates you can see**: a dark frame, four yellow wheels that turn as you go, a red strap at the ankle; they lift you
+  9 cm.
+- **A skater's pose**: low and leaning, the hips tipped and the chest well forward, head up; each stroke a push of one
+  leg out to the side and back while the other glides under you, knee bent; the body turning with the stroke and the arms
+  swinging across it; wide arms in a bend, a tuck running downhill, legs drawn up in a jump.
+- **The camera, smooth**: a rig about you (which side, how far, how high) that turns with the way's heading, eased so a
+  bend is a slow swing, and eases from one framing to the next over several seconds (behind, a three-quarter view,
+  alongside, high, low by the wheels, wide over a view opening below, from ahead looking back on a straight), drifting a
+  little all the while. The one cut left is a fly-by now and then on a long straight. Losing sight of you behind a tree
+  or a rise, it swings round behind and up, quickly; only if you stay hidden is it a cut. C eases to the next framing.

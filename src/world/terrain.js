@@ -415,6 +415,7 @@ function groundDetail(mat, textured) {
         // the season's snow, by this spot's own chill today (core/year.js), or fresh snow from the sky
         float seasonIn = chillNow(vClime.x, vYear) + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14;
         gSnowAmt = max(uFreshSnow, 0.79 * smoothstep(0.47, 0.6, seasonIn)) * (1.0 - smoothstep(0.2, 0.6, vLook.w)); // (no snow lies on the volcano's warm black rock)
+        ${textured ? "gSnowAmt *= 1.0 - 0.85 * smoothstep(0.2, 0.55, vSplat.z); // (a path is trodden: thin snow over its earth, so it shows through the snowfields, as the owner found it did not)" : ''}
         ${textured ? `
         // grass: two scales and angles of the lush texture (so no tile repeats), patches of the
         // flowery one, and the fine one far off where the others would shimmer
@@ -533,7 +534,7 @@ function groundDetail(mat, textured) {
         // in the cold, snow lies in ragged drifts that close up into snowfields (and on the high peaks all year)
         float snowIn = vClime.x + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14 - vLook.w;
         vec3 snowCol = mix(vec3(0.78, 0.85, 0.96), vec3(0.95, 0.97, 1.0), smoothstep(0.3, 0.75, broad));
-        diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, smoothstep(0.47, 0.6, snowIn));
+        diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, smoothstep(0.47, 0.6, snowIn)${textured ? ' * (1.0 - 0.85 * smoothstep(0.2, 0.55, vSplat.z))' : ''}); // (a path through the snowfields trodden, as above)
       }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {

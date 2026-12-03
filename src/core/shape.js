@@ -1674,6 +1674,33 @@ function legBetween(id, a, b) {
 }
 const runPts = (r, rev) => { const out = r.px.map((x, i) => [x, r.pz[i]]); return rev ? out.reverse() : out; };
 /**
+ * From one door of a place to another by its own paths (a heart's: front, seat and back are joined by trails of their
+ * own, `inner`), or null: the lengths of path about it joined end to end, and the shortest way over them.
+ */
+function innerWay(l, f) {
+  const mx = (l[0] + f[0]) / 2, mz = (l[1] + f[1]) / 2, R = Math.hypot(f[0] - l[0], f[1] - l[1]) / 2 + 60;
+  const runs = trailsNear(mx, mz, R).filter((r) => r.inner), ends = [];
+  if (!runs.length) return null;
+  // (an end of a length of path is one node with every other end within 3 m of it)
+  const nodeOf = (x, z) => { let k = ends.findIndex((e) => Math.hypot(e.x - x, e.z - z) < 3); if (k < 0) { k = ends.length; ends.push({ x, z, out: [] }); } return k; };
+  for (const r of runs) { const n = r.px.length - 1, a = nodeOf(r.px[0], r.pz[0]), b = nodeOf(r.px[n], r.pz[n]); ends[a].out.push({ to: b, r, rev: false }); ends[b].out.push({ to: a, r, rev: true }); }
+  const near = (p) => { let k = -1, d = 25; ends.forEach((e, i) => { const q = Math.hypot(e.x - p[0], e.z - p[1]); if (q < d) { d = q; k = i; } }); return k; };
+  const A = near(l), B = near(f);
+  if (A < 0 || B < 0) return null;
+  const dist = ends.map(() => Infinity), via = ends.map(() => null), done = new Set();
+  dist[A] = 0;
+  for (;;) {
+    let u = -1; dist.forEach((d, i) => { if (!done.has(i) && d < Infinity && (u < 0 || d < dist[u])) u = i; });
+    if (u < 0 || u === B) break;
+    done.add(u);
+    for (const e of ends[u].out) { const d = dist[u] + e.r.len; if (d < dist[e.to]) { dist[e.to] = d; via[e.to] = { from: u, e }; } }
+  }
+  if (dist[B] === Infinity) return null;
+  const out = [];
+  for (let u = B; via[u]; u = via[u].from) out.unshift(runPts(via[u].e.r, via[u].e.rev));
+  return [l].concat(...out, [f]);
+}
+/**
  * The way a journey takes from a spot to a place you can travel to (`to`: `{ id, kind, x, z, ax, az }`, as
  * features/waypoints.js travelPoints has them). A generator: each `yield` follows a step that may take some
  * milliseconds (a path worked out), so the work can be spread over frames. Its value at the end: `{ pts: [[x, z], ...]
@@ -1696,11 +1723,26 @@ export function* journeyWay(sx, sz, to) {
     for (const q of nodesNear(end.x, end.z, PATH_MAX)) { const d = Math.hypot(q.x - end.x, q.z - end.z); if (d < bd && !overSea(q, end)) { bd = d; goal = q; } }
   }
   if (!goal) return null;
-  // the places it passes: a search over the network from the places about you (getting onto it costs more than
-  // going along it, so the nearest path is taken, not a straight line over the land)
+  // the places it passes: a search over the network, from the ends of the trail you are on
   const me = { x: sx, z: sz }, byId = new Map(), g = new Map(), from = new Map(), heap = [], hd = (q) => Math.hypot(q.x - goal.x, q.z - goal.z);
-  let about = nodesNear(sx, sz, 700); if (!about.length) about = nodesNear(sx, sz, PATH_MAX);
-  for (const q of about) { if (overSea(me, q)) continue; const c = Math.hypot(q.x - sx, q.z - sz) * 4; byId.set(q.id, q); if (c < (g.get(q.id) ?? Infinity)) { g.set(q.id, c); heapPush(heap, c + hd(q), q.id); } }
+  const seed = (q, c) => { byId.set(q.id, q); if (c < (g.get(q.id) ?? Infinity)) { g.set(q.id, c); heapPush(heap, c + hd(q), q.id); return true; } return false; };
+  // (the owner: "every waypoint is connected through trails": you set off along the trail you are on, or the nearest
+  // one, to the place at one end of it or the other, never across the land to a place)
+  const onto = new Map();
+  let best = null, bd = 300;
+  for (const r of trailsNear(sx, sz, 300)) {
+    if (r.inner) continue;
+    for (let i = 0; i < r.px.length; i += 2) { const d = Math.hypot(r.px[i] - sx, r.pz[i] - sz); if (d < bd) { bd = d; best = { r, i }; } }
+  }
+  yield;
+  if (best) {
+    const { r, i } = best, pts = runPts(r, false), along = r.cum[i];
+    for (const [end, part, far] of [[r.a, pts.slice(0, i + 1).reverse(), along], [r.b, pts.slice(i), r.len - along]]) {
+      const q = nodesNear(end.x, end.z, 400).find((n) => n.id === end.id);
+      if (q && seed(q, bd * 4 + far)) onto.set(q.id, [[sx, sz]].concat(part));
+    }
+  }
+  if (!onto.size) { let about = nodesNear(sx, sz, 700); if (!about.length) about = nodesNear(sx, sz, PATH_MAX); for (const q of about) if (!overSea(me, q)) seed(q, Math.hypot(q.x - sx, q.z - sz) * 4); }
   let found = false, n = 0;
   while (heap.length) {
     const [, id] = heapPop(heap), q = byId.get(id);
@@ -1719,25 +1761,29 @@ export function* journeyWay(sx, sz, to) {
   // the paths: onto the network, along it place by place, and off it
   const parts = [];
   const first = chain[0], next = chain[1] || end;
-  parts.push(legBetween('journey:on', { id: 'journey:me', x: sx, z: sz }, doorOf(first, next))); yield;
+  parts.push(onto.has(first.id) ? onto.get(first.id) : legBetween('journey:on', { id: 'journey:me', x: sx, z: sz }, doorOf(first, next))); yield;
   for (let i = 0; i + 1 < chain.length; i++) {
     const p = chain[i], q = chain[i + 1], r = runBetween(p, q);
     parts.push(runPts(r, r.a.id !== p.id)); yield;
   }
   if (tail) parts.push(tail);
   else if (to.kind === 'camp') { parts.push(legBetween('journey:off', doorOf(goal, end), { id: 'journey:camp', x: end.x, z: end.z })); yield; }
-  // joined (straight across a place's own ground, door to door), then every 4 m and smoothed
+  // joined (straight across a place's own ground, door to door), then every 4 m
   const raw = [];
-  for (const part of parts) for (const p of part) { const l = raw[raw.length - 1]; if (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) > 0.5) raw.push(p); }
+  for (const part of parts) {
+    // (where one trail ends at a place's door and the next leaves by another, as at a heart's front and back: through it
+    // by its own paths, or else a way found round its ground; not straight over its terraces)
+    const l = raw[raw.length - 1], f = part[0];
+    if (l && Math.hypot(f[0] - l[0], f[1] - l[1]) > 20) { for (const p of innerWay(l, f) || legBetween('journey:round', { id: 'journey:r0', x: l[0], z: l[1] }, { id: 'journey:r1', x: f[0], z: f[1] })) raw.push(p); yield; }
+    for (const p of part) { const q = raw[raw.length - 1]; if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.5) raw.push(p); }
+  }
   const pts = [raw[0]];
   for (let i = 1; i < raw.length; i++) {
     const [x0, z0] = raw[i - 1], [x1, z1] = raw[i], m = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / GRID));
     for (let k = 1; k <= m; k++) pts.push([x0 + (x1 - x0) * k / m, z0 + (z1 - z0) * k / m]);
   }
-  for (let it = 0; it < 3; it++) {
-    const s = pts.map((p) => p.slice());
-    for (let i = 3; i < pts.length - 3; i++) { let ax = 0, az = 0; for (let j = -3; j <= 3; j++) { ax += s[i + j][0]; az += s[i + j][1]; } const nx = ax / 7, nz = az / 7; if (walkable(nx, nz) || !walkable(pts[i][0], pts[i][1])) { pts[i][0] = nx; pts[i][1] = nz; } }
-  }
+  // (smoothed only a little, so it keeps to the trail: the trails are smoothed already, and a journey slows for their bends)
+  { const c = pts.map((p) => p.slice()); for (let i = 1; i < pts.length - 1; i++) { pts[i][0] = (c[i - 1][0] + 2 * c[i][0] + c[i + 1][0]) / 4; pts[i][1] = (c[i - 1][1] + 2 * c[i][1] + c[i + 1][1]) / 4; } }
   let len = 0; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
   const passes = chain.map((q) => ({ x: q.x, z: q.z, name: q.name || (q.at && q.at.name) || '', kind: q.kind || q.id.split(':')[0] }));
   return { pts, len, passes };

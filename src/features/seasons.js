@@ -67,7 +67,7 @@ const chillOf = (it) => (it.chill !== undefined ? it.chill : (it.chill = coldAt(
 const stateOf = (it) => leavesAt(chillOf(it), st.season, st.cooling, yearOf(it));
 /** Give a tree the colour it should be showing (called for trees as they come into view). */
 function tintTree(it) {
-  if (!ready) return;
+  if (!ready || it.type === 'pine') return; // (pines, the cloud pine with them, keep their green: the owner's report "why is this white" was a pine in a spring tree's pale blossom)
   if (!it.shown) it.shown = new THREE.Color();
   it.leaves = stateOf(it);
   it.shown.copy(palOf(it)[it.leaves]);

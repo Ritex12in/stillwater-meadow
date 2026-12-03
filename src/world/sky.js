@@ -14,6 +14,7 @@ export const skyU = {
   moonAmt: { value: 0 },
   moonPhase: { value: 0.5 },   // 0 new, 0.5 full, 1 new again
   stars: { value: 0 },         // how much of the night sky shows (0 by day or under cloud)
+  sunDisc: { value: 1 },       // how much the sun's disc shows (none behind rain clouds)
   uTime: { value: 0 },         // star twinkle clock (set with the lake's, so it slows with reduced motion)
   uPA: { value: 0.001 },       // the angle one screen pixel covers, so stars stay pin sharp
   aurora: { value: 0 },        // how strong the northern lights are (over cold country, on clear nights)
@@ -73,7 +74,7 @@ export function buildSky() {
       fragmentShader: GRADE_GLSL + `
         uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 sunColor; uniform vec3 sunDir;
         uniform vec3 moonDir; uniform float moonAmt; uniform float moonPhase;
-        uniform float stars; uniform float uTime; uniform float uPA; uniform float aurora;
+        uniform float stars; uniform float uTime; uniform float uPA; uniform float aurora; uniform float sunDisc;
         varying vec3 vDir;
         ` + NIGHT_GLSL + `
         // the northern lights: curtains hanging in the northern sky (north is -z), folding slowly,
@@ -109,7 +110,7 @@ export function buildSky() {
           if (stars > 0.01) c += nightSky(d) * stars * smoothstep(0.0, 0.12, h);
           if (aurora > 0.01) c += auroraSky(d) * aurora * stars;
           c += sunColor * (pow(s, 5.0) * 0.16 + pow(s, 40.0) * 0.3 + pow(s, 2.0) * 0.08) * (1.0 - 0.4 * max(h, 0.0)); // same glow as meadowHaze (core/atmosphere.js)
-          c = mix(c, vec3(1.0, 0.97, 0.9) * (0.6 + 0.6 * sunColor), smoothstep(0.99935, 0.9997, s) * above);
+          c = mix(c, vec3(1.0, 0.97, 0.9) * (0.6 + 0.6 * sunColor), smoothstep(0.99935, 0.9997, s) * above * sunDisc);
           // moon: a disc lit from one side according to its phase
           vec3 md = normalize(moonDir);
           float m = max(dot(d, md), 0.0);

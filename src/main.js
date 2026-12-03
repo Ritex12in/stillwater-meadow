@@ -263,7 +263,8 @@ function applySky() {
   airOfPlace();
   skyU.sunDir.value.copy(sunDir);
   skyU.moonDir.value.copy(moonDir);
-  skyU.moonAmt.value = (1 - smooth(-4, 8, solar.sunElev)) * (1 - wx.cloud * 0.9);
+  skyU.moonAmt.value = (1 - smooth(-4, 8, solar.sunElev)) * (1 - wx.cloud * 0.9) * (1 - smooth(0.35, 0.75, wx.cloud)); // (no moon behind rain clouds, nor the sun's disc: the owner's report of a grey evening with both in it)
+  skyU.sunDisc.value = 1 - smooth(0.35, 0.75, wx.cloud);
   skyU.moonPhase.value = solar.moonPhase;
   skyU.topColor.value.copy(cur.top);
   skyU.horizonColor.value.copy(cur.horizon);

@@ -75,6 +75,7 @@ function solarHour(h, sr, ss) {
   const since = wrap24(h - ss);
   return wrap24(19 + (since / night) * 11);
 }
+const EQUINOX = 80;
 const dayOfYear = () => { const d = new Date(); return Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000); };
 
 function sampleKeyframes(h) {
@@ -96,7 +97,11 @@ export function advanceTime(dt) {
   if (timeCtl.live) timeCtl.target = realHour();
   const k = reduceMotion ? 20 : 2.5;
   if (dt > 0) timeCtl.hour = wrap24(timeCtl.hour + circDiff(timeCtl.hour, timeCtl.target) * (1 - Math.exp(-dt * k)));
-  const { sunrise, sunset, maxElev } = dayLength(seasonState.dayOfYear || dayOfYear());
+  // (the day's length is the equinox's, sunrise near 6:40 and sunset near 7:05, whatever season a place keeps: the
+  // places are held at midsummer, whose sunset at 8:50 left 8:30 pm on a winter's evening still light (the owner's
+  // report: "night not looking like night"). A season held for a look keeps its own; the sun's height by day is the season's)
+  const season = dayLength(seasonState.dayOfYear || dayOfYear()), { maxElev } = season;
+  const { sunrise, sunset } = seasonState.fixed === false && seasonState.dayOfYear ? season : dayLength(EQUINOX);
   solar.sunrise = sunrise; solar.sunset = sunset;
   const sh = solarHour(timeCtl.hour, sunrise, sunset);
   sampleKeyframes(sh);

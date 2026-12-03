@@ -118,13 +118,14 @@ const shuffle = (r, l) => { for (let i = l.length - 1; i > 0; i--) { const j = M
 export const SPRAY = {
   oak(x, ox, oy, S, r) {
     const foot = [ox + S * 0.5, oy + S * 0.98], main = walk(r, foot, (r() - 0.5) * 0.3, 6, S * 0.085, 0.5);
-    const side = walk(r, main.pts[3], main.a + (r() < 0.5 ? -1 : 1) * (0.6 + 0.3 * r()), 3, S * 0.08, 0.5);
-    twig(x, main.pts, S * 0.03, S * 0.016, 105); twig(x, side.pts, S * 0.018, S * 0.01, 105);
+    const sd0 = r() < 0.5 ? -1 : 1, side = walk(r, main.pts[3], main.a + sd0 * (0.6 + 0.3 * r()), 3, S * 0.08, 0.5), side2 = walk(r, main.pts[2], main.a - sd0 * (0.7 + 0.3 * r()), 3, S * 0.07, 0.5);
+    twig(x, main.pts, S * 0.03, S * 0.016, 105); twig(x, side.pts, S * 0.018, S * 0.01, 105); twig(x, side2.pts, S * 0.016, S * 0.009, 105);
     const L = [];
     const rosette = (p, a, n, len) => { for (let k = 0; k < n; k++) L.push([p, a + (k / (n - 1) - 0.5) * 3.2 + (r() - 0.5) * 0.3, len * (0.8 + 0.35 * r())]); };
-    rosette(main.pts[main.pts.length - 1], main.a, 6 + Math.floor(r() * 2), S * 0.36);
-    rosette(side.pts[side.pts.length - 1], side.a, 4 + Math.floor(r() * 2), S * 0.3);
-    L.push([main.pts[2], main.a + 1.3, S * 0.22], [main.pts[4], main.a - 1.2, S * 0.24]);
+    rosette(main.pts[main.pts.length - 1], main.a, 6 + Math.floor(r() * 2), S * 0.24);
+    rosette(side.pts[side.pts.length - 1], side.a, 5 + Math.floor(r() * 2), S * 0.21);
+    rosette(side2.pts[side2.pts.length - 1], side2.a, 4 + Math.floor(r() * 2), S * 0.19);
+    L.push([main.pts[4], main.a + 1.3, S * 0.16], [main.pts[5], main.a - 1.2, S * 0.17]);
     shuffle(r, L).forEach(([p, a, len], i) => { const [dx, dy] = dir(a); twig(x, [p, [p[0] + dx * S * 0.03, p[1] + dy * S * 0.03]], S * 0.008, S * 0.006, 120); leaf(x, r, 'oak', p[0] + dx * S * 0.03, p[1] + dy * S * 0.03, a, len, 150 + 70 * (i / L.length) + 25 * r(), 'oak'); });
   },
   maple(x, ox, oy, S, r) {
@@ -202,11 +203,11 @@ export const SPRAY = {
     for (const a of [-0.5, -0.25, 0, 0.25, 0.5]) fork(foot, a + (r() - 0.5) * 0.2, S * 0.17, S * 0.024, 5);
     cords.sort((a, b) => b[1] - a[1]);
     for (const [pts, w, depth] of cords) {
-      twig(x, pts, w * 1.3, w * 1.1, 105);
-      twig(x, pts, w, w * 0.85, 170 + 10 * (5 - depth) + 25 * r());
-      x.strokeStyle = grey(235); x.lineWidth = w * 0.3;
+      twig(x, pts, w * 1.3, w * 1.1, 135);
+      twig(x, pts, w, w * 0.85, 195 + 8 * (5 - depth) + 25 * r());
+      x.strokeStyle = grey(250); x.lineWidth = w * 0.3;
       x.beginPath(); x.moveTo(pts[0][0] - w * 0.2, pts[0][1]); pts.forEach(([p, q]) => x.lineTo(p - w * 0.2, q)); x.stroke();
-      x.strokeStyle = grey(125); x.lineWidth = Math.max(0.6, w * 0.12);
+      x.strokeStyle = grey(150); x.lineWidth = Math.max(0.6, w * 0.12);
       for (let i = 1; i < pts.length; i++) for (let k = 0; k < 4; k++) { const f = k / 4, p = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, q = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f; x.beginPath(); x.moveTo(p - w * 0.4, q); x.lineTo(p, q - w * 0.3); x.lineTo(p + w * 0.4, q); x.stroke(); }
     }
   },

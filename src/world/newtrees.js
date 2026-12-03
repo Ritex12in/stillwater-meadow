@@ -173,7 +173,7 @@ export const KINDS = {
   Oak: {
     h: 8.5, leaf: '#58823a', note: 'broad and low; gnarled limbs reaching out nearly level; lobed leaves',
     P: T({ seed: 9100, trunk: 2.4, radius: 0.36, lean: 0.15, limbs: 5, limbAngle: 1.0, limbLen: 4.4, depth: 3, side: [0.15, 0.6, 0.55], sideFrom: [0.5, 0.15, 0.1], sideAngle: [0.9, 0.9, 0.8], sideLen: [0.5, 0.55, 0.5], shorten: 0.5, wiggle: [0.25, 0.45, 0.5, 0.55], rise: [0.02, 0.0, 0.0, 0.0], minRise: 0.1, leafFrom: 0.45 }),
-    C: { blobs: 22, blob: 1.35, perBlob: 48, leaf: 0.7, flat: 0.8 },
+    C: { blobs: 22, blob: 1.35, perBlob: 60, leaf: 0.62, flat: 0.8 },
     spray: 'oak', bark: furrowed('#6e5d4c', 'rgba(30,24,20,0.85)', 911),
   },
   JapaneseMaple: {
@@ -183,9 +183,9 @@ export const KINDS = {
     spray: 'maple', bark: furrowed('#7a6c66', 'rgba(50,42,40,0.5)', 921),
   },
   Ginkgo: {
-    h: 10, leaf: '#d9b23a', note: 'tall and upright; short level branches; fan-shaped leaves',
+    h: 10, leaf: '#f2c83c', note: 'tall and upright; short level branches; fan-shaped leaves',
     P: T({ seed: 9300, trunk: 8, radius: 0.22, lean: 0.05, taper: 0.8, depth: 2, side: [0.6, 0.45], sideFrom: [0.3, 0.25], sideAngle: [0.85, 0.7], sideLen: [0.3, 0.45], shorten: 0.8, wiggle: [0.05, 0.2, 0.3], rise: [0.02, 0.02, 0.01], minRise: 0.35, leafFrom: 0.3, topLeaves: 0.5 }),
-    C: { blobs: 32, blob: 0.75, perBlob: 16, leaf: 0.65, scatter: 0.9 },
+    C: { blobs: 34, blob: 0.8, perBlob: 26, leaf: 0.7, scatter: 0.8 },
     spray: 'ginkgo', bark: furrowed('#857565', 'rgba(40,32,26,0.8)', 931),
   },
   CloudPine: {
@@ -195,15 +195,15 @@ export const KINDS = {
     spray: 'pine', bark: platedBark(941),
   },
   Cypress: {
-    h: 11, leaf: '#34573b', note: 'a narrow flame of dark green, tight to its trunk',
+    h: 11, leaf: '#5d8c58', note: 'a narrow flame of dark green, tight to its trunk',
     P: T({ seed: 9500, trunk: 10, radius: 0.22, lean: 0.04, taper: 0.85, depth: 1, side: [0.5], sideFrom: [0.1], sideAngle: [0.45], sideLen: [0.08], shorten: 0.6, wiggle: [0.03, 0.2], rise: [0.0, 0.02], leafFrom: 2 }),
-    C: { blobs: 40, blob: 0.8, perBlob: 30, leaf: 0.45, flat: 1.25, scatter: 0.7 }, column: true,
+    C: { blobs: 40, blob: 0.8, perBlob: 46, leaf: 0.62, flat: 1.2, scatter: 0.5 }, column: true,
     spray: 'cypress', bark: furrowed('#7a5a45', 'rgba(40,26,18,0.8)', 951),
   },
   Baobab: {
     h: 9, leaf: '#6f9447', note: 'a vast bottle of a trunk; short crooked limbs; a sparse crown on top',
-    P: T({ seed: 9600, trunk: 6.2, radius: 1.25, lean: 0.04, taper: 0.55, limbs: 7, limbAngle: 1.1, limbLen: 4.0, step: 0.45, depth: 2, side: [0, 0.6], sideFrom: [1, 0.2], sideAngle: [0, 0.8], sideLen: [0, 0.5], shorten: 0.4, wiggle: [0.02, 0.4, 0.45], rise: [0.0, 0.02, 0.02], minRise: 0.2, leafFrom: 0.6 }),
-    C: { blobs: 20, blob: 1.0, perBlob: 16, leaf: 0.8, flat: 0.6, scatter: 0.9 }, bottle: true,
+    P: T({ seed: 9600, trunk: 6.2, radius: 1.25, lean: 0.04, taper: 0.8, limbs: 7, limbAngle: 1.1, limbLen: 4.0, step: 0.45, depth: 2, side: [0, 0.6], sideFrom: [1, 0.2], sideAngle: [0, 0.8], sideLen: [0, 0.5], shorten: 0.4, wiggle: [0.02, 0.4, 0.45], rise: [0.0, 0.02, 0.02], minRise: 0.2, leafFrom: 0.6 }),
+    C: { blobs: 34, blob: 1.1, perBlob: 30, leaf: 1.05, flat: 0.55, scatter: 0.8 }, bottle: true,
     spray: 'baobab', bark: baobabBark(961),
   },
   Acacia: {
@@ -247,7 +247,7 @@ function flame(r, H) {
   const sites = [];
   for (let k = 0; k < 40; k++) {
     const u = 0.08 + 0.9 * (k / 39), R = 1.0 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 0.95 + 0.05)), 0.6) * (u > 0.4 ? 1 - (u - 0.4) * 1.1 : 1) + 0.15, a = k * 2.4 + r() * 0.5;
-    sites.push({ p: V(Math.cos(a) * R * 0.45, u * H, Math.sin(a) * R * 0.45), d: V(0, 1, 0), end: true, rb: Math.max(0.3, R * 0.75) });
+    sites.push({ p: V(Math.cos(a) * R * 0.35, u * H, Math.sin(a) * R * 0.35), d: V(0, 1, 0), end: true, rb: Math.max(0.35, R * 0.85) });
   }
   return sites;
 }

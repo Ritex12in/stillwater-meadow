@@ -2435,3 +2435,23 @@ they are blocking views sometime. And why are there so much trees so close to tr
 Tools: tools/journey-sim.mjs (a journey ridden by ticks: the gear changes and why, the hops, the moments, the tricks, the
 camera's largest jump in a frame), tools/journey-moments.mjs (a picture of each kind of moment as it comes:
 jm-<kind>-<n>.png).
+
+### Journeys: the camera follows the way, not the kid; skates flat
+
+The owner, 2026-12-04: "why is camera shaking while player is on stairs"; "also why player is on front wheel of skate
+always"; "while in cinematic mode camera should not be affected by player state, it should only follow".
+
+- **The camera follows an anchor** (features/journey.js `anchor`): a point gliding along the way where you are, at your
+  speed eased (so the spurts and pauses of hopping stairs are a steady climb), at the height of the ground along the way
+  averaged over 12 m and eased. Your hops, jumps and tricks, a slalom's weave, the board's or the skates' height, a dip
+  in the ground: none of it moves the camera. (It had ridden along with you exactly, so every hop up the stairs bounced
+  it.) Its climb over the ground ahead no longer switches rate. Measured by tools/journey-sim.mjs on the mountain way at
+  30 frames a second, the camera's mean vertical jolt while hopping stairs: 74 mm/frame² at first, 6.7 now (4.8
+  elsewhere). The journeys test now holds the camera's change of motion in a tick under 2.5 m (a cut, or a jolt
+  following the kid's drop, would be more).
+- **Skates flat on the ground**: the skates were fixed to the shin, and in the crouch the shin leans forward, so they
+  tipped onto the front wheel. Each is now turned to lie along the ground under you (level in the air), and in the
+  crouch the shin leans no more than about 20° (the knee bends less), so the shoe sits in its skate.
+- **Found, not yet fixed**: on the mountain way from home to the nearest waystone (seed 1), 1363 m along, the ground on
+  the trail drops 5.5 m into a pit 2.5 m wide and rises again; the kid drops into it. Likely two legs of a switchback
+  near each other, the land shaped to whichever is nearest (core/shape.js pathShaped).

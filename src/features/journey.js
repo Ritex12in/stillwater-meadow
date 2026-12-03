@@ -85,7 +85,7 @@ function begin(p, w) {
   Object.assign(J, { on: true, to: p, pts: w.pts, cum, len: Math.max(1, cum[cum.length - 1] - (p.kind === 'waystone' ? END_SHORT : 0)), passes: w.passes || [], s: 0, v: 0, t: 0, armed: false, trick: null, nextTrick: 9, wave: 0, push: 1, tuck: 0, shot: 'behind', shotT: 0, shotLen: 8, held: 0, fix: null, quick: false, slow: false, lost: 0, gear: 'skates', gearT: 0, swap: null, weave: 0, side: 0, lat: 0, land: 0, arrive: undefined, restDone: undefined, afterRest: false, moment: null, hop: null, calm: 0, weak: 0, strong: 0, hold: 0, low: undefined, lowAt: 0, lookAt: null, face: undefined, thrust: 0, hover: 0, surface: 'ground', surfT: 0, manual: false, wasManual: false, seed: (Math.round(Math.abs(p.x * 7 + p.z * 13)) % 2147483646) + 1 });
   J.waved = new Set(); J.done = { jump: 0, spin: 0, wave: 0, grab: 0, air360: 0, kickflip: 0, boost360: 0, boostgrab: 0, swap: 0, board: 0, hops: 0, maxHop: 0, manual: 0, think: 0, look: 0, point: 0, stretch: 0, wobble: 0, cheer: 0 }; J.shots = new Set(['behind']);
   baseFov = camera.fov; letterbox(true);
-  C0.copy(camera.position); camera.getWorldDirection(L0); L0.multiplyScalar(10).add(C0); J.look.copy(L0); J.ease = 0; J.px = undefined; // (the camera eases from where it was)
+  C0.copy(camera.position); camera.getWorldDirection(L0); L0.multiplyScalar(10).add(C0); J.look.copy(L0); J.ease = 0; J.px = undefined; AN.on = false; // (the camera eases from where it was)
   Object.assign(want, FRAMINGS.behind); Object.assign(rig, FRAMINGS.behind, { yaw: headingAt(0) });
   J.base = J.heading = headingAt(0); player.rot = J.base; J.gy = undefined;
   player.ride = ride; player.slide = null;
@@ -357,7 +357,23 @@ function trick(kind) {
 function pose() {
   if (!J.on || !hero) return;
   poseBody();
+  levelSkates();
   feet();
+}
+/**
+ * The skates flat on the ground, all four wheels down (the owner, 2026-12-04: "why player is on front wheel of skate
+ * always"): they were fixed to the shin, and in a skater's crouch the shin leans forward, so the skate tipped onto its
+ * front wheel. Each is turned back to lie along the ground under you, whatever the leg does, as a boot holds the foot
+ * flat while the shin leans.
+ */
+const QP = new THREE.Quaternion(), QD = new THREE.Quaternion(), LE = new THREE.Euler(0, 0, 0, 'YXZ');
+function levelSkates() {
+  if (!hero.inline || J.wheelK < 0.02) return;
+  hero.root.updateMatrixWorld(true);
+  hero.root.getWorldQuaternion(QD);
+  const air = J.trick && J.trick.h ? Math.sin(Math.PI * clamp(J.trick.t / J.trick.dur, 0, 1)) : 0;
+  LE.set(-Math.atan(gradeAt(J.s - 0.3, 1)) * (1 - air), 0, 0); QP.setFromEuler(LE); QD.multiply(QP); // (along the slope; in the air, level)
+  for (const g of hero.inline) { g.parent.getWorldQuaternion(QP); g.quaternion.copy(QP.invert().multiply(QD)); }
 }
 const head = (k, base = 0) => { const look = J.lookAt !== null && J.lookAt !== undefined ? clamp(J.lookAt, -0.9, 0.9) : 0; k.head.rotation.y = lerp(k.head.rotation.y, base + look, 0.5); };
 /** How far into a moment (0 to 1 and back to 0 at its ends: eased in and out). */
@@ -442,6 +458,9 @@ function onSkates() {
     const grabL = T && T.grab && i === 0 ? air : 0;
     leg.rotation.set(-0.55 - B + out * 0.95 - 0.3 * tuck - 0.75 * air - 0.35 * grabL, 0, sd * out * 0.55);
     k.knees[i].rotation.x = 1.15 - out * 0.9 + 0.35 * tuck + 0.75 * air + 0.4 * carve + 0.6 * land + 0.5 * grabL + 0.2 * climb;
+    // (the shin leaning forward no more than about 20° on the ground, so the shoe sits in its skate: the knee bends less)
+    const lean = B + leg.rotation.x + k.knees[i].rotation.x - 0.35;
+    if (lean > 0) k.knees[i].rotation.x -= lean * (1 - air);
   });
   k.body.position.y += -0.12 - 0.06 * tuck + 0.05 * air - 0.08 * carve - 0.1 * land - 0.04 * climb;
   k.body.rotation.x = B;
@@ -756,7 +775,7 @@ function walled() {
 }
 /** Where the rig puts the camera now, and what it looks at. */
 function place(out, look) {
-  const a = rig.yaw + Math.PI + (rig.az * Math.PI) / 180, px = player.x, pz = player.z, py = player.y;
+  const a = rig.yaw + Math.PI + (rig.az * Math.PI) / 180, px = AN.x, pz = AN.z, py = AN.y; // (the anchor: following you, not your hops)
   out.set(px + Math.sin(a) * rig.d, 0, pz + Math.cos(a) * rig.d);
   out.y = Math.max(py + rig.h, Math.max(height(out.x, out.z), 0) + 0.6);
   const fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw);
@@ -806,6 +825,29 @@ function cameraEvent(kind, arg) {
   // (a moment riding on, pointing or stretching: in close, from a front quarter, so it is seen)
   if (kind === 'near' && !J.held) { Object.assign(want, { az: 120 * sd, d: 6, h: 1.9, ahead: 1 }); J.shot = 'close'; J.shots.add('close'); J.shotT = 0; J.shotLen = arg + 2.5; J.quick = true; J.slow = false; }
 }
+/**
+ * What the camera follows (the owner, 2026-12-04: "why is camera shaking while player is on stairs"; "while in cinematic
+ * mode camera should not be affected by player state, it should only follow"): not you but a point gliding along the
+ * way where you are, at the height of the ground along it averaged over 12 m and eased. Your hops up the stairs, your
+ * jumps and tricks, the weave of a slalom, the height of the board or the skates, a dip in the ground: none of it moves
+ * the camera. Only your going along the way does.
+ */
+const AN = { x: 0, y: 0, z: 0, s: 0, v: 0, on: false };
+function anchor(dt) {
+  // (how far along: at your speed, eased, so the spurts and pauses of hopping up the stairs are a steady climb; drawn
+  // back toward you gently, never far behind or ahead)
+  if (!AN.on) { AN.s = J.s; AN.v = J.v; }
+  else {
+    AN.v = damp(AN.v, J.v, 1.5, dt);
+    AN.s += AN.v * dt + (J.s - AN.s) * Math.min(1, dt * 0.8);
+    AN.s = clamp(AN.s, J.s - 6, J.s + 3);
+  }
+  const p = pointAt(AN.s);
+  let y = 0; for (const d of [-6, -3, 0, 3, 6]) { const q = pointAt(AN.s + d); y += height(q.x, q.z); }
+  y = Math.max(y / 5, 0) + 0.15;
+  if (!AN.on) { AN.x = p.x; AN.z = p.z; AN.y = y; AN.on = true; return; }
+  AN.x = p.x; AN.z = p.z; AN.y = damp(AN.y, y, 2.5, dt);
+}
 function cameraHook(dt, camTarget) {
   if (!J.on) return J.hand !== undefined && J.hand < 1 ? handover(dt, camTarget) : false;
   J.shotT += dt; J.held = Math.max(0, J.held - dt);
@@ -818,6 +860,7 @@ function cameraHook(dt, camTarget) {
   // (each eased, and no faster than a camera operator would swing or crane: never a whip)
   const ease = (a, b, max) => a + clamp((b - a) * k, -max * dt, max * dt), fast = J.lost > 0 ? 1.7 : J.quick ? 1.6 : 1;
   rig.az = ease(rig.az, want.az + drift + orbit, 45 * fast); rig.d = ease(rig.d, want.d, 7 * fast); rig.h = ease(rig.h, want.h, 5 * fast); rig.ahead = ease(rig.ahead, want.ahead, 8);
+  anchor(dt);
   place(V1, V2);
   // (losing sight of you behind a tree or a rise: the rig rises and draws back, the longer the more, till it sees you)
   J.sight = (J.sight || 0) - dt;
@@ -837,8 +880,8 @@ function cameraHook(dt, camTarget) {
   J.ease = Math.min(1, (J.ease ?? 1) + dt / 1.5);
   // the camera rides along with you exactly, and glides to the rig's place no faster than a camera could fly: where the
   // rig's place leaps (lifted over a ridge or a cliff's edge, or the framing changed), a glide, never a jump
-  const mx = player.x - (J.px ?? player.x), my = player.y - (J.py ?? player.y), mz = player.z - (J.pz ?? player.z);
-  J.px = player.x; J.py = player.y; J.pz = player.z;
+  const mx = AN.x - (J.px ?? AN.x), my = AN.y - (J.py ?? AN.y), mz = AN.z - (J.pz ?? AN.z);
+  J.px = AN.x; J.py = AN.y; J.pz = AN.z;
   if (J.ease < 1) { const e = J.ease * J.ease * (3 - 2 * J.ease); V1.lerpVectors(C0, V1, e); V2.lerpVectors(L0, V2, e); J.cam.copy(V1); J.look.copy(V2); }
   else {
     J.cam.x += mx; J.cam.y += my; J.cam.z += mz;
@@ -849,7 +892,7 @@ function cameraHook(dt, camTarget) {
     const vx = dt > 0 ? mx / dt : 0, vz = dt > 0 ? mz / dt : 0;
     const floor = Math.max(height(J.cam.x, J.cam.z), height(J.cam.x + vx * 0.8 + ex * 0.5, J.cam.z + vz * 0.8 + ez * 0.5), height(J.cam.x + vx * 1.6, J.cam.z + vz * 1.6), 0) + 0.6;
     const ty = Math.max(V1.y, floor) - J.cam.y;
-    J.cam.y += clamp(ty * f * (ty > 0 && J.cam.y < floor ? 3 : 1), -10 * dt, 15 * dt);
+    J.cam.y += clamp(ty * f, -10 * dt, 15 * dt);
   }
   J.look.x = damp(J.look.x, V2.x, 10, dt); J.look.y = damp(J.look.y, V2.y, 6, dt); J.look.z = damp(J.look.z, V2.z, 10, dt);
   camera.position.copy(J.cam);
@@ -857,7 +900,7 @@ function cameraHook(dt, camTarget) {
   // the lens a little wider at speed, and narrower (a long lens) for a far shot
   const fov = baseFov + (reduceMotion ? 0 : clamp((J.v - 12) / 14, 0, 1) * 7) - (rig.d > 30 ? 10 : rig.d > 15 ? 4 : 0);
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = damp(camera.fov, fov, 2, dt); camera.updateProjectionMatrix(); }
-  camTarget.set(player.x, player.y + 1.3, player.z);
+  camTarget.set(AN.x, AN.y + 1.3, AN.z);
   return true;
 }
 /** The journey over: from the film's camera to where the usual one would be (systems/camera.js), eased over a second and a half. */

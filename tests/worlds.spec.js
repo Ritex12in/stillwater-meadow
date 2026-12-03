@@ -135,7 +135,7 @@ test('an older save moves what you carried into the backpack: the rod, the fish 
     localStorage.setItem('stillwater-meadow', JSON.stringify({ version: 2, seed: 1, lastVisit: Date.now() - 1000, settings: {}, journal: { perch: { n: 2, best: 24 } }, creel: [{ id: 'perch', cm: 20 }, { id: 'carp', cm: 41 }, { id: 'perch', cm: 24 }], cones: 3 }));
     Storage.prototype.setItem = function () {}; // (this page must not write its own save over the old one as it goes)
   });
-  await page.reload();
+  await page.reload({ timeout: 150000 }); // (as long as open() allows: in software drawing a reload builds the world again in 25 to 35 s)
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
   const got = await page.evaluate(() => window.__meadow.pack.view().filter(Boolean).map((it) => `${it.type}:${it.key || ''}:${it.n}:${(it.list || []).join('/')}`));
   expect(got).toEqual(['rod::1:', 'fish:perch:2:20/24', 'fish:carp:1:41', 'cone::3:', 'tent::1:', 'lantern::8:']); // (and the camp kit everyone is given)
@@ -154,7 +154,7 @@ test('a world from before the land changed: its map, places, waystones, harbours
       waypoints: [{ id: 'waystone:9:9', name: 'Gone waystone', x: 5000, z: 5000 }], track: { id: 'waystone:9:9', name: 'Gone waystone', x: 5000, z: 5000 }, harbours: [{ id: 'harbour:9:9:0', name: 'Gone Harbour', x: 6000, z: 6000, ax: 6000, az: 6003 }], camp: { x: 800, z: 800 }, lanterns: [{ x: 1, z: 1 }, { x: 2, z: 2 }, { x: 3, z: 3 }], explored: { '0,0': full, '1,0': full } }));
     Storage.prototype.setItem = function () {}; // (this page must not write its own save over the old one as it goes)
   });
-  await page.reload();
+  await page.reload({ timeout: 150000 });
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
   const got = await page.evaluate(() => { const m = window.__meadow, s = m.store; for (let i = 0; i < 45; i++) m.tick(1 / 30); return { gen: s.gen, found: m.found().map((f) => f.id), awake: m.waypoints.awake.length, harbours: m.harbours.known.length, track: m.waypoints.track, camp: s.camp || null, lanterns: (s.lanterns || []).length, cells: m.map.cells, pack: m.pack.view().filter(Boolean).map((it) => `${it.type}:${it.n}`), journal: s.journal, far: Math.hypot(m.player.x - m.spawn.x, m.player.z - m.spawn.z) }; });
   expect(got.gen, 'the number of the land is kept from now on').toBeGreaterThanOrEqual(2);

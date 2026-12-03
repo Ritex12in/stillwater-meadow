@@ -2322,3 +2322,30 @@ trails texture should vary place to place"; then "reduce the trees near trail".
 
 Tools: tools/trail-clash.mjs (places a trail runs across: KINDS for some kinds), tools/bridge-view.mjs (the bridges
 nearest home), tools/ground-view.mjs (the ground of each kind of country along a trail), tools/journey-route.mjs FROM=heart.
+
+### Mountain trails, water, the snow's own trail, and no green on a trail
+
+The owner, after a journey from Greycombe waystone to Greywick: "there was no clear trail on mountains, it just skate on
+vertical rocks, there was waterbody between trail. When creating trail i asked to shape the environment also not only
+trail according environment, make it like real, find how paths look on mountains. Also trail in snow region needs it's
+own texture"; asked about green trails, "green on parts of trails, fix all".
+
+- **Why it ran over rock**: a swamp hut placed before a volcano rose stood stranded on the cone's flank (never drawn); the
+  ways to it could not enter the volcano, none was found, and its three paths ran straight over the mountain. Nothing is
+  placed on a volcano's cone now (volcanoNear). And the way between two places is found in sixteen directions, not eight
+  (the knight's moves), so it climbs a slope across it at a gentle grade, as a mountain path does; it keeps off a lake's
+  water and only touches its shore at a cost. A path is cut up to 16 m into a slope and built up 10 m (it was 10 and 7),
+  a shelf in the mountain's side. Within 3 km of the owner's journey, trail points steeper than 0.6 along fell from 246 to
+  about 110 (tools/trail-survey.mjs; places under 40 m apart are still joined straight).
+- **The journey's way keeps low**: a summit's cairn stands between no two places (the way between them goes round), and
+  every metre a journey climbs costs as much as 12 along, on the way and on the trail you set off on. Greycombe to Greywick
+  went over a cairn 217 m up; it now runs low (highest 39 m, nothing steep, no water).
+- **Built like a mountain path** (world/trailstones.js): where a trail climbs steeply, stone steps across it at each rise
+  of 30 cm; where the ground falls away beside it, a line of low edging stones on that side. Snow lies on them.
+- **The snow's own trail** (world/terrain.js trodSnow): trodden snow, packed grey-white and a little blue in its dips,
+  with footprints pressed in and the earth showing through as slush here and there; both under the season's snow and on
+  the snowfields that lie all year.
+- **No green on a trail**: no grass on it (a sixth of the tufts grew there); the grove's moss, the swamp's peat and the
+  enchanted wood's tint are laid beside it, not on it (the enchanted wood's trail is dark loam); rock and a cliff's stone
+  are drawn under a trail, not over it; and far off, where the ground is drawn coarser than a trail is wide, each point
+  looks for a trail about it, so a far trail stays a line and is not lost to the grass.

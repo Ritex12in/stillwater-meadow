@@ -16,6 +16,7 @@ import { buildWater, updateWater, waterLakes, waterU, seaShown, seaDrawnAt } fro
 import { updateRivers, riversShown, resizeRivers, riversView } from './world/rivers.js';
 import { updateCrossings, crossingsShown } from './world/crossings.js';
 import { updateTrailside, lightTrailside, trailsideShown, lanternSpots } from './world/trailside.js';
+import { updateTrailStones, trailStonesShown } from './world/trailstones.js';
 import { buildTrees, buildRocks, buildGrass, buildFlowers, buildReedsAndPads, buildUndergrowth, treeSpots, TREE_REACH, MODEL_FAR } from './world/vegetation.js';
 import { loadKit, kit } from './core/assets.js';
 import { loadingStep, paint, loadingDone, initScreen } from './ui/loading.js';
@@ -170,7 +171,7 @@ function travelTo(x, z, faceX, faceZ) {
   updateLifeLake(0, x, z, true);
   shrineNear(x, z, true); // (and the shrine, if a site of its own is nearer here)
   settleSeason(x, z); // (and the season is the one here)
-  settleGround(x, z); settleWilds(x, z); updateWater(x, z, true); updateRivers(x, z, true); updateCrossings(x, z, true); updateTrailside(x, z, true); updateLakeLife(x, z);
+  settleGround(x, z); settleWilds(x, z); updateWater(x, z, true); updateRivers(x, z, true); updateCrossings(x, z, true); updateTrailside(x, z, true); updateTrailStones(x, z, true); updateLakeLife(x, z);
   bringCompanions(x, z);
   flush();
 }
@@ -427,6 +428,7 @@ function frame(now) {
   updateRivers(camera.position.x, camera.position.z);
   updateCrossings(camera.position.x, camera.position.z);
   updateTrailside(camera.position.x, camera.position.z);
+  updateTrailStones(camera.position.x, camera.position.z);
   updateLakeLife(camera.position.x, camera.position.z);
   renderNow();
   requestAnimationFrame(frame);
@@ -493,6 +495,7 @@ window.__meadow = {
   shrines: (r = 1500) => shrineSitesNear(player.x, player.z, r), rawHeight,
   seaShown, seaDrawnAt, riversShown, riversView, crossingsShown, trailsideShown, lanternSpots,
   wild: () => wildView(),
+  trailStones: () => trailStonesShown(),
   characters: () => ({ heroShown: hero.root.visible, friendShown: !!(friend && friend.k && friend.k.root.visible) }),
   countries: (x = player.x, z = player.z) => nearestCountries(x, z),
   wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: growRocks, small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), picks: growPicks, picksNear, biome: growBiome },

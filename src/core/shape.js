@@ -1226,6 +1226,12 @@ function heartNear(x, z, pad) {
 }
 let lastVolcano = null;
 /** The volcano whose cone reaches a spot, or null. */
+/** Is a volcano's cone within `pad` metres of a spot (looking in the squares about it, not just its own)? */
+function volcanoNear(x, z, pad) {
+  const K = SITE_KINDS.volcano, cx = Math.floor(x / K.cell), cz = Math.floor(z / K.cell);
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const v = siteOfCell('volcano', cx + dx, cz + dz); if (v && Math.hypot(x - v.x, z - v.z) < VOLCANO.radius + pad) return true; }
+  return false;
+}
 function volcanoAt(x, z) {
   const K = SITE_KINDS.volcano, cx = Math.floor(x / K.cell), cz = Math.floor(z / K.cell);
   if (!lastVolcano || lastVolcano.cx !== cx || lastVolcano.cz !== cz) lastVolcano = { cx, cz, s: siteOfCell('volcano', cx, cz) };
@@ -1262,6 +1268,7 @@ function siteOfCell(kind, cx, cz) {
       const x = (cx + 0.25 + R() * 0.5) * K.cell, z = (cz + 0.25 + R() * 0.5) * K.cell, turn = R(), variant = R();
       if (Math.hypot(x - HOME.x, z - HOME.z) < 600 || Math.hypot(x - home.x, z - home.z) < 120) continue;
       if (kind !== 'heart' && heartNear(x, z, (K.cone || K.out || 0) + 14)) continue;
+      if (kind !== 'volcano' && kind !== 'heart' && volcanoNear(x, z, (K.out || 10) + 10)) continue; // (nothing on a volcano's cone: placed on the land before the cone rose, a swamp hut stood stranded on its flank, never drawn, its paths running straight over the mountain; not asked of a heart, whose place a volcano's own asks after)
       if (kind !== 'heart' && kind !== 'cairn' && peakRise(x, z) > 0) continue; // (nor on the peak behind one, but a summit's cairn) // (nothing else on a heart's terrace: its own pagodas stand there. A heart asks after no other kind, so the two never chase each other.)
       const h = rawHeight(x, z);
       if (!K.ship && h < 1 && seaAt(x, z) > 0) continue; // (nothing but ships out at sea)
@@ -1469,7 +1476,8 @@ export const nearReserved = (x, z, r) => chairSpots.some((c) => Math.hypot(x - c
 // about it: a look-up, exact, whatever the number of paths. (Before, every look measured a spot against
 // every trail near it, sine wander and all: the ground asks at every point it draws, the trees, grass
 // and flowers at each of theirs.) The grids last used are kept (GRID_KEEP), the others made again when wanted.
-const TRAIL_CELL = 800, TRAIL_W = 2.2, PATH_MAX = 2600, PATH_GRADE = 0.16, PATH_CUT = 10, PATH_FILL = 7, NODE_TILE = 1000;
+// (cut and fill as deep as a mountain path's: the owner, 2026-12-04, "shape the environment also, not only trail ... find how paths look on mountains": a path climbs a mountain in a shelf cut into its side, built up on the downhill edge)
+const TRAIL_CELL = 800, TRAIL_W = 2.2, PATH_MAX = 2600, PATH_GRADE = 0.16, PATH_CUT = 16, PATH_FILL = 10, NODE_TILE = 1000;
 const GRID = 4, GN = TRAIL_CELL / GRID + 1, GR = 24, GRID_KEEP = 64, ROUTE = 20;
 const TRAIL_KINDS = new Set(['heart', 'beachhut', 'pagoda', 'castle', 'ruin', 'hut', 'windmill', 'circle', 'cairn', 'spring', 'icecastle', 'grotto', 'waystone']);
 function placesAbout(x, z, r) {
@@ -1484,7 +1492,7 @@ function placesAbout(x, z, r) {
  * between trail": every trail ran to the middle of the place it joins, so a waystone, a hut, a ruin stood in the path).
  * Outside what stands there: a waystone in a small round clearing, a building with a path round its yard.
  */
-const RING_MORE = { grotto: 6, circle: 4.5 }; // (outside a grotto's ring of crystals, a circle's stones)
+const RING_MORE = { grotto: 6, circle: 4.5, cairn: 0.5 }; // (outside a grotto's ring of crystals, a circle's stones; a summit's cairn's on its own levelled top, not down the steep below it)
 const ringOf = (s) => (s.kind === 'waystone' ? 3.2 : (SITE_KINDS[s.kind] ? SITE_KINDS[s.kind].flat || 3 : 3) + (RING_MORE[s.kind] || 1.5));
 /** Where a trail to a place ends: on its ring, on the side the other end lies; at a heart, at its front door (the view) or its back one, whichever the other end is on the side of. */
 function doorOf(p, q) {
@@ -1524,7 +1532,9 @@ function linksOf(a) {
   const near = nodesNear(a.x, a.z, PATH_MAX).filter((q) => q.id !== a.id), out = [];
   for (const b of near) {
     const d = Math.hypot(b.x - a.x, b.z - a.z);
-    if (d < 1 || near.some((c) => c !== b && Math.hypot(c.x - a.x, c.z - a.z) < d && Math.hypot(c.x - b.x, c.z - b.z) < d)) continue;
+    // (a summit's cairn stands between no two places: the way between them goes round the mountain, and the cairn is a
+    // climb of its own off it; a journey between two waystones went over a summit 217 m up)
+    if (d < 1 || near.some((c) => c !== b && c.kind !== 'cairn' && Math.hypot(c.x - a.x, c.z - a.z) < d && Math.hypot(c.x - b.x, c.z - b.z) < d)) continue;
     if (!overSea(a, b)) out.push(b);
   }
   nodeLinks.set(a.id, out);
@@ -1539,6 +1549,7 @@ function heapPop(h) { const top = h[0], last = h.pop(); if (h.length) { h[0] = l
  * The way from `a` to `b` over the land (see "Paths"): points every ROUTE metres or so, or null if there
  * is none in the band searched (as wide as 0.35 of the way, 150 to 450 m either side of the straight line).
  */
+const STEPS16 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [1, 2], [1, -2], [-1, 2], [-1, -2], [2, 1], [2, -1], [-2, 1], [-2, -1]];
 function routeFind(a, b, ends, noRiver = false) {
   const L = Math.hypot(b.x - a.x, b.z - a.z); if (L < ROUTE * 2) return null;
   const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, NI = Math.ceil(L / ROUTE), NJ = Math.ceil(Math.min(450, Math.max(150, L * 0.35)) / ROUTE), W = 2 * NJ + 1, S = L / NI;
@@ -1550,7 +1561,11 @@ function routeFind(a, b, ends, noRiver = false) {
     const [x, z] = at(i, j), h = heightBeforeRivers(x, z), endNear = Math.min(Math.hypot(x - a.x, z - a.z), Math.hypot(x - b.x, z - b.z)) < 30;
     H[o] = h; B[o] = 3;
     if (endNear) return;
-    if ((seaAt(x, z) > 0.02 && h < 1) || lakeAt(x, z).t(x, z) < 1.42) { B[o] = 1; return; }
+    // (a lake's water not crossed; its shore, at a cost: a place by a mountain tarn was boxed in by its shore, no way out
+    // was found, and its paths ran straight over the mountain: the owner, 2026-12-04, "it just skate on vertical rocks")
+    const lt = lakeAt(x, z).t(x, z);
+    if ((seaAt(x, z) > 0.02 && h < 1) || lt < 1.2) { B[o] = 1; return; }
+    if (lt < 1.42) B[o] = 4;
     const ht = heartAt(x, z, 40); if (ht && !own(ht) && Math.hypot(x - ht.x, z - ht.z) < ht.R * 1.6 + 12) { B[o] = 1; return; }
     const vo = volcanoAt(x, z); if (vo && Math.hypot(x - vo.x, z - vo.z) < VOLCANO.radius * 0.7) { B[o] = 1; return; }
     const sh = shrineSiteAt(x, z, PAD_OUT + 6); if (sh && !own(sh)) { B[o] = 1; return; }
@@ -1565,11 +1580,19 @@ function routeFind(a, b, ends, noRiver = false) {
     if (o === goal) break;
     if (f - Math.hypot((NI - i) * S, j * ROUTE) > G2[o] + 1e-3) continue;
     if (++seen > 40000) return null;
-    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
-      if (!di && !dj) continue;
+    // (sixteen ways out of each point, not eight: the knight's moves let a path climb a slope across it, as a mountain
+    // path does, at a gentle grade, where eight ways could do no better than half way between up it and along it)
+    for (const [di, dj] of STEPS16) {
       const i2 = i + di, j2 = j + dj; if (i2 < 0 || i2 > NI || j2 < -NJ || j2 > NJ) continue;
       const o2 = i2 * W + j2 + NJ; look(o2, i2, j2); if (B[o2] === 1) continue;
-      const d = Math.hypot(di * S, dj * ROUTE), s = Math.abs(H[o2] - H[o]) / d, c = G2[o] + d * (1 + (s / PATH_GRADE) ** 4) + (B[o2] === 2 ? (B[o] !== 2 ? 40 : 0) + d * 4 : 0); // (a river: crossed where it is narrowest and square on, as a bridge would be)
+      let s, d = Math.hypot(di * S, dj * ROUTE);
+      if (Math.abs(di) === 2 || Math.abs(dj) === 2) {
+        // (a long step: the point half way along it too, open, and the steeper of its two halves)
+        const im = i + (Math.abs(di) === 2 ? Math.sign(di) : 0), jm = j + (Math.abs(dj) === 2 ? Math.sign(dj) : 0), om = im * W + jm + NJ;
+        look(om, im, jm); if (B[om] === 1) continue;
+        s = Math.max(Math.abs(H[om] - H[o]) / Math.hypot((im - i) * S, (jm - j) * ROUTE), Math.abs(H[o2] - H[om]) / Math.hypot((i2 - im) * S, (j2 - jm) * ROUTE));
+      } else s = Math.abs(H[o2] - H[o]) / d;
+      const c = G2[o] + d * (1 + (s / PATH_GRADE) ** 4) + (B[o2] === 2 ? (B[o] !== 2 ? 40 : 0) + d * 4 : 0) + (B[o2] === 4 ? d * 3 : 0); // (a river: crossed where it is narrowest and square on, as a bridge would be; a lake's shore, kept to as little as may be)
       if (c < G2[o2]) { G2[o2] = c; from[o2] = o; heapPush(heap, c + Math.hypot((NI - i2) * S, j2 * ROUTE), o2); }
     }
   }
@@ -1587,7 +1610,7 @@ let pathBusy = false;
  */
 function makeRun(id, a, b, inner, ends, spur = false) {
   const L0 = Math.hypot(b.x - a.x, b.z - a.z) || 1, ux = (b.x - a.x) / L0, uz = (b.z - a.z) / L0, phase = hash(Math.round(a.x), Math.round(b.z)) * TAU, n = Math.max(2, Math.ceil(L0 / 12));
-  let P = inner ? null : routeFind(a, b, ends, spur);
+  let P = inner ? null : routeFind(a, b, ends, spur); const found = !!P;
   if (spur && !P) return null; // (a harbour's path goes only where a way is found: never straight over a river)
   if (P) {
     // (smoothed: corners cut a third of the way along each length, twice)
@@ -1638,7 +1661,7 @@ function makeRun(id, a, b, inner, ends, spur = false) {
   }
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let i = 0; i < N; i++) { x0 = Math.min(x0, px[i]); x1 = Math.max(x1, px[i]); z0 = Math.min(z0, pz[i]); z1 = Math.max(z1, pz[i]); }
-  return { id, a, b, len: cum[N - 1], ux, uz, px, pz, cum, gy, gk, bb: [x0, z0, x1, z1], inner: !!inner };
+  return { id, a, b, len: cum[N - 1], ux, uz, px, pz, cum, gy, gk, bb: [x0, z0, x1, z1], inner: !!inner, fell: !inner && !found }; // (`fell`: no way was found, and it runs straight)
 }
 function runBetween(p, q) {
   const a0 = p.id < q.id ? p : q, b0 = a0 === p ? q : p, id = a0.id + '|' + b0.id;
@@ -1682,6 +1705,16 @@ function spurOf(h) {
 // it passes are found over the network by their straight distances (a path's run is worked out only for those taken),
 // then their paths are joined, with a short way of its own from where you stand onto the network, and from the network
 // to a camp or a harbour's landing.
+/** How much a way between two places climbs (m), from the land along the straight line between them: up only, either way round. */
+const climbs = new Map();
+function climbOf(p, q) {
+  const key = p.id < q.id ? p.id + '|' + q.id : q.id + '|' + p.id;
+  if (climbs.has(key)) return climbs.get(key);
+  const n = Math.max(4, Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 60));
+  let up = 0, dn = 0, last = rawHeight(p.x, p.z);
+  for (let i = 1; i <= n; i++) { const h = rawHeight(p.x + (q.x - p.x) * i / n, p.z + (q.z - p.z) * i / n); if (h > last) up += h - last; else dn += last - h; last = h; }
+  const c = Math.max(up, dn); climbs.set(key, c); return c;
+}
 /** A short way of its own (a found run, as a harbour's path is: no river crossed, the land not shaped), or straight. */
 function legBetween(id, a, b) {
   const was = pathBusy; pathBusy = true;
@@ -1786,7 +1819,8 @@ export function* journeyWay(sx, sz, to) {
     const lead = bd > 10 ? legBetween('journey:to', { id: 'journey:me', x: sx, z: sz }, { id: 'journey:at', x: r.px[i], z: r.pz[i] }) : [[sx, sz]];
     for (const [end, part, far] of [[r.a, pts.slice(0, i + 1).reverse(), along], [r.b, pts.slice(i), r.len - along]]) {
       const q = nodesNear(end.x, end.z, 400).find((n) => n.id === end.id);
-      if (q && seed(q, bd * 4 + far)) onto.set(q.id, lead.concat(part));
+      let up = 0, dn = 0; for (let k = 5; k < part.length; k += 5) { const d = rawHeight(part[k][0], part[k][1]) - rawHeight(part[k - 5][0], part[k - 5][1]); if (d > 0) up += d; else dn -= d; } // (its climb, as for the way on: climbOf)
+      if (q && seed(q, bd * 4 + far + Math.max(up, dn) * 12)) onto.set(q.id, lead.concat(part));
     }
   }
   if (!onto.size) { let about = nodesNear(sx, sz, 700); if (!about.length) about = nodesNear(sx, sz, PATH_MAX); for (const q of about) if (!overSea(me, q)) seed(q, Math.hypot(q.x - sx, q.z - sz) * 4); }
@@ -1797,7 +1831,7 @@ export function* journeyWay(sx, sz, to) {
     if (++n > 3000) break;
     if (n % 12 === 0) yield;
     for (const w of linksOf(q)) {
-      const c = g.get(id) + Math.hypot(w.x - q.x, w.z - q.z) * 1.1;
+      const c = g.get(id) + Math.hypot(w.x - q.x, w.z - q.z) * 1.1 + climbOf(q, w) * 12; // (and every metre climbed on the way costs as much as 12 along: a journey keeps low, round a summit rather than over its cairn)
       if (c < (g.get(w.id) ?? Infinity)) { g.set(w.id, c); from.set(w.id, id); byId.set(w.id, w); heapPush(heap, c + hd(w), w.id); }
     }
   }

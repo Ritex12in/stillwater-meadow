@@ -2558,3 +2558,9 @@ its best for good cards, with a cheaper form (or none) in the Low settings.
   places passed in a frame. 10 a tree at once on Low, 18 on Medium, 28 on High, 40 on Ultra; fewer in the rain, none
   from a cherry whose blossom is gone. The petals round you in a grove (features/seasons.js) are as they were.
 - Tool: cherry-view (the cherry nearest the meadow shot's spot, seed tqyxwg, from 14 m; `D` for nearer or farther).
+- **Cherries in stands** (world/wilds.js `cherryStandAt`; the owner: "go", to item 4): a wild cherry stood alone,
+  one tree in forty anywhere mild; now about one 72 m cell in seven has a stand of cherries 9 to 16 m across, where most
+  trees are cherries and trees grow even in open country, and only now and then is one alone. Outside the groves the
+  nearest cherry to a cherry is now 6 to 7 m off (it was 26 to 33 m); about as many in all (1.9% and 1.2% of the wild
+  trees on seed tqyxwg and seed 1, 1.7% and 1.9% before). Away from the stands the trees stand where they stood, most
+  of the lone cherries now another kind. Tool: cherry-count.

@@ -118,6 +118,25 @@ const feltAt = (x, z, h) => feltHeight(x, z, h, northness(x, z, h));
 const woodAt = (x, z) => smooth(0.4, 0.62, fbm(x * 0.0063 + 31.7, z * 0.0063 - 12.2));
 
 /**
+ * Where wild cherries stand together (0 none .. 1 in the middle of a stand): about one cell in seven, 72 m across, has a
+ * stand of them some 9 to 16 m across (the owner's meadow picture has its cherries in a group, not one here and one
+ * there; item 4 of "what are we missing in our cherry blossom code"). The same for the same seed.
+ */
+const CHERRY_CELL = 72;
+/** How far a place lets wild cherries grow: not in the desert, the volcanic country, the swamp or the snow. */
+const mildOf = (B, snow) => (1 - B.desert) * (1 - B.volcanic) * (1 - B.swamp) * (1 - snow);
+export function cherryStandAt(x, z) {
+  const ci = Math.floor(x / CHERRY_CELL), cj = Math.floor(z / CHERRY_CELL), sd = (WORLD.seed | 0) % 99991;
+  let best = 0;
+  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
+    if (hash(i * 3 + sd, j * 5 - 7) > 0.14) continue;
+    const px = (i + 0.2 + 0.6 * hash(i + 11, j * 7 + sd)) * CHERRY_CELL, pz = (j + 0.2 + 0.6 * hash(i * 13 - sd, j + 3)) * CHERRY_CELL, r = 9 + 7 * hash(i - 5 + sd, j - 9);
+    best = Math.max(best, 1 - smooth(r * 0.55, r, Math.hypot(x - px, z - pz)));
+  }
+  return best;
+}
+
+/**
  * A tree at a spot that has passed its tests: its kind by its place (speciesAt), its size by the wood about it, its
  * colour. `roll`, `size`, `turn` and `tint` are its own draws; `more` adds to its size (a lone tree in the open).
  */
@@ -128,7 +147,8 @@ function dressTree(x, z, h, felt, c, roll, size, turn, tint, B, more, lone = fal
   const nearLine = smooth(TREELINE - 34, TREELINE - 8, felt);
   // (a blossom tree now and then anywhere mild, but not in the desert, the volcanic country, the swamp or the snow: the
   // owner, 2026-12-04, "why is there cherry blossom in desert")
-  const blossom = roll > 1 - (0.025 * (1 - B.desert) * (1 - B.volcanic) * (1 - B.swamp) * (1 - snow) + grove * 0.8 + smooth(0.9, 1, grove) * 0.2);
+  // (in stands, cherryStandAt: most trees in one are cherries, and only now and then one alone; as many cherries in all as when they stood one by one)
+  const blossom = roll > 1 - ((0.005 + 0.8 * cherryStandAt(x, z)) * mildOf(B, snow) + grove * 0.8 + smooth(0.9, 1, grove) * 0.2);
   const e = blossom ? null : envAt(x, z, h, { h, cold, dry, lush, snow, grove, nearLine, lone, bank });
   const fam = blossom ? 'blossom' : speciesAt(x, z, e), type = blossom ? 'blossom' : PINE_KINDS.has(fam) ? 'pine' : 'round';
   // how big: bigger deep in a wood, smaller at its edge, an oak in the open broad and old, and now and then a
@@ -202,7 +222,8 @@ export function growSquare(ix, iz) {
     // woods always had, made sharper in the depth of a wood (not in the groves, nor in the home valley, kept as it is)
     const clump = fbm(x * 0.03 + 9, z * 0.03), far = smooth(160, 260, Math.hypot(x - HOME.x, z - HOME.z)) * (1 - grove), inner = smooth(0.3, 0.7, wood) * far;
     const gap = inner * (1 - smooth(0.34, 0.42, clump)), thicket = inner * smooth(0.56, 0.68, clump);
-    if (keep > wooded * (0.35 + clump) * (1 - gap) * (1 + thicket)) continue;
+    const stand = cherryStandAt(x, z) * mildOf(B, snow) * (1 - grove), stood = wooded; // (a cherry stand is a stand of trees, in open country too)
+    if (keep > Math.max(wooded, stand * 0.9) * (0.35 + clump) * (1 - gap) * (1 + thicket)) continue;
     // not on rock, cliffs or the high peaks (the same test the grass and the ground's texture use)
     const slope = slopeOf(x, z);
     if (slope > 0.62 || rockAmt(h, slope, felt) > 0.3) continue;
@@ -211,7 +232,7 @@ export function growSquare(ix, iz) {
     const young = -0.6 * thicket, room = ROOM + (roomOf(x, z, wood, young) - ROOM) * far;
     if (trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < apart2(t.room || ROOM, room))) continue;
     // (a tree that would not have stood here before, a thicket's, does not stand on a camp or a lantern you have set down; one that always stood here stays)
-    if ((keep > wooded * (0.35 + clump) || trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 11)) && onSaved(x, z)) continue;
+    if ((keep > stood * (0.35 + clump) || trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 11)) && onSaved(x, z)) continue;
     const t = dressTree(x, z, h, felt, { cold, dry, lush, snow, grove }, roll, size, turn, tint, B, young);
     t.room = room;
     trees.push(t);

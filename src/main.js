@@ -44,7 +44,7 @@ import { updateCamera, camTarget } from './systems/camera.js';
 import { cur, sunDir, moonDir, lightDir, solar, timeCtl, advanceTime, periodName, formatHour, goLive, setManual, wrap24 } from './systems/time.js';
 import { wx, WX_LABEL, buildWeather, updateWeather, updatePrecip, weatherModify, cycleWeather, onRainStopped, restoreWeather, resizeWeather } from './systems/weather.js';
 import { quality, initQuality, tickQuality, onQualityChange, loadingStarted, loadingFinished } from './systems/quality.js';
-import { grassU, updateGrassMap, resetGrassMap, plantU, setMeadowReach } from './world/grassfield.js';
+import { grassU, updateGrassMap, resetGrassMap, plantU, setMeadowReach, setGrassTier, grassView } from './world/grassfield.js';
 import { farForest } from './world/farforest.js';
 import { updateWilds, settleWilds, wildStats, growSquare, growRocks, growLogs, growSmall, growPicks, picksNear, growBiome } from './world/wilds.js';
 import { buildBiomeThings } from './world/biomethings.js';
@@ -221,6 +221,7 @@ const SOFTWARE = (() => { try { const gl = renderer.getContext(), ext = gl.getEx
 initQuality(renderer, resize, store.settings.quality || 'auto', store.settings.gfx || null);
 onQualityChange((o) => {
   grassU.density.value = o.grass;
+  setGrassTier(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0); // (the grass's blades: fewer on lower settings, and drawn by the processor)
   setMeadowReach(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings; none drawn by the processor, below)
   plantU.flowers.value = o.flowers ? 1 : 0;
   { const tier = o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0; setButterflyCount([8, 14, 20, 24][tier]); setHerdSize([2, 3, 4, 4][tier]); } // (the meadow's life: butterflies, and a herd of deer, fewer on lower settings)
@@ -518,7 +519,7 @@ window.__meadow = {
   trailStones: () => trailStonesShown(),
   characters: () => ({ heroShown: hero.root.visible, friendShown: !!(friend && friend.k && friend.k.root.visible) }),
   countries: (x = player.x, z = player.z) => nearestCountries(x, z),
-  herd: { view: herdView, at: herdAt }, butterflies: butterflyView,
+  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, grass: grassView,
   wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), picks: growPicks, picksNear, biome: growBiome },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),

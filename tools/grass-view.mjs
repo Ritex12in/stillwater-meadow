@@ -1,6 +1,6 @@
 // Dev tool: the grass up close (needs `npm run dev`). Stands the camera H m (default 1.3) over the ground at (X, Z) on the
-// meadow shot's seed, looking FACE degrees round (0: +z) and DOWN degrees below level, the boy out of the frame; then
-// counts frames for 4 s (FPS=1) so a change's cost can be judged against the picture.
+// meadow shot's seed, looking FACE degrees round (0: +z) and DOWN degrees below level, the boy out of the frame; FPS=1 then
+// measures the grass's own cost (frames with it shown and hidden, in turn, in the one page).
 //   node tools/grass-view.mjs                 -> e:/Games/_assets/previews/grass-<Q>[-TAG].png
 //   Q=low TAG=a H=0.6 DOWN=8 FACE=200 X=26 Z=-521 FPS=1 node tools/grass-view.mjs
 import { chromium } from 'playwright';
@@ -13,11 +13,12 @@ p.on('console', (m) => { if (m.type() === 'error') console.log('CON', m.text().s
 await p.goto(`http://127.0.0.1:8080/?seed=${E.SEED || 'tqyxwg'}&weather=clear#${E.HOUR || 10.1}`);
 await p.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 240000 });
 await p.addStyleTag({ content: 'body > *:not(canvas):not(#world) { display: none !important; }' });
-const o = { Q, X: num('X', 26), Z: num('Z', -521), H: num('H', 1.3), FACE: num('FACE', 200) * Math.PI / 180, DOWN: num('DOWN', 10) * Math.PI / 180 };
+const o = { Q, X: num('X', 26), Z: num('Z', -521), H: num('H', 1.3), FACE: num('FACE', 200) * Math.PI / 180, DOWN: num('DOWN', 10) * Math.PI / 180, HOME: !!E.ATHOME, HX: num('HX', 0), HZ: num('HZ', 0) };
 await p.evaluate(async (o) => {
   const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), imp = (n) => import(url(n));
   const [QM, ST, R, PL, SH] = await Promise.all(['/src/systems/quality.js', '/src/core/state.js', '/src/core/render.js', '/src/characters/player.js', '/src/core/shape.js'].map(imp));
   QM.setQuality(o.Q);
+  if (o.HOME) { const H = window.__meadow.home; o.X = H.x + o.HX; o.Z = H.z + o.HZ; } // (ATHOME=1: HX, HZ m from home; not HOME, the shell's own)
   window.__meadow.travelTo(o.X, o.Z, o.X + Math.sin(o.FACE), o.Z + Math.cos(o.FACE));
   await new Promise((res) => setTimeout(res, 3000));
   ST.hooks.camera.unshift(() => {
@@ -31,6 +32,16 @@ await p.evaluate(async (o) => {
 await p.waitForTimeout(num('WAIT', 6000));
 await p.screenshot({ path: OUT });
 let fps = null;
-if (E.FPS) fps = await p.evaluate(() => new Promise((res) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 4000) requestAnimationFrame(f); else res(+(n / ((performance.now() - t0) / 1000)).toFixed(1)); }; requestAnimationFrame(f); }));
-console.log(OUT, fps === null ? '' : `fps ${fps}`);
+// (the grass's own cost: frame rate with the grass fields shown and hidden, in turn, 2.5 s each, three times; in one page, as runs drift)
+if (E.FPS) fps = await p.evaluate(async () => {
+  const R = await import(performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/core/render.js')));
+  const grass = []; R.scene.traverse((m) => { if (m.isMesh && m.material && m.material.customProgramCacheKey && String(m.material.customProgramCacheKey()).startsWith('grassfield')) grass.push(m); });
+  const count = () => new Promise((res) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2500) requestAnimationFrame(f); else res(n / ((performance.now() - t0) / 1000)); }; requestAnimationFrame(f); });
+  const on = [], off = [];
+  for (let i = 0; i < 3; i++) { grass.forEach((m) => { m.visible = true; }); on.push(await count()); grass.forEach((m) => { m.visible = false; }); off.push(await count()); }
+  grass.forEach((m) => { m.visible = true; });
+  const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length, ms = (f) => 1000 / f;
+  return `fps with grass ${avg(on).toFixed(1)}, without ${avg(off).toFixed(1)}; the grass costs ${(ms(avg(on)) - ms(avg(off))).toFixed(1)} ms a frame (${grass.length} fields)`;
+});
+console.log(OUT, fps === null ? '' : fps);
 await b.close();

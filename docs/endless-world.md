@@ -2616,3 +2616,33 @@ its best for good cards, with a cheaper form (or none) in the Low settings.
   High, 24 on Ultra, round you as you go.
 - Birds: the flock overhead stays as it was, for now.
 - Tool: life-view (WHAT=herd, fly with TOP=1 from above, lake).
+
+### The grass reworked: thin blades, a full carpet, slim seed heads, dark roots and sunlit tips
+
+(the owner, 2026-12-04: "grasses need rework"; asked what, they picked all four: blades too broad, bare gaps between the
+tufts, the cream seed spikes, colour and light)
+
+- **Thin blades, made in code** (world/grassfield.js `tuftGeo`): each tuft is now many thin blades rising from a small
+  clump, each its own height, lean, curve and twist, the tallest in the middle; spread over its cell and into its
+  neighbours', so the tufts run together. 20 blades to a tuft on Ultra, 16 on High, 12 on Medium, 8 on Low (fewer bends
+  in a blade lower down); the further field 10, 8, 6, 5, broader bladed. On Low the blades are twice as broad, as it draws
+  at a lower resolution and thin ones were lost between the pixels; and Low keeps 60% of the tufts (the sparse setting
+  kept 35%), Medium 80%. Drawn by the processor on Auto, Low's. The kit's grass clump (broad textured blades) is no
+  longer drawn near you.
+- **No bare gaps** (world/terrain.js): under the blades, out to their reach, the ground is the deep grass's floor:
+  darker, greener and less mottled, fading back to the painted turf from 18 m to 75 m, so what shows between the blades
+  reads as grass in its own shade. The near field reaches 17 m (it was 26 m), the further one takes over from 12 m.
+- **Seed heads**: the long grass's broad cream plumes are now hair-thin stalks with slender heads of small green-gold
+  spikelets, nodding over.
+- **Colour and light**: a blade is dark at its root (darker still where the grass is deep), a fresh green up its length
+  and sunlit at the tip; each blade a little warmer or cooler than the next, and here and there a dry one. The meadow's
+  patches, the heath's gold and the season's tint go over it as before. Counted by hue (tools/hue-count.mjs, the meadow shot on
+  Ultra): gold 12% and mean brightness 0.61 (14% and 0.67 before; the owner's repainting 33% and 0.65); a first try, with
+  greener tips and a darker floor, fell to 5% and 0.58 and was warmed. Low: 11% and 0.60.
+- **Cost** (the grass shown against hidden, in one page, tools/grass-view.mjs FPS=1, the meadow shot's spot): Ultra
+  12.7 ms a frame (5.1 before; 17.7 fps with it, 22.8 without), Low 0.3 ms (0.2 before; Low runs near the 60 fps cap, so
+  less is seen there).
+- **Found on the way**: since a93329c the grass map's cold and dry had not been written (a comment had swallowed the
+  line), so the grass did not thin toward snow nor turn gold and tall on the heath, and the meadow's flowers did not keep
+  to their country. Fixed first, on its own (82d0b84).
+- Tools: grass-view (the grass up close; FPS=1 its cost; ATHOME=1 with HX, HZ from home).

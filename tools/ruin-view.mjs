@@ -1,9 +1,11 @@
-// Dev tool: the ruins' models side by side (needs `npm run dev`): the plains' two arches and two colonnades and the
-// desert's sandstone arch and colonnade (world/buildings.js, as world/landmarks.js makes them), stood in a row on the
-// meadow shot's spot (seed tqyxwg, 26, -521) and seen from D m (default 34), the boy out of the frame. ONE=k: that one
-// alone, from D m (default 13).
+// Dev tool: the ruins' models side by side (needs `npm run dev`): the plains' arches, colonnade, wall, tower and keep and
+// the desert's sandstone ones (world/ruins.js ruinFor, as world/landmarks.js makes them for site numbers), stood in a
+// row on clear ground near the meadow shot's spot (seed tqyxwg, 26, -521) and seen from D m, the boy out of the frame.
+// FIRST=n COUNT=k: the ruins of site numbers n..n+k-1 (default 0, 5); SANDY=1 sandstone; KIND=arcade|colonnade|wall|
+// tower|keep; ONE=n: that one alone; CLEAR=0 leaves the trees and boulders standing (hidden by default). Prints each one's kind, size, triangles and the ms it took to make.
 //   node tools/ruin-view.mjs                -> e:/Games/_assets/previews/ruins-<Q>[-TAG].png
-//   ONE=0 D=12 TAG=arch node tools/ruin-view.mjs
+//   ONE=7 TAG=seven node tools/ruin-view.mjs
+//   FIRST=20 COUNT=4 KIND=tower SANDY=1 node tools/ruin-view.mjs
 import { chromium } from 'playwright';
 const E = process.env, num = (k, d) => (E[k] === undefined ? d : +E[k]);
 const Q = E.Q || 'ultra', OUT = `e:/Games/_assets/previews/ruins-${Q}${E.TAG ? '-' + E.TAG : ''}.png`;
@@ -16,22 +18,34 @@ await p.waitForFunction(() => window.__meadow && window.__meadow.player, null, {
 await p.addStyleTag({ content: 'body > *:not(canvas):not(#world) { display: none !important; }' });
 const r = await p.evaluate(async (o) => {
   const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), imp = (n) => import(url(n));
-  const [QM, ST, R, PL, SH, B] = await Promise.all(['/src/systems/quality.js', '/src/core/state.js', '/src/core/render.js', '/src/characters/player.js', '/src/core/shape.js', '/src/world/buildings.js'].map(imp));
+  const [QM, ST, R, PL, SH, B] = await Promise.all(['/src/systems/quality.js', '/src/core/state.js', '/src/core/render.js', '/src/characters/player.js', '/src/core/shape.js', '/src/world/ruins.js'].map(imp));
   QM.setQuality(o.Q);
   window.__meadow.travelTo(o.X, o.Z, o.X, o.Z - 30);
-  await new Promise((res) => setTimeout(res, 3000));
-  const makes = [() => B.ruinArch(0), () => B.ruinArch(1), () => B.colonnade(0), () => B.colonnade(1), () => B.ruinArch(2, true), () => B.colonnade(2, true)];
-  const names = ['arch 1', 'arch 2', 'colonnade 1', 'colonnade 2', 'sandstone arch', 'sandstone colonnade'];
-  const pick = o.ONE >= 0 ? [o.ONE] : makes.map((_, i) => i);
-  const cx = o.X, cz = o.Z - 40, out = [];
-  pick.forEach((i, j) => {
-    const m = makes[i](), x = cx + (j - (pick.length - 1) / 2) * 22;
-    m.group.position.set(x, SH.groundAt(x, cz), cz); R.scene.add(m.group); out.push({ name: names[i], radius: +m.radius.toFixed(1), height: +m.height.toFixed(1) });
-  });
-  const D = o.D || (pick.length > 1 ? 70 : 13);
-  ST.hooks.camera.unshift(() => { if (PL.hero) PL.hero.root.visible = false; const ex = cx + D * 0.25, ez = cz + D; R.camera.position.set(ex, SH.groundAt(ex, ez) + 3 + D * 0.08, ez); R.camera.lookAt(cx, SH.groundAt(cx, cz) + 3, cz); return true; });
+  await new Promise((res) => setTimeout(res, 9000)); // (time for the trees near it to be handed over, so the clear ground is found)
+  // the ruins of site numbers FIRST.. (COUNT of them; SANDY=1 in sandstone, KIND= one kind only), in a row on the
+  // nearest gentle, dry ground with no trees in the way (looked for within 160 m)
+  const N = o.ONE >= 0 ? 1 : o.COUNT, W = N * 26, D = o.D || (N > 1 ? 18 + N * 9 : 16), trees = window.__meadow.trees();
+  let cx = o.X, cz = o.Z - 40, best = Infinity;
+  for (let i = -8; i <= 8; i++) for (let k = -8; k <= 8; k++) {
+    const x = o.X + i * 20, z = o.Z - 40 + k * 20, d = Math.hypot(i, k);
+    if (d >= best) continue;
+    const g = [-W / 2, 0, W / 2].map((dx) => SH.groundAt(x + dx, z)).concat([SH.groundAt(x, z + D)]);
+    if (Math.min(...g) < 1 || Math.max(...g) - Math.min(...g) > 4) continue;
+    if (trees.some((t) => t.x > x - W / 2 - 10 && t.x < x + W / 2 + 10 && t.z > z - 14 && t.z < z + D + 6)) continue;
+    best = d; cx = x; cz = z;
+  }
+  const out = [];
+  for (let j = 0; j < N; j++) {
+    const v = o.ONE >= 0 ? o.ONE : o.FIRST + j, t0 = performance.now(), x = cx + (j - (N - 1) / 2) * 26, y0 = SH.groundAt(x, cz) - 0.05, m = B.ruinFor(v, o.SANDY, { kind: o.KIND || null, ground: (lx, lz) => SH.groundAt(x + lx, cz + lz) - y0 }), ms = performance.now() - t0;
+    m.group.position.set(x, y0, cz); R.scene.add(m.group);
+    let tris = 0; m.group.traverse((q) => { if (q.geometry) tris += q.geometry.attributes.position.count / 3; });
+    out.push({ v, kind: m.kind, radius: +m.radius.toFixed(1), height: +m.height.toFixed(1), blocks: m.blocks.length, reach: +Math.max(...m.blocks.map(([bx, bz, br]) => Math.hypot(bx, bz) + br)).toFixed(1), tris, ms: Math.round(ms) });
+  }
+  out.push({ spot: [cx, cz], clear: best < Infinity });
+  ST.hooks.camera.unshift(() => { if (PL.hero) PL.hero.root.visible = false; if (o.CLEAR) R.scene.traverse((q) => { if (q.isInstancedMesh && q.castShadow) q.visible = false; }); // (CLEAR: the trees and boulders hidden, so the ruins are seen)
+    const ex = cx + D * 0.25, ez = cz + D; R.camera.position.set(ex, SH.groundAt(ex, ez) + 3 + D * 0.08, ez); R.camera.lookAt(cx, SH.groundAt(cx, cz) + 3.5, cz); return true; });
   return out;
-}, { Q, X: num('X', 26), Z: num('Z', -521), D: num('D', 0), ONE: num('ONE', -1) });
+}, { Q, X: num('X', 26), Z: num('Z', -521), D: num('D', 0), ONE: num('ONE', -1), FIRST: num('FIRST', 0), COUNT: num('COUNT', 5), SANDY: E.SANDY === '1', KIND: E.KIND || '', CLEAR: E.CLEAR !== '0' });
 await p.waitForTimeout(5000);
 await p.screenshot({ path: OUT });
 console.log(OUT, JSON.stringify(r));

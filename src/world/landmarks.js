@@ -10,7 +10,8 @@ import { sitesNear, harboursNear, VOLCANO, heartLayout, heartSeat, groundAt } fr
 import { hooks, obstacles } from '../core/state.js';
 import { cur } from '../systems/time.js';
 import * as THREE from 'three';
-import { heartPlace, harbour, waystone, pagoda, castle, ruinArch, colonnade, stiltHut, windmill, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
+import { heartPlace, harbour, waystone, pagoda, castle, stiltHut, windmill, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
+import { ruinFor } from './ruins.js';
 import { seats } from '../core/state.js';
 import { glowTex } from '../core/materials.js';
 import { biomesAt } from '../core/biome.js';
@@ -19,7 +20,7 @@ import { biomesAt } from '../core/biome.js';
 const KINDS = {
   pagoda: { view: 520, pool: 3, make: [0, 1, 2].map((v) => () => pagoda(v)) },
   castle: { view: 1100, pool: 2, make: [0, 1].map((v) => () => castle(v)) },
-  ruin: { view: 420, pool: 4, make: [() => ruinArch(0), () => ruinArch(1), () => colonnade(0), () => colonnade(1), () => ruinArch(2, true), () => colonnade(2, true)] },
+  ruin: { view: 420, pool: 4, unique: (s) => ruinFor(s.variant, biomesAt(s.x, s.z, s.y).desert > 0.5, { ground: siteGround(s) }) }, // (world/ruins.js: each made for its own site, from its number and fitted to its ground, 2026-12-05; sandstone in the desert)
   hut: { view: 380, pool: 4, make: [0, 1, 2].map((v) => () => stiltHut(v)) },
   windmill: { view: 700, pool: 2, make: [0, 1].map((v) => () => windmill(v)) },
   circle: { view: 600, pool: 2, make: [0, 1, 2].map((v) => () => stoneCircle(v)) },
@@ -42,6 +43,7 @@ const WAY_B = ['fell', 'wick', 'holt', 'combe', 'dale', 'stow', 'rise', 'ford', 
 export const placeName = (s) => s.kind === 'harbour' ? s.name : s.kind === 'waystone' ? `${NAME_A[s.variant % NAME_A.length]}${WAY_B[Math.floor(s.variant / NAME_A.length) % WAY_B.length]} waystone` : `${NAME_A[s.variant % NAME_A.length]} ${KIND_NAMES[s.kind] ? KIND_NAMES[s.kind].toLowerCase() : s.kind}`.replace(/^./, (c) => c.toUpperCase());
 /** Blockers round a building (local coordinates): a ring at its radius, and its middle. */
 function footprint(kind, made) {
+  if (made.blocks) return made.blocks; // (a model that says where it stands: the ruins)
   const r = made.radius, out = [[0, 0, Math.min(r * 0.6, 4)]];
   if (kind === 'volcano') return [];
   if (kind === 'castle' || kind === 'icecastle') { const S = r - 3; for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; out.push([Math.cos(a) * S, Math.sin(a) * S, 2]); } out.push([0, -2, 6]); return out; }
@@ -121,18 +123,31 @@ export const landmarkSeats = () => Object.values(made).flat().filter(Boolean).fl
 /** For tests: the buildings standing just now. */
 export const landmarksView = () => Object.entries(made).flatMap(([kind, vs]) => vs.filter(Boolean).flatMap((v) => v.copies.filter((c) => c.site).map((c) => ({ kind, id: c.site.id, name: placeName(c.site), x: c.site.x, z: c.site.z }))));
 
+/** The ground under a point of a site's model (its own coordinates, as place() turns it), from the model's foot. */
+const siteGround = (s) => { const cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05; return (lx, lz) => groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0; };
+/** Lets go the models of a kind made one per site whose sites are all left behind (their geometry; the materials are shared). */
+function forgetUnused(kind) {
+  const byV = made[kind] || [];
+  byV.forEach((slot, v) => {
+    if (!slot || slot.copies.some((c) => c.site)) return;
+    for (const c of slot.copies) scene.remove(c.group);
+    slot.proto.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    delete byV[v];
+  });
+}
 /** Now and then: the buildings near (x, z) stand at their sites; those left behind are put away. */
 export function updateLandmarks(x, z) {
   for (const kind in KINDS) {
     const K = KINDS[kind], want = (kind === 'harbour' ? harboursNear(x, z, K.view, true) : sitesNear(x, z, K.view, kind)).slice(0, K.pool);
     const ids = new Set(want.map((s) => s.id));
     for (const vs of made[kind] || []) if (vs) for (const c of vs.copies) if (c.site && !ids.has(c.site.id)) release(c);
+    if (K.unique) forgetUnused(kind); // (one made for a single site is let go when that site is left behind)
     for (const s of want) {
       const standing = (made[kind] || []).some((vs) => vs && vs.copies.some((c) => c.site === s));
       if (standing) continue;
-      // ruins in the desert are of sandstone (the last two variants)
-      let v = s.variant % K.make.length;
-      if (kind === 'ruin') { const sandy = biomesAt(s.x, s.z, s.y).desert > 0.5; v = sandy ? 4 + (s.variant % 2) : s.variant % 4; }
+      // (a kind made one for each site, as the ruins are, has its model made here, in the first free slot)
+      let v = s.variant % (K.make ? K.make.length : 1);
+      if (K.unique) { const byV = made[kind] || (made[kind] = []); v = 0; while (byV[v]) v++; byV[v] = { proto: K.unique(s), copies: [] }; }
       const c = copyFor(kind, v);
       if (c) place(c, s, kind);
     }

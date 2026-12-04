@@ -1,0 +1,461 @@
+// Ruins made in code, each one its own (the owner, 2026-12-05: "yes build, add details", then "why fixed shape, let these
+// have variations, generate procedural, also give texture"). A ruin is made from its site's number: which kind it is, its
+// size, how much of it has fallen and where, its windows and doors, and every stone's shade, so no two are alike.
+// Every ruin is laid stone by stone: each stone a little out of true, its own shade, darker toward the ground, moss on
+// what faces the sky, gaps where stones have fallen, and those stones lying about it half in the grass. The stone has a
+// face painted in code (mottling, pits, cracks and lichen) that also gives it relief. Ivy hangs down the walls; grass
+// grows at their feet and in the cracks of a floor.
+// Kinds: an arcade (one to three arches, round or pointed, whole or fallen), a colonnade (fluted columns in one row or
+// two on a broken floor, lintels across those still standing), a broken wall (arched windows, a door, a gable end or a
+// corner of the room it was), a tower (round or square, its top fallen away on one side) and a keep (a wall with a tower
+// at one end or both). In grey stone, or warm sandstone in the desert. Each is made for its own site and fitted to its
+// ground (the owner: "make sure they fit on ground perfectly, no floating"): every stone laid on the ground reaches down
+// into it wherever the ground falls away, and the fallen stones, drums and grass lie on the slope. ruinFor() returns { group, radius, height, blocks,
+// kind } (blocks: circles [x, z, r] that stand in your way).
+import * as THREE from 'three';
+import { TAU, mulberry32 } from '../core/math.js';
+import { std, weatherize, bothSides } from '../core/materials.js';
+
+let MATS = null;
+/** The stone's face, painted in code: its colour multiplies each stone's own, and the same picture gives it relief. */
+function stoneFace() {
+  const S = 256, cv = Object.assign(document.createElement('canvas'), { width: S, height: S }), g = cv.getContext('2d'), R = mulberry32(4711);
+  g.fillStyle = '#ececea'; g.fillRect(0, 0, S, S);
+  // (drawn three times over, offset by the picture's size, so it repeats without a seam)
+  const wrap = (x, y, f) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) f(x + ox, y + oy); };
+  for (let i = 0; i < 420; i++) { const x = R() * S, y = R() * S, r = 4 + R() * 22, v = 170 + R() * 80; g.fillStyle = `rgba(${v},${v},${v * 0.98},0.28)`; wrap(x, y, (a, b) => { g.beginPath(); g.ellipse(a, b, r, r * (0.5 + R() * 0.5), R() * 3, 0, TAU); g.fill(); }); }
+  for (let i = 0; i < 5000; i++) { const v = 150 + R() * 105; g.fillStyle = `rgba(${v},${v},${v},0.4)`; g.fillRect(R() * S, R() * S, 1 + R() * 2, 1 + R() * 2); }
+  for (let i = 0; i < 160; i++) { const x = R() * S, y = R() * S, r = 0.8 + R() * 2.6; g.fillStyle = 'rgba(90,88,84,0.5)'; wrap(x, y, (a, b) => { g.beginPath(); g.arc(a, b, r, 0, TAU); g.fill(); }); } // (pits)
+  g.lineCap = 'round';
+  for (let i = 0; i < 6; i++) { // (cracks: wandering dark lines, a lighter lip beside them)
+    let x = R() * S, y = R() * S, a = R() * TAU; const pts = [[x, y]];
+    for (let k = 0; k < 8 + R() * 10; k++) { a += (R() - 0.5) * 1.1; x += Math.cos(a) * 6; y += Math.sin(a) * 6; pts.push([x, y]); }
+    for (const [col, w, dx] of [['rgba(235,235,230,0.18)', 1.6, 1], ['rgba(70,66,60,0.4)', 0.9, 0]]) wrap(0, 0, (ox, oy) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach(([px, py], j) => (j ? g.lineTo : g.moveTo).call(g, px + ox + dx, py + oy + dx)); g.stroke(); });
+  }
+  for (let i = 0; i < 40; i++) { // (lichen: crusts of pale grey-green and a few of orange)
+    const x = R() * S, y = R() * S, orange = R() < 0.1, n = 6 + R() * 14, rr = 3 + R() * 9;
+    g.fillStyle = orange ? 'rgba(214,160,90,0.3)' : 'rgba(210,216,180,0.35)';
+    for (let k = 0; k < n; k++) { const a = R() * TAU, d = R() * rr, r = 0.8 + R() * 2.4; wrap(x + Math.cos(a) * d, y + Math.sin(a) * d, (p, q) => { g.beginPath(); g.arc(p, q, r, 0, TAU); g.fill(); }); }
+  }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+function mats() {
+  if (MATS) return MATS;
+  const face = stoneFace();
+  MATS = {
+    stone: weatherize(std('#ffffff', { vertexColors: true, map: face, bumpMap: face, bumpScale: 0.035, roughness: 0.97 }), 'std'),
+    green: bothSides(weatherize(new THREE.MeshLambertMaterial({ vertexColors: true }), 'lam')),
+  };
+  return MATS;
+}
+
+const STONE = { grey: [[0.74, 0.72, 0.67], [0.68, 0.68, 0.66], [0.76, 0.71, 0.62]], sand: [[0.86, 0.72, 0.5], [0.82, 0.64, 0.44], [0.9, 0.78, 0.58]] };
+const MOSS = [[0.3, 0.42, 0.16], [0.38, 0.5, 0.2], [0.24, 0.36, 0.14]];
+const PER_M = 0.4;
+// (a ruin's walls and columns stand within SPAN / 2 of its middle: the trails round a ruin run 8.5 m out, core/shape.js ringOf)
+const SPAN = 15; // (the stone's face repeats every 2.5 m)
+
+/** Collects a ruin's stones and its greenery, each as plain triangles with a colour at every corner. */
+class Mason {
+  constructor(seed, sandy, ground) {
+    this.R = mulberry32(seed); this.sandy = sandy; this.ground = ground || (() => 0); // (ground(x, z): the ground's height under a point of the ruin, from its foot)
+    const pal = sandy ? STONE.sand : STONE.grey; this.base = pal[Math.floor(this.R() * pal.length)]; // (each ruin quarried its own stone)
+    this.mossiness = sandy ? 0.3 : this.r(0.5, 1.1); // (some ruins mossier than others: older, damper)
+    this.s = { p: [], n: [], c: [], u: [] }; this.gr = { p: [], n: [], c: [] }; this.blocks = []; this.top = 0;
+  }
+  r(a = 0, b = 1) { return a + (b - a) * this.R(); }
+  pick(a) { return a[Math.floor(this.R() * a.length)]; }
+  /** A stone's colour at a point: its own shade, darker toward the ground, mossed where it faces the sky. */
+  tint(shade, warm, mossy, mc, vy, up, sideMoss) {
+    const low = 1 - 0.28 * Math.max(0, 1 - vy / 1.4);
+    const m = Math.min(1, mossy * (up > 0.5 ? 1 : sideMoss)) * (this.sandy ? 0.35 : 0.85);
+    return this.base.map((b, ch) => { const q = b * shade * low * (1 + (ch === 0 ? warm : ch === 2 ? -warm : 0)); return q + (mc[ch] - q) * m; });
+  }
+  /**
+   * One stone: w x h x d, its foot's middle at (x, y, z), turned `ry` about the upright (and `rx`, `rz` if fallen).
+   * `moss` 0..1: how mossy its top is. Its corners are pushed a little out of true, and it is set a little smaller than
+   * its place, so the joints show.
+   */
+  stone(w, h, d, x, y, z, ry = 0, moss = 0.5, rx = 0, rz = 0) {
+    if (y < 0.05 && !rx && !rz) { // (laid on the ground: its foot goes down into the ground wherever that falls away, so nothing stands on air)
+      const e = Math.max(w, d) / 2, low = Math.min(...[[0, 0], [e, 0], [-e, 0], [0, e], [0, -e], [e, e], [-e, -e], [e, -e], [-e, e]].map(([a, b]) => this.ground(x + a, z + b))) - 0.3;
+      if (low < y) { h += y - low; y = low; }
+    }
+    const W = Math.max(0.05, w - 0.05), Hh = Math.max(0.05, h - 0.04), D = Math.max(0.05, d - 0.05);
+    const geo = new THREE.BoxGeometry(W, Hh, D).toNonIndexed();
+    const pos = geo.attributes.position, nrm = geo.attributes.normal, uv = geo.attributes.uv;
+    // (the same corner moves the same way on every face that shares it, so the stone stays whole)
+    const j = {}, key = (a, b, c) => `${a > 0 ? 1 : 0}${b > 0 ? 1 : 0}${c > 0 ? 1 : 0}`, J = Math.min(w, h, d) * 0.1;
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), v = new THREE.Vector3(), nn = new THREE.Vector3();
+    const shade = this.r(0.78, 1.1) * (this.R() < 0.1 ? 0.84 : 1), warm = this.r(-0.07, 0.07), mossy = moss * this.mossiness * this.r(0.5, 1.3), mc = this.pick(MOSS);
+    const u0 = this.R(), v0 = this.R(), dims = [[D, Hh], [D, Hh], [W, D], [W, D], [W, Hh], [W, Hh]]; // (the face's size, so the picture keeps its scale)
+    for (let i = 0; i < pos.count; i++) {
+      const k = key(pos.getX(i), pos.getY(i), pos.getZ(i));
+      if (!j[k]) j[k] = [(this.R() - 0.5) * J, (this.R() - 0.5) * J, (this.R() - 0.5) * J];
+      v.set(pos.getX(i) + j[k][0], pos.getY(i) + h / 2 + j[k][1], pos.getZ(i) + j[k][2]).applyQuaternion(q).add({ x, y, z });
+      nn.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i)).applyQuaternion(q);
+      const f = dims[Math.floor(i / 6)];
+      this.s.p.push(v.x, v.y, v.z); this.s.n.push(nn.x, nn.y, nn.z); this.s.u.push(u0 + uv.getX(i) * f[0] * PER_M, v0 + uv.getY(i) * f[1] * PER_M);
+      const c = this.tint(shade, warm, mossy, mc, v.y, nn.y, (1 - Math.abs(nn.y)) * 0.35 * Math.max(0, (v.y - y) / Math.max(h, 0.1)));
+      this.s.c.push(c[0], c[1], c[2]);
+      this.top = Math.max(this.top, v.y);
+    }
+    return this.s.p.length / 3; // (where its corners end, for one to be turned after)
+  }
+  /** Turns the stone points from `first` to `last` by `q` about `pc`. */
+  turn(first, last, q, pc) {
+    const v = new THREE.Vector3(), P = this.s.p, N = this.s.n;
+    for (let k = first; k < last; k++) {
+      v.set(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]).sub(pc).applyQuaternion(q).add(pc); P[k * 3] = v.x; P[k * 3 + 1] = v.y; P[k * 3 + 2] = v.z;
+      v.set(N[k * 3], N[k * 3 + 1], N[k * 3 + 2]).applyQuaternion(q); N[k * 3] = v.x; N[k * 3 + 1] = v.y; N[k * 3 + 2] = v.z;
+    }
+  }
+  /** A geometry (made at the origin, its middle at its middle) added as a stone of the ruin at (x, y, z); `us` the metres its uv's u spans. */
+  geo(geo, x, y, z, moss, us = 3) {
+    const p = geo.attributes.position, nr = geo.attributes.normal, uv = geo.attributes.uv, shade = this.r(0.78, 1.1), warm = this.r(-0.05, 0.05), mc = this.pick(MOSS), mossy = moss * this.mossiness;
+    const u0 = this.R(), v0 = this.R();
+    geo.computeBoundingBox(); const hh = geo.boundingBox.max.y - geo.boundingBox.min.y;
+    for (let i = 0; i < p.count; i++) {
+      const vy = p.getY(i) + y;
+      this.s.p.push(p.getX(i) + x, vy, p.getZ(i) + z); this.s.n.push(nr.getX(i), nr.getY(i), nr.getZ(i)); this.s.u.push(u0 + (uv ? uv.getX(i) : 0) * us * PER_M, v0 + (uv ? uv.getY(i) : 0) * hh * PER_M);
+      const c = this.tint(shade, warm, mossy, mc, vy, nr.getY(i), 0.1);
+      this.s.c.push(c[0], c[1], c[2]); this.top = Math.max(this.top, vy);
+    }
+  }
+  /** A leaf: a little diamond, in the plane of (ax, ay, az) and (bx, by, bz) at (x, y, z), size s, colour c. */
+  leaf(x, y, z, ax, ay, az, bx, by, bz, s, c, n) {
+    const P = (u, w) => [x + ax * u * s + bx * w * s, y + ay * u * s + by * w * s, z + az * u * s + bz * w * s];
+    const a = P(0, -0.5), b = P(0.45, 0), cc = P(0, 0.6), d = P(-0.45, 0);
+    for (const t of [[a, b, cc], [a, cc, d]]) for (const q of t) { this.gr.p.push(...q); this.gr.n.push(...n); this.gr.c.push(...c); }
+  }
+  /**
+   * Ivy hanging down a wall from (x, top, z) (the wall's face looks along (nx, nz); it runs along (tx, tz)): a few
+   * strands wandering down, leaves crowding along them, thinning toward their ends.
+   */
+  ivy(x, top, z, nx, nz, tx, tz, reach, spread, leaves) {
+    const hue = this.r(0.85, 1.1);
+    for (let s = 0; s < 4; s++) {
+      let px = x + tx * this.r(-spread, spread), pz = z + tz * this.r(-spread, spread), py = top - this.r(0, 0.3);
+      const len = reach * this.r(0.5, 1), per = Math.ceil(leaves / 4);
+      for (let i = 0; i < per; i++) {
+        if (this.R() < (i / per) * 0.5) continue; // (thinner toward the strand's end)
+        py -= len / per; const sway = this.r(-0.14, 0.14); px += tx * sway; pz += tz * sway;
+        if (py < this.ground(px, pz) + 0.15) break;
+        const off = 0.04 + this.R() * 0.06, lx = px + tx * this.r(-0.18, 0.18) + nx * off, lz = pz + tz * this.r(-0.18, 0.18) + nz * off, ly = py + this.r(-0.1, 0.1);
+        const g = this.r(0.7, 1.15), c = [0.2 * g * hue, 0.4 * g, 0.13 * g], tilt = this.r(-0.6, 0.6);
+        // (each leaf in the wall's plane, turned this way or that, and tipped out from it a little)
+        const ax = tx * Math.cos(tilt), az = tz * Math.cos(tilt), ay = Math.sin(tilt);
+        this.leaf(lx, ly, lz, ax + nx * 0.25, ay, az + nz * 0.25, nx * 0.2, 1, nz * 0.2, this.r(0.14, 0.24), c, [nx, 0.3, nz]);
+      }
+    }
+  }
+  /** A tuft of grass at (x, y, z): thin blades, dark at the root and sunlit at the tip. */
+  tuft(x, y, z, h = 0.35, n = 7) {
+    if (y < 0.1) y += this.ground(x, z) - 0.03; // (on the ground, not on a stone: where the ground is)
+    for (let i = 0; i < n; i++) {
+      const a = this.R() * TAU, ca = Math.cos(a), sa = Math.sin(a), hh = h * this.r(0.5, 1), lean = this.r(0.05, 0.18), w = 0.018;
+      const r0 = this.R() * 0.08, bx = x + ca * r0, bz = z + sa * r0;
+      const pts = [[bx - sa * w, y, bz + ca * w], [bx + sa * w, y, bz - ca * w], [bx + ca * lean * 0.5 - sa * w * 0.5, y + hh * 0.55, bz + sa * lean * 0.5 + ca * w * 0.5], [bx + ca * lean * 0.5 + sa * w * 0.5, y + hh * 0.55, bz + sa * lean * 0.5 - ca * w * 0.5], [bx + ca * lean, y + hh, bz + sa * lean]];
+      const col = (t) => [0.14 + 0.5 * t, 0.26 + 0.5 * t, 0.08 + 0.18 * t], cs = [col(0), col(0), col(0.55), col(0.55), col(1)];
+      for (const tri of [[0, 1, 2], [1, 3, 2], [2, 3, 4]]) for (const k of tri) { this.gr.p.push(...pts[k]); this.gr.n.push(0, 1, 0); this.gr.c.push(...cs[k]); }
+    }
+  }
+  /** Stones fallen from the ruin, lying about it, sunk a little into the ground, mossy; grass round some. */
+  rubble(cx, cz, rIn, rOut, n, size = 0.7) {
+    for (let i = 0; i < n; i++) {
+      const a = this.R() * TAU, d = this.r(rIn, rOut), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, s = size * this.r(0.5, 1.2);
+      this.stone(s * this.r(1, 1.6), s * this.r(0.6, 0.9), s, x, this.ground(x, z) - s * 0.25, z, this.R() * TAU, 0.9, this.r(-0.25, 0.25), this.r(-0.25, 0.25));
+      if (this.R() < 0.6) this.tuft(x + this.r(-0.4, 0.4), 0, z + this.r(-0.4, 0.4), 0.3, 6);
+    }
+  }
+  /** Grass along a ruin's foot: tufts scattered over the box (x0..x1, z0..z1). */
+  tufts(n, x0, x1, z0, z1, h = 0.42) { for (let i = 0; i < n; i++) this.tuft(this.r(x0, x1), 0, this.r(z0, z1), h, 8); }
+  block(x, z, r) { this.blocks.push([+x.toFixed(2), +z.toFixed(2), +r.toFixed(2)]); }
+  build(radius, kind) {
+    const M = mats(), g = new THREE.Group();
+    const mk = (b, mat, uv) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
+      if (uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(b.u, 2));
+      geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; return m;
+    };
+    g.add(mk(this.s, M.stone, true));
+    if (this.gr.p.length) { const m = mk(this.gr, M.green, false); m.castShadow = false; g.add(m); }
+    return { group: g, radius, height: this.top, blocks: this.blocks, kind };
+  }
+}
+
+const wrapA = (a) => Math.abs(((a + Math.PI) % TAU + TAU) % TAU - Math.PI); // (an angle's distance from 0, 0..pi)
+
+/**
+ * A run of wall: from (x0, z0) along (dx, dz) for `len` m, `thick` m through, its height along it given by `hAt(t)`
+ * (t 0..1); openings: [{ t0, t1, y0, y1, arch }] (a window or a door; `arch`, its head arched, else a lintel stone).
+ * Laid in courses of the ruin's own height, the joints staggered.
+ */
+function wall(M, x0, z0, dx, dz, len, thick, hAt, openings = [], courseH = 0.5) {
+  const nx = -dz, nz = dx, ry = Math.atan2(-dz, dx);
+  const tallest = Math.max(...Array.from({ length: 41 }, (_, i) => hAt(i / 40)));
+  const inOpening = (a, b, y) => openings.some((o) => {
+    const oa = o.t0 * len, ob = o.t1 * len, r = (ob - oa) / 2, mid = (oa + ob) / 2;
+    if (b <= oa + 0.1 || a >= ob - 0.1 || y + courseH <= o.y0 + 0.05) return false;
+    if (y < o.y1) return true;
+    if (!o.arch) return false;
+    // (under the arch's curve: the stone's near edge inside the circle)
+    const ex = Math.max(0, Math.max(a, Math.min(b, mid)) === mid ? 0 : Math.min(Math.abs(a - mid), Math.abs(b - mid)));
+    return Math.hypot(ex, y - o.y1) < r;
+  });
+  for (let c = 0; c * courseH < tallest; c++) {
+    const y = c * courseH;
+    let s = c % 2 ? -M.r(0.3, 0.6) : 0; // (each course starts part a stone along: the joints do not line up)
+    while (s < len) {
+      const w = M.r(0.8, 1.7) * courseH / 0.55, a = Math.max(0, s), b = Math.min(len, s + w);
+      s += w;
+      if (b - a < 0.25) continue;
+      const top = hAt((a + b) / 2 / len);
+      if (y + courseH > top + 0.05) continue;
+      if (inOpening(a, b, y)) continue;
+      if (M.R() < 0.035 && y > 1) continue; // (a stone missing here and there)
+      const mx = x0 + dx * (a + b) / 2, mz = z0 + dz * (a + b) / 2, isTop = y + 2 * courseH > top;
+      M.stone(b - a, courseH, thick * M.r(0.92, 1.02), mx + nx * M.r(-0.04, 0.04), y, mz + nz * M.r(-0.04, 0.04), ry, isTop ? 1 : 0.15);
+    }
+  }
+  // the heads of the openings: wedge stones round an arch, or one long stone across
+  for (const o of openings) {
+    const r = (o.t1 - o.t0) * len * 0.5, tc = (o.t0 + o.t1) / 2, cx = x0 + dx * tc * len, cz = z0 + dz * tc * len;
+    if (!o.arch) { if (hAt(tc) > o.y1 + 0.6) M.stone(r * 2 + 0.7, 0.45, thick * 1.03, cx, o.y1, cz, ry, 0.4); continue; }
+    if (hAt(tc) < o.y1 + r + 0.3) continue; // (the wall above has fallen: no arch left)
+    const n = Math.max(5, Math.round(r * 5));
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI, rr = r + 0.18, px = cx + dx * Math.cos(a) * rr, py = o.y1 + Math.sin(a) * rr, pz = cz + dz * Math.cos(a) * rr;
+      const first = M.s.p.length / 3, last = M.stone((Math.PI * rr) / (n + 1) + 0.02, 0.4, thick * 1.03, px, py - 0.2, pz, ry, 0.3);
+      M.turn(first, last, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(nx, 0, nz), a - Math.PI / 2), new THREE.Vector3(px, py, pz));
+    }
+  }
+  // what stands in your way: circles along it
+  for (let t = 0.5; t < len; t += Math.max(0.8, thick)) if (hAt(t / len) > 0.6) M.block(x0 + dx * t, z0 + dz * t, Math.max(0.55, thick * 0.6));
+  return { nx, nz };
+}
+
+/** A round tower of radius `rad`, `hAt(a)` its height round it; slits for windows, a door facing `door`. */
+function roundTower(M, cx, cz, rad, hAt, door, thick = 0.85) {
+  const courseH = M.r(0.5, 0.7), n = Math.max(9, Math.round((TAU * rad) / M.r(1, 1.4))), slits = 2 + Math.floor(M.R() * 3), slitY = M.r(2.8, 4);
+  const tallest = Math.max(...Array.from({ length: 36 }, (_, i) => hAt((i / 36) * TAU)));
+  for (let c = 0; c * courseH < tallest; c++) {
+    const y = c * courseH, off = (c % 2) * 0.5;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + off) / n) * TAU, top = hAt(a);
+      if (y + courseH > top + 0.05) continue;
+      if (wrapA(a - door) < 0.75 / rad && y < 2.2) continue; // (the door)
+      if (y > slitY && y < slitY + 1.4 && Array.from({ length: slits }, (_, k) => door + Math.PI * 0.4 + (k / slits) * TAU * 0.8).some((sa) => wrapA(a - sa) < 0.5 / rad)) continue; // (slits)
+      if (y > 1 && M.R() < 0.03) continue;
+      M.stone((TAU * rad) / n + 0.05, courseH, thick, cx + Math.cos(a) * rad, y, cz + Math.sin(a) * rad, -a + Math.PI / 2, y + 2 * courseH > top ? 1 : 0.15);
+    }
+  }
+  // the door's lintel
+  if (hAt(door) > 2.8) M.stone(1.8, 0.45, thick * 1.05, cx + Math.cos(door) * rad, 2.2, cz + Math.sin(door) * rad, -door + Math.PI / 2, 0.4);
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; if (wrapA(a - door) > 0.5) M.block(cx + Math.cos(a) * rad, cz + Math.sin(a) * rad, 0.7); }
+  return tallest;
+}
+
+/** The ivy on a straight wall: a few curtains from its top, on the face looking along (nx, nz). */
+function ivyOn(M, x0, z0, dx, dz, len, hAt, nx, nz, n, thick) {
+  for (let i = 0; i < n; i++) {
+    const t = M.r(0.08, 0.92), h = hAt(t);
+    if (h < 1.5) continue;
+    M.ivy(x0 + dx * t * len + nx * thick / 2, h, z0 + dz * t * len + nz * thick / 2, nx, nz, dx, dz, h * M.r(0.5, 0.95), M.r(0.4, 0.8), Math.round(M.r(40, 80)));
+  }
+}
+
+/** A broken height along a wall (t 0..1 to metres): high in places, fallen to a stump in others, stepped as stones fall. */
+function brokenTop(M, H, low = 0.25, courseH = 0.5) {
+  const n = 3 + Math.floor(M.R() * 4), k = Array.from({ length: n + 1 }, () => low + (1 - low) * M.R() ** 0.8);
+  k[1 + Math.floor(M.R() * (n - 1))] = 1;
+  return (t) => { const f = t * n, i = Math.min(n - 1, Math.floor(f)), u = f - i, s = u * u * (3 - 2 * u); return Math.round((H * (k[i] + (k[i + 1] - k[i]) * s)) / courseH) * courseH; };
+}
+/** A gable end: the wall rising to a peak in its middle, its tip broken off, maybe a fall in one shoulder. */
+function gableTop(M, H, courseH = 0.5) {
+  const eaves = H * M.r(0.5, 0.65), tip = H * M.r(0.82, 1), bite = M.R() < 0.6 ? M.r(0.15, 0.85) : -1, bw = M.r(0.1, 0.2), bd = M.r(0.3, 0.6);
+  return (t) => { let h = eaves + (H - eaves) * (1 - Math.abs(t - 0.5) * 2); h = Math.min(h, tip); if (bite >= 0 && Math.abs(t - bite) < bw) h *= 1 - bd * (1 - Math.abs(t - bite) / bw); return Math.round(h / courseH) * courseH; };
+}
+
+// ───────────── the kinds ─────────────
+
+/** An arcade: one to three arches on pillars, round or pointed, whole or part fallen. */
+function arcade(M) {
+  const count = M.pick([1, 1, 2, 2, 3]), P = M.r(1, 1.5), span = Math.min(M.r(3, 4.8), (SPAN - P) / count - P), H = M.r(3.6, 5.4), pointed = M.R() < 0.35;
+  const step = span + P, x0 = -(count * step) / 2, courseH = M.r(0.45, 0.6);
+  // how far it stands: the pillars' heights, the whole of it on some, falling away toward one end on others
+  const fallSide = M.R() < 0.5 ? 0 : count, gone = M.R() < 0.3 ? 0 : M.r(0.3, 1.2);
+  const pillarH = Array.from({ length: count + 1 }, (_, i) => { const d = Math.abs(i - fallSide) / Math.max(1, count); return d < gone / Math.max(1, count) * 0.9 && gone > 0 ? H * M.r(0.3, 0.75) : H; });
+  for (let i = 0; i <= count; i++) {
+    const x = x0 + i * step, h = pillarH[i];
+    for (let y = 0, c = 0; y < h - 0.1; y += courseH, c++) {
+      // (each course two stones, laid crosswise course by course)
+      const m = y + courseH * 2 > h ? 1 : 0.2;
+      if (c % 2) { M.stone(P, courseH, P / 2, x, y, -P / 4, 0, m); M.stone(P, courseH, P / 2, x, y, P / 4, 0, m); }
+      else { M.stone(P / 2, courseH, P, x - P / 4, y, 0, 0, m); M.stone(P / 2, courseH, P, x + P / 4, y, 0, 0, m); }
+    }
+    M.stone(P * 1.3, 0.4, P * 1.3, x, -0.15, 0, 0, 0.6); // (its footing)
+    if (h >= H - 0.01) M.stone(P * 1.15, 0.3, P * 1.15, x, H - 0.05, 0, 0, 0.5); // (the impost the arch springs from)
+    M.block(x, 0, P * 0.75);
+    if (M.R() < 0.7) M.ivy(x + M.r(-0.3, 0.3), h, P / 2, 0, 1, 1, 0, h * M.r(0.5, 0.9), 0.35, 60);
+    if (M.R() < 0.4) M.ivy(x + M.r(-0.3, 0.3), h, -P / 2, 0, -1, 1, 0, h * M.r(0.4, 0.8), 0.35, 40);
+    M.tuft(x - P * 0.6, 0, P * 0.6, 0.42, 9); M.tuft(x + P * 0.5, 0, -P * 0.6, 0.42, 9);
+  }
+  // each arch: wedge stones round its curve, from the pillars still at full height; a stone with none under it has fallen
+  const ri = span / 2, n = Math.max(7, Math.round(span * 2.4));
+  // (a pointed arch: two arcs of radius R2, each centred d off toward the other side, meeting at a point over the middle)
+  const R2 = ri * M.r(1.35, 1.7), d = R2 - ri, thMax = Math.acos(d / R2);
+  const along = pointed ? 2 * R2 * thMax : Math.PI * ri, wedge = (along * (ri + P / 2)) / ri / (n + 1) - 0.03;
+  const curve = (t) => {
+    if (!pointed) { const a = t * Math.PI; return [Math.cos(a) * ri, Math.sin(a) * ri, a]; }
+    const th = (t < 0.5 ? t : 1 - t) * 2 * thMax;
+    return t < 0.5 ? [-d + R2 * Math.cos(th), R2 * Math.sin(th), th] : [d - R2 * Math.cos(th), R2 * Math.sin(th), Math.PI - th];
+  };
+  for (let i = 0; i < count; i++) {
+    const cx = x0 + i * step + step / 2, left = pillarH[i] >= H - 0.01, right = pillarH[i + 1] >= H - 0.01;
+    if (!left && !right) continue;
+    const stones = [];
+    for (let k = 0; k <= n; k++) { const [x, y, ang] = curve((k + 0.5) / (n + 1)); stones.push([cx + x, H + 0.25 + y, ang]); }
+    if (!left) stones.reverse(); // (its stones counted from a pillar still standing)
+    else if (right && M.R() < 0.5) stones.reverse();
+    const keep = left && right && M.R() < 0.75 ? stones.length : Math.floor(stones.length * M.r(0.3, 0.7));
+    for (const [x, y, ang] of stones.slice(0, keep)) M.stone(wedge, P * 0.9, P * 0.95, x, y, 0, 0, 0.8, 0, ang - Math.PI / 2);
+  }
+  M.rubble(x0 + fallSide * step, 0, 0.5, 4, 6 + count * 4, 0.6);
+  M.rubble(0, 0, 1, count * step / 2 + 3, 4 + count * 2, 0.5);
+  M.tufts(6 + count * 3, x0 - 1, -x0 + 1, -2, 2);
+  return M.build(count * step / 2 + 5, 'arcade');
+}
+
+/** A colonnade: fluted columns in one row or two on a broken floor, lintels across those still standing, fallen drums. */
+function colonnade(M) {
+  const rows = M.R() < 0.4 ? 2 : 1, gap = M.r(2.6, 3.4), n = Math.min(3 + Math.floor(M.R() * 5), Math.floor((SPAN - 1.5) / gap)), H = M.r(4.2, 6), dr = M.r(0.4, 0.55), fall = M.r(0.25, 0.6);
+  const L = n * gap + 1.5, Wd = rows === 2 ? gap * 1.6 + 3 : 5, flutes = M.pick([8, 10, 12]);
+  // the floor: slabs, some cracked, tipped or gone, grass in the cracks; a step round its edge
+  const slab = M.r(1.2, 1.7);
+  for (let x = -L / 2; x < L / 2 - 0.4; x += slab) for (let z = -Wd / 2; z < Wd / 2 - 0.4; z += slab) {
+    if (M.R() < 0.16) { M.tuft(x + slab / 2, 0.05, z + slab / 2, 0.32, 9); continue; }
+    M.stone(slab, 0.35, slab, x + slab / 2, 0, z + slab / 2, M.r(-0.03, 0.03), 0.4, M.r(-0.04, 0.04), M.r(-0.04, 0.04));
+    if (M.R() < 0.3) M.tuft(x + M.r(0, slab), 0.33, z + (M.R() < 0.5 ? 0 : slab), 0.25, 5);
+  }
+  const standing = [];
+  const rowZ = rows === 2 ? [-gap * 0.8, gap * 0.8] : [0];
+  rowZ.forEach((z, ri) => {
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * gap, broken = M.R() < fall, h = broken ? H * M.r(0.2, 0.7) : H;
+      if (broken && M.R() < 0.25) { M.stone(1.3, 0.35, 1.3, x, 0.35, z, 0, 0.9); continue; } // (gone, but for its base)
+      M.stone(1.3, 0.35, 1.3, x, 0.35, z, 0, 0.5); // (its base)
+      // the shaft: drums, fluted, each a little out of line
+      let y = 0.7;
+      while (y < h - 0.1) {
+        const dh = Math.min(M.r(0.8, 1.2), h - y), geo = new THREE.CylinderGeometry(dr * 0.97, dr, dh - 0.03, flutes * 2, 1).toNonIndexed(), p = geo.attributes.position;
+        for (let k = 0; k < p.count; k++) { const px = p.getX(k), pz = p.getZ(k), f = 1 - 0.08 * (0.5 + 0.5 * Math.cos(Math.atan2(pz, px) * flutes)); if (Math.hypot(px, pz) > 0.01) { p.setX(k, px * f); p.setZ(k, pz * f); } }
+        geo.computeVertexNormals();
+        M.geo(geo, x + M.r(-0.03, 0.03), y + dh / 2, z + M.r(-0.03, 0.03), y + dh + 0.5 > h ? 0.9 : 0.1, TAU * dr);
+        y += dh;
+      }
+      if (!broken) { M.stone(0.95, 0.22, 0.95, x, h - 0.2, z, 0, 0.3); M.stone(1.25, 0.3, 1.25, x, h, z, 0, 0.8); standing.push([ri, i]); } // (its capital)
+      else if (M.R() < 0.75) { const a = M.r(-0.6, 0.6), sx = M.R() < 0.5 ? 1 : -1; for (let k = 0; k < 2 + Math.floor(M.R() * 2); k++) M.geo(new THREE.CylinderGeometry(dr, dr, 0.95, flutes * 2).rotateZ(Math.PI / 2).rotateY(a).toNonIndexed(), x + sx * (1.4 + k * 1.0 * Math.cos(a)), M.ground(x + sx * (1.4 + k * Math.cos(a)), z + (rows === 2 ? 0 : 2) - k * Math.sin(a)) + dr - 0.15, z + (rows === 2 ? 0 : 2) - k * 1.0 * Math.sin(a), 0.9, TAU * dr); }
+      M.block(x, z, dr + 0.25);
+      if (M.R() < 0.45) M.ivy(x, h, z + dr, 0, 1, 1, 0, h * M.r(0.5, 0.85), 0.25, 40);
+    }
+  });
+  // lintels across neighbours still standing in a row
+  const has = (ri, i) => standing.some(([a, b]) => a === ri && b === i);
+  rowZ.forEach((z, ri) => { for (let i = 0; i + 1 < n; i++) if (has(ri, i) && has(ri, i + 1) && M.R() < 0.7) M.stone(gap + 0.9, 0.6, 1.1, ((i + 0.5) - (n - 1) / 2) * gap, H + 0.3, z, 0, 1); });
+  M.rubble(0, 0, Math.max(L, Wd) / 2, Math.max(L, Wd) / 2 + 3, 10, 0.55);
+  M.tufts(10, -L / 2 - 1, L / 2 + 1, -Wd / 2 - 1, Wd / 2 + 1, 0.4);
+  return M.build(Math.hypot(L, Wd) / 2 + 3, 'colonnade');
+}
+
+/** Openings along a wall of length `len`: arched windows high up and maybe a door, spaced so they do not meet. */
+function openingsFor(M, len, H) {
+  const out = [], winW = M.r(0.9, 1.5), winY = M.r(2.6, 3.4), winH = M.r(1, 1.6), arch = M.R() < 0.75, wins = Math.max(0, Math.min(Math.floor((len - 2) / 3), Math.floor(M.r(0, 3.99))));
+  for (let i = 0; i < wins; i++) { const c = (i + 0.5 + M.r(-0.15, 0.15)) / wins; out.push({ t0: c - winW / 2 / len, t1: c + winW / 2 / len, y0: winY, y1: winY + winH, arch }); }
+  if (M.R() < 0.65) { // (a door below, between the windows)
+    const dw = M.r(1.2, 1.8), c = wins ? (Math.floor(M.R() * (wins + 1)) / wins) * 0.8 + 0.1 : M.r(0.3, 0.7);
+    if (!out.some((o) => Math.abs((o.t0 + o.t1) / 2 - c) * len < 0.2)) out.push({ t0: c - dw / 2 / len, t1: c + dw / 2 / len, y0: 0, y1: M.r(1.9, 2.4), arch: M.R() < 0.6 });
+  }
+  return out.filter((o) => o.t0 > 0.04 && o.t1 < 0.96 && o.y1 < H - 0.5);
+}
+
+/** A broken wall: windows and a door, its top fallen away in steps or a gable end; maybe a corner of the room it was. */
+function ruinWall(M) {
+  const len = M.r(8, 13), H = M.r(5, 8), thick = M.r(0.8, 1.2), courseH = M.r(0.5, 0.72), x0 = -len / 2;
+  const hAt = M.R() < 0.3 ? gableTop(M, H, courseH) : brokenTop(M, H, 0.25, courseH);
+  const { nx, nz } = wall(M, x0, 0, 1, 0, len, thick, hAt, openingsFor(M, len, H), courseH);
+  ivyOn(M, x0, 0, 1, 0, len, hAt, nx, nz, 1 + Math.floor(M.R() * 4), thick); ivyOn(M, x0, 0, 1, 0, len, hAt, -nx, -nz, Math.floor(M.R() * 3), thick);
+  // stubs of the side walls, as of a room once: at one end, both or none, going back one way
+  const back = M.R() < 0.5 ? 1 : -1, ends = M.pick([[0], [1], [0, 1], []]);
+  for (const e of ends) {
+    const sl = M.r(2.5, 4.5), side = brokenTop(M, H * M.r(0.4, 0.8), 0.15, courseH), sx = e ? -x0 - thick / 2 : x0 + thick / 2;
+    wall(M, sx, back * thick / 2, 0, back, sl, thick, (t) => Math.min(side(t), hAt(e ? 0.98 : 0.02)) * (1 - 0.5 * t), [], courseH);
+  }
+  M.tufts(12, x0, -x0, -1.4, 1.4);
+  M.rubble(0, back * 2, 1, len / 2 + 2, 14 + Math.floor(M.R() * 10), 0.6);
+  return M.build(len / 2 + 4, 'wall');
+}
+
+/** A tower, round or square, its top fallen away on one side: slits, a door, rubble where its top came down. */
+function ruinTower(M) {
+  const square = M.R() < 0.35, rad = M.r(2.2, 3.3), H = M.r(8, 13), fall = M.R() * TAU, low = M.r(0.25, 0.55), sharp = M.r(0.5, 1.4), door = fall + Math.PI + M.r(-1, 1);
+  const hAt = (a) => Math.round((H * (low + (1 - low) * (wrapA(a - fall) / Math.PI) ** sharp)) / 0.5) * 0.5;
+  let crown = 0;
+  if (square) {
+    const S = rad * 1.8, thick = 1, courseH = M.r(0.5, 0.7);
+    // (four walls, each its height from where it faces the fall; the door in the side away from it)
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * TAU, dx = -Math.sin(a), dz = Math.cos(a), ox = Math.cos(a) * S / 2 - dx * S / 2, oz = Math.sin(a) * S / 2 - dz * S / 2;
+      const hh = (t) => hAt(Math.atan2(oz + dz * t * S, ox + dx * t * S));
+      const facing = wrapA(a - door) < Math.PI / 4;
+      const op = facing ? [{ t0: 0.38, t1: 0.62, y0: 0, y1: 2.3, arch: M.R() < 0.6 }] : [{ t0: 0.44, t1: 0.56, y0: M.r(3, 4.5), y1: M.r(5, 6), arch: false }];
+      const { nx, nz } = wall(M, ox, oz, dx, dz, S, thick, hh, op, courseH);
+      if (!facing && M.R() < 0.6) ivyOn(M, ox, oz, dx, dz, S, hh, -nx, -nz, 2, thick);
+      crown = Math.max(crown, hh(0.5));
+    }
+  } else {
+    crown = roundTower(M, 0, 0, rad, hAt, door);
+    for (let i = 0; i < 2 + Math.floor(M.R() * 4); i++) { const a = fall + Math.PI + M.r(-1.8, 1.8), h = hAt(a); M.ivy(Math.cos(a) * (rad + 0.45), h, Math.sin(a) * (rad + 0.45), Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), h * M.r(0.5, 0.9), 0.5, 70); }
+  }
+  M.rubble(Math.cos(fall) * (rad + 2.5), Math.sin(fall) * (rad + 2.5), 0, 3.5, 14 + Math.floor(M.R() * 10), 0.65); // (where its top came down)
+  for (let i = 0; i < 10; i++) { const a = M.R() * TAU; M.tuft(Math.cos(a) * (rad + 0.8), 0, Math.sin(a) * (rad + 0.8), 0.45, 8); }
+  void crown;
+  return M.build(rad + 7, 'tower');
+}
+
+/** A keep: a broken wall with its windows, a round tower at one end or both. */
+function ruinKeep(M) {
+  // (wall and towers together at most SPAN m end to end, centred, so the path round the place passes clear of it)
+  const both = M.R() < 0.3, ends = both ? [-1, 1] : [M.R() < 0.5 ? -1 : 1], rads = ends.map(() => (both ? M.r(2.1, 2.6) : M.r(2.3, 3.1)));
+  const out = rads.map((r) => r * 1.6), len = Math.min(M.r(8, 12), SPAN - out.reduce((a, q) => a + q, 0)), H = M.r(5.5, 7.5), thick = M.r(0.95, 1.2), courseH = M.r(0.5, 0.7);
+  const left = ends.includes(-1) ? out[0] : 0, right = ends.includes(1) ? out[out.length - 1] : 0, x0 = -(left + len + right) / 2 + left;
+  const hAt = brokenTop(M, H, 0.3, courseH);
+  const { nx, nz } = wall(M, x0, 0, 1, 0, len, thick, (t) => ((left && t < 0.06) || (right && t > 0.94) ? H : hAt(t)), openingsFor(M, len, H), courseH);
+  ivyOn(M, x0, 0, 1, 0, len, hAt, nx, nz, 1 + Math.floor(M.R() * 3), thick); ivyOn(M, x0, 0, 1, 0, len, hAt, -nx, -nz, Math.floor(M.R() * 3), thick);
+  ends.forEach((end, k) => {
+    const rad = rads[k], TH = H * M.r(1.3, 1.8), fall = M.R() * TAU, low = M.r(0.4, 0.7), cx = end < 0 ? x0 - rad * 0.6 : x0 + len + rad * 0.6;
+    roundTower(M, cx, 0, rad, (a) => Math.round((TH * (low + (1 - low) * wrapA(a - fall) / Math.PI)) / 0.5) * 0.5, end > 0 ? 0 : Math.PI);
+    for (let i = 0; i < 1 + Math.floor(M.R() * 3); i++) { const a = M.r(-1.4, 1.4) + (end > 0 ? 0 : Math.PI), h = TH * low; M.ivy(cx + Math.cos(a) * (rad + 0.45), h, Math.sin(a) * (rad + 0.45), Math.cos(a), Math.sin(a), -Math.sin(a), Math.cos(a), h * 0.85, 0.5, 70); }
+    M.rubble(cx + Math.cos(fall) * (rad + 1.5), Math.sin(fall) * (rad + 1.5), 0, 2.5, 10, 0.6);
+  });
+  M.tufts(12, -SPAN / 2, SPAN / 2, -1.5, 1.5);
+  M.rubble(0, 0, 1.4, SPAN / 2 + 1, 12, 0.65);
+  return M.build(SPAN / 2 + 4, 'keep');
+}
+
+const MAKERS = { arcade, colonnade, wall: ruinWall, tower: ruinTower, keep: ruinKeep };
+// (how often each kind: the plains have every kind; the desert's sandstone ruins are temples and their walls, few towers)
+const ODDS = { plains: [['arcade', 3], ['colonnade', 2], ['wall', 3], ['tower', 2], ['keep', 2]], desert: [['arcade', 3], ['colonnade', 4], ['wall', 3], ['tower', 1]] };
+
+/** The ruin for a site's number `variant` (any whole number), in sandstone if `sandy`: its kind and every stone from it. */
+export function ruinFor(variant, sandy = false, { kind = null, ground = null } = {}) {
+  const seed = (Math.imul(variant + 1, 2654435761) ^ (sandy ? 0x5a17 : 0x3e1)) >>> 0, R = mulberry32(seed);
+  if (!kind) { const odds = ODDS[sandy ? 'desert' : 'plains'], sum = odds.reduce((a, [, w]) => a + w, 0); let x = R() * sum; kind = odds.find(([, w]) => (x -= w) < 0)[0]; }
+  return MAKERS[kind](new Mason(seed ^ 0x9e37, sandy, ground));
+}
+export const RUIN_KINDS = Object.keys(MAKERS);

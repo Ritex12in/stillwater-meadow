@@ -2102,7 +2102,7 @@ export const trailPoint = (s, t) => {
   const u = c[hi] > c[lo] ? (want - c[lo]) / (c[hi] - c[lo]) : 0;
   return { x: s.px[lo] + (s.px[hi] - s.px[lo]) * u, z: s.pz[lo] + (s.pz[hi] - s.pz[lo]) * u };
 };
-/** For signposts: the trails leaving places near a spot, each with the place at its far end. */
+/** The trails leaving places near a spot, each with the place at its far end (and where a signpost stood, 6 m out: the owner had them taken away, 2026-12-05). */
 export function trailEndsNear(x, z, r) {
   const out = [];
   for (const s of trailsNear(x, z, r)) for (const [from, to, dir] of [[s.a, s.b, 1], [s.b, s.a, -1]]) {

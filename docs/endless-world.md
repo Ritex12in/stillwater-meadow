@@ -2591,3 +2591,28 @@ its best for good cards, with a cheaper form (or none) in the Low settings.
   are left out there; chosen by hand, they are drawn. So the tests, on Auto, no longer draw the meadow's plants: a fault
   in their shader would not show in them. (The camp test broke at ea92689 unseen, as tests were run by name: a full run
   is due before the next merge.)
+
+### 6. Life: a herd of deer, butterflies, a better deer at the lake
+
+(the owner: "life, but existing one are not detailed": the old deer was boxes, the old butterflies two flat squares)
+
+- **A deer made in code** (characters/deer.js `makeDeer`, `poseDeer`): a stag, a doe or a fawn. A body deep at the
+  chest, tucked at the belly, round at the haunch, the coat painted in code (darker along the back, cream beneath, a white
+  rump; dappled for a fawn, or a doe in a grove); a neck that is cream at the throat; a head that narrows to a
+  dark nose, with big dark eyes, a pale eye ring and great cupped ears; a stag's antlers with tines; jointed legs (the
+  hind leg's hock bends back) on dark hooves. Poses: grazing (the neck steeply down, the muzzle in the grass, now and
+  then an ear flicks or the tail), alert (head up and level, ears forward, turned to you), a four-beat walk, and the
+  bound (all four together, the white tail up). The lake's own deer (features/wildlife.js) is now this doe.
+- **A herd in the meadows** (features/herd.js): a stag, two does and a fawn by its mother, 50 to 95 m off, ahead of you
+  or to the side, where the meadow meets the trees (not near home, on a trail, water, a grove, the desert, volcanic
+  country, a swamp or snow). They graze and step on to fresh grass, keeping together; the stag looks up most. Within
+  34 m they stand and watch you; within 17 m (28 m if you run or skate) they all bound away, a snort, and are found
+  again somewhere else a minute later. Hidden at night. 2 on Low, 3 on Medium, 4 above.
+- **Butterflies made in code** (world/butterflies.js): seven kinds, each wing painted in code (a monarch's orange with
+  black veins and white-dotted edges, a cabbage white, a common blue, a brimstone, a peacock's eyes, a small
+  tortoiseshell, an orange tip), fore and hind wings shaped, a body with a furred thorax and clubbed antennae; a little
+  light of their own, so a tilted white stays white. They flutter in fits, glide now and then, wander, and settle on the
+  grass a while opening and closing their wings. Out by day in fair weather, as before. 8 on Low, 14 on Medium, 20 on
+  High, 24 on Ultra, round you as you go.
+- Birds: the flock overhead stays as it was, for now.
+- Tool: life-view (WHAT=herd, fly with TOP=1 from above, lake).

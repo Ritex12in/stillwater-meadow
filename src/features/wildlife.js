@@ -18,6 +18,7 @@ import { treeSpots } from '../world/vegetation.js';
 import { spawnRipple } from '../world/effects.js';
 import { lifeLake, lifeOf } from '../world/lakelife.js';
 import { hoot, croak, kraak, snort, plop } from './voices.js';
+import { makeDeer, poseDeer } from '../characters/deer.js';
 import { biomesAt } from '../core/biome.js';
 
 const frozen = () => lakeIce(world.lifeLake || HOME) > 0.5; // (the lake the creatures are at)
@@ -132,36 +133,11 @@ export function initWildlife() {
     }
   };
   findDeerSpots(HOME);
+  // (made in code, characters/deer.js: the owner, "life, but existing one are not detailed"; a doe, dappled in a grove)
   const deer = (() => {
-    const g = new THREE.Group();
-    const coat = std('#9a6a3e'), light = std('#e9dcc6'), dark = std('#3a2a1c');
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 1.05), coat); body.position.y = 0.95;
-    const belly = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.8), light); belly.position.y = 0.72;
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.06), light); tail.position.set(0, 1.08, -0.54);
-    const neck = new THREE.Group(); neck.position.set(0, 1.1, 0.42);
-    const nk = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.5, 0.2).translate(0, 0.25, 0), coat);
-    nk.rotation.x = 0.35; neck.add(nk);
-    const head = new THREE.Group(); head.position.set(0, 0.5, 0.17); neck.add(head);
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.04), dark); nose.position.set(0, -0.02, 0.25);
-    head.add(new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.17, 0.32).translate(0, 0, 0.08), coat), nose);
-    [-1, 1].forEach((s) => {
-      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.08), coat); ear.position.set(s * 0.1, 0.12, -0.02); ear.rotation.z = s * 0.5; head.add(ear);
-      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.28, 4), std('#c9b48a')); ant.position.set(s * 0.06, 0.2, -0.02); ant.rotation.z = s * 0.35; head.add(ant);
-    });
-    const legs = [[-0.14, 0.38], [0.14, 0.38], [-0.14, -0.38], [0.14, -0.38]].map(([x, z]) => {
-      const p = new THREE.Group(); p.position.set(x, 0.78, z);
-      p.add(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.78, 0.07).translate(0, -0.39, 0), coat));
-      g.add(p); return p;
-    });
-    g.add(body, belly, tail, neck);
-    // a spotted coat (in a blossom grove: after the owner's picture): pale flecks along the back and flanks
-    const spots = new THREE.Group(), fleck = new THREE.BoxGeometry(0.012, 0.05, 0.05);
-    for (let i = 0; i < 22; i++) { const s = i % 2 ? 1 : -1, row = i % 3; const f = new THREE.Mesh(fleck, light); f.position.set(s * 0.213, 1.12 - row * 0.1 + ((i * 7) % 5) * 0.012, -0.44 + (i / 22) * 0.88 + ((i * 3) % 4) * 0.02); spots.add(f); }
-    for (let i = 0; i < 7; i++) { const f = new THREE.Mesh(fleck, light); f.rotation.z = Math.PI / 2; f.position.set(((i * 5) % 3 - 1) * 0.1, 1.178, -0.4 + i * 0.13); spots.add(f); }
-    spots.visible = false; g.add(spots);
-    enableShadows(g);
-    scene.add(g);
-    return { g, neck, legs, spots, state: 'graze', x: 0, z: 0, heading: 0, t: 0, away: 0, phase: 0, look: 0 };
+    const d = makeDeer({ kind: 'doe' });
+    scene.add(d.g);
+    return Object.assign(d, { state: 'graze', x: 0, z: 0, heading: 0, t: 0, away: 0, phase: 0, look: 0 });
   })();
   const placeDeer = (r = rnd) => {
     if (!deerSpots.length) { deer.g.visible = false; return; }
@@ -381,8 +357,7 @@ export function initWildlife() {
       if (dp < 16) { d.state = 'flee'; d.t = 4; d.heading = Math.atan2(d.x - player.x, d.z - player.z); snort(d.x, d.z); }
       d.t += dt;
       d.look = damp(d.look, Math.sin(d.t * 0.35) > -0.3 ? 1 : 0, 2, dt);
-      d.neck.rotation.x = lerp(-0.2, 1.25, d.look);
-      d.legs.forEach((l) => { l.rotation.x = 0; });
+      poseDeer(d, 'graze', d.t, dt, 1 - d.look); // (look: 1 head down in the grass, 0 up)
       d.g.position.set(d.x, heightAt(d.x, d.z), d.z);
     } else {
       d.t -= dt;
@@ -390,9 +365,8 @@ export function initWildlife() {
       if (!walkable(nx, nz)) { d.heading += 0.8; nx = d.x; nz = d.z; }
       d.x = nx; d.z = nz;
       d.phase += dt * 11;
-      d.g.position.set(d.x, heightAt(d.x, d.z) + Math.abs(Math.sin(d.phase)) * 0.35, d.z);
-      d.neck.rotation.x = -0.35;
-      d.legs.forEach((l, i) => { l.rotation.x = (i < 2 ? -1 : 1) * Math.sin(d.phase) * 0.7; });
+      d.g.position.set(d.x, heightAt(d.x, d.z), d.z);
+      poseDeer(d, 'bound', d.phase, dt, 1);
       if (d.t <= 0) { d.state = 'gone'; d.away = 45; d.g.visible = false; }
     }
     d.g.rotation.y = d.heading;

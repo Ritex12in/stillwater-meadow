@@ -211,10 +211,14 @@ const resize = () => {
   resizers.forEach((fn) => fn(h));
 };
 initPost(renderer, scene, camera);
+// (no graphics card, the picture drawn by the processor (SwiftShader, llvmpipe, Microsoft's basic renderer): seconds a
+// frame at the least. On Auto the meadow's own flowers and herbs are left out there, a third of such a frame; chosen
+// by hand, they are drawn)
+const SOFTWARE = (() => { try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) { return false; } })();
 initQuality(renderer, resize, store.settings.quality || 'auto', store.settings.gfx || null);
 onQualityChange((o) => {
   grassU.density.value = o.grass;
-  setMeadowReach(o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings)
+  setMeadowReach(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings; none drawn by the processor, below)
   plantU.flowers.value = o.flowers ? 1 : 0;
   setCherryPetals(o.grass >= 1 ? (o.view >= 2 ? 40 : 28) : o.grass >= 0.65 ? 18 : 10); // (petals falling from the wild cherries, a tree's at once)
   farForest.forEach((m) => { m.visible = o.forest; });

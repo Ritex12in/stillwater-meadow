@@ -240,3 +240,30 @@ test('the shrine stands at the shrine site nearest you: level ground the land ke
   expect(again.stands, 'and the shrine is at the one nearest where you are').toBe(again.sites[0].id);
   noErrors(errors);
 });
+
+test('ruins stand on their ground: no stone, tuft or leaf of 300 ruins hangs in the air', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=summer', '#12');
+  const r = await page.evaluate(async () => {
+    const url = (name) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(name));
+    const [SH, RU] = await Promise.all([import(url('/src/core/shape.js')), import(url('/src/world/ruins.js'))]);
+    // the ruin sites near home, each ruin made on one of them (turned as world/landmarks.js turns it), plain and sandstone
+    const sites = SH.sitesNear(window.__meadow.home.x, window.__meadow.home.z, 8000, 'ruin');
+    const bad = [], kinds = {};
+    let unheld = 0, stones = 0; // (what the laying rules themselves left with nothing under it: the last pass takes it away)
+    for (let v = 0; v < 300; v++) {
+      const s = sites[v % sites.length], cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05;
+      const m = RU.ruinFor(v, v % 3 === 2, { check: true, ground: (lx, lz) => SH.groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0 });
+      kinds[m.kind] = (kinds[m.kind] || 0) + 1;
+      const f = m.floating;
+      if (f.stones || f.tufts || f.leaves) bad.push({ v, kind: m.kind, ...f });
+      unheld += m.unheld.stones; stones += m.dropped.of;
+      m.group.traverse((o) => o.geometry && o.geometry.dispose());
+    }
+    return { sites: sites.length, kinds, bad: bad.slice(0, 8), nBad: bad.length, unheldShare: unheld / stones };
+  });
+  expect(r.sites, 'ruin sites near home').toBeGreaterThan(2);
+  expect(Object.keys(r.kinds).length, 'every kind of ruin made').toBe(5);
+  expect(r.bad, `${r.nBad} ruins with parts in the air`).toEqual([]);
+  expect(r.unheldShare, 'the rules that lay the stones leave almost none on air').toBeLessThan(0.01);
+  noErrors(errors);
+});

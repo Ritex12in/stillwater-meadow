@@ -145,6 +145,19 @@ trail ring stays at 8.5 m, so the paths don't move.
 
 1. Fix today's arch bug, and add the floating check and test against today's ruins (small, at
    once).
+   **Done, 2026-12-05.**
+   - The arch: its stones are counted from the right-hand pillar, where the curve starts. A broken
+     arch keeps only its springers.
+   - Stones that met a window or door are cut to its edge, not dropped. Dropping them had left whole
+     courses missing beside windows, with the wall above on air.
+   - An opening whose head has fallen is open to the top (a breach).
+   - Door and window heads sit on course lines, a lintel filling its course.
+   - Floor slabs tipped a little still reach into the ground.
+   - A last support pass (`settle()` in `world/ruins.js`) drops any stone nothing holds up, and the
+     ivy and grass on nothing.
+   - The test "ruins stand on their ground" makes 300 ruins on real sites. It finds none floating,
+     and the laying rules leave under 1% of stones unheld. It fails with the support pass off.
+     `tools/ruin-view.mjs PAINT=1` shows the unheld parts red.
 2. Blueprint and masonry: two-faced walls with a core, quoins, jambs. Two types, tower house and
    chapel, each assembled from parts and in the styles above.
 3. Decay, the support pass, fallen stones, burial.

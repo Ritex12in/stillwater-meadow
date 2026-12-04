@@ -2516,3 +2516,19 @@ its best for good cards, with a cheaper form (or none) in the Low settings.
   so the distant hills fade to blue in the morning too.
 - Tried and left: a stronger sun against less light from the sky, for more light and shade; it hardly changed the
   meadow, whose flatness is the ground's own (step 2).
+
+### 2. The meadow: flowers and herbs everywhere the grass grows; grass in patches, gold and green
+
+- **The meadow's plants** (world/grassfield.js `setMeadowReach`, KINDS): daisies, buttercups, spikes of lupin purple and
+  pink, broad-leaved weeds lying low, and long grass gone to seed, made in code and placed on the GPU as the grass is:
+  each kind a field of copies on a grid round you, kept in that kind's drifts (a smooth noise of its own, and a few
+  strays), and where the country suits it (buttercups and seed heads more on the dry heath, spikes fewer), none where it
+  is cold enough for snow, and of the flowers only as many as are out where you are (the bloom of the place: the year does
+  not turn, a place keeps its season). They reach 16 m on Low, 26 m on Medium, 40 m on High and 52 m on Ultra (with the far
+  view); the Wildflowers setting hides the flowers among them (and Low now has it on).
+- **Grass in patches that flow into each other** (world/grassfield.js): it was varied by squares of a hash (7 m and 3 m),
+  which showed as rows; now by smooth noise, deep green and taller where it is lush, warm yellow-green and shorter where
+  it is sunlit, and here and there a stand of long grass (where the seed heads grow).
+- **Golden stretches and deep green ones** (world/terrain.js `meadowWarm`, and the grass's tufts over it, by the same noise):
+  broad patches some 50 m across, and the painted greens a little softer. Counted by hue, the picture had 3% gold (the
+  owner's repainting 33%); now about 11%: the meadow's own colour is kept, warmed.

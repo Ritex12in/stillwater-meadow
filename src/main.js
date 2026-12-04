@@ -41,7 +41,7 @@ import { updateCamera, camTarget } from './systems/camera.js';
 import { cur, sunDir, moonDir, lightDir, solar, timeCtl, advanceTime, periodName, formatHour, goLive, setManual, wrap24 } from './systems/time.js';
 import { wx, WX_LABEL, buildWeather, updateWeather, updatePrecip, weatherModify, cycleWeather, onRainStopped, restoreWeather, resizeWeather } from './systems/weather.js';
 import { quality, initQuality, tickQuality, onQualityChange, loadingStarted, loadingFinished } from './systems/quality.js';
-import { grassU, updateGrassMap, resetGrassMap } from './world/grassfield.js';
+import { grassU, updateGrassMap, resetGrassMap, plantU, setMeadowReach } from './world/grassfield.js';
 import { farForest } from './world/farforest.js';
 import { updateWilds, settleWilds, wildStats, growSquare, growRocks, growSmall, growPicks, picksNear, growBiome } from './world/wilds.js';
 import { buildBiomeThings } from './world/biomethings.js';
@@ -212,6 +212,8 @@ initPost(renderer, scene, camera);
 initQuality(renderer, resize, store.settings.quality || 'auto', store.settings.gfx || null);
 onQualityChange((o) => {
   grassU.density.value = o.grass;
+  setMeadowReach(o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings)
+  plantU.flowers.value = o.flowers ? 1 : 0;
   farForest.forEach((m) => { m.visible = o.forest; });
   TREE_REACH.value = o.forest && farForest.length ? MODEL_FAR : Infinity; // (no cards to take over: keep the tree models at any distance)
   world.wildAllowed = o.flowers; world.wildOn = null; // re-applied with the season below
@@ -287,6 +289,7 @@ function applySky() {
   neonU.value = (1 - smooth(-10, -2, solar.sunElev)) * (1 - wx.fog * 0.4) * (1 - wx.snow * 0.85); // the flowers glow neon once the sun is well down (dimmed under snow)
   groundU.haze.value = 0.62 + 0.38 * clamp(Math.max(wx.fog, wx.rain * 0.5, wx.snow * 0.5), 0, 1); // far hills show through the haze, unless the weather hides them
   groundU.bloom.value = seasonState.flowerFrac ?? 1;
+  plantU.bloom.value = seasonState.flowerFrac ?? 1;
   const wildOn = seasonState.flowerFrac > 0.05 && world.wildAllowed !== false; // the wildflowers die back under the snow (or are switched off)
   if (world.wild && world.wildOn !== wildOn) { world.wildOn = wildOn; world.wild.forEach((h) => { h.visible = wildOn; }); }
   groundU.autumn.value += ((seasonState.leavesHere === 'autumn' ? 1 : 0) - groundU.autumn.value) * 0.02; // leaves gather and melt away slowly

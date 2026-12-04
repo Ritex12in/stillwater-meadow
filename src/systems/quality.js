@@ -20,7 +20,7 @@ export const OPTIONS = {
   view: { label: 'View distance', choices: { near: ['Near', 0], medium: ['Medium', 1], far: ['Far', 2] } }, // how far the land is drawn (about 0.7, 1.4 or 2.3 km)
 };
 export const PRESETS = {
-  low: { label: 'Low', resolution: 'low', shadows: 'low', clouds: 'painted', effects: 'off', grass: 'low', flowers: 'off', forest: 'on', view: 'near' },
+  low: { label: 'Low', resolution: 'low', shadows: 'low', clouds: 'painted', effects: 'off', grass: 'low', flowers: 'on', forest: 'on', view: 'near' },
   medium: { label: 'Medium', resolution: 'medium', shadows: 'medium', clouds: 'painted', effects: 'off', grass: 'medium', flowers: 'on', forest: 'on', view: 'medium' },
   high: { label: 'High', resolution: 'high', shadows: 'high', clouds: 'volume', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'medium' },
   ultra: { label: 'Ultra', resolution: 'ultra', shadows: 'ultra', clouds: 'fine', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'far' },

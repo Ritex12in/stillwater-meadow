@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { lerp } from '../core/math.js';
 
-import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, neonAtNight, blossomGlow } from '../core/materials.js';
+import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, neonAtNight, blossomGlow, neonU } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
 import { variantAt } from './detail.js';
 import { world } from '../core/state.js';
@@ -141,15 +141,16 @@ function crownShade(mat, lo, hi) {
   const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
+    sh.uniforms.uCrownNight = neonU;
     sh.vertexShader = 'varying float vCrownH;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vCrownH = clamp((position.y - ${lo.toFixed(2)}) / ${(hi - lo).toFixed(2)}, 0.0, 1.0);`);
-    sh.fragmentShader = 'varying float vCrownH;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'varying float vCrownH;\nuniform float uCrownNight;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= mix(vec3(0.86, 0.74, 0.8), vec3(1.0), smoothstep(0.0, 0.8, vCrownH));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3333))), 0.42) * 0.72;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3333))), 0.42 * (1.0 - uCrownNight)) * 0.72; // (softer by day; at night the glow, core/materials.js blossomGlow, keeps the owner's pink)
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))) * vec3(1.0, 0.95, 0.97), 0.22 * smoothstep(0.55, 1.0, vCrownH));`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += diffuseColor.rgb * 0.12; // (a little light of its own, as the great cherries have: the side away from the sun, on the sky's light alone, was a muddy mauve-brown)`).replace('#include <fog_fragment>', `{
+      totalEmissiveRadiance += diffuseColor.rgb * 0.12 * (1.0 - uCrownNight); // (a little light of its own, as the great cherries have: the side away from the sun, on the sky's light alone, was a muddy mauve-brown)`).replace('#include <fog_fragment>', `{
         // (the sunlit side held below white in its own hue: the lifted pink's red passed 1 in the sun, the rest followed it and the lit half of the crown went white)
-        gl_FragColor.rgb = max(gl_FragColor.rgb, diffuseColor.rgb * 0.8); // (and in its own shade never below a rose: there it went brown with the sky's light)
+        gl_FragColor.rgb = max(gl_FragColor.rgb, diffuseColor.rgb * 0.8 * (1.0 - uCrownNight)); // (and in its own shade never below a rose: there it went brown with the sky's light; by day: at night it made the crown one flat pink)
         float cm = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
         if (cm > 0.86) gl_FragColor.rgb *= (0.86 + 0.12 * (1.0 - exp(-(cm - 0.86) / 0.12))) / cm;
       }
@@ -199,7 +200,7 @@ export function kitTrees(lists, lod) {
   const tl = twisted.map((m) => roundNormals(first(m, /Leaves/))), tb = twisted.map((m) => first(m, /Bark/)); // (lit as one rounded mass: card by card, they jumped from crimson to white)
   const crownBox = new THREE.Box3(); tl.forEach((g) => crownBox.union(g.boundingBox));
   lodSetOf(tb, tb.map((b) => farBark(b, 3)), warpedBark(tex('bark_twisted')), 'rounds', blossomKind, Object.assign({}, L, { depthMat: barkDepth() }));
-  const blossom = lodSetOf(tl, tl.map((l) => farLeaves(l, FAR_KEEP)), blossomGlow(crownShade(treeWarp(crownStd(blossomSpray())), crownBox.min.y + 0.3, crownBox.max.y)), 'roundItems', blossomKind, Object.assign({}, L, { depthMat: leafDepth(blossomSpray()) }));
+  const blossom = lodSetOf(tl, tl.map((l) => farLeaves(l, FAR_KEEP)), blossomGlow(crownShade(treeWarp(crownStd(blossomSpray())), crownBox.min.y + 0.3, crownBox.max.y), 1.35), 'roundItems', blossomKind, Object.assign({}, L, { depthMat: leafDepth(blossomSpray()) }));
   const crowns = [common, blossom];
   if (meadow) {
     // maples (broad, spreading), birches (tall, white-barked) and light, airy common trees

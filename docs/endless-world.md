@@ -2546,7 +2546,13 @@ its best for good cards, with a cheaper form (or none) in the Low settings.
   the sunlit side is held below white in its own hue (the lifted pink's red passed 1 in the sun and the rest followed:
   the lit half of the crown went white). Sampled beside the owner's picture: lit (235, 154, 174) to its (228, 160, 165),
   in shade (192, 112, 134) to its (196, 130, 155); they were a hot (229, 103, 147) in shade and white in the sun.
-- **Broader and lower** (`CHERRY`: 1.32 wide, 0.86 tall), a dome more than a column, near and far alike.
+  The side away from the sun, on the sky's light alone, went a muddy (158, 108, 112): a little light of the blossom's own
+  and a floor of rose under it bring it to (185, 128, 145). By day only: at night the glow (blossomGlow, raised to 1.35
+  for the softer colour) shows the owner's pink and the petals' light and dark, as tuned on 2026-12-03. In the grove
+  (seed 1, by the lanterns) the pink by hue is 33% of the picture, 29% before, 37% in the valley's picture; the trees
+  there are paler and flatter than before.
+- **Broader and lower** (`CHERRY`: 1.32 wide, 0.86 tall), near and far alike; still taller than wide, and lumpy at the
+  edge (the kit models' clumps): not yet the picture's round domes.
 - **Petals falling from them** (world/cherrypetals.js): each of the twelve nearest cherries (within 55 m) sheds petals
   that leave the crown, tumble down drifting on the wind, and start again elsewhere in it; on the GPU, only the trees'
   places passed in a frame. 10 a tree at once on Low, 18 on Medium, 28 on High, 40 on Ultra; fewer in the rain, none

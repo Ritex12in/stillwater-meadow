@@ -1,0 +1,170 @@
+# Ruins: research and a plan for making them by rule
+
+The owner, 2026-12-05: "ruin-site-1.png, floating broken parts, research about ruin, then plan about
+procedural generation". Nothing here is built yet; each step waits for the owner's word.
+
+## What went wrong
+
+At ruin-site-1 the left arch's stones hang in the air over a fallen pillar. In `arcade()` the arch's
+stones are listed starting at the right-hand pillar, but the code reversed the list when the *left*
+pillar was down, so the stones that remained were counted from the broken side. The underlying
+fault is bigger than that one line: today's makers place stones by shape alone. Nothing checks that
+a stone has something under it, so any rule that removes stones can leave others floating.
+
+## How real ruins look (the research)
+
+- **Walls are two faces and a core.** Old walls have dressed facing stones on both sides and a
+  rubble core between. Once the roof goes, rain gets into the core; it washes out and the faces
+  bulge and fall. A broken wall top shows ragged core, not neat blocks. At Bury St Edmunds the
+  facing was stripped and only "misshapen rubble cores" of the pillars remain.
+- **Stone robbing.** Once a building is abandoned, people take its good facing stone to build
+  with. Robbing counts as its own kind of damage, separate from decay. Most of it is at heights a
+  person can reach, so walls are often bare core low down and still faced higher up.
+- **Arches.** Take one stone out of an arch and the whole arch fails. What survives is the lowest
+  stones on each side, the springers, held in the wall. At Norton Priory the springers and the
+  lower ribs remain though most of the vault is gone. An arch is either whole or reduced to two
+  springers; it never stands as a half arch over nothing.
+- **Tops and grass.** The tops of ruined walls grow turf, grass and flowers; ruins are capped with
+  turf on purpose ("soft capping"), because it keeps frost and water out. A green crest along a
+  broken wall top is the look of a long-ruined wall.
+- **Collapse and burial.** Fallen stone lies in a heap at the foot of the wall, outside it,
+  mostly from the upper floors. Blown or washed soil builds up against walls, so the ground level
+  rises and the lowest courses are buried. Old ruins look sunk into the ground; they do not stand
+  on it.
+- **From general knowledge (not from these sources):**
+  - Ivy roots in the ground and climbs; it does not hang down from the top.
+  - Stains run down below sills and ledges where water drips.
+  - Corners and edges wear round first.
+  - Chimney stacks and gable ends often outlast the walls between them.
+  - In the desert, sand drifts against walls in place of grass, and wind cuts the stone back just
+    above the ground.
+
+Graphics research matches this:
+- Whiting, Ochsendorf and Durand (2009) treat masonry as able to carry compression only. They adjust
+  a procedural building until every stone is held up.
+- Fita, Besuievsky and Patow wreck procedural masonry buildings with simulated earthquakes.
+- No published method generates ruins directly. The workable approach is to build the whole
+  building and then ruin it, keeping only stones that are still supported.
+
+## The plan
+
+**1. Blueprint: the building as it stood.** A small set of rules writes the whole building. Its
+parts are:
+- a footprint of rooms, towers and courtyards;
+- walls with openings (doors, windows, arches) and floors, columns and gables.
+
+Walls are laid as real masonry: two faces of courses, joints staggered, quoins at corners, dressed
+jambs round openings, and a rubble core between the faces. Each stone records the stones it rests
+on.
+
+**Building types:**
+- Plains:
+  - chapel: nave walls, a gable end with a great window, an arcade;
+  - tower house;
+  - curtain wall with towers;
+  - farmhouse: low walls and a chimney stack that stands last;
+  - gatehouse;
+  - temple of columns on stepped floors;
+  - aqueduct arcade.
+- Desert (sandstone):
+  - temple;
+  - gateway;
+  - courtyard walls.
+
+Each type has its own ranges: size, number of storeys, openings, round or pointed arches. A site's
+number picks the type and every choice after it.
+
+So that two buildings of the same type differ before they fall (the owner asked, 2026-12-05,
+whether every building starts the same):
+- **Assembled from parts.** A type is a main block plus parts chosen and placed by the number:
+  - wings;
+  - a tower at a corner or mid-wall;
+  - a porch;
+  - a stair turret;
+  - an apse;
+  - a yard or garden wall.
+
+  So a chapel may be a plain rectangle, an L with a side chapel, or a T with a tower, and a tower
+  house may stand alone or in a walled yard.
+- **Building styles, picked apart from the type:**
+  - masonry: rough rubble, coursed rubble or cut stone;
+  - arches: round or pointed;
+  - walls: thick or thin, with or without buttresses;
+  - openings: plain slits, or framed windows with mullions and hood moulds;
+  - stone: one tone, or a band of a second stone.
+
+**2. Decay: ruin it by rule.** Each ruin gets an age (0 to 1) from its site's number. Age drives:
+- **Weather damage:** a noise field that is worse high up, at corners and on wall tops. Stones in
+  the damaged parts go. Losing a facing stone exposes the core behind it.
+- **Robbing:** facing stones taken between 0.5 and 3 m, the core left bare.
+- **Support pass:** from the top down, any stone with less than half its length on stones below
+  falls, and so does anything resting on it.
+  - An arch stands only if both its springers' supports stand. Otherwise it drops to its springers.
+  - A lintel needs both ends held.
+  - This pass runs until nothing changes. Nothing can float, by construction.
+
+**3. Where fallen stones go.** Each fallen stone lands outward from the face it fell from, at a
+distance that depends on how high it fell from. The fallen stones build a heap at the foot of the
+wall. That heap is a low turfed mound with the larger stones poking through, not every stone lying
+on top. The ground rises against the walls with age, burying the lowest courses. Everything is laid
+on the site's own ground, with foundations reaching down where the ground falls away. This keeps
+today's fitting.
+
+**4. Weathering and growth:**
+- **Stones:**
+  - edges bevelled more with age and height;
+  - joints set back;
+  - faces painted by exposure: lichen and moss on tops and shaded faces, drip streaks under
+    ledges, the base darker.
+- **Plants:**
+  - turf crests along broken wall tops, with a few flowers;
+  - ivy climbing up from the ground on the shaded faces, thickest low down;
+  - an elder or ash sapling on an old wall top now and then;
+  - grass in the floor's cracks.
+- **Desert:**
+  - sand drifts banked against the walls;
+  - the stone undercut just above the sand;
+  - no moss.
+
+**5. Never floating: a check and a test.** `floatingStones(ruin)` checks every stone and every bit of
+greenery: each must rest on another stone, sit on or in the ground, or (for an arch) sit within a
+standing arch. A test builds 300 ruins on real sites, plain and desert, and expects none floating.
+`tools/ruin-view.mjs` gains a picture sheet of 12 ruins, for review.
+
+**6. Cost and graphics tiers.**
+- A ruin is built a part per frame as it comes within view, so there is no 60 ms hitch.
+- The stones are merged into one mesh plus the greenery.
+- Built in full detail for good machines.
+- Low drops the bevels and the core detail and uses fewer leaves.
+- Far away, beyond about 150 m, a cheaper outline stands in.
+
+**7. Then place them.** Some ruins go on hilltops in view of the meadows, as planned before. The
+trail ring stays at 8.5 m, so the paths don't move.
+
+### Order of work (each step shown in pictures before the next)
+
+1. Fix today's arch bug, and add the floating check and test against today's ruins (small, at
+   once).
+2. Blueprint and masonry: two-faced walls with a core, quoins, jambs. Two types, tower house and
+   chapel, each assembled from parts and in the styles above.
+3. Decay, the support pass, fallen stones, burial.
+4. Weathering and growth: turf crests, climbing ivy, streaks, bevels.
+5. The other types, and the desert versions.
+6. Built a part per frame, the Low tier and the far outline; measured on the owner's machine.
+7. Hilltop placement.
+
+## Sources
+
+- [Whiting, Ochsendorf, Durand 2009, Procedural modeling of structurally-sound masonry buildings](https://people.csail.mit.edu/ewhiting/resources/pubs/WhitingOchsendorfDurand-09.pdf)
+- [Fita, Besuievsky, Patow, Tools for structural analysis and optimization of procedural masonry buildings (CEIG 2016)](https://diglib.eg.org/handle/10.2312/ceig20161322)
+- [Fita et al., earthquake simulation for destroying ancient buildings (GCH 2018)](https://diglib.eg.org/bitstream/handle/10.2312/gch20181351/141-145.pdf)
+- [Restoration challenges of ruined stone castles (roof loss, rubble core)](https://historyrise.com/article/restoration-challenges-of-ruined-stone-castles/)
+- [University of York thesis on ruin damage (secondary damage: salvage of facing stone)](https://etheses.whiterose.ac.uk/11092/1/502972.pdf)
+- [Ruins: the conservation and repair of masonry ruins (Ireland, 2010)](https://www.buildingsofireland.ie/app/uploads/2019/10/Ruins-The-Conservation-and-Repair-of-Masonary-Ruins-2010.pdf)
+- [Historic England: soft capping](https://historicengland.org.uk/advice/technical-advice/monuments-and-sites/soft-capping)
+- [Soft capping and ivy on ruined heritage (REF case study)](https://impact.ref.ac.uk/casestudies/CaseStudy.aspx?Id=3688)
+- [Turf cappings at Reading Abbey](https://www.readingmuseum.org.uk/node/3986)
+- [Norton Priory vault construction (surviving springers)](https://www.tracingthepast.org.uk/?p=2054)
+- [Keynsham Abbey (stone robbing)](https://sanhs.org/keynshamabbey)
+- [Bury St Edmunds, the stripped cores (Flickr photo)](https://flic.kr/photos/amthomson/46659565595)
+- [Excavation records: wall collapse on the slope outside a wall (UCSD Library)](https://library.ucsd.edu/dc/object/bb6213143w)

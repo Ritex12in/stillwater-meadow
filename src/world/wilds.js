@@ -23,6 +23,7 @@ import { col } from '../core/materials.js';
 import { world, obstacles } from '../core/state.js';
 import { kit } from '../core/assets.js';
 import { TILE_N, CELL, rockAmt } from './terrain.js';
+import { setCherryTrees } from './cherrypetals.js';
 import { setWildTrees, MODEL_FAR, TREE_COLOURS, BLOSSOM_PALETTES, dressFlower } from './vegetation.js';
 import { setFarTrees } from './farforest.js';
 import { treeFamily } from './kitplants.js';
@@ -480,6 +481,7 @@ export function updateWilds(cx, cz, all = false) {
     });
     near = list.length;
     setWildTrees(list);
+    setCherryTrees(list); // (the cherries among them shed petals: world/cherrypetals.js)
     // boulders: drawn, and (the bigger ones) in the way
     rockBlocks.forEach((b) => { const i = obstacles.indexOf(b); if (i >= 0) obstacles.splice(i, 1); });
     rockBlocks = [];

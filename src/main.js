@@ -11,6 +11,7 @@ import { hooks, seasonState, seats, world, obstacles } from './core/state.js';
 import { clock } from './core/clock.js';
 import { buildSky, sky, skyU, setSkyClouds } from './world/sky.js';
 import { updateSkyClouds } from './world/skyclouds.js';
+import { setCherryPetals, updateCherryPetals, resizeCherryPetals } from './world/cherrypetals.js';
 import { buildLights, hemi, ambient, sun, placeSun } from './world/lights.js';
 import { buildGround, updateGround, pumpGround, settleGround, groundStats, groundU } from './world/terrain.js';
 import { buildWater, updateWater, waterLakes, waterU, seaShown, seaDrawnAt } from './world/water.js';
@@ -206,6 +207,7 @@ const resize = () => {
   const h = renderer.domElement.height;
   resizeWeather(h);
   resizeRivers(h);
+  resizeCherryPetals(h);
   resizers.forEach((fn) => fn(h));
 };
 initPost(renderer, scene, camera);
@@ -214,6 +216,7 @@ onQualityChange((o) => {
   grassU.density.value = o.grass;
   setMeadowReach(o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings)
   plantU.flowers.value = o.flowers ? 1 : 0;
+  setCherryPetals(o.grass >= 1 ? (o.view >= 2 ? 40 : 28) : o.grass >= 0.65 ? 18 : 10); // (petals falling from the wild cherries, a tree's at once)
   farForest.forEach((m) => { m.visible = o.forest; });
   TREE_REACH.value = o.forest && farForest.length ? MODEL_FAR : Infinity; // (no cards to take over: keep the tree models at any distance)
   world.wildAllowed = o.flowers; world.wildOn = null; // re-applied with the season below
@@ -368,6 +371,7 @@ export function tick(dt) {
   runHooks(hooks.frame, 'a feature', dt, clock.elapsed, camera);
   sky.position.copy(camera.position);
   updateSkyClouds(dt, camera.position, wx.wind, Math.min(1, 0.18 + wx.cloud * 0.95), cur.cloud, cur.top, cur.horizon);
+  safe('cherry petals', () => updateCherryPetals(clock.elapsed, camera.position, Math.max(0.35 + 0.65 * Math.max(cur.day, 0.2), 0.4 + 0.6 * neonU.value), wx.wind, wx.rain));
   sunAim.set(camTarget.x, camTarget.y - 1.55, camTarget.z);
   placeSun(sunAim, lightDir);
   safe('detail', () => updateDetail(camera, camTarget));

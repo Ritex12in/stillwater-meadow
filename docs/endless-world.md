@@ -2532,3 +2532,23 @@ its best for good cards, with a cheaper form (or none) in the Low settings.
 - **Golden stretches and deep green ones** (world/terrain.js `meadowWarm`, and the grass's tufts over it, by the same noise):
   broad patches some 50 m across, and the painted greens a little softer. Counted by hue, the picture had 3% gold (the
   owner's repainting 33%); now about 11%: the meadow's own colour is kept, warmed.
+
+### The wild cherries: blossom made in code, light and shade, broader, petals falling
+
+(the owner: "Cherry blossom looks better in AI generated image. What are we missing in our cherry blossom code?", then
+"go with recommended": items 1, 2, 3 and 5; item 4, cherries standing in groups, waits, as it moves trees.)
+
+- **Their crowns are blossom, not pink leaves** (world/kitplants.js; the models are the kit's twisted trees, as before):
+  the kit's bush leaves, tinted pink, read as pink leaves near and a pink speckle far; the crowns now carry the great
+  cherries' own code-made blossom (world/proctrees.js `blossomSpray`), the far cards too (world/farforest.js).
+- **Light and shade across the crown** (`crownShade`): each crown is lit as one rounded mass, not card by card (which
+  jumped from crimson to white), deeper and rosier underneath, paler toward the top. The pink is a little softer, and
+  the sunlit side is held below white in its own hue (the lifted pink's red passed 1 in the sun and the rest followed:
+  the lit half of the crown went white). Sampled beside the owner's picture: lit (235, 154, 174) to its (228, 160, 165),
+  in shade (192, 112, 134) to its (196, 130, 155); they were a hot (229, 103, 147) in shade and white in the sun.
+- **Broader and lower** (`CHERRY`: 1.32 wide, 0.86 tall), a dome more than a column, near and far alike.
+- **Petals falling from them** (world/cherrypetals.js): each of the twelve nearest cherries (within 55 m) sheds petals
+  that leave the crown, tumble down drifting on the wind, and start again elsewhere in it; on the GPU, only the trees'
+  places passed in a frame. 10 a tree at once on Low, 18 on Medium, 28 on High, 40 on Ultra; fewer in the rain, none
+  from a cherry whose blossom is gone. The petals round you in a grove (features/seasons.js) are as they were.
+- Tool: cherry-view (the cherry nearest the meadow shot's spot, seed tqyxwg, from 14 m; `D` for nearer or farther).

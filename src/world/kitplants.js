@@ -145,9 +145,11 @@ function crownShade(mat, lo, hi) {
       vCrownH = clamp((position.y - ${lo.toFixed(2)}) / ${(hi - lo).toFixed(2)}, 0.0, 1.0);`);
     sh.fragmentShader = 'varying float vCrownH;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= mix(vec3(0.86, 0.74, 0.8), vec3(1.0), smoothstep(0.0, 0.8, vCrownH));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3333))), 0.42) * 0.86;
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))) * vec3(1.0, 0.95, 0.97), 0.22 * smoothstep(0.55, 1.0, vCrownH));`).replace('#include <fog_fragment>', `{
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3333))), 0.42) * 0.72;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))) * vec3(1.0, 0.95, 0.97), 0.22 * smoothstep(0.55, 1.0, vCrownH));`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += diffuseColor.rgb * 0.12; // (a little light of its own, as the great cherries have: the side away from the sun, on the sky's light alone, was a muddy mauve-brown)`).replace('#include <fog_fragment>', `{
         // (the sunlit side held below white in its own hue: the lifted pink's red passed 1 in the sun, the rest followed it and the lit half of the crown went white)
+        gl_FragColor.rgb = max(gl_FragColor.rgb, diffuseColor.rgb * 0.8); // (and in its own shade never below a rose: there it went brown with the sky's light)
         float cm = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
         if (cm > 0.86) gl_FragColor.rgb *= (0.86 + 0.12 * (1.0 - exp(-(cm - 0.86) / 0.12))) / cm;
       }

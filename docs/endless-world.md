@@ -2572,9 +2572,12 @@ its best for good cards, with a cheaper form (or none) in the Low settings.
 - **Copses with open meadow between** (world/wilds.js `growSquare`): outside the deep woods the trees spread evenly
   over the meadow; they now gather where a broad noise (some 60 m) says, as many in all, open grass between. Not in the
   home valley, a grove or the enchanted wood. Trees that stand with three others within 10 m, in country outside the
-  woods: 45% to 57% (seed tqyxwg, the meadow shot), 16% to 34% and 45% to 52% (seed 1); trees in all 4745 to 4765,
-  1391 to 1465, 7180 to 7264. Each tree keeps how open its place is and how deep in a copse (`open`, `copse`) for what
-  grows at its feet. Tool: copse-count.
+  woods: 45% to 57% (seed tqyxwg, the meadow shot), 16% to 34% and 45% to 52% (seed 1); trees in all 4745 to 4795,
+  1391 to 1468, 7180 to 7264. A cherry stand counts as a copse (else the stands, outside a copse, thinned out: on seed 1
+  a cherry's nearest cherry went back to 32 m); with it the stands are as they were, 6.4 and 11.6 m, a few more
+  cherries (2.1% and 1.2% of the wild trees). The home valley's edge, 160 to 260 m out, blends in: 1067 trees there
+  for 1072. Each tree keeps how open its place is and how deep in a copse (`open`, `copse`) for what grows at its feet.
+  In the meadow shot the change is modest: the pines to the right gather, the middle opens. Tool: copse-count.
 - **At their feet** (world/wilds.js `growSmall`, `growRocks`, `growLogs`; world/logs.js): bushes come to a copse's
   trees three or four times as often (by the same draw, so nothing else moves); a mossy stone or two lie among them,
   most too small to be in your way; and now and then a fallen log, 2.4 to 4.4 m long, made in code (a tapering,
@@ -2585,4 +2588,6 @@ its best for good cards, with a cheaper form (or none) in the Low settings.
   two in a wood and 12 in open country, no slot short anywhere looked at. Tool: copse-view.
 - **No graphics card** (main.js `SOFTWARE`): drawn by the processor (as the tests are), a frame took 6 to 16 s once the
   meadow's flowers came (4 to 11 s before; the camp-and-lanterns test could no longer press the backpack). On Auto they
-  are left out there; chosen by hand, they are drawn.
+  are left out there; chosen by hand, they are drawn. So the tests, on Auto, no longer draw the meadow's plants: a fault
+  in their shader would not show in them. (The camp test broke at ea92689 unseen, as tests were run by name: a full run
+  is due before the next merge.)

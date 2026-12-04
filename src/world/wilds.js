@@ -230,7 +230,7 @@ export function growSquare(ix, iz) {
     // (outside the deep woods trees gather in copses with open meadow between, as in the owner's repainted meadow, not
     // spread evenly over it: as many in all, drawn to where a broad noise says; not in the home valley, a grove, the enchanted wood)
     const open = (1 - smooth(0.35, 0.75, wooded)) * far * (1 - B.enchanted) * GATHER, copse = smooth(0.42, 0.62, fbm(x * 0.017 + 41.3, z * 0.017 - 7.9));
-    const gather = (0.35 + clump) * (1 - open) + (0.1 + 2.2 * copse) * open;
+    const gather = (0.35 + clump) * (1 - open) + (0.1 + 2.2 * Math.max(copse, stand)) * open; // (a cherry stand is a copse of its own)
     if (keep > Math.max(wooded, stand * 0.9) * gather * (1 - gap) * (1 + thicket)) continue;
     // not on rock, cliffs or the high peaks (the same test the grass and the ground's texture use)
     const slope = slopeOf(x, z);
@@ -323,7 +323,7 @@ export function growRocks(ix, iz, trees = []) {
     const a = F() * TAU, d = 1.3 + F() * 1.4, size = F(), b = F(), c = F(), turn = F(), tilt = F(), tint = F(), keep = F();
     if (!(keep < 0.3 * (t.copse || 0))) continue;
     const x = t.x + Math.cos(a) * d * t.s, z = t.z + Math.sin(a) * d * t.s;
-    if (lakeT(x, z) < 1.15 || clearingAt(x, z) || trailDist(x, z) < 4) continue;
+    if (lakeT(x, z) < 1.15 || clearingAt(x, z) || trailDist(x, z) < 4 || onSaved(x, z)) continue;
     const h = height(x, z);
     if (slopeOf(x, z) > 0.6) continue;
     const s = 0.32 + size * size * 0.5;

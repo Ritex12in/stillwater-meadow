@@ -21,7 +21,13 @@
 //                             where you are, the time, the weather, what you carry, what is drawn, the
 //                             machine, the errors seen) to your downloads, to hand over with a complaint
 //   seed [text]               this world's seed; or go to another world
+//   trees | trees off         the new kinds of tree (world/newtrees.js, not in the world yet) set in a ring
+//                             round you, to be judged in the game's own light; or taken away again
+import * as THREE from 'three';
 import { registerCommand, commandList } from '../ui/console.js';
+import { scene } from '../core/render.js';
+import { fit } from '../core/assets.js';
+import { std, col, weatherize, addWind, softEdges, cutoutDepth } from '../core/materials.js';
 import { timeCtl, setManual, goLive, formatHour } from '../systems/time.js';
 import { wx, setWeather, goAutoWeather, WX_ORDER } from '../systems/weather.js';
 import { setSeasonMode, seasonMode, SEASON_MODES } from './seasons.js';
@@ -203,5 +209,38 @@ export function initCommands({ go, visitLake, report }) {
     if (!s) return 'seed <any word, phrase or number>';
     goToWorld(s.text);
     return `To world ${s.text}…`;
+  });
+  // the new kinds of tree, to be seen in the game's light before any goes into the world: world/newtrees.js
+  // is loaded only when asked for. Each stands on the land in a ring round you, in the materials the
+  // meadow's trees are drawn with (world/kitplants.js crownStd: wind, weather, soft edges), tinted as its kind.
+  let shown = null;
+  registerCommand('trees', 'trees | trees off: the new kinds of tree (not in the world yet) in a ring round you', (a) => {
+    if (shown) { scene.remove(shown); shown = null; }
+    if (a[0] === 'off') return 'The new trees are taken away.';
+    const at = { x: player.x, z: player.z };
+    import('../world/newtrees.js').then(({ newTrees, KINDS }) => {
+      const gen = newTrees(), g = new THREE.Group(), names = Object.keys(KINDS), R = 30;
+      names.forEach((name, i) => {
+        const K = KINDS[name], t = name.toLowerCase(), an = (i / names.length) * Math.PI * 2;
+        // (on dry ground: out along its bearing from 30 m until the land is walkable, or a little to either side)
+        let x = at.x + Math.cos(an) * R, z = at.z + Math.sin(an) * R;
+        find: for (let d = R; d <= R + 60; d += 4) for (const da of [0, 0.08, -0.08, 0.16, -0.16]) { const qx = at.x + Math.cos(an + da) * d, qz = at.z + Math.sin(an + da) * d; if (walkable(qx, qz)) { x = qx; z = qz; break find; } }
+        g.userData[name] = [x, z];
+        const parts = fit(Object.fromEntries(Object.entries(gen.models[name + '_2']).map(([k, geo]) => [k, geo.clone()])), K.h, 0.15);
+        for (const [part, geo] of Object.entries(parts)) {
+          const flower = /Flowers$/.test(part), leafy = flower || /Leaves$/.test(part), map = gen.tex[t + (flower ? '_flowers' : leafy ? '_leaves' : '_bark')];
+          const mat = leafy ? softEdges(weatherize(addWind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0022, null, null, 0.07), 'std'))
+            : weatherize(std('#ffffff', { map, flatShading: false, vertexColors: true }), 'std');
+          const m = new THREE.InstancedMesh(geo, mat, 1);
+          m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(x, height(x, z), z));
+          m.setColorAt(0, leafy ? col(flower ? K.flowers : K.leaf) : col('#ffffff'));
+          m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
+          if (leafy) m.customDepthMaterial = cutoutDepth(map);
+          m.userData.newTree = name; g.add(m);
+        }
+      });
+      scene.add(g); shown = g; window.__newTrees = g.userData;
+    });
+    return 'The new kinds of tree, in a ring 30 m round you (trees off takes them away).';
   });
 }

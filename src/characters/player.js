@@ -89,6 +89,8 @@ let rescued = false;
 export function updatePlayer(dt, petting) {
   if (activity.within('dance')) return; // the dance moves and poses you
   const input = moveInput();
+  // on a journey (features/journey.js), it carries you; false once it has ended
+  if (player.ride && player.ride(dt, input)) { poseHero(dt); return; }
   const locked = activity.locksMovement();
   const mag = locked ? 0 : input.mag;
   const speed = (input.running ? 5.4 : 2.7) * mag * clock.walk; // (clock.walk: the `speed` debug command)

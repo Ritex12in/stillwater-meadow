@@ -50,7 +50,7 @@ export function setWildTrees(wild) {
   for (const t of wild) {
     treeSpots.push(t);
     (t.type === 'pine' ? wp : wr).push(t);
-    const b = t.block || (t.block = { x: t.x, z: t.z, r: 0.32 * t.s });
+    const b = t.block || (t.block = { x: t.x, z: t.z, r: (t.br || 0.32) * t.s }); // (a baobab or a clump of bamboo takes more room: world/wilds.js)
     obstacles.push(b); wildBlocks.push(b);
   }
   world.roundItems = wr;

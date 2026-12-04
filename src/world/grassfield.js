@@ -31,7 +31,7 @@ function grassy(x, z, h, north, base) {
   if (onDock(x, z) || nearReserved(x, z, 1.2) || Math.hypot(x - BENCH_SPOT.x, z - BENCH_SPOT.z) < 1.3 || onShrineGround(x, z)) return 0;
   const lake = lakeAt(x, z), b = Math.min(lake.beach, 1); // (grass begins where that lake's sand ends)
   const lt = lake.t(x, z), dry = lake.isle && lt < 1 ? 1 - smooth(0.62, 0.8, isleQ(lake.isle, x, z) / lake.isle.shore) : smooth(1.02 + 0.1 * b, 1.1 + 0.12 * b, lt); // (an island's top is grassy)
-  return dry * (1 - smooth(0.15, 0.5, lake.path(x, z))) * (1 - trailAt(x, z) * 0.85) * (1 - riverBank(x, z, 1.5)) * (1 - rockAmt(h, slopeAt(x, z), feltHeight(x, z, h, north, base)));
+  return dry * (1 - smooth(0.15, 0.5, lake.path(x, z))) * (1 - smooth(0.12, 0.45, trailAt(x, z))) /* (no grass on a trail: a sixth of its tufts grew on it, and trails looked green in places) */ * (1 - riverBank(x, z, 1.5)) * (1 - rockAmt(h, slopeAt(x, z), feltHeight(x, z, h, north, base)));
 }
 /** How much grass a biome lets grow: none on the desert's sand, sparse in the swamp's peat (its pools show). */
 const biomeGrass = (b) => (1 - 0.9 * Math.max(b.desert, b.beach)) * (1 - 0.65 * b.swamp);

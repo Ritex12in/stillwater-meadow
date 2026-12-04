@@ -528,9 +528,11 @@ export function blossomGlow(mat, k = 1) {
     prev.call(mat, sh, r);
     sh.uniforms.uNeon = neonU;
     sh.fragmentShader = 'uniform float uNeon;\n' + sh.fragmentShader.replace('#include <fog_fragment>', `if (uNeon > 0.001) {
-        vec3 bc = diffuseColor.rgb; float bm = max(max(bc.r, bc.g), bc.b);
-        vec3 hue = mix(bc / max(bm, 1e-3), vec3(1.0, 0.58, 0.82), 0.4);
-        gl_FragColor.rgb = max(gl_FragColor.rgb, hue * (0.58 + 0.3 * min(bm, 1.0)) * uNeon * ${(1.0 * k).toFixed(3)});
+        // (in step with the petals' own picture, so the light and dark of the blossom still show: the owner, 2026-12-03,
+        // "glow too much which hides the texture". It was one flat pink from the hue alone, at 0.6 to 0.9, the same over every petal.)
+        // (a third of the way to grey: the petals' own colour alone glowed a hard crimson, not the soft pink)
+        vec3 bc = diffuseColor.rgb, soft = mix(bc, vec3(dot(bc, vec3(0.3333))), 0.35);
+        gl_FragColor.rgb = max(gl_FragColor.rgb, soft * 0.38 * uNeon * ${(1.0 * k).toFixed(3)});
       }
       #include <fog_fragment>`);
   };

@@ -1,6 +1,6 @@
 // Stillwater Meadow: boot, build the world in a fixed order, and run the frame loop.
 import './style.css';
-import { updateAtmosphere } from './core/atmosphere.js'; // patches the fog shader; keep first
+import { updateAtmosphere, setCoolHaze } from './core/atmosphere.js'; // patches the fog shader; keep first
 import * as THREE from 'three';
 import { clamp, smooth, rng } from './core/math.js';
 import { reduceMotion, debug, query } from './core/env.js';
@@ -16,6 +16,7 @@ import { buildWater, updateWater, waterLakes, waterU, seaShown, seaDrawnAt } fro
 import { updateRivers, riversShown, resizeRivers, riversView } from './world/rivers.js';
 import { updateCrossings, crossingsShown } from './world/crossings.js';
 import { updateTrailside, lightTrailside, trailsideShown, lanternSpots } from './world/trailside.js';
+import { updateTrailStones, trailStonesShown } from './world/trailstones.js';
 import { buildTrees, buildRocks, buildGrass, buildFlowers, buildReedsAndPads, buildUndergrowth, treeSpots, TREE_REACH, MODEL_FAR } from './world/vegetation.js';
 import { loadKit, kit } from './core/assets.js';
 import { loadingStep, paint, loadingDone, initScreen } from './ui/loading.js';
@@ -55,6 +56,7 @@ import { initBackpack, backpackView } from './ui/backpack.js';
 import { initFoundPlaces, foundView } from './features/places.js';
 import { initMap, mapView } from './ui/map.js';
 import { initWaypoints, waypointsView, travelToPoint, track } from './features/waypoints.js';
+import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, skipJourney, journeyMoment } from './features/journey.js';
 import { initHarbours, harboursView, sail } from './features/harbours.js';
 import { initGlider, gliderView } from './features/glider.js';
 import { initCamp } from './features/camp.js';
@@ -169,11 +171,14 @@ function travelTo(x, z, faceX, faceZ) {
   updateLifeLake(0, x, z, true);
   shrineNear(x, z, true); // (and the shrine, if a site of its own is nearer here)
   settleSeason(x, z); // (and the season is the one here)
-  settleGround(x, z); settleWilds(x, z); updateWater(x, z, true); updateRivers(x, z, true); updateCrossings(x, z, true); updateTrailside(x, z, true); updateLakeLife(x, z);
-  // your companions come with you: your friend if you walk together, and the dogs following you
+  settleGround(x, z); settleWilds(x, z); updateWater(x, z, true); updateRivers(x, z, true); updateCrossings(x, z, true); updateTrailside(x, z, true); updateTrailStones(x, z, true); updateLakeLife(x, z);
+  bringCompanions(x, z);
+  flush();
+}
+/** Your companions come with you: your friend if you walk together, and the dogs following you. */
+function bringCompanions(x, z) {
   if (friend && friend.st && friend.st.together) { friend.st.x = x + 1; friend.st.z = z + 0.5; friend.st.y = groundAt(x + 1, z + 0.5); }
   for (const a of animals) if (a.state === 'follow') { const ang = Math.random() * Math.PI * 2; a.x = x + Math.cos(ang) * 2; a.z = z + Math.sin(ang) * 2; if (a.root) a.root.position.set(a.x, groundAt(a.x, a.z), a.z); }
-  flush();
 }
 /** The lakes within reach, for the Places list and the tests. */
 const lakesAbout = (r = 1500) => lakesNear(player.x, player.z, r).map((L) => ({ id: L.id, name: L.name, x: L.x, z: L.z, r: L.R0, rmax: L.rmax, long: L.E, beach: L.beach, ring: L.ring, frozen: L.frozen, settled: !!L.settled, kit: L.settled ? Object.assign({}, kitOf(L)) : null, far: Math.round(Math.max(0, Math.hypot(L.x - player.x, L.z - player.z) - L.R0)) }));
@@ -213,7 +218,7 @@ onQualityChange((o) => {
 window.addEventListener('resize', resize);
 
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initSignposts, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
+const features = { initCloudSea, initSignposts, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initJourney: () => initJourney(bringCompanions), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();
@@ -245,7 +250,7 @@ const sunScreen = new THREE.Vector3();
 // a mist closes in (after the owner's picture of a cherry blossom valley: a third of it pink, a third of
 // it bright, almost none of it green). Eased in as you walk into one; less at night, and under snow.
 let groveAir = 0;
-const airC = new THREE.Color(), lumOf = (c) => 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+const airC = new THREE.Color(), coolC = new THREE.Color(), lumOf = (c) => 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
 function airOfPlace() {
   groveAir += ((seasonState.groveHere || 0) * (seasonState.winterHere ? 0.35 : 1) - groveAir) * 0.02;
   const g = smooth(0.15, 0.7, groveAir);
@@ -263,7 +268,13 @@ function applySky() {
   airOfPlace();
   skyU.sunDir.value.copy(sunDir);
   skyU.moonDir.value.copy(moonDir);
-  skyU.moonAmt.value = (1 - smooth(-4, 8, solar.sunElev)) * (1 - wx.cloud * 0.9);
+  skyU.moonAmt.value = (1 - smooth(-4, 8, solar.sunElev)) * (1 - wx.cloud * 0.9) * (1 - smooth(0.35, 0.75, wx.cloud)); // (no moon behind rain clouds, nor the sun's disc: the owner's report of a grey evening with both in it)
+  skyU.moonAmt.value *= smooth(0.997, 0.985, moonDir.dot(sunDir)); // (the moon's path starts where the sun sets: not on its disc)
+  skyU.sunDisc.value = 1 - smooth(0.35, 0.75, wx.cloud);
+  skyU.dusk.value = smooth(14, 3, solar.sunElev) * smooth(-9, -1, solar.sunElev) * (1 - smooth(0.3, 0.7, wx.cloud)) * (1 - wx.fog * 0.7); // (the sunset's bands: world/sky.js)
+  // (and the haze away from the sun cool, lavender and blue, as the far hills are at dusk, not the sunset's beige)
+  coolC.copy(cur.top).lerp(airC.set('#8c8ccc'), 0.6); coolC.multiplyScalar(Math.min(2, (lumOf(cur.horizon) * 0.8 + 0.01) / (lumOf(coolC) + 0.01)));
+  setCoolHaze(coolC, Math.min(1, skyU.dusk.value * 1.2) * 0.85);
   skyU.moonPhase.value = solar.moonPhase;
   skyU.topColor.value.copy(cur.top);
   skyU.horizonColor.value.copy(cur.horizon);
@@ -417,6 +428,7 @@ function frame(now) {
   updateRivers(camera.position.x, camera.position.z);
   updateCrossings(camera.position.x, camera.position.z);
   updateTrailside(camera.position.x, camera.position.z);
+  updateTrailStones(camera.position.x, camera.position.z);
   updateLakeLife(camera.position.x, camera.position.z);
   renderNow();
   requestAnimationFrame(frame);
@@ -452,6 +464,7 @@ window.__meadow = {
   get map() { return mapView(); },
   /** Waystones (features/waypoints.js): those awake, the points you can travel to, those asleep about you; and a way to travel to a point. */
   get waypoints() { return waypointsView(); }, travelToPoint, track,
+  journey: { start: startJourney, get view() { return journeyView(); }, points: journeyPoints, stop: stopJourney, skip: skipJourney, moment: journeyMoment },
   /** Harbours (features/harbours.js): those about you, those visited, the passages from the nearest; and a way to sail one. */
   /** Jumping, climbing, sliding, gliding (characters/moves.js): how it stands, and Space. */
   /** Run a debug command as typed (ui/console.js). */
@@ -482,6 +495,7 @@ window.__meadow = {
   shrines: (r = 1500) => shrineSitesNear(player.x, player.z, r), rawHeight,
   seaShown, seaDrawnAt, riversShown, riversView, crossingsShown, trailsideShown, lanternSpots,
   wild: () => wildView(),
+  trailStones: () => trailStonesShown(),
   characters: () => ({ heroShown: hero.root.visible, friendShown: !!(friend && friend.k && friend.k.root.visible) }),
   countries: (x = player.x, z = player.z) => nearestCountries(x, z),
   wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: growRocks, small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), picks: growPicks, picksNear, biome: growBiome },

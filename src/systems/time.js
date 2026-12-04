@@ -16,8 +16,12 @@ const KEYFRAMES = [
   { h: 7.2, top: '#86b4e2', horizon: '#f2d0b6', glow: '#ffc68c', light: '#ffd49e', lightI: 1.08, hemiSky: '#c9dcf2', hemiGround: '#857a52', hemiI: 0.52, amb: 0.13, deep: '#2e6276', shallow: '#6aa3a6', cloud: '#ffe7d8', fogNear: 45, fogFar: 230, day: 1, eve: 0, stars: 0 },
   { h: 12.5, top: '#4a8fd8', horizon: '#d6e6ee', glow: '#ffe4b4', light: '#fff0d4', lightI: 0.9, hemiSky: '#cfe0f0', hemiGround: '#7b7b4a', hemiI: 0.4, amb: 0.1, deep: '#1b6a85', shallow: '#4cb0b7', cloud: '#ffffff', fogNear: 55, fogFar: 270, day: 1, eve: 0, stars: 0 },
   { h: 16.3, top: '#4f8ad6', horizon: '#eed8b0', glow: '#ffc47a', light: '#ffdba2', lightI: 1.02, hemiSky: '#d4e2ee', hemiGround: '#7f7a48', hemiI: 0.48, amb: 0.11, deep: '#1d6480', shallow: '#5aa8ac', cloud: '#fff2dc', fogNear: 55, fogFar: 260, day: 1, eve: 0, stars: 0 },
-  { h: 18.4, top: '#3a5aa0', horizon: '#f6a26a', glow: '#ff9a52', light: '#ff9a5c', lightI: 1.05, hemiSky: '#8f7db8', hemiGround: '#4f4436', hemiI: 0.52, amb: 0.15, deep: '#27315c', shallow: '#9a6478', cloud: '#ffb08c', fogNear: 35, fogFar: 190, day: 0.15, eve: 0.85, stars: 0 },
-  { h: 19.4, top: '#17266a', horizon: '#8a5f92', glow: '#ff7a5a', light: '#8f92d8', lightI: 0.42, hemiSky: '#4d5394', hemiGround: '#262a2e', hemiI: 0.42, amb: 0.1, deep: '#141c3a', shallow: '#3a3a5a', cloud: '#5a4a70', fogNear: 30, fogFar: 170, day: 0, eve: 1, stars: 0.5 },
+  // the evening (the owner: "if it's evening it should look mesmerising"): a golden hour, the sun going down
+  // orange and red, a pink afterglow, then the blue hour with the first stars, before the night
+  { h: 17.6, top: '#4a7cc8', horizon: '#f8cf8a', glow: '#ffb45a', light: '#ffc27a', lightI: 1.1, hemiSky: '#cbc6d6', hemiGround: '#7d6a42', hemiI: 0.48, amb: 0.12, deep: '#235776', shallow: '#7f9f98', cloud: '#ffe0ae', fogNear: 50, fogFar: 240, day: 1, eve: 0.15, stars: 0 },
+  { h: 18.5, top: '#36489a', horizon: '#ff8a4a', glow: '#ff7434', light: '#ff8f6a', lightI: 1.02, hemiSky: '#9a78b6', hemiGround: '#5a4232', hemiI: 0.5, amb: 0.14, deep: '#2a2c5e', shallow: '#b65e74', cloud: '#ff9672', fogNear: 40, fogFar: 200, day: 0.3, eve: 0.8, stars: 0 },
+  { h: 19.1, top: '#232c6c', horizon: '#e06c88', glow: '#ff5446', light: '#b088b4', lightI: 0.45, hemiSky: '#6c5aa2', hemiGround: '#2e2a34', hemiI: 0.46, amb: 0.11, deep: '#1a1e48', shallow: '#6e4a7a', cloud: '#d8668a', fogNear: 32, fogFar: 180, day: 0.05, eve: 1, stars: 0.12 },
+  { h: 19.7, top: '#111d58', horizon: '#46468c', glow: '#a2486a', light: '#8f92d8', lightI: 0.42, hemiSky: '#3e4a8e', hemiGround: '#20242c', hemiI: 0.42, amb: 0.1, deep: '#121a38', shallow: '#2e3460', cloud: '#4a3e6e', fogNear: 30, fogFar: 170, day: 0, eve: 1, stars: 0.6 },
   Object.assign({ h: 20.6 }, NIGHT),
   Object.assign({ h: 24 }, NIGHT),
 ];
@@ -75,6 +79,7 @@ function solarHour(h, sr, ss) {
   const since = wrap24(h - ss);
   return wrap24(19 + (since / night) * 11);
 }
+const EQUINOX = 80;
 const dayOfYear = () => { const d = new Date(); return Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000); };
 
 function sampleKeyframes(h) {
@@ -96,7 +101,11 @@ export function advanceTime(dt) {
   if (timeCtl.live) timeCtl.target = realHour();
   const k = reduceMotion ? 20 : 2.5;
   if (dt > 0) timeCtl.hour = wrap24(timeCtl.hour + circDiff(timeCtl.hour, timeCtl.target) * (1 - Math.exp(-dt * k)));
-  const { sunrise, sunset, maxElev } = dayLength(seasonState.dayOfYear || dayOfYear());
+  // (the day's length is the equinox's, sunrise near 6:40 and sunset near 7:05, whatever season a place keeps: the
+  // places are held at midsummer, whose sunset at 8:50 left 8:30 pm on a winter's evening still light (the owner's
+  // report: "night not looking like night"). A season held for a look keeps its own; the sun's height by day is the season's)
+  const season = dayLength(seasonState.dayOfYear || dayOfYear()), { maxElev } = season;
+  const { sunrise, sunset } = seasonState.fixed === false && seasonState.dayOfYear ? season : dayLength(EQUINOX);
   solar.sunrise = sunrise; solar.sunset = sunset;
   const sh = solarHour(timeCtl.hour, sunrise, sunset);
   sampleKeyframes(sh);

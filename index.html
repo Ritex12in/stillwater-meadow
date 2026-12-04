@@ -171,7 +171,7 @@
         <button type="button" class="glass" id="mapMe" title="Centre on you" aria-label="Centre on you"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.500 12h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       </div>
     </div>
-    <div class="map-info"><span id="mapPlace"></span><button type="button" class="btn" id="mapTrack" hidden>Track</button><button type="button" class="btn primary" id="mapGo" hidden>Travel there</button></div>
+    <div class="map-info"><span id="mapPlace"></span><button type="button" class="btn" id="mapTrack" hidden>Track</button><button type="button" class="btn" id="mapSkate" hidden>Skate there</button><button type="button" class="btn primary" id="mapGo" hidden>Travel there</button></div>
   </section>
 
   <section class="panel" id="harbourPanel" data-exclusive="1" hidden aria-label="Harbour">
@@ -183,7 +183,7 @@
   <!-- The command line (ui/console.js): a debugging tool, opened with the / key -->
   <div class="cmd glass" id="cmd" hidden>
     <div class="cmd-out" id="cmdOut" aria-live="polite"></div>
-    <form id="cmdForm" autocomplete="off"><span aria-hidden="true">/</span><input id="cmdInput" type="text" maxlength="120" spellcheck="false" autocomplete="off" aria-label="Command"></form>
+    <form id="cmdForm" autocomplete="off"><span aria-hidden="true">/</span><input id="cmdInput" type="text" maxlength="600" spellcheck="false" autocomplete="off" aria-label="Command"></form>
   </div>
 
   <!-- Travelling (features/waypoints.js): shown while you are carried to a place and its land is made ready -->

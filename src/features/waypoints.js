@@ -57,7 +57,7 @@ export function track(p) {
 const farText = (m) => (m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
 
 /** A soft rising chime: three bell notes. */
-function chime(base = 392) {
+export function chime(base = 392) {
   if (!playing()) return;
   const ctx = audio.ctx, t = ctx.currentTime + 0.02;
   [1, 1.5, 2].forEach((k, i) => {

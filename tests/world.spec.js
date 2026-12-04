@@ -360,10 +360,10 @@ test('the year does not turn: every place keeps its own season, whatever the dat
   expect(r.coldSnow, 'cold country lies under snow').toBeGreaterThan(0.9);
   expect(r.held, 'a season can be held for a look').toBe(0);
   expect(r.after, 'and let go').toBe(0.5);
-  await page.reload();
+  await page.reload({ timeout: 150000 }); // (as long as open() allows: a reload builds the world again, and in the tests' software drawing that takes 25 to 35 s)
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
   expect(await page.evaluate(() => { window.__meadow.command('season winter'); return 1; })).toBe(1);
-  await page.reload();
+  await page.reload({ timeout: 150000 }); // (as long as open() allows: a reload builds the world again, and in the tests' software drawing that takes 25 to 35 s)
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
   expect(await page.evaluate(() => window.__meadow.year.state.phase), 'a held season is not kept in the save').toBe(0.5);
   noErrors(errors);

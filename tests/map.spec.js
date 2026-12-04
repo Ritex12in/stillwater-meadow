@@ -266,3 +266,78 @@ test('harbours: one on each continent facing each neighbour; coming to one notes
   expect(await page.evaluate((h) => Math.hypot(window.__meadow.player.x - h.x, window.__meadow.player.z - h.z), h)).toBeLessThan(8);
   noErrors(errors);
 });
+
+test('journeys: skate along the trails to any waystone, asleep or awake, instead of going at once, with tricks, waves and the camera\'s shots on the way; a move key stops you where you are, T arrives at once', async ({ page }) => {
+  const errors = await open(page, 'weather=clear');
+  // the nearest waystone, asleep (the owner: "option to skate is only available for unlocked waypoint, i wanted for all")
+  const to = await page.evaluate(async () => {
+    const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n));
+    const S = await import(url('/src/core/shape.js')), m = window.__meadow;
+    const s = S.sitesNear(m.player.x, m.player.z, 4000, 'waystone').sort((a, c) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(c.x - m.player.x, c.z - m.player.z))[0];
+    return { id: s.id, x: s.x, z: s.z, far: Math.hypot(s.x - m.player.x, s.z - m.player.z) };
+  });
+  const point = async () => ({ id: to.id, kind: 'waystone', name: 'Test stone', x: to.x, z: to.z, ax: to.x, az: to.z + 2.6, asleep: true });
+  const startTo = async (p) => { await page.evaluate((p) => window.__meadow.journey.start(p), p); for (let i = 0; i < 60 && !(await page.evaluate(() => window.__meadow.journey.view.on)); i++) await step(page, 0.1); };
+  // the way: along the trails (the owner: "routes are already defined, also every waypoint is connected through trails"), walkable all along
+  await startTo(await point());
+  const way = await page.evaluate(async () => {
+    const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n));
+    const S = await import(url('/src/core/shape.js')), m = window.__meadow, pts = m.journey.points();
+    return { view: m.journey.view, n: pts.length, bad: pts.filter(([x, z]) => !S.walkable(x, z) && S.trailAt(x, z) < 0.5).length, off: pts.slice(3).filter(([x, z]) => S.trailAt(x, z) < 0.15 && S.pathAmt(x, z) < 0.15).length, activity: m.activity.current };
+  });
+  expect(way.view.on, 'it sets off').toBe(true);
+  expect(way.activity).toBe('journey');
+  expect(way.view.len, 'along the paths, not the straight line').toBeGreaterThan(to.far * 0.9);
+  expect(way.bad, 'walkable all along, where it is not on a trail (a trail may climb a steep pitch)').toBeLessThan(way.n * 0.01);
+  expect(way.off, 'on the trails all the way').toBeLessThan(way.n * 0.01);
+  // skated to the end, at speed, with tricks, a wave to a place passed, and more than one shot
+  const ride = await page.evaluate(async () => {
+    const m = window.__meadow, url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), S = await import(url('/src/core/shape.js'));
+    const R = await import(url('/src/core/render.js')), cam = R.camera;
+    let t = 0, off = 0, top = 0, skating = 0, skated = 0, gears = new Set(), jump = 0, c1 = null, c2 = null;
+    while (m.journey.view.on && t < 600) {
+      const s0 = m.journey.view.s; m.tick(1 / 20); t += 1 / 20; const v = m.journey.view; top = Math.max(top, v.v); gears.add(v.gear);
+      if (v.gear === 'skates' && !v.moment) { skating += 1 / 20; skated += v.s - s0; } // (riding: not stopped for a moment of your own)
+      if (!S.walkable(m.player.x, m.player.z)) off++;
+      // (the camera's change of motion from one tick to the next: a cut, or a jolt as the kid hops or drops, would be metres;
+      // it follows the way, not the kid's hops and tricks: the owner, "camera should not be affected by player state, it should only follow")
+      const c = cam.position.clone();
+      if (c2 && t > 0.5) jump = Math.max(jump, Math.hypot(c.x - 2 * c1.x + c2.x, c.y - 2 * c1.y + c2.y, c.z - 2 * c1.z + c2.z));
+      c2 = c1; c1 = c;
+    }
+    return { t, off, top, jump, speed: skated / Math.max(skating, 1e-3), gears: [...gears], view: m.journey.view, at: { x: m.player.x, z: m.player.z }, activity: m.activity.current, ride: !!m.player.ride };
+  });
+  expect(ride.view.last.how, 'it arrives').toBe('arrived');
+  expect(Math.hypot(ride.at.x - to.x, ride.at.z - to.z), 'at the stone').toBeLessThan(8);
+  expect(ride.speed, 'at a good speed on the skates (twice a jog, at least)').toBeGreaterThan(10);
+  expect(ride.gears, 'on skates').toContain('skates');
+  expect(ride.gears.filter((g) => g !== 'skates' && g !== 'board'), 'skates or the board, never on foot (the owner: "no more walking")').toEqual([]);
+  expect(ride.jump, 'the camera never cuts (the owner: "no more cuts, all smooth movement")').toBeLessThan(2.5);
+  expect(ride.top).toBeLessThan(27);
+  const t = ride.view.tricks;
+  expect(t.jump + t.spin + t.kickflip + t.grab + t.boost360 + t.boostgrab, 'a trick in the air on the way: an ollie, a kickflip, a 360, a grab or a boost').toBeGreaterThan(0);
+  expect(ride.view.tricks.wave, 'a wave to a place passed').toBeGreaterThan(0);
+  expect(ride.view.shots.length, 'the camera moves between framings').toBeGreaterThan(2);
+  expect(ride.activity).toBe('free');
+  expect(ride.ride).toBe(false);
+  // home again, stopped part way by a move key: where you are, on walkable ground
+  const home = await page.evaluate(() => window.__meadow.waypoints.points.find((p) => p.kind === 'home'));
+  await startTo(home);
+  await step(page, 3);
+  await page.keyboard.down('w'); await step(page, 0.3); await page.keyboard.up('w'); await step(page, 0.2);
+  const stopped = await page.evaluate(async () => { const m = window.__meadow, url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), S = await import(url('/src/core/shape.js')); return { last: m.journey.view.last, on: m.journey.view.on, walkable: S.walkable(m.player.x, m.player.z), activity: m.activity.current }; });
+  expect(stopped.on).toBe(false);
+  expect(stopped.last.how, 'a move key stops it').toBe('stopped');
+  expect(stopped.last.at).toBeGreaterThan(10);
+  expect(stopped.walkable).toBe(true);
+  expect(stopped.activity).toBe('free');
+  // and again, T: the rest of the way at once
+  await startTo(home);
+  await step(page, 1);
+  await press(page, 't', 0.6);
+  await page.waitForTimeout(1200); await step(page, 0.5);
+  const skipped = await page.evaluate((h) => ({ last: window.__meadow.journey.view.last, far: Math.hypot(window.__meadow.player.x - h.ax, window.__meadow.player.z - h.az) }), home);
+  expect(skipped.last.how).toBe('skip');
+  expect(skipped.far, 'home at once').toBeLessThan(8);
+  noErrors(errors);
+});

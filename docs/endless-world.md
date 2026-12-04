@@ -2065,3 +2065,416 @@ connected."
   prove a refactor moved nothing, and that one seed always gives the same world.
 - `MEADOW_RUNNER=1 MEADOW_WORKERS=1 node tests/run.mjs` (Git Bash): the test suite, one test at a
   time. The software renderer used by headless Chrome is slow, so two at once time out on load.
+
+## New kinds of tree
+
+Ten kinds grown from code to be judged before any goes into the world (the owner, 2026-12-03: "show in
+coded tree before using, and i asked for new kind of trees"): oak, Japanese maple, ginkgo, cloud pine,
+cypress, baobab, acacia, wisteria, bamboo and a dead, charred tree (world/newtrees.js; the game does not
+load it). `tools/studio/newtrees.html` sets them out (`?kind=Oak`, `&close=1` near the crown, `&atlas=1`
+the leaf picture); `node tools/newtrees-sheet.mjs` takes every picture to e:/Games/_assets/previews.
+
+Their leaves ("all leafs look same"): each kind paints its own spray of twig and leaves, after photographs
+of the real tree from Wikimedia Commons (kept in e:/Games/_assets/reference/trees, not in the project):
+how the leaves sit on the twig matters as much as their outline (world/leafsprays.js):
+
+| kind | leaf | how they sit |
+|---|---|---|
+| oak | four rounded lobes a side about a narrow middle, a lobe at the tip | rosettes at the twig ends |
+| Japanese maple | a star of seven narrow toothed lobes | on long thin stalks, in pairs down fine twigs, overlapping flat |
+| ginkgo | a fan, notched in the middle, veins radiating | three to five on long stalks from each knobby spur down a bare branch |
+| pine | needles | bursting all round the twig ends, a pale new shoot at the tip |
+| cypress | none flat: cords of tiny scales | forking again and again, rising |
+| baobab | a hand of five to seven leaflets | on long stalks at the twig ends |
+| acacia | twice divided into tiny leaflets | down a zigzag twig with pale paired thorns |
+| wisteria | nine to fifteen pointed leaflets in pairs, one at the tip | long arching stalks |
+| bamboo | long narrow blades drawn to a fine point | hanging in fans of three to six from thin twigs |
+
+In the game's own light: the debug command `trees` (the `/` key) sets the ten in a ring round you, each on
+the nearest dry ground out along its bearing from 30 m, in the meadow's leaf and bark materials (wind,
+weather, soft edges) and tinted as its kind; `trees off` takes them away. world/newtrees.js is loaded only
+when asked for. `node tools/newtrees-ingame.mjs` photographs the ring from above and each tree from 18 m.
+
+### Where they grow
+
+The owner: "add them where you suggested". Eight of the ten grow in the world (world/newtrees.js `GROWN`, built
+with the meadow's own trees at load); the ginkgo and the cypress stay in the studio. Which a wild tree is
+comes from its own roll (a hash of where it stands, so no other tree moves) and the country about it
+(world/wilds.js `newKindOf`):
+
+| kind | where |
+|---|---|
+| Japanese maple, cloud pine | about a heart (within 30 m past its reach) or a shrine (55 m), four in ten of the trees that are not blossom, but not in a grove's depth (all blossom) |
+| dead tree | the volcanic country (more trees let in there: a sparse stand) |
+| acacia, and one in five a baobab | the desert (its edge, and a few trees let into it) |
+| wisteria | half the broadleaves of the enchanted wood (not the giants) |
+| bamboo | stands of it in lush woods (broad patches), not scattered |
+| oak | one in ten of the meadows' common trees, maples and "normal" trees |
+
+Each is drawn in its own sets (world/kitplants.js: the cloud pine with the pines; the wisteria's flowers a
+set of their own in their violet), has its own far card (world/farforest.js) and blocks as much ground as
+its trunk takes (a baobab 1.35 m, a stand of bamboo 0.75 m, times its size). The Japanese maple keeps its
+red and the bamboo its green whatever the season (features/seasons.js `keep`).
+`node tools/newtrees-world.mjs` finds the nearest of each to home and photographs it, and counts them within
+1.5 km. Seed 1: within 1.5 km, 192 maples, 164 cloud pines, 267 bamboo in stands, the oaks one in ten.
+
+## Which tree stands where: by place, in stands
+
+The owner: "currently there is no good logic about distribution of tree, most of the time i feel like they are just
+randomly distributed". They were: where trees stand followed the woods (`woodAt`), but what each one was (pine or
+broadleaf, maple or birch) and how big were each its own throw, so every wood was the same confetti of kinds.
+`tools/tree-map.mjs` draws every tree within 700 m of home from above, coloured by kind, and counts the share of
+trees whose nearest neighbour is of the same kind: 0.305 then (0.14 would be a pure shuffle).
+
+Now (world/wilds.js `speciesAt`) each kind has a fit to what is about the tree, things a walker sees: water near
+(willows, maples, birches; no pines), a ridge or a hollow against the ground 30 m about (pines on the ridges, maples
+in the hollows), the face (pines north, oaks south), the wood's edge or depth (birches and the light trees at the
+edges and in the open, common trees and maples inside, an oak alone in the open), the height and the cold, the
+heath's dry, the lush, the biome at the tree itself (not the square's middle), and about a heart or a shrine the
+Japanese maples low and the cloud pines on the rises. Each kind also has its own broad patches, some 150 m across
+(`standOf`): where two kinds fit alike the patches choose, so a wood is in stands with mixed edges. Bamboo grows
+only in sharp-edged stands. Size follows the wood: bigger inside, smaller at the edge, an oak in the open broad,
+one tree in twenty-five a veteran. Seed 1: same-kind neighbours 0.79.
+
+No tree moved: only what each one is and its size changed (from hashes of where it stands), so nothing saved can
+end up inside a trunk. The pines' share was kept near what it was (37%, from 38%): a first try gave them 11%, and
+broadleaf crowns cost far more to draw (in the tests' software drawing a frame went from 6 to 10 seconds, and a
+test's reload ran out of time). Pictures: tree-map-before.png / tree-map-after.png, woods-before.png / woods-after.png
+(tools/woods-view.mjs).
+
+### Trees along the water, and lone trees in the open
+
+The owner: "keep going". Two things a walker expects that a wood of patches does not give: a line of trees along a
+river's banks and round a lake's shore, and now and then a single tree standing in open country. Both are grown after
+a square's own trees, from a stream of their own (world/wilds.js growSquare), so every tree there was keeps its
+place: on a bank (within some 12 m of a river's edge, or the shore band of a lake) a tree as often as not, of the
+kinds water calls for (speciesAt with `bank`: willows, maples, birches; never a pine); in open country (where the
+woods give out) one tree in a few squares, broad and old, an oak mostly. None in the home valley (within 220 m of
+home: its lake is set as it is) and none within 4 m of a camp or a lantern you have set down. The cheap tests go
+first (most tries are far from water, or in a wood). Seed 1, within 1.5 km of home: about 300 trees on banks and 60
+lone trees; growing a square no dearer (1.5 ms). Pictures: newtrees-world-lone-oak.png, newtrees-world-bank-willow.png
+(tools/newtrees-world.mjs FROM=lone|bank).
+
+The test "the year does not turn" reloaded the page twice with the default 30 s allowance; in the tests' software
+drawing a reload builds the world again in 25 to 35 s, on the last commit as on this one, so it failed or passed by
+chance. Its reloads now have the 150 s that opening the page has.
+
+### The treeline: low, wind-bent trees
+
+The owner: "keep going". The last trees below the treeline (the felt height from 22 m to 4 m short of it) grow low
+and broad, as trees do where the wind and the cold keep them down: at the line itself near half as tall as a tree
+of their size and a quarter wider, and leaning the one way the wind takes them, as the trees on the windy cliffs do (`rx`, which turns in
+the world's frame, so the lean is the same for every tree). Only their shape changes (world/wilds.js dressTree,
+`sx`/`sy`/`sz`): no tree moves, and the far cards take the same squat shape (world/farforest.js cardOf), so nothing
+jumps when a card gives way to the tree. Not the blossom trees (a grove keeps its own shapes) and not in the
+enchanted wood. The hills about home reach it too (seed 1: 26 such trees within 260 m of home). Pictures: treeline-side.png, treeline-downhill.png (tools/treeline-view.mjs).
+
+### Gaps and thickets inside a wood
+
+The owner: "keep going". A wood was the same density all through, with only a soft clumping. Now, deep in a wood,
+that clumping (the same noise, some 33 m to a swing) is made sharper: where it is low a gap, open ground 20 to 40 m
+across with the wood standing round it; where it is high a thicket, a little thicker, of younger, smaller trees
+standing closer. And a tree keeps its neighbours off by its size (roomOf, from the size dressTree will give it): a big
+old tree stands apart, young ones closer; two middling trees keep the 3.3 m they always did. No new draws from a
+square's stream, so most trees keep their place; those in a gap are gone. Not in the blossom groves, nor in the home
+valley (fading in from 160 m to 260 m off home): within 160 m of home every tree is where it was, to the millimetre.
+A thicket's tree, one that would not have stood there before, does not stand on a camp or a lantern you have set
+down; a tree that always stood there stays.
+Seed 1: within 700 m of home 9056 trees against 9556; in a wood well away from home (500 m about 1400, 700) 3379
+against 3812, 11% fewer to draw; the middle size a little smaller (1.15 against 1.27: where two would crowd, the
+later and bigger is the one left out); the pines' share 36% against 37%; the kinds as much in stands as before
+(same-kind nearest neighbour 0.79); growing a square no dearer (1.13 ms). Pictures: tree-map-gaps-zoom-before.png /
+-after.png (tools/tree-map.mjs R=100 X=1764 Z=336), woods-gap-above.png, woods-gap-ground.png (tools/woods-view.mjs,
+which now takes X and Z to look from somewhere other than home).
+
+## The owner's reports of 2026-12-03, and the evening
+
+Three reports (the `report` command), at 8:36 to 8:40 pm in rain near Birchtarn:
+- "why is this white": a pine pale lilac, near white. Every tree near you was given a leafy tree's season colour as it
+  came near, pines with them, and where the leaves are at spring three in ten take a pale blossom (pink or white).
+  Pines (the cloud pine with them) now keep their green (features/seasons.js tintTree). An old fault; the trees'
+  kinds by place put more pines where it showed.
+- "night not looking like night": the day's length came from the season, and the places are held at midsummer, whose
+  sun set at 8:50. The day is now the equinox's length, sunrise near 6:40 and sunset near 7:05, the same all year (a
+  season held for a look keeps its own); the midday sun is as high as before (systems/time.js). Under rain clouds no
+  stars, no moon and no sun's disc.
+- "if it's evening it should look mesmerising": the evening, made over (the owner: "yes, make the evening
+  mesmerising"):
+  - a golden hour (5:40 pm), the sun going down orange and red (6:30), a pink afterglow (7:05), then the blue hour
+    with the first stars (7:30), before the night (8:45): new keyframes in systems/time.js;
+  - the sky in a sunset's bands (world/sky.js `dusk`): toward the sun a red-orange line on the horizon under gold, then
+    pink; across the sky from it the earth's blue-grey shadow with the pink belt of Venus above it. Not under rain
+    clouds, less in fog;
+  - the clouds take the sunset's pink and gold;
+  - the haze cool, lavender and blue, on the side away from the sun (core/atmosphere.js meadowHazeCool, on the
+    ground too: world/terrain.js), so far hills do not go beige or flat pink;
+  - the moon kept off the setting sun's disc (its path begins where the sun sets), and its dark side only dims the
+    sky behind it.
+  Pictures: evening-after-<hour>-west.png / -east.png against evening-before-...; evening-rain-18.9-west.png
+  (tools/evening-view.mjs, HOURS, WEATHER, X and Z).
+
+## Journeys: skating along the paths
+
+The owner, 2026-12-03: "travel from one waypoint to another or harbour, wherever he can teleport ... instead of
+teleporting player can now go through walkable path with cinematic camera movement not by walking but with skate or
+other mode with good speed. teleport will also be an option"; then "also give actions and animations". The owner chose:
+skating on the ground; a real speed (about 20 m/s), skippable; you watch, and any move key stops you where you are; the
+sea, left as it is for now (see below).
+
+- **Choosing it**: on the map, a place you can travel to (a woken waystone, a harbour you have been to, home, your
+  camp) has "Skate there" beside "Travel there" (not when you are already there).
+- **The way** (core/shape.js journeyWay): the paths' own network (it joins every waystone, the home lake, the shrines
+  and the buildings, and each harbour has a path of its own to it). The places on the way are found over the network
+  by their straight distances, so a path's run is worked out only for those taken; getting onto the network costs four
+  times going along it, so you take the nearest path rather than a way of your own across the land. A short way of its
+  own takes you from where you stand onto the network, and from it to a camp or a harbour's landing. It is found a few
+  milliseconds a frame before you set off (17 to 80 ms in all for 2 to 5 km, seed 1). Where there is no way over the
+  land (across the sea, or off the network) you travel there at once, as before.
+- **The ride** (features/journey.js; characters/player.js hands it the frame, activity `journey`): cruising at 20 m/s,
+  rounding a bend no faster than a grip of 14 m/s² allows (v² = grip × radius), slower climbing and faster running
+  downhill, braking to arrive. 1.8 km took about 95 s; the land kept up (34 to 60 frames a second on the owner's kind of
+  graphics card, no tree without a slot but for a moment).
+- **Animations**: inline skates (a red frame, three wheels) under the boots; pushing off stroke by stroke when
+  gathering speed or climbing, then gliding; a crouch with the arms back running downhill; leaning into bends with the
+  arms out; a jump over every river, and now and then a jump or a spin of your own accord; a wave to each place passed.
+- **Actions**: Space jump, R spin, C another view, T arrive now (the rest of the way at once), X or any move key stop
+  here (keys already held as you set off do not count).
+- **The camera** cuts between shots: behind you; alongside; ahead, looking back as you come on; high over the land;
+  low by the wheels; and a fixed one beside the way that you skate past. A shot that would sit in a tree, or lose sight
+  of you behind a trunk, a crown or a rise, gives way to another. With reduced motion, only the steady one behind. The
+  screen's furniture fades while you skate (only the prompts stay).
+- **The sea**: sailing is not shown yet (the view fades out while the skipper sails you over), so a journey to a
+  harbour across the sea goes at once. The owner, asked whether to film the crossing (at a real speed, or shortened to
+  some 30 s): "3", leave the sea as it is for now.
+
+Tools: tools/journey-route.mjs (ways from home to the waystones about it: their length, how long they took, how much is
+not walkable), tools/journey-view.mjs (a journey ridden for real, with pictures, the shot, the trick, the frame rate).
+
+### Journeys, a second pass (the owner's findings)
+
+The owner, after the first: "option to skate is only available for unlocked waypoint, i wanted for all. Camera movement
+need more rework. trails are not visible every, specially in snow, there is no skate and skate pose and animation. When
+i started journey it skipped trails many times, routes are already defined, also every waypoint is connected through
+trails". Asked how the camera should feel: "smooth, few cuts".
+
+- **To any waystone or harbour**: "Skate there" is on the map for every waystone and harbour, asleep or not (ui/map.js
+  skateTo). Arrive now (T) is only for a place you could travel to at once anyway; to one asleep, you skate the whole way
+  (and wake it when you get there). With no way along the trails to it, you are told so and stay.
+- **On the trails, all of it** (core/shape.js journeyWay): you set off along the trail you are on, or the nearest one,
+  to the place at one end of it or the other (never a way of its own across the land to a place); where one trail ends
+  at a heart's door and the next leaves by its other door, you go through by the heart's own paths (innerWay), not over
+  its terraces; and the way is smoothed only a little, so it keeps to the trail through every bend (it was smoothed over
+  some 30 m, and cut the corners off the zigzags). Seed 1, home to the eight nearest waystones: no point of any way off
+  the trails (tools/journey-route.mjs counts them).
+- **Trails in the snow** (world/terrain.js): a trail is trodden, so the snow on it is thin and its earth shows, both the
+  season's snow and the snowfields that lie all year in cold country (that second layer, painted last, had covered every
+  trail in the cold). Picture: journey-snow-trail.png.
+- **Skates you can see**: a dark frame, four yellow wheels that turn as you go, a red strap at the ankle; they lift you
+  9 cm.
+- **A skater's pose**: low and leaning, the hips tipped and the chest well forward, head up; each stroke a push of one
+  leg out to the side and back while the other glides under you, knee bent; the body turning with the stroke and the arms
+  swinging across it; wide arms in a bend, a tuck running downhill, legs drawn up in a jump.
+- **The camera, smooth**: a rig about you (which side, how far, how high) that turns with the way's heading, eased so a
+  bend is a slow swing, and eases from one framing to the next over several seconds (behind, a three-quarter view,
+  alongside, high, low by the wheels, wide over a view opening below, from ahead looking back on a straight), drifting a
+  little all the while. The one cut left is a fly-by now and then on a long straight. Losing sight of you behind a tree
+  or a rise, it swings round behind and up, quickly; only if you stay hidden is it a cut. C eases to the next framing.
+
+## The owner's findings of 2026-12-04
+
+"structures are in between trail, i dont know if we fix structure position or trail, check bridges also they are
+floating in air or not connected to ground, when skating character crossed the mountain without path from heart then
+find a path, i told you every path should be connected, also when character swing or jump while skating it get opacity
+or visibility low. Also low poly assets are old, i found old glowing cherryblossom tree while in distant and it changes
+to low glowing, may be same for other trees. Also why is there cherry blossom in desert, sand need a real texture,
+trails texture should vary place to place"; then "reduce the trees near trail".
+
+- **The trails, not the places, were moved** (core/shape.js ringOf, doorOf, ringRun): every trail ran to the middle of
+  the place it joins, so every waystone, hut, ruin, pagoda, spring and windmill stood in the path (all of them within 3
+  km of home, tools/trail-clash.mjs). Now a trail ends at the edge of the place, on the side it comes from, and a path
+  runs round the place to join them (a waystone in a small round clearing; a building, a spring, a grotto's ring of
+  crystals with a path round outside). A journey goes round that ring, the shorter way, to the trail it leaves by. A
+  swamp hut on its stilts is kept off as levelled places are.
+- **Bridges** (core/shape.js bridgesOf): each end rests on the ground as it is there (they were set on the ground before
+  the rivers and paths shaped it, and stood up to 3 m in the air); where two rivers run in one channel, one bridge, the
+  first-numbered river's, whichever is asked first, and you stand on it from either river.
+- **From a heart**: a journey sets off by the heart's own paths (onto the nearest of them, at any point of it) to the
+  door its way leaves by; from anywhere else off a trail, by a way found over the land, not a straight line.
+- **Jumps** now leave the ground (the ground's easing had pulled each jump back down). The fading while jumping or
+  spinning was not found: the kid's materials are all opaque, and nothing fades it; at the owner's settings (quality
+  low) frames through a jump and a spin show it whole. A `report` when it happens again would show it.
+- **Far blossom trees** glow at night as the trees do (world/farforest.js: the cards kept the old, strong glow, so a far
+  tree glowed bright and dimmed as it came near). Checked at night for the blossom; the other trees' cards have no glow.
+- **No blossom in the desert**: no blossom grove (nor a shrine, which stands in one) in the desert (groveRaw, as
+  biomesAt has the desert); and the odd blossom tree of the country not in the desert, the volcanic country, the swamp
+  or the snow. Seed 1, within 6 km: no shrine and no blossom tree where the desert is over half.
+- **Sand drawn in code** (world/sandtex.js): fine grains of many shades, wind ripples that wander, darker in their
+  troughs and bright on their crests, a scatter of pebbles and bits of shell; at two scales and angles so it does not
+  repeat. On the beaches, the lake shores and the desert.
+- **A trail's ground is the country's** (world/terrain.js): earth in the meadows, pale and dusty on the heath, dark and
+  damp in the cold, gravel among the rocks, packed sand (darker, in its ripples) in the desert, mud in the swamp, mossy
+  in the enchanted wood; worn paler down its middle, with small stones.
+- **Fewer trees by the trails** (world/wilds.js offTrail): none within 4.5 m of a trail's middle, so no crown hangs over
+  it, and fewer out to 11 m, so a trail through a wood runs in a lane of its own. By a hash of the spot, so no other tree
+  moves.
+- Old worlds are not cleared for this: the places, waystones and harbours are where they were; only the trails' ends
+  near the places and the groves of the desert have changed.
+
+Tools: tools/trail-clash.mjs (places a trail runs across: KINDS for some kinds), tools/bridge-view.mjs (the bridges
+nearest home), tools/ground-view.mjs (the ground of each kind of country along a trail), tools/journey-route.mjs FROM=heart.
+
+### Mountain trails, water, the snow's own trail, and no green on a trail
+
+The owner, after a journey from Greycombe waystone to Greywick: "there was no clear trail on mountains, it just skate on
+vertical rocks, there was waterbody between trail. When creating trail i asked to shape the environment also not only
+trail according environment, make it like real, find how paths look on mountains. Also trail in snow region needs it's
+own texture"; asked about green trails, "green on parts of trails, fix all".
+
+- **Why it ran over rock**: a swamp hut placed before a volcano rose stood stranded on the cone's flank (never drawn); the
+  ways to it could not enter the volcano, none was found, and its three paths ran straight over the mountain. Nothing is
+  placed on a volcano's cone now (volcanoNear). And the way between two places is found in sixteen directions, not eight
+  (the knight's moves), so it climbs a slope across it at a gentle grade, as a mountain path does; it keeps off a lake's
+  water and only touches its shore at a cost. A path is cut up to 16 m into a slope and built up 10 m (it was 10 and 7),
+  a shelf in the mountain's side. Within 3 km of the owner's journey, trail points steeper than 0.6 along fell from 246 to
+  about 110 (tools/trail-survey.mjs; places under 40 m apart are still joined straight).
+- **The journey's way keeps low**: a summit's cairn stands between no two places (the way between them goes round), and
+  every metre a journey climbs costs as much as 12 along, on the way and on the trail you set off on. Greycombe to Greywick
+  went over a cairn 217 m up; it now runs low (highest 39 m, nothing steep, no water).
+- **Built like a mountain path** (world/trailstones.js): where a trail climbs steeply, stone steps across it at each rise
+  of 30 cm; where the ground falls away beside it, a line of low edging stones on that side. Snow lies on them.
+- **The snow's own trail** (world/terrain.js trodSnow): trodden snow, packed grey-white and a little blue in its dips,
+  with footprints pressed in and the earth showing through as slush here and there; both under the season's snow and on
+  the snowfields that lie all year.
+- **No green on a trail**: no grass on it (a sixth of the tufts grew there); the grove's moss, the swamp's peat and the
+  enchanted wood's tint are laid beside it, not on it (the enchanted wood's trail is dark loam); rock and a cliff's stone
+  are drawn under a trail, not over it; and far off, where the ground is drawn coarser than a trail is wide, each point
+  looks for a trail about it, so a far trail stays a line and is not lost to the grass.
+
+### Journeys: skates, a thruster board and shoes; a film's camera
+
+The owner: "how can you skate up on stone step or high slope"; then "go with your pick, build it, let's do few more,
+more camera work, distant view, more focus on showing beautiful environment while travelling like movies, more
+animation and stunt on curves, slope and environment"; "foot with skate going down in ground while skating"; "how about a
+skateboard which has thruster, walking only on stairs, sands and snow need skateboard thrust because can't skate on
+it"; "we can have cool pose and animation and stunt with skate board"; "make sure board stays above ground"; "what about
+transition between shoe, skate and board". Asked: skates + board + shoes; the changes quick and stylish.
+
+- **Three ways of going** (features/journey.js): skates on the trails; a skateboard with a thruster over sand and snow
+  (the desert, a beach, snow), hovering 24 cm up on its jet at 17 m/s and kicking up a spray; shoes on the stairs (a
+  jog, 5 m/s). On skates, a herringbone up a moderate climb (5.5 m/s), a plough down one (8), a tuck and up to 26 m/s
+  down a gentle one; down the stairs now and then a grind along the edging stones, with sparks. Once on foot, kept on
+  foot till the stairs are done for 40 m; up a herringbone, till the climb eases for 30 (a broken climb had the skates
+  off and on sixteen times). No stairs are laid on sand or snow (world/trailstones.js): there the board carries you.
+- **The changes**, in a hop: the skates' wheels fold up into the soles, or flick out with a stamp; the board, carried
+  on the backpack the whole way, swings down over your shoulder under your feet, or is stomped up by its tail and goes
+  back on the pack. At the start the wheels flick out (or the board comes down, on sand or snow); arriving, they fold,
+  the board goes back on the pack, and a cheer.
+- **The board**, drawn in code: a deck with both tails turned up, grip, a stripe; trucks, four wheels; a jet pod under
+  the tail, its nozzle glowing, its flame (blue, a white core) growing with the thrust and flickering. A third larger than
+  a real one, beside a child of these proportions. On it you stand across it, front foot forward, looking over the front
+  shoulder.
+- **Stunts**: a carve leaning deep into a fast bend, the inside hand trailing by the ground; off a crest a big air with a
+  grab or a 360 (on the board a boost on the jet, the front arm thrown forward); an ollie, a kickflip, a 360, a grab now
+  and then (Space, R); a manual across a bridge on the board; a slalom weave on a straight through a wood; the head
+  turning to a lake or a place passed; a wave; a cheer on arriving. At the top of a climb of 18 m or more, a breather: you
+  stop, a hand to the brow, looking out over the view.
+- **On the ground, always**: with the pose set, on skates the lowest wheel is found against the ground under it, on the
+  board the lower sole against the deck, and you are raised or lowered to stand there; the board's wheels likewise
+  against the ground under each (over a hump, a hollow, across a slope). Measured on a ride: no wheel below the ground.
+- **The camera, a film's**: black bars top and bottom; the lens a little wider at speed and longer for a far shot; far
+  shots where the land opens (a drone's, 34 m out and 17 up; a vista, 58 m out and 21 up, you small in the land); the
+  side each is taken from the one with the finer view behind you (water, mountains, a blossom grove, the low sun at the
+  golden hour); low and close on a climb; at a breather, close on you, then a slow crane up and back over the view.
+
+Tools: tools/journey-view.mjs (BACK=1 rides from a waystone home; it logs the gear, the shot, the tricks).
+
+### Journeys: the forces choose skates or the board; stairs hopped; no cuts; moments of your own
+
+The owner, 2026-12-04: "no need to show board on back, no more walking, it will be more on physics when to use skate and
+when to use board, while using skate or board on stairs, player will jump step by step, may one or two or more steps.
+Player can apply force which may not be enough get require speed then he will switch to board. enough speed or slope,
+switch to skate. There are sudden camera cuts, no more cuts, all smooth movement. Add more personality to character, i
+liked when character stopped and think, it's better to have camera on distant if there are trees or mountain because
+they are blocking views sometime. And why are there so much trees so close to trail."
+
+- **Skates or the board, by the forces** (features/journey.js): on skates you push, 3.2 m/s² falling off to nothing at
+  26 m/s (on the flat you settle near 19.5 m/s); against you the slope (g × grade), the ground's drag (0.02 g on a
+  trail, 0.22 g in snow, 0.4 g in sand) and the air. Looking 8 to 14 m ahead, the speed your pushing could hold there is
+  worked out (`skateHold`): under 9 m/s for half a second (a climb steeper than about 1 in 5.5, any sand, nearly any
+  snow) and the board comes, its jet 3.8 m/s² falling off at 24; over 12 m/s (a climb under about 1 in 7.5) for a second
+  and a half on firm ground, or running downhill, back on the skates. On a ride from home to the third waystone: skates
+  152 s, the board 6 s, four changes, each up a steep climb; on the mountain way to the nearest, more (five by 640 m).
+- **No walking, no board on your back**: the shoes and the backpack's board are gone. The board spins into being under
+  you in the hop of a change, with a burst of its jet, and spins away the same way as the skates' wheels flick out.
+- **Stairs hopped**: where world/trailstones.js lays steps, you hop them on skates or the board (an ollie, the nose up),
+  one step at a time when slow and two to four when faster (down more than up), crouching to spring and to land, the
+  arc from one step's height to the next. No faster than 9 m/s on stairs. A big hop (three steps or more) is sometimes
+  followed by a wobble, arms wheeling.
+- **Moments of your own**: a stop to think (a hand to the chin, the other arm across, glancing one way then the other;
+  about once on a quiet stretch after 45 s of riding); a breather at the top of a climb of 18 m (a hand to the brow,
+  looking out over the view); pointing at a lake or a place off to the side as you ride; a stretch riding on, both arms
+  up; a wobble after a hard landing. Faces with them (characters/kid.js): a think; love at the view; wonder
+  pointing and in a big air; joy at speed, in a trick and landing; grit pushing up a climb and on the stairs; worry in a
+  wobble; sleepy in a stretch.
+- **No cuts at all**: the fly-by and the cut when the kid was lost are gone. Every framing is eased, and no faster than
+  45° a second round you (70° to catch a moment), 7 m a second in and out, 5 up and down. The camera rides along with
+  you exactly and glides to where its framing would put it no faster than 12 m/s across and 15 up (10 down): where that
+  place leaps (lifted over a ridge or a cliff's edge: on the mountain way it had jumped 32 m in a frame) it is a glide.
+  It keeps above the ground there and up to 1.6 s ahead of where it is going. It turns with the way's broad run, over
+  up to 60 m of it the farther it stands, so a zigzag up a mountainside does not swing a far camera from side to side.
+  Setting off, it eases from where the camera was; arriving or stopping, it eases over 1.5 s to where the usual camera
+  would be, from the side it was on (it had jumped back behind you). Measured by tools/journey-sim.mjs at 20 frames a
+  second on the mountain way (2.5 km): never more than 1.2 m in a frame beyond the kid's own move; the journeys test
+  holds it under 1.5.
+- **Far and high by trees and mountains**: in a wood, or with ground 8 m above you within 30 m, the framings are high and
+  far (a new one over the trees, 16 m back and 14 up; the drone; the vista). Losing sight of you, the camera rises and
+  draws back, more the longer it is lost, smoothly, holding that a few seconds longer but not for ever.
+- **Fewer trees by a trail** (world/wilds.js `offTrail`): none within 7 m of a trail's middle (it was 4.5), and thinned
+  out to 18 m (it was 11).
+
+Tools: tools/journey-sim.mjs (a journey ridden by ticks: the gear changes and why, the hops, the moments, the tricks, the
+camera's largest jump in a frame), tools/journey-moments.mjs (a picture of each kind of moment as it comes:
+jm-<kind>-<n>.png).
+
+### Journeys: the camera follows the way, not the kid; skates flat
+
+The owner, 2026-12-04: "why is camera shaking while player is on stairs"; "also why player is on front wheel of skate
+always"; "while in cinematic mode camera should not be affected by player state, it should only follow".
+
+- **The camera follows an anchor** (features/journey.js `anchor`): a point gliding along the way where you are, at your
+  speed eased (so the spurts and pauses of hopping stairs are a steady climb), at the height of the ground along the way
+  averaged over 12 m and eased. Your hops, jumps and tricks, a slalom's weave, the board's or the skates' height, a dip
+  in the ground: none of it moves the camera. (It had ridden along with you exactly, so every hop up the stairs bounced
+  it.) Its climb over the ground ahead no longer switches rate. Measured by tools/journey-sim.mjs on the mountain way at
+  30 frames a second, the camera's mean vertical jolt while hopping stairs: 74 mm/frame² at first, 6.7 now (4.8
+  elsewhere). The journeys test now holds the camera's change of motion in a tick under 2.5 m (a cut, or a jolt
+  following the kid's drop, would be more).
+- **Skates flat on the ground**: the skates were fixed to the shin, and in the crouch the shin leans forward, so they
+  tipped onto the front wheel. Each is now turned to lie along the ground under you (level in the air), and in the
+  crouch the shin leans no more than about 20° (the knee bends less), so the shoe sits in its skate.
+- **The pit, fixed** (the owner: "yes fix the pit"; core/shape.js gridOf, pathGridAt): on the mountain way from home to
+  the nearest waystone (seed 1), 1363 m along, the ground on the trail dropped 5.5 m into a pit 2.5 m wide; elsewhere on
+  that way it stepped 4, 2.3, 6.9 and 7.7 m. Two causes. The trail grid kept, at each point (every 4 m), only the nearest
+  length of trail, so where two stretches of the way pass close the other could be missing, and the land beside it was
+  shaped to the wrong one; each point now also keeps the nearest of any other stretch (another trail, or the same one
+  30 m and more along it). And where two trails share a corridor, each graded its own way, the land took whichever was a
+  hair nearer and stepped between their heights; it now blends the heights of all within 4 m as near (looking at the
+  grid points about too, where there are such, so none drops out of the blend from one spot to the next). On that way
+  the worst step in half a metre is now 1.7 m (it was 7.7), on a ridge the trail climbs straight over (19 m up and 32 m
+  down in 28 m: that was there before, a trail too steep); on three other ways from home, under 0.3 m. Load time
+  unchanged.
+
+### Trails over sharp ridges; switchbacks up steep walls
+
+The owner, 2026-12-04, of a trail that climbed straight over a sharp ridge (19 m up and 32 m down in 28 m): "ok fix".
+
+- **Ridges no longer slip between the route's points** (core/shape.js routeFind): the way is found over points 20 m
+  apart, and a ridge narrower than that, its crest between two of them, was crossed as if flat; the land under that
+  trail rose 40 m in 25 m (cut 16 m, the most a path may, it still climbed at 1.4). Every step is now looked along at its
+  half points too (kept once found).
+- **Switchbacks** (core/shape.js `switchbacks`): where a way climbs steeper than 0.4 over 12 m, that stretch is found
+  again on a grid of 5 m, free to wind across the wall as a mountain path does, and taken where its steepest comes out
+  at three quarters of the straight climb's or less. Where a band of cliff runs right across there is no gentler way, and
+  the stairs stay. On the mountain way from home to the nearest waystone (seed 1), 2.5 km became 2.8 km, the metres
+  steeper than 0.6 fell from 153 to 109, the steepest metre from 2.9 m to 1.7 m. Load time unchanged (14 s); the other
+  ways from home unchanged.

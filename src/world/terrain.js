@@ -25,6 +25,7 @@ import { peakRiseAt, heartSeat, height, lakeAt, setGroundSampler, trailAt, river
 import { col, weatherize, camU } from '../core/materials.js';
 import { world } from '../core/state.js';
 import { kit } from '../core/assets.js';
+import { sandTexture } from './sandtex.js';
 
 /**
  * Shared with the seasons and the sky: how much of the meadow is in flower, how far into autumn
@@ -164,7 +165,7 @@ function* fill(t) {
       const lake = lakeAt(x, z), lt = lake.t(x, z);
       const rb = riverBank(x, z); // (a river's bed and its pebbly banks)
       const iq = lake.isle && lt < 1 ? isleQ(lake.isle, x, z) / lake.isle.shore : 9; // (on an island: sand round its edge, grass on top)
-      const wSand = Math.max(iq < 1.3 ? smooth(0.72, 0.9, iq) : (1 - smooth(1.02, 1.02 + 0.14 * lake.beach, lt)) * Math.min(1, lake.beach * 2), rb * 0.8), wBed = Math.max(smooth(0.05, -0.8, h), rb >= 0.999 ? 0.6 : 0), wDirt = Math.max(lt < 2.2 ? lake.path(x, z) * 0.9 : 0, trailAt(x, z) * 0.85);
+      const wSand = Math.max(iq < 1.3 ? smooth(0.72, 0.9, iq) : (1 - smooth(1.02, 1.02 + 0.14 * lake.beach, lt)) * Math.min(1, lake.beach * 2), rb * 0.8), wBed = Math.max(smooth(0.05, -0.8, h), rb >= 0.999 ? 0.6 : 0), wDirt = Math.max(lt < 2.2 ? lake.path(x, z) * 0.9 : 0, (cs > 2.5 ? Math.max(trailAt(x, z), trailAt(x + cs * 0.45, z), trailAt(x - cs * 0.45, z), trailAt(x, z + cs * 0.45), trailAt(x, z - cs * 0.45)) : trailAt(x, z)) * 0.85); // (far off, where the ground is drawn coarser than a trail is wide, a trail is looked for about each point, so it stays a line and is not lost to the grass: the owner saw trails go green)
       // (a tile drawn coarse enough already has the slope over about 8 m: its neighbours)
       if (cs >= 3.6) { grad[0] = dx / (2 * cs); grad[1] = dz / (2 * cs); }
       const base = coldBase(x, z), lie = slopeLook(x, z, h, base, cs >= 3.6 ? grad : null), north = lie.north, scree = lie.scree, felt = feltHeight(x, z, h, north, base);
@@ -332,7 +333,7 @@ export function farHaze(sh) {
     #ifdef USE_FOG
       float gFar = 1.0 - exp(-length(vFogPos) / 3500.0);
       float gFog = smoothstep(fogNear, fogFar, fogDepth) * uHazeCap + (1.0 - uHazeCap) * gFar;
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, meadowHaze(fogColor, fogGlow, vFogPos, fogSunView), gFog);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, meadowHazeCool(meadowHaze(fogColor, fogGlow, vFogPos, fogSunView), vFogPos, fogSunView, fogCool), gFog); // (cool away from the sun at dusk: core/atmosphere.js)
     #endif
     gl_FragColor.rgb = meadowGrade(gl_FragColor.rgb);`);
 }
@@ -386,7 +387,7 @@ function groundDetail(mat, textured) {
         tLush: { value: kit.tex.grass_lush }, tFlowers: { value: kit.tex.grass_flowers }, tFine: { value: kit.tex.grass_fine },
         tSoil: { value: kit.tex.soil }, tRock: { value: kit.tex.rocks },
         tViolet: { value: kit.tex.bloom_violet }, tOrange: { value: kit.tex.bloom_orange }, uBloom: groundU.bloom,
-        tLeaves: { value: kit.tex.leaves_litter }, uAutumn: groundU.autumn,
+        tLeaves: { value: kit.tex.leaves_litter }, uAutumn: groundU.autumn, tSand: { value: sandTexture() },
       });
     }
     sh.uniforms.uNightGlow = neonU;
@@ -398,7 +399,7 @@ function groundDetail(mat, textured) {
       vLook = look;
       vGrove = grove.x; vSheer = grove.y;
       ${textured ? 'vSplat = splat;' : ''}`);
-    sh.fragmentShader = 'varying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves;\nuniform float uBloom, uAutumn;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
+    sh.fragmentShader = 'varying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { return fract(sin(dot(mod(p, 1024.0), vec2(127.1, 311.7))) * 43758.5453); }
       float gNoise(vec2 p) {
@@ -406,6 +407,16 @@ function groundDetail(mat, textured) {
         return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
       }
       vec2 gRot(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+      // a trail through the snow (the owner, 2026-12-04: "trail in snow region needs it's own texture"): trodden snow,
+      // packed grey-white and a little blue in its dips, with footprints pressed in, and here and there the earth
+      // showing through as slush
+      vec3 trodSnow(vec2 q, vec3 soilC) {
+        float pack = 0.9 + 0.14 * gNoise(q * 1.7) + 0.06 * gNoise(q * 6.0);
+        vec3 c = mix(vec3(0.66, 0.7, 0.78), vec3(0.84, 0.86, 0.9), smoothstep(0.35, 0.7, gNoise(q * 0.6 + 4.0))) * pack;
+        float prints = smoothstep(0.64, 0.74, gNoise(q * 5.5 + 9.0)) * smoothstep(0.4, 0.6, gNoise(q * 0.9 - 2.0));
+        c *= 1.0 - 0.13 * prints;
+        return mix(c, soilC * vec3(0.8, 0.78, 0.78), 0.3 * smoothstep(0.62, 0.85, gNoise(q * 0.45 + 13.0)));
+      }
     ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec2 q = vGround.xz;
@@ -415,6 +426,7 @@ function groundDetail(mat, textured) {
         // the season's snow, by this spot's own chill today (core/year.js), or fresh snow from the sky
         float seasonIn = chillNow(vClime.x, vYear) + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14;
         gSnowAmt = max(uFreshSnow, 0.79 * smoothstep(0.47, 0.6, seasonIn)) * (1.0 - smoothstep(0.2, 0.6, vLook.w)); // (no snow lies on the volcano's warm black rock)
+        ${textured ? "gSnowAmt *= 1.0 - 0.15 * smoothstep(0.3, 0.7, vSplat.z); // (a path is trodden: its snow packed, drawn below as trodSnow, so it shows through the snowfields)" : ''}
         ${textured ? `
         // grass: two scales and angles of the lush texture (so no tile repeats), patches of the
         // flowery one, and the fine one far off where the others would shimmer
@@ -445,6 +457,7 @@ function groundDetail(mat, textured) {
           vec2 cell = floor(q * 22.0);
           float glint = step(0.993, gHash(cell)) * (1.0 - smoothstep(4.0, 22.0, d));
           gSnow += vec3(0.5) * glint * (0.5 + 0.5 * sin(dot(uCam.xz, vec2(3.1, 2.3)) + gHash(cell + 3.0) * 30.0));
+          gSnow = mix(gSnow, trodSnow(q, texture2D(tSoil, q / 3.2).rgb), smoothstep(0.3, 0.7, vSplat.z)); // (on a trail: trodden)
         }
         vec3 soil = texture2D(tSoil, q / 3.2).rgb;
         vec3 alb = grass;
@@ -453,10 +466,26 @@ function groundDetail(mat, textured) {
         vec3 pale = mix(vec3(soilL), soil, 0.35);
         // (the vertex tint is for grass; the other grounds divide it back out)
         vec3 untint = 1.0 / max(vColor, vec3(0.2));
-        alb = mix(alb, pale * vec3(1.95, 1.8, 1.45) * untint, vSplat.x);               // sand
+        // sand: a picture of its own, drawn in code (world/sandtex.js), at two scales and angles so it does not repeat
+        vec3 sandT = mix(texture2D(tSand, q / 6.0).rgb, texture2D(tSand, gRot(q, 1.1) / 15.0).rgb, 0.35);
+        alb = mix(alb, sandT * vec3(1.12, 1.1, 1.08) * untint, vSplat.x);               // sand
         alb = mix(alb, pale * vec3(1.1, 1.15, 0.95) * untint, vSplat.y);               // lake bed
-        alb = mix(alb, soil * vec3(1.3, 1.2, 1.05) * untint, vSplat.z);                // the path
+        // the path: its ground is the country's (the owner, 2026-12-04: "trails texture should vary place to place"):
+        // earth in the meadows, pale and dusty on the dry heath, dark and damp in the cold, gravel up among the rocks,
+        // packed sand in the desert, dark mud in the swamp, mossy in the enchanted wood; worn paler down its middle,
+        // and a scatter of small stones
+        vec3 pathC = soil * vec3(1.3, 1.2, 1.05);
+        pathC = mix(pathC, soil * vec3(1.42, 1.32, 1.08) + vec3(0.07, 0.06, 0.03), clamp(vClime.y, 0.0, 1.0) * 0.8);
+        pathC = mix(pathC, soil * vec3(0.92, 0.9, 0.88), smoothstep(0.3, 0.55, vClime.x) * 0.7);
+        pathC = mix(pathC, texture2D(tRock, q / 1.7).rgb * vec3(1.3, 1.27, 1.22), smoothstep(0.2, 0.7, vSplat.w) * 0.85);
+        float deserted = clamp(vLook.x / max(1.0 - vSplat.z, 0.15), 0.0, 1.0); // (the desert's weight is taken off the path: put back)
+        pathC = mix(pathC, sandT * vec3(1.02, 0.95, 0.86), smoothstep(0.2, 0.7, deserted));
+        pathC = mix(pathC, vec3(0.34, 0.28, 0.2) * (0.85 + 0.3 * gNoise(q * 0.7)), smoothstep(0.2, 0.8, vLook.y) * 0.8);
+        pathC = mix(pathC, pathC * vec3(0.82, 0.76, 0.72), smoothstep(0.2, 0.8, vLook.z) * 0.5); // (the enchanted wood's: dark loam, not green)
+        float onPath = smoothstep(0.3, 0.65, vSplat.z); // (what is laid over the ground below keeps off a trail: no green on it)
+        pathC *= mix(0.86, 1.05, smoothstep(0.45, 0.85, vSplat.z)) * (0.94 + 0.12 * gNoise(q * 3.1));
         alb = mix(alb, texture2D(tRock, q / 6.0).rgb * 1.5 * untint, vSplat.w);       // rock up high
+        alb = mix(alb, pathC * untint, vSplat.z);                                       // the path (over the rock: a mountain trail is gravel, not bare rock)
         diffuseColor.rgb *= alb;
         float shade = (broad - 0.5) * 0.14 + (mid - 0.5) * 0.08;` : `
         float grain = gNoise(q * 4.0) * 0.5 + gNoise(q * 9.0) * 0.5;
@@ -473,10 +502,10 @@ function groundDetail(mat, textured) {
         // enchanted wood's blue-green moss (glowing faintly here and there at night), black volcanic rock
         {
           float ripple = 0.9 + 0.1 * sin(dot(q, vec2(0.83, 0.31)) * 2.3 + gNoise(q * 0.2) * 5.0);
-          vec3 sand = vec3(0.93, 0.76, 0.5) * ripple * (0.92 + 0.16 * broad);
-          diffuseColor.rgb = mix(diffuseColor.rgb, sand, smoothstep(0.15, 0.7, vLook.x));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.31, 0.18) * (0.85 + 0.3 * broad), smoothstep(0.2, 0.8, vLook.y) * 0.75);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.82, 0.86), smoothstep(0.2, 0.8, vLook.z));
+          vec3 sand = ${textured ? 'sandT * vec3(1.08, 1.0, 0.9) * (0.94 + 0.12 * broad)' : 'vec3(0.93, 0.76, 0.5) * ripple * (0.92 + 0.16 * broad)'}; // (the desert in its own sand picture: world/sandtex.js)
+          ${textured ? "diffuseColor.rgb = mix(diffuseColor.rgb, mix(sand, sand * vec3(0.84, 0.78, 0.7), smoothstep(0.3, 0.8, vSplat.z)), smoothstep(0.15, 0.7, deserted)); // (a path over the desert: packed sand, darker, the sand's own weight put back on it)" : 'diffuseColor.rgb = mix(diffuseColor.rgb, sand, smoothstep(0.15, 0.7, vLook.x));'}
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.31, 0.18) * (0.85 + 0.3 * broad), smoothstep(0.2, 0.8, vLook.y) * 0.75${textured ? ' * (1.0 - onPath)' : ''});
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.82, 0.86), smoothstep(0.2, 0.8, vLook.z)${textured ? ' * (1.0 - onPath)' : ''});
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.12, 0.13) * (0.85 + 0.3 * mid), smoothstep(0.2, 0.75, vLook.w));
         }
         // a blossom grove: the ground mossy and dark in the trees' shade, petals lying on it in drifts
@@ -488,7 +517,7 @@ function groundDetail(mat, textured) {
           // (and moss in the light: patches of yellow-green over it, as the banks and the path's edges are in the owner's picture)
           float mossy = smoothstep(0.4, 0.62, gNoise(vGround.xz * 0.06 + 3.0) * 0.6 + gNoise(vGround.xz * 0.27 + 11.0) * 0.4);
           diffuseColor.rgb *= 1.0 - 0.06 * gv; // (the whole floor of a grove darker, as under trees: measured against the picture, ours was twice as bright in the near ground)
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.35, 0.1) * (0.8 + 0.4 * gNoise(vGround.xz * 1.3)), gv * mossy * 0.62 * (1.0 - smoothstep(0.05, 0.4, vSheer)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.35, 0.1) * (0.8 + 0.4 * gNoise(vGround.xz * 1.3)), gv * mossy * 0.62 * (1.0 - smoothstep(0.05, 0.4, vSheer))${textured ? ' * (1.0 - onPath)' : ''});
           ${textured ? "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.48, 0.34) * (0.86 + 0.28 * gNoise(vGround.xz * 2.1)), gv * smoothstep(0.3, 0.75, vSplat.z) * 0.8); { vec2 sl = vec2(vGround.x * 0.8 + vGround.z * 0.6, vGround.z * 0.8 - vGround.x * 0.6) / 1.15; sl.x += 0.5 * mod(floor(sl.y), 2.0) + 0.3 * gNoise(vec2(floor(sl.y) * 7.3, 1.0)); vec2 fr = abs(fract(sl) - 0.5); float joint = smoothstep(0.42, 0.48, max(fr.x, fr.y)); float each = gNoise(floor(sl) * 3.7 + 5.0); diffuseColor.rgb *= 1.0 - gv * smoothstep(0.3, 0.75, vSplat.z) * (0.38 * joint + 0.16 * (each - 0.5)); } // (a path in a grove: pale worn stone laid in slabs, each its own shade, dark in the joints: the picture's; it was dark earth)" : ''}
           // petals: painted on the ground as the grass is (the picture above, laid twice at two sizes and turns so it is not seen to repeat),
           // fewer of them where few have drifted. The picture's own smaller copies do the work of distance: no flicker, and nothing here reads the camera.
@@ -524,7 +553,7 @@ function groundDetail(mat, textured) {
           float streak = smoothstep(0.5, 0.72, gNoise(vec2(along * 2.6, vGround.y * 0.1 + 3.0))) * (0.5 + 0.5 * gNoise(vec2(along * 0.7, vGround.y * 0.6)));
           stone = mix(stone, stone * vec3(0.56, 0.57, 0.64), wet);
           stone = mix(stone, vec3(0.2, 0.3, 0.13) * (0.8 + 0.4 * grit), wet * streak * 0.8);
-          diffuseColor.rgb = mix(diffuseColor.rgb, stone, smoothstep(0.05, 0.55, vSheer) * (1.0 - max(vLook.x, vLook.w))); // (not over desert sand or a volcano's black rock)
+          diffuseColor.rgb = mix(diffuseColor.rgb, stone, smoothstep(0.05, 0.55, vSheer) * (1.0 - max(vLook.x, vLook.w))${textured ? ' * (1.0 - onPath)' : ''}); // (and not over a trail) // (not over desert sand or a volcano's black rock)
         }
         // a lake a long way off: no sheet of water is spared for it, so its bed is painted the colour of water
         // (frozen over when the season is cold there, as a near lake's sheet of water would be)
@@ -533,6 +562,7 @@ function groundDetail(mat, textured) {
         // in the cold, snow lies in ragged drifts that close up into snowfields (and on the high peaks all year)
         float snowIn = vClime.x + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14 - vLook.w;
         vec3 snowCol = mix(vec3(0.78, 0.85, 0.96), vec3(0.95, 0.97, 1.0), smoothstep(0.3, 0.75, broad));
+        ${textured ? 'snowCol = mix(snowCol, trodSnow(vGround.xz, texture2D(tSoil, vGround.xz / 3.2).rgb), smoothstep(0.3, 0.7, vSplat.z));' : ''} // (a path through the snowfields trodden, as above)
         diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, smoothstep(0.47, 0.6, snowIn));
       }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

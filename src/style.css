@@ -42,6 +42,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .auto-hide { transition: opacity 0.8s ease; }
 body.quiet .auto-hide { opacity: 0; pointer-events: none; }
 body.quiet .brand { opacity: 0.45; }
+/* on a journey (features/journey.js) the view is the film's: only the prompts stay */
+body.journeying .auto-hide, body.journeying .brand { opacity: 0; pointer-events: none; transition: opacity 0.8s; }
 
 /* ── title ── */
 .brand { position: fixed; top: var(--top); left: var(--left); pointer-events: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 18px rgba(0, 0, 0, 0.5); transition: opacity 0.8s ease; }
@@ -360,3 +362,9 @@ body.cinematic > *:not(#world):not(.letterbox):not(.toast):not(#toast):not(scrip
 .travel-bar { width: min(260px, 60vw); height: 3px; margin-top: 18px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
 .travel-bar i { display: block; height: 100%; width: 0; background: #ffd27a; border-radius: 2px; transition: width 0.25s ease; }
 @media (prefers-reduced-motion: reduce) { .travel-rose { animation: none; } .travel, .travel-in { transition: none; } }
+/* the film's bars while you journey (features/journey.js letterbox): they slide in from the edges, under the prompts */
+.filmbar { position: fixed; left: 0; right: 0; height: 9vh; background: #000; z-index: 2; pointer-events: none; transition: transform 1.2s ease; }
+.filmbar.top { top: 0; transform: translateY(-100%); }
+.filmbar.bottom { bottom: 0; transform: translateY(100%); }
+.filmbar.on { transform: translateY(0); }
+body.journeying .prompts { z-index: 3; }

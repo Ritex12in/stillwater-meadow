@@ -67,7 +67,7 @@ export function tube(m, pts, radii, sides, shade, wrap, vPerM) {
  * Grow a tree: a trunk, optional limbs where it forks, and side branches down to `P.depth`.
  * Returns the branches (as polylines with radii) and the twig sites where leaves go.
  */
-function grow(r, P) {
+export function grow(r, P) {
   const branches = [], sites = [];
   function branch(p0, d0, len, rad, depth) {
     const n = Math.max(3, Math.round(len / P.step)), pts = [p0.clone()], radii = [rad], d = d0.clone();
@@ -185,7 +185,7 @@ export function barkTexture(w, h, draw) {
 const grey = (v) => { const k = clamp(Math.round(v), 0, 255); return `rgb(${k},${k},${k})`; };
 
 /** One leaf, drawn pointing up the canvas from its stalk at (0, 0), `len` long. */
-const LEAF = {
+export const LEAF = {
   // a broad leaf with five pointed lobes
   palm(x, len) {
     const lobes = [[0, 1, 0.34], [0.95, 0.82, 0.3], [-0.95, 0.82, 0.3], [1.85, 0.5, 0.24], [-1.85, 0.5, 0.24]];
@@ -211,7 +211,7 @@ const LEAF = {
  * A cluster of leaves in one atlas cell: a twig up the middle with side twigs, leaves at every node,
  * lighter toward the top and the rim of the cluster. The cell's bottom edge is the twig's foot.
  */
-function cluster(x, ox, oy, S, r, o) {
+export function cluster(x, ox, oy, S, r, o) {
   const twig = (a, b, wdt) => { if (!o.twigs) return; x.strokeStyle = grey(120); x.lineWidth = wdt; x.lineCap = 'round'; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); };
   const leaves = [];
   const bend = (r() - 0.5) * 0.25, spine = (t) => [ox + S * (0.5 + bend * Math.sin(t * 2.5)), oy + S * (0.98 - 0.86 * t)];

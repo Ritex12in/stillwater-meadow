@@ -2575,3 +2575,14 @@ its best for good cards, with a cheaper form (or none) in the Low settings.
   woods: 45% to 57% (seed tqyxwg, the meadow shot), 16% to 34% and 45% to 52% (seed 1); trees in all 4745 to 4765,
   1391 to 1465, 7180 to 7264. Each tree keeps how open its place is and how deep in a copse (`open`, `copse`) for what
   grows at its feet. Tool: copse-count.
+- **At their feet** (world/wilds.js `growSmall`, `growRocks`, `growLogs`; world/logs.js): bushes come to a copse's
+  trees three or four times as often (by the same draw, so nothing else moves); a mossy stone or two lie among them,
+  most too small to be in your way; and now and then a fallen log, 2.4 to 4.4 m long, made in code (a tapering,
+  knobbly trunk, moss along its top, one with a broken stub of a branch, its cut ends showing their rings, the kit's
+  bark on its sides), lying along the ground between the trees. Not across a trail (7 m clear), nor on water, a
+  clearing, a camp or a lantern, nor through a trunk. Logs are drawn with the boulders (out to the tree models' reach)
+  and stand in your way along their length, the same on every setting; on the meadow shot's spot 17 near you, on seed 1
+  two in a wood and 12 in open country, no slot short anywhere looked at. Tool: copse-view.
+- **No graphics card** (main.js `SOFTWARE`): drawn by the processor (as the tests are), a frame took 6 to 16 s once the
+  meadow's flowers came (4 to 11 s before; the camp-and-lanterns test could no longer press the backpack). On Auto they
+  are left out there; chosen by hand, they are drawn.

@@ -378,6 +378,13 @@ function blossomCluster(x, ox, oy, S, r) {
     x.restore();
   }
 }
+/** One spray of blossom filling a whole picture, grey (tinted pink by the tree's colour): the wild cherries' crown cards
+ * (world/kitplants.js) and their far cards (world/farforest.js) wear it in place of the kit's bush leaves. Made once. */
+let spray = null;
+export function blossomSpray() {
+  if (!spray) { const r = mulberry32(5501); spray = leafAtlas(512, (x, S) => blossomCluster(x, 0, 0, S, r), [215, 215, 215], true); }
+  return spray;
+}
 /** Cherry bark: dark, smooth, with pale horizontal bands (its lenticels) and a few furrows. */
 function cherryBark(seed) {
   return (x, w, h) => {

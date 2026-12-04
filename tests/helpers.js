@@ -13,6 +13,14 @@ export async function open(page, query = '', hash = '#14') {
   await page.goto('/' + (query ? '?' + query : '') + hash);
   // (a long allowance: headless Chrome draws in software, and a busy machine can take a minute to build the world)
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
+  // (and drawn in software the first frames after that take 10 to 30 s each, while shaders compile and the world fills in:
+  // a click waits for its button to hold still over two frames, and timed out at 30 s. Wait, up to 2 minutes, until two
+  // frames come within 6 s; on a graphics card at once)
+  await page.evaluate(async () => {
+    const two = () => new Promise((res) => { const t0 = performance.now(); requestAnimationFrame(() => requestAnimationFrame(() => res(performance.now() - t0))); });
+    const t0 = performance.now();
+    while (performance.now() - t0 < 120000 && (await two()) > 6000);
+  });
   return errors;
 }
 

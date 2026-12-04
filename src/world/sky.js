@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { GRADE_GLSL } from '../core/atmosphere.js';
+import { CLOUD_GLSL, cloudU, cloudNoise } from './skyclouds.js';
 
 export const skyU = {
   topColor: { value: new THREE.Color() },
@@ -62,7 +63,8 @@ export function buildSky() {
   sky = new THREE.Mesh(
     new THREE.SphereGeometry(700, 32, 18),
     new THREE.ShaderMaterial({
-      uniforms: skyU,
+      uniforms: Object.assign({}, skyU, cloudU),
+      defines: { CLOUDS: 0, CSTEPS: 24, CLSTEPS: 2 },
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
@@ -77,7 +79,7 @@ export function buildSky() {
         uniform vec3 moonDir; uniform float moonAmt; uniform float moonPhase;
         uniform float stars; uniform float uTime; uniform float uPA; uniform float aurora; uniform float sunDisc; uniform float dusk;
         varying vec3 vDir;
-        ` + NIGHT_GLSL + `
+        ` + NIGHT_GLSL + CLOUD_GLSL + `
         // the northern lights: curtains hanging in the northern sky (north is -z), folding slowly,
         // green below and fading to violet at their tops, made of fine vertical rays
         vec3 auroraSky(vec3 d) {
@@ -105,7 +107,7 @@ export function buildSky() {
           vec3 d = normalize(vDir);
           float h = d.y;
           float above = smoothstep(-0.01, 0.015, h);
-          vec3 c = mix(horizonColor, topColor, pow(smoothstep(0.0, 1.0, max(h, 0.0)), 0.5));
+          vec3 c = mix(horizonColor, topColor, 1.0 - pow(1.0 - clamp(h, 0.0, 1.0), 4.0)); // (the blue comes well down the sky: pale only in a band over the horizon)
           c = mix(c, horizonColor * 0.92, smoothstep(0.0, -0.3, h));
           float s = max(dot(d, normalize(sunDir)), 0.0);
           if (dusk > 0.01) {
@@ -143,6 +145,10 @@ export function buildSky() {
           float maria = fbm3(vec3(q * 2.6, 3.0));               // darker seas on the bright side
           vec3 moonCol = mix(vec3(0.16, 0.18, 0.24), vec3(0.97, 0.95, 0.87) * (1.0 - 0.2 * smoothstep(0.4, 0.68, maria)), lit);
           c = mix(c, moonCol, disc * moonAmt * above * mix(0.3, 1.0, lit)); // (the dark side only dims the sky behind it: in a twilight sky it is not a black disc)
+          #if CLOUDS > 0
+          vec4 cl = skyClouds(d, normalize(sunDir), horizonColor);
+          c = c * (1.0 - cl.a) + cl.rgb;
+          #endif
           gl_FragColor = vec4(meadowGrade(c), 1.0);
         }`,
     })
@@ -156,6 +162,14 @@ export function buildSky() {
     skyU.uPA.value = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / cam.zoom) / 2) / Math.max(px.y, 1);
   };
   scene.add(sky);
+}
+
+/** The clouds in the dome: 0 none (the painted puffs of world/ambient.js instead), 1 painted, 2 volumetric, 3 finer. */
+export function setSkyClouds(level) {
+  const m = sky.material, D = m.defines, want = { CLOUDS: Math.min(level, 2), CSTEPS: level >= 3 ? 40 : 24, CLSTEPS: level >= 3 ? 4 : 2 };
+  if (level > 0) cloudU.cNoise.value = cloudNoise();
+  if (D.CLOUDS === want.CLOUDS && D.CSTEPS === want.CSTEPS && D.CLSTEPS === want.CLSTEPS) return;
+  Object.assign(D, want); m.needsUpdate = true;
 }
 
 /** Moon phase for a date: 0 = new, 0.5 = full. */

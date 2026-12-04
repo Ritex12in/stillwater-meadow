@@ -1,0 +1,137 @@
+// Butterflies, made in code (the owner: "life, but existing one are not detailed"; step 6 of the meadow shot,
+// docs/endless-world.md; the repainted meadow has orange ones over the flowers). Seven kinds, each wing painted in code
+// (a monarch's orange with black veins and white-dotted edges, a cabbage white's black tips and spots, a common blue,
+// a pale brimstone, a peacock's eyes, a small tortoiseshell, an orange tip), fore and hind wings shaped, on a body with a
+// furred thorax and clubbed antennae. They flutter in fits, glide now and then, wander over the meadow and settle on
+// the grass a while, slowly opening and closing their wings, then go on. Out by day in fair weather (main.js says when);
+// 8 on Low, 14 on Medium, 20 on High, 24 on Ultra, round you as you go.
+import * as THREE from 'three';
+import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { scene } from '../core/render.js';
+import { TAU, mulberry32 } from '../core/math.js';
+import { heightAt } from '../core/shape.js';
+
+const MAX = 24;
+/** The kinds: name, how big, and how its wings are painted (on a 128-square, the hinge on the left edge, the head up). */
+const KINDS = [
+  { name: 'monarch', size: 1.2, paint: (g) => wings(g, '#ee8a1e', { veins: '#1d140e', edge: '#1d140e', dots: '#fff6e8', base: '#c76a12' }) },
+  { name: 'cabbage white', size: 0.95, paint: (g) => { wings(g, '#f7f4ec', { base: '#e9e4d8' }); tip(g, '#2a2622'); spot(g, 70, 44, 6, '#2a2622'); spot(g, 52, 50, 5, '#2a2622'); } },
+  { name: 'common blue', size: 0.75, paint: (g) => wings(g, '#6f9fec', { base: '#4a6fb8', edge: '#f4f4f8' }) },
+  { name: 'brimstone', size: 1.0, paint: (g) => { wings(g, '#ece47c', { base: '#dcd468' }); spot(g, 58, 46, 3, '#e08a2a'); spot(g, 46, 92, 3, '#e08a2a'); } },
+  { name: 'peacock', size: 1.05, paint: (g) => { wings(g, '#a8352b', { base: '#6e2a22', edge: '#3a2a26' }); eye(g, 84, 34, 11); eye(g, 54, 100, 10); } },
+  { name: 'small tortoiseshell', size: 0.9, paint: (g) => { wings(g, '#e5772c', { base: '#5a3a26', edge: '#2a1e18', dots: '#5aa0e0' }); for (const [x, y] of [[60, 40], [78, 30], [92, 50]]) spot(g, x, y, 6, '#1e1612'); spot(g, 104, 30, 5, '#f4e6a0'); } },
+  { name: 'orange tip', size: 0.85, paint: (g) => { wings(g, '#f6f4ee', { base: '#e6e8de' }); tip(g, '#f08a2a', 0.5); spot(g, 62, 44, 3, '#2a2622'); } },
+];
+
+// ── painting ──
+function forePath(g) { g.beginPath(); g.moveTo(4, 50); g.bezierCurveTo(30, 24, 80, 4, 116, 6); g.bezierCurveTo(124, 26, 118, 52, 106, 72); g.bezierCurveTo(70, 76, 30, 74, 4, 72); g.closePath(); }
+function hindPath(g) { g.beginPath(); g.moveTo(4, 64); g.bezierCurveTo(50, 60, 100, 74, 100, 96); g.bezierCurveTo(100, 120, 56, 126, 30, 120); g.bezierCurveTo(12, 114, 4, 96, 4, 80); g.closePath(); }
+function wings(g, col, o = {}) {
+  for (const path of [hindPath, forePath]) {
+    path(g);
+    const rg = g.createRadialGradient(4, 66, 4, 4, 66, 110);
+    rg.addColorStop(0, o.base || col); rg.addColorStop(0.35, col); rg.addColorStop(1, col);
+    g.fillStyle = rg; g.fill();
+    if (o.edge) { g.save(); path(g); g.clip(); g.lineWidth = 10; g.strokeStyle = o.edge; path(g); g.stroke(); g.restore(); }
+    if (o.veins) { g.save(); path(g); g.clip(); g.strokeStyle = o.veins; g.lineWidth = 2; for (let k = 0; k < 7; k++) { const a = -0.9 + k * 0.32; g.beginPath(); g.moveTo(4, 66); g.quadraticCurveTo(50 * Math.cos(a) + 10, 66 + 40 * Math.sin(a), 130 * Math.cos(a), 66 + 90 * Math.sin(a)); g.stroke(); } g.restore(); }
+    g.lineWidth = 1.5; g.strokeStyle = 'rgba(30, 22, 16, 0.6)'; path(g); g.stroke();
+  }
+  if (o.dots) { g.fillStyle = o.dots; for (const [x, y] of [[114, 12], [119, 28], [114, 46], [107, 62], [96, 104], [80, 116], [58, 121], [38, 118]]) { g.beginPath(); g.arc(x, y, 2.2, 0, TAU); g.fill(); } }
+}
+function tip(g, col, k = 0.4) { g.save(); forePath(g); g.clip(); g.fillStyle = col; g.beginPath(); g.ellipse(122, 14, 128 * k, 34, -0.5, 0, TAU); g.fill(); g.restore(); }
+function spot(g, x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
+function eye(g, x, y, r) { spot(g, x, y, r, '#1a1410'); spot(g, x, y, r * 0.75, '#e9d27a'); spot(g, x, y, r * 0.5, '#3b6fc0'); spot(g, x - r * 0.15, y - r * 0.1, r * 0.25, '#1a1410'); }
+
+function wingTexture(kind) {
+  const cv = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), g = cv.getContext('2d');
+  kind.paint(g);
+  const t = new THREE.CanvasTexture(cv);
+  return t;
+}
+
+// ── shapes ──
+/** One side's wings: a square, hinged at its inner edge, lying flat, the forewing toward the head (+z). */
+function wingGeo(left) {
+  const geo = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0).rotateX(Math.PI / 2); // (the painting's top, the forewing, toward the head)
+  const p = geo.attributes.position;
+  if (left) { for (let i = 0; i < p.count; i++) p.setX(i, -p.getX(i)); }
+  return geo;
+}
+function bodyGeo() {
+  const parts = [
+    new THREE.CylinderGeometry(0.008, 0.0045, 0.055, 6).rotateX(Math.PI / 2).translate(0, 0, -0.033), // the abdomen (as long as the hind wings)
+    new THREE.SphereGeometry(0.014, 8, 6).scale(1, 0.9, 1.3).translate(0, 0, 0.004), // the furred thorax
+    new THREE.SphereGeometry(0.009, 8, 6).translate(0, 0.002, 0.026), // the head
+  ];
+  for (const s of [-1, 1]) {
+    parts.push(new THREE.CylinderGeometry(0.0012, 0.0012, 0.05, 3).translate(0, 0.025, 0).rotateX(1.0).rotateZ(-s * 0.35).translate(s * 0.004, 0.006, 0.03));
+    parts.push(new THREE.SphereGeometry(0.0032, 5, 4).translate(0, 0.05, 0).rotateX(1.0).rotateZ(-s * 0.35).translate(s * 0.004, 0.006, 0.03));
+  }
+  return BufferGeometryUtils.mergeBufferGeometries(parts.map((g) => g.toNonIndexed()));
+}
+
+export const flutters = [];
+let count = MAX;
+
+/** Make the butterflies (once). */
+export function buildButterflies() {
+  const r = mulberry32(5150), body = bodyGeo(), bodyMat = new THREE.MeshLambertMaterial({ color: '#2a221c' });
+  const left = wingGeo(true), right = wingGeo(false);
+  const mats = KINDS.map((k) => ((t) => new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: '#3a3a3a', alphaTest: 0.5, side: THREE.DoubleSide }))(wingTexture(k))); // (a little light of their own: thin wings glow through, and a tilted white stays white)
+  // (monarchs and whites most often, as in the owner's picture and any meadow)
+  const pick = [0, 0, 1, 1, 0, 2, 3, 4, 5, 6, 0, 1, 2, 0, 5, 1, 0, 4, 3, 0, 1, 6, 2, 0];
+  for (let i = 0; i < MAX; i++) {
+    const k = pick[i % pick.length], kind = KINDS[k], g = new THREE.Group(), s = 0.12 * kind.size * (0.9 + r() * 0.2);
+    const L = new THREE.Mesh(left, mats[k]), R = new THREE.Mesh(right, mats[k]);
+    L.scale.setScalar(s); R.scale.setScalar(s);
+    const b = new THREE.Mesh(body, bodyMat); b.scale.setScalar(s / 0.12);
+    g.add(b, L, R);
+    g.visible = false;
+    scene.add(g);
+    flutters.push({ g, L, R, kind: kind.name, x: 0, y: 0, z: 0, h: r() * TAU, sp: 1.1 + r() * 0.7, alt: 0.6 + r() * 0.9, f: 11 + r() * 5, ph: r() * TAU, state: 'fly', t: 2 + r() * 10, placed: false, rnd: mulberry32(9000 + i) });
+  }
+}
+/** How many are out, by the settings. */
+export function setButterflyCount(n) { count = Math.max(0, Math.min(MAX, n)); }
+
+/** Once a frame: `on` says if it is butterfly weather (day, fair, the season's insects about). */
+export function updateButterflies(dt, t, center, on) {
+  flutters.forEach((b, i) => {
+    const show = on && i < count;
+    b.g.visible = show;
+    if (!show) { b.placed = false; return; }
+    const R = b.rnd;
+    // (a new one comes in from round about you when one is far behind)
+    if (!b.placed || Math.hypot(b.x - center.x, b.z - center.z) > 34) {
+      const a = R() * TAU, d = 6 + R() * 18; b.x = center.x + Math.cos(a) * d; b.z = center.z + Math.sin(a) * d; b.y = heightAt(b.x, b.z) + b.alt; b.state = 'fly'; b.t = 3 + R() * 10; b.placed = true;
+    }
+    const ground = Math.max(heightAt(b.x, b.z), 0);
+    b.t -= dt;
+    let open;
+    if (b.state === 'fly') {
+      // wandering: the heading drifts, back toward you when far off; up and down in little hops
+      b.h += (Math.sin(t * 0.9 + b.ph) * 1.6 + (R() - 0.5) * 3) * dt;
+      const away = Math.hypot(b.x - center.x, b.z - center.z);
+      if (away > 22) { const back = Math.atan2(center.x - b.x, center.z - b.z); let dh = ((back - b.h + Math.PI) % TAU + TAU) % TAU - Math.PI; b.h += dh * Math.min(1, dt * 0.8); }
+      b.x += Math.sin(b.h) * b.sp * dt; b.z += Math.cos(b.h) * b.sp * dt;
+      const want = ground + b.alt + Math.sin(t * 2.1 + b.ph) * 0.25;
+      b.y += (want - b.y) * Math.min(1, dt * 2) + Math.sin(t * b.f * 0.5 + b.ph) * 0.012;
+      const glide = Math.sin(t * 0.7 + b.ph * 3) > 0.8; // (now and then a glide, wings held up)
+      open = glide ? 0.35 : Math.sin(t * b.f + b.ph) * 1.05 + 0.25;
+      b.g.rotation.set(-0.25, b.h, Math.sin(t * 1.3 + b.ph) * 0.15);
+      if (b.t <= 0) { b.state = 'land'; b.t = 3 + R() * 6; }
+    } else {
+      // settled on the grass: wings slowly opening and closing
+      const top = ground + 0.3 + (b.ph % 0.2);
+      b.y += (top - b.y) * Math.min(1, dt * 3);
+      open = 0.15 + (0.5 + 0.5 * Math.sin(t * 2.2 + b.ph)) * 1.2;
+      b.g.rotation.set(0, b.h, 0);
+      if (b.t <= 0) { b.state = 'fly'; b.t = 5 + R() * 12; b.alt = 0.5 + R() * 1.0; }
+    }
+    // (open: 0 flat out, up to near-closed over the back)
+    b.L.rotation.z = -open; b.R.rotation.z = open;
+    b.g.position.set(b.x, b.y, b.z);
+  });
+}
+/** For tests: how many are out, and of what kinds. */
+export const butterflyView = () => ({ out: flutters.filter((b) => b.g.visible).length, kinds: [...new Set(flutters.filter((b) => b.g.visible).map((b) => b.kind))] });

@@ -9,7 +9,9 @@ import { timeU, updateDetail, neonU } from './core/materials.js';
 import { lakeT, lakePoint, walkable, dockAt, dockDir, onDock, FIRE_SPOT, SPAWN, WORLD, height, rawHeight, heightAt, shrineSitesNear, coldAt, moistAt, snowCold, dryOf, lushOf, snowOf, groveAt, lakesNear, groundAt, kitOf, KIT, BENCH_SPOT, HOME, landNear, riverNear, harbourById, slopeAt, continentAt, latitudeAt, beltOf, seaAt } from './core/shape.js';
 import { hooks, seasonState, seats, world, obstacles } from './core/state.js';
 import { clock } from './core/clock.js';
-import { buildSky, sky, skyU } from './world/sky.js';
+import { buildSky, sky, skyU, setSkyClouds } from './world/sky.js';
+import { updateSkyClouds } from './world/skyclouds.js';
+import { setCherryPetals, updateCherryPetals, resizeCherryPetals } from './world/cherrypetals.js';
 import { buildLights, hemi, ambient, sun, placeSun } from './world/lights.js';
 import { buildGround, updateGround, pumpGround, settleGround, groundStats, groundU } from './world/terrain.js';
 import { buildWater, updateWater, waterLakes, waterU, seaShown, seaDrawnAt } from './world/water.js';
@@ -25,8 +27,10 @@ import { buildDockAndBench, buildChairs, buildLamps, lampMat, lampGlows, lampSpo
 import { buildWildflowers } from './world/wildflowers.js';
 import { buildFarForest } from './world/farforest.js';
 import { chooseShrineSite, buildShrine, shrineNear } from './world/shrine.js';
-import { buildClouds, buildFireflies, buildButterflies, buildPollen, buildBirds, birds, birdMat, updateAmbientLife, tintClouds, ffMat, fireflies, butterflies, pollen, pollenMat } from './world/ambient.js';
-import { buildEffects, updateEffects } from './world/effects.js';
+import { buildClouds, showPuffs, buildFireflies, buildPollen, buildBirds, birds, birdMat, updateAmbientLife, tintClouds, ffMat, fireflies, pollen, pollenMat } from './world/ambient.js';
+import { buildButterflies, updateButterflies, setButterflyCount, butterflyView } from './world/butterflies.js';
+import { buildHerd, setHerdSize, herdView, herdAt } from './features/herd.js';
+import { buildEffects, updateEffects, rippleView } from './world/effects.js';
 import { player, hero, buildPlayer, updatePlayer } from './characters/player.js';
 import { resetMoves, movesView, pressJump, dropFrom, MOVES } from './characters/moves.js';
 import { animals, buildAnimals, updateAnimal, separateAnimals, shakeDogs } from './characters/animals.js';
@@ -40,9 +44,9 @@ import { updateCamera, camTarget } from './systems/camera.js';
 import { cur, sunDir, moonDir, lightDir, solar, timeCtl, advanceTime, periodName, formatHour, goLive, setManual, wrap24 } from './systems/time.js';
 import { wx, WX_LABEL, buildWeather, updateWeather, updatePrecip, weatherModify, cycleWeather, onRainStopped, restoreWeather, resizeWeather } from './systems/weather.js';
 import { quality, initQuality, tickQuality, onQualityChange, loadingStarted, loadingFinished } from './systems/quality.js';
-import { grassU, updateGrassMap, resetGrassMap } from './world/grassfield.js';
+import { grassU, updateGrassMap, resetGrassMap, plantU, setMeadowReach, setGrassTier, grassView } from './world/grassfield.js';
 import { farForest } from './world/farforest.js';
-import { updateWilds, settleWilds, wildStats, growSquare, growRocks, growSmall, growPicks, picksNear, growBiome } from './world/wilds.js';
+import { updateWilds, settleWilds, wildStats, growSquare, growRocks, growLogs, growSmall, growPicks, picksNear, growBiome } from './world/wilds.js';
 import { buildBiomeThings } from './world/biomethings.js';
 import { biomesAt, biomeAt } from './core/biome.js';
 import { initPost, resizePost, renderFrame, post } from './systems/post.js';
@@ -133,6 +137,7 @@ waterU.lampW.value = Array.from({ length: 12 }, (_, i) => lampSpots[i] || new TH
 buildClouds();
 buildFireflies();
 buildButterflies();
+let butterfliesOut = false;
 buildPollen();
 buildBirds();
 loadingStep(0.9, 'Waking the animals…'); await paint();
@@ -205,20 +210,32 @@ const resize = () => {
   const h = renderer.domElement.height;
   resizeWeather(h);
   resizeRivers(h);
+  resizeCherryPetals(h);
   resizers.forEach((fn) => fn(h));
 };
 initPost(renderer, scene, camera);
+// (no graphics card, the picture drawn by the processor (SwiftShader, llvmpipe, Microsoft's basic renderer): seconds a
+// frame at the least. On Auto the meadow's own flowers and herbs are left out there, a third of such a frame; chosen
+// by hand, they are drawn)
 initQuality(renderer, resize, store.settings.quality || 'auto', store.settings.gfx || null);
+const SOFTWARE = quality.software; // (drawn by the processor: systems/quality.js)
 onQualityChange((o) => {
   grassU.density.value = o.grass;
+  setGrassTier(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0); // (the grass's blades: fewer on lower settings, and drawn by the processor)
+  setMeadowReach(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings; none drawn by the processor, below)
+  plantU.flowers.value = o.flowers ? 1 : 0;
+  { const tier = o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0; setButterflyCount([8, 14, 20, 24][tier]); setHerdSize([2, 3, 4, 4][tier]); } // (the meadow's life: butterflies, and a herd of deer, fewer on lower settings)
+  setCherryPetals(o.grass >= 1 ? (o.view >= 2 ? 40 : 28) : o.grass >= 0.65 ? 18 : 10); // (petals falling from the wild cherries, a tree's at once)
   farForest.forEach((m) => { m.visible = o.forest; });
   TREE_REACH.value = o.forest && farForest.length ? MODEL_FAR : Infinity; // (no cards to take over: keep the tree models at any distance)
   world.wildAllowed = o.flowers; world.wildOn = null; // re-applied with the season below
+  const cl = renderer.capabilities.isWebGL2 ? o.clouds : 0; // (the sky's own clouds need 3D textures)
+  setSkyClouds(cl); showPuffs(!cl);
 });
 window.addEventListener('resize', resize);
 
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initSignposts, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initJourney: () => initJourney(bringCompanions), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
+const features = { initCloudSea, initSignposts, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initJourney: () => initJourney(bringCompanions), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();
@@ -284,6 +301,7 @@ function applySky() {
   neonU.value = (1 - smooth(-10, -2, solar.sunElev)) * (1 - wx.fog * 0.4) * (1 - wx.snow * 0.85); // the flowers glow neon once the sun is well down (dimmed under snow)
   groundU.haze.value = 0.62 + 0.38 * clamp(Math.max(wx.fog, wx.rain * 0.5, wx.snow * 0.5), 0, 1); // far hills show through the haze, unless the weather hides them
   groundU.bloom.value = seasonState.flowerFrac ?? 1;
+  plantU.bloom.value = seasonState.flowerFrac ?? 1;
   const wildOn = seasonState.flowerFrac > 0.05 && world.wildAllowed !== false; // the wildflowers die back under the snow (or are switched off)
   if (world.wild && world.wildOn !== wildOn) { world.wildOn = wildOn; world.wild.forEach((h) => { h.visible = wildOn; }); }
   groundU.autumn.value += ((seasonState.leavesHere === 'autumn' ? 1 : 0) - groundU.autumn.value) * 0.02; // leaves gather and melt away slowly
@@ -313,7 +331,7 @@ function applySky() {
   ffMat.opacity = cur.eve * 0.95 * (1 - wx.rain) * (1 - wx.snow * 0.8) * ffAmt;
   fireflies.visible = cur.eve > 0.02 && ffAmt > 0.05;
   const showBf = cur.day > 0.5 && seasonState.bugs > 0.5 && wx.rain < 0.2 && wx.snow < 0.3 && wx.fog < 0.6 && wx.storm < 0.1;
-  butterflies.forEach((b) => { b.g.visible = showBf; });
+  butterfliesOut = showBf;
   // pollen glints in clear daylight, most of all in low golden sun
   const pollenAmt = cur.day * (1 - wx.rain) * (1 - wx.snow) * (1 - wx.fog * 0.8) * (1 - wx.cloud * 0.6) * (0.3 + 0.7 * seasonState.bugs);
   pollenMat.opacity = pollenAmt * (0.45 + 0.35 * (1 - smooth(10, 40, solar.sunElev)));
@@ -356,11 +374,14 @@ export function tick(dt) {
   audio.listener.x = camera.position.x; audio.listener.z = camera.position.z; audio.listener.yaw = camState.yaw;
   safe('animals', () => { for (const a of animals) updateAnimal(a, dt, clock.elapsed); separateAnimals(); });
   safe('ambient', () => updateAmbientLife(dt, clock.elapsed, camTarget, cur.day, wx.wind));
+  safe('butterflies', () => updateButterflies(dt, clock.elapsed, camTarget, butterfliesOut));
   safe('effects', () => updateEffects(dt, cur.day));
   safe('precipitation', () => updatePrecip(dt, clock.elapsed, camera, cur, sunDir, solar.sunElev));
   safe('sound', () => updateBeds(dt, { nearWater: 1 - smooth(1.0, 1.9, lakeT(player.x, player.z)), day: cur.day, eve: cur.eve, rain: wx.rain, storm: wx.storm, snow: wx.snow, wind: wx.wind, bugs: seasonState.bugs }));
   runHooks(hooks.frame, 'a feature', dt, clock.elapsed, camera);
   sky.position.copy(camera.position);
+  updateSkyClouds(dt, camera.position, wx.wind, Math.min(1, 0.18 + wx.cloud * 0.95), cur.cloud, cur.top, cur.horizon);
+  safe('cherry petals', () => updateCherryPetals(clock.elapsed, camera.position, Math.max(0.35 + 0.65 * Math.max(cur.day, 0.2), 0.4 + 0.6 * neonU.value), wx.wind, wx.rain));
   sunAim.set(camTarget.x, camTarget.y - 1.55, camTarget.z);
   placeSun(sunAim, lightDir);
   safe('detail', () => updateDetail(camera, camTarget));
@@ -498,7 +519,8 @@ window.__meadow = {
   trailStones: () => trailStonesShown(),
   characters: () => ({ heroShown: hero.root.visible, friendShown: !!(friend && friend.k && friend.k.root.visible) }),
   countries: (x = player.x, z = player.z) => nearestCountries(x, z),
-  wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: growRocks, small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), picks: growPicks, picksNear, biome: growBiome },
+  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, grass: grassView, ripples: rippleView,
+  wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), picks: growPicks, picksNear, biome: growBiome },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),
   /** How many objects the scene holds (it must not creep up as you travel). */

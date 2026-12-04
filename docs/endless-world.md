@@ -2478,3 +2478,181 @@ The owner, 2026-12-04, of a trail that climbed straight over a sharp ridge (19 m
   the stairs stay. On the mountain way from home to the nearest waystone (seed 1), 2.5 km became 2.8 km, the metres
   steeper than 0.6 fell from 153 to 109, the steepest metre from 2.9 m to 1.7 m. Load time unchanged (14 s); the other
   ways from home unchanged.
+
+## The meadow shot: a better world, step by step
+
+The owner, 2026-12-04: "go to random seed, random place, take pic, regenerate it with better world, then find difference
+then propose how to achieve that in game". A spot at random (seed `tqyxwg`, 26, -521: 835 m from home, a meadow among
+pines, a few cherry trees, at 10 am) was pictured, and the owner had it repainted as a richer version of the same place
+(e:/Games/_assets/reference/meadow-target.png, "Wholesome Meadow Adventure"). `tools/meadow-view.mjs` takes the same
+picture (Q=low … ultra; UP=18 looks up into the sky) beside it. The differences, and the plan, in order:
+
+1. **Sky and light**: theirs a blue sky with big white clouds; ours a pale band of beige over the horizon, no clouds in view.
+2. **Ground cover**: theirs grass of mixed heights and greens, broad-leaved weeds, flowers everywhere; ours even tufts
+   in rows, one height, one lime green, flowers only round the places you walk and sit.
+3. **Trees in groups** with bushes, rocks and a fallen log at their feet; ours lone trees on bare lawn.
+4. **Something to look at**: a stream with a little fall, a ruin on a hill; ours nothing.
+5. **A worn footpath** leading the eye; ours none.
+6. **Life**: a deer, butterflies, birds; ours none in view.
+
+The owner, on how far to go: "we can render high graphic on low gpu and no gpu, it is only speed which matter ... it can
+be enjoyed by a person with good setup, and for person like me, make low graphics also". So each new look is built at
+its best for good cards, with a cheaper form (or none) in the Low settings.
+
+### 1. Clouds in the sky; the blue comes down the sky
+
+- **Clouds drawn in the sky dome** (world/skyclouds.js, world/sky.js): fair-weather cumulus that close into an overcast
+  as the weather turns (rain, a storm), fixed over the land (they wrap round as you travel) and drifting on the wind,
+  melting into the haze toward the horizon, taking the sky's light (pink and gold at sunset, dark blue at night, where
+  they hide the stars and the moon). A new graphics option, Clouds: *Painted* (Low, Medium: one layer a kilometre and a
+  half up, shaded by how much cloud lies toward the sun; a few texture reads a pixel) or *Volumetric* (High: a slab of air
+  from 1.1 to 2.4 km up marched through in 24 steps, each step's light found by a short march toward the sun, so the
+  clouds have lit tops, grey bellies and a glowing rim by a low sun; Ultra: 40 steps, four toward the sun). *Simple* keeps
+  the old painted puffs, which also stay where the card has no WebGL 2. One 64³ noise texture, tiling, baked when clouds
+  are first asked for. (In a loop, texture reads must give their level: with implicit derivatives they read nothing there.)
+- **The blue comes down the sky**: the sky turned from the horizon's colour to the blue overhead slowly, so the strip of
+  sky the usual camera sees was all horizon; it now turns quickly, pale only in a band over the horizon. And the sunrise's
+  peach lingered on the horizon till noon (the palette went from 7:12 straight to 12:30); by 9:18 it is now a pale blue,
+  so the distant hills fade to blue in the morning too.
+- Tried and left: a stronger sun against less light from the sky, for more light and shade; it hardly changed the
+  meadow, whose flatness is the ground's own (step 2).
+
+### 2. The meadow: flowers and herbs everywhere the grass grows; grass in patches, gold and green
+
+- **The meadow's plants** (world/grassfield.js `setMeadowReach`, KINDS): daisies, buttercups, spikes of lupin purple and
+  pink, broad-leaved weeds lying low, and long grass gone to seed, made in code and placed on the GPU as the grass is:
+  each kind a field of copies on a grid round you, kept in that kind's drifts (a smooth noise of its own, and a few
+  strays), and where the country suits it (buttercups and seed heads more on the dry heath, spikes fewer), none where it
+  is cold enough for snow, and of the flowers only as many as are out where you are (the bloom of the place: the year does
+  not turn, a place keeps its season). They reach 16 m on Low, 26 m on Medium, 40 m on High and 52 m on Ultra (with the far
+  view); the Wildflowers setting hides the flowers among them (and Low now has it on).
+- **Grass in patches that flow into each other** (world/grassfield.js): it was varied by squares of a hash (7 m and 3 m),
+  which showed as rows; now by smooth noise, deep green and taller where it is lush, warm yellow-green and shorter where
+  it is sunlit, and here and there a stand of long grass (where the seed heads grow).
+- **Golden stretches and deep green ones** (world/terrain.js `meadowWarm`, and the grass's tufts over it, by the same noise):
+  broad patches some 50 m across, and the painted greens a little softer. Counted by hue, the picture had 3% gold (the
+  owner's repainting 33%); now about 11%: the meadow's own colour is kept, warmed.
+
+### The wild cherries: blossom made in code, light and shade, broader, petals falling
+
+(the owner: "Cherry blossom looks better in AI generated image. What are we missing in our cherry blossom code?", then
+"go with recommended": items 1, 2, 3 and 5; item 4, cherries standing in groups, waits, as it moves trees.)
+
+- **Their crowns are blossom, not pink leaves** (world/kitplants.js; the models are the kit's twisted trees, as before):
+  the kit's bush leaves, tinted pink, read as pink leaves near and a pink speckle far; the crowns now carry the great
+  cherries' own code-made blossom (world/proctrees.js `blossomSpray`), the far cards too (world/farforest.js).
+- **Light and shade across the crown** (`crownShade`): each crown is lit as one rounded mass, not card by card (which
+  jumped from crimson to white), deeper and rosier underneath, paler toward the top. The pink is a little softer, and
+  the sunlit side is held below white in its own hue (the lifted pink's red passed 1 in the sun and the rest followed:
+  the lit half of the crown went white). Sampled beside the owner's picture: lit (235, 154, 174) to its (228, 160, 165),
+  in shade (192, 112, 134) to its (196, 130, 155); they were a hot (229, 103, 147) in shade and white in the sun.
+  The side away from the sun, on the sky's light alone, went a muddy (158, 108, 112): a little light of the blossom's own
+  and a floor of rose under it bring it to (185, 128, 145). By day only: at night the glow (blossomGlow, raised to 1.35
+  for the softer colour) shows the owner's pink and the petals' light and dark, as tuned on 2026-12-03. In the grove
+  (seed 1, by the lanterns) the pink by hue is 33% of the picture, 29% before, 37% in the valley's picture; the trees
+  there are paler and flatter than before.
+- **Broader and lower** (`CHERRY`: 1.32 wide, 0.86 tall), near and far alike; still taller than wide, and lumpy at the
+  edge (the kit models' clumps): not yet the picture's round domes.
+- **Petals falling from them** (world/cherrypetals.js): each of the twelve nearest cherries (within 55 m) sheds petals
+  that leave the crown, tumble down drifting on the wind, and start again elsewhere in it; on the GPU, only the trees'
+  places passed in a frame. 10 a tree at once on Low, 18 on Medium, 28 on High, 40 on Ultra; fewer in the rain, none
+  from a cherry whose blossom is gone. The petals round you in a grove (features/seasons.js) are as they were.
+- Tool: cherry-view (the cherry nearest the meadow shot's spot, seed tqyxwg, from 14 m; `D` for nearer or farther).
+- **Cherries in stands** (world/wilds.js `cherryStandAt`; the owner: "go", to item 4): a wild cherry stood alone,
+  one tree in forty anywhere mild; now about one 72 m cell in seven has a stand of cherries 9 to 16 m across, where most
+  trees are cherries and trees grow even in open country, and only now and then is one alone. Outside the groves the
+  nearest cherry to a cherry is now 6 to 7 m off (it was 26 to 33 m); about as many in all (1.9% and 1.2% of the wild
+  trees on seed tqyxwg and seed 1, 1.7% and 1.9% before). Away from the stands the trees stand where they stood, most
+  of the lone cherries now another kind. Tool: cherry-count.
+
+### 3. Trees in groups, with bushes, rocks and a fallen log at their feet
+
+(the owner: "go")
+
+- **Copses with open meadow between** (world/wilds.js `growSquare`): outside the deep woods the trees spread evenly
+  over the meadow; they now gather where a broad noise (some 60 m) says, as many in all, open grass between. Not in the
+  home valley, a grove or the enchanted wood. Trees that stand with three others within 10 m, in country outside the
+  woods: 45% to 57% (seed tqyxwg, the meadow shot), 16% to 34% and 45% to 52% (seed 1); trees in all 4745 to 4795,
+  1391 to 1468, 7180 to 7264. A cherry stand counts as a copse (else the stands, outside a copse, thinned out: on seed 1
+  a cherry's nearest cherry went back to 32 m); with it the stands are as they were, 6.4 and 11.6 m, a few more
+  cherries (2.1% and 1.2% of the wild trees). The home valley's edge, 160 to 260 m out, blends in: 1067 trees there
+  for 1072. Each tree keeps how open its place is and how deep in a copse (`open`, `copse`) for what grows at its feet.
+  In the meadow shot the change is modest: the pines to the right gather, the middle opens. Tool: copse-count.
+- **At their feet** (world/wilds.js `growSmall`, `growRocks`, `growLogs`; world/logs.js): bushes come to a copse's
+  trees three or four times as often (by the same draw, so nothing else moves); a mossy stone or two lie among them,
+  most too small to be in your way; and now and then a fallen log, 2.4 to 4.4 m long, made in code (a tapering,
+  knobbly trunk, moss along its top, one with a broken stub of a branch, its cut ends showing their rings, the kit's
+  bark on its sides), lying along the ground between the trees. Not across a trail (7 m clear), nor on water, a
+  clearing, a camp or a lantern, nor through a trunk. Logs are drawn with the boulders (out to the tree models' reach)
+  and stand in your way along their length, the same on every setting; on the meadow shot's spot 17 near you, on seed 1
+  two in a wood and 12 in open country, no slot short anywhere looked at. Tool: copse-view.
+- **No graphics card** (main.js `SOFTWARE`): drawn by the processor (as the tests are), a frame took 6 to 16 s once the
+  meadow's flowers came (4 to 11 s before; the camp-and-lanterns test could no longer press the backpack). On Auto they
+  are left out there; chosen by hand, they are drawn. So the tests, on Auto, no longer draw the meadow's plants: a fault
+  in their shader would not show in them. (The camp test broke at ea92689 unseen, as tests were run by name: a full run
+  is due before the next merge.)
+
+### 6. Life: a herd of deer, butterflies, a better deer at the lake
+
+(the owner: "life, but existing one are not detailed": the old deer was boxes, the old butterflies two flat squares)
+
+- **A deer made in code** (characters/deer.js `makeDeer`, `poseDeer`): a stag, a doe or a fawn. A body deep at the
+  chest, tucked at the belly, round at the haunch, the coat painted in code (darker along the back, cream beneath, a white
+  rump; dappled for a fawn, or a doe in a grove); a neck that is cream at the throat; a head that narrows to a
+  dark nose, with big dark eyes, a pale eye ring and great cupped ears; a stag's antlers with tines; jointed legs (the
+  hind leg's hock bends back) on dark hooves. Poses: grazing (the neck steeply down, the muzzle in the grass, now and
+  then an ear flicks or the tail), alert (head up and level, ears forward, turned to you), a four-beat walk, and the
+  bound (all four together, the white tail up). The lake's own deer (features/wildlife.js) is now this doe.
+- **A herd in the meadows** (features/herd.js): a stag, two does and a fawn by its mother, 50 to 95 m off, ahead of you
+  or to the side, where the meadow meets the trees (not near home, on a trail, water, a grove, the desert, volcanic
+  country, a swamp or snow). They graze and step on to fresh grass, keeping together; the stag looks up most. Within
+  34 m they stand and watch you; within 17 m (28 m if you run or skate) they all bound away, a snort, and are found
+  again somewhere else a minute later. Hidden at night. 2 on Low, 3 on Medium, 4 above.
+- **Butterflies made in code** (world/butterflies.js): seven kinds, each wing painted in code (a monarch's orange with
+  black veins and white-dotted edges, a cabbage white, a common blue, a brimstone, a peacock's eyes, a small
+  tortoiseshell, an orange tip), fore and hind wings shaped, a body with a furred thorax and clubbed antennae; a little
+  light of their own, so a tilted white stays white. They flutter in fits, glide now and then, wander, and settle on the
+  grass a while opening and closing their wings. Out by day in fair weather, as before. 8 on Low, 14 on Medium, 20 on
+  High, 24 on Ultra, round you as you go.
+- Birds: the flock overhead stays as it was, for now.
+- Tool: life-view (WHAT=herd, fly with TOP=1 from above, lake).
+
+### The grass reworked: thin blades, a full carpet, slim seed heads, dark roots and sunlit tips
+
+(the owner, 2026-12-04: "grasses need rework"; asked what, they picked all four: blades too broad, bare gaps between the
+tufts, the cream seed spikes, colour and light)
+
+- **Thin blades, made in code** (world/grassfield.js `tuftGeo`): each tuft is now many thin blades rising from a small
+  clump, each its own height, lean, curve and twist, the tallest in the middle; spread over its cell and into its
+  neighbours', so the tufts run together. 20 blades to a tuft on Ultra, 16 on High, 12 on Medium, 8 on Low (fewer bends
+  in a blade lower down); the further field 10, 8, 6, 5, broader bladed. On Low the blades are twice as broad, as it draws
+  at a lower resolution and thin ones were lost between the pixels; and Low keeps 60% of the tufts (the sparse setting
+  kept 35%), Medium 80%. Drawn by the processor on Auto, Low's. The kit's grass clump (broad textured blades) is no
+  longer drawn near you.
+- **No bare gaps** (world/terrain.js): under the blades, out to their reach, the ground is the deep grass's floor:
+  darker, greener and less mottled, fading back to the painted turf from 18 m to 75 m, so what shows between the blades
+  reads as grass in its own shade. The near field reaches 17 m (it was 26 m), the further one takes over from 12 m.
+- **Seed heads**: the long grass's broad cream plumes are now hair-thin stalks with slender heads of small green-gold
+  spikelets, nodding over.
+- **Colour and light**: a blade is dark at its root (darker still where the grass is deep), a fresh green up its length
+  and sunlit at the tip; each blade a little warmer or cooler than the next, and here and there a dry one. The meadow's
+  patches, the heath's gold and the season's tint go over it as before. Counted by hue (tools/hue-count.mjs, the meadow shot on
+  Ultra): gold 12% and mean brightness 0.61 (14% and 0.67 before; the owner's repainting 33% and 0.65); a first try, with
+  greener tips and a darker floor, fell to 5% and 0.58 and was warmed. Low: 11% and 0.60.
+- **Cost** (the grass shown against hidden, in one page, tools/grass-view.mjs FPS=1, the meadow shot's spot): Ultra
+  12.7 ms a frame (5.1 before; 17.7 fps with it, 22.8 without). Low, with frames not held to 60 (UNCAP=1): 3.6 ms (3.3
+  before). Auto, on the owner's machine (tools/auto-settle.mjs), settles at Low with the resolution at 0.55, 52 fps, as it
+  did before (53 fps): the rework costs Auto nothing it can see, and the owner sees Low's grass. So Low keeps its cost.
+- **Second pass** (shot over the heath, a grove from its hill, a trail, the jetty and the bench; the tundra's and a snow
+  edge's points fell on bare ridges, so the new grass there is not yet seen): on the heath the warm tip,
+  the meadow's warmth and the heath's gold multiplied into lemon yellow; a blade's colour is now held to a ripe straw's
+  saturation, and no brighter than white. The dark floor under the grass is left off where the grass is thin by design (a
+  grove's moss, the tundra, the desert, the swamp). Looked down on from 8 m, no dark ring follows you. A few blades lean
+  over a trail's edge; none stand on it.
+- **Found on the way**: since a93329c the grass map's cold and dry had not been written (a comment had swallowed the
+  line), so the grass did not thin toward snow nor turn gold and tall on the heath, and the meadow's flowers did not keep
+  to their country. Fixed first, on its own (82d0b84). Two more lines swallowed the same way (a21e73e): the ground's
+  swamp, enchanted-wood and volcanic looks (since e3a9dbb) and the ripples (since f960691: none showed). All three are
+  on main too.
+- Tools: grass-view (the grass up close; FPS=1 its cost, UNCAP=1 unheld; ATHOME=1 with HX, HZ from home; SPOT=trail,
+  dock or bench), auto-settle (where Auto settles, and at what frame rate).

@@ -1,4 +1,4 @@
-// Drifting clouds, fireflies at dusk, butterflies, pollen in the sunlight and a flock of birds by day.
+// Drifting clouds, fireflies at dusk, pollen in the sunlight and a flock of birds by day (the butterflies: world/butterflies.js).
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, rng, rand, wrap, mulberry32 } from '../core/math.js';
@@ -31,7 +31,6 @@ const ffSeed = [];
 const ffGeo = new THREE.BufferGeometry();
 export const ffMat = new THREE.PointsMaterial({ size: 0.32, map: glowTex, color: '#fff0a0', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
 export const fireflies = new THREE.Points(ffGeo, ffMat);
-export const butterflies = [];
 
 // pollen and seed fluff, catching the light; its own random stream, so it can't move anything else
 const PN = 260;
@@ -114,6 +113,8 @@ export function buildClouds() {
   }
 }
 
+/** The painted puffs show only where the sky draws no clouds of its own (world/skyclouds.js). */
+export function showPuffs(on) { for (const c of clouds) c.visible = on; }
 const cTmp = new THREE.Vector3(), cCol = new THREE.Color();
 /** Once a frame: clouds take the sky's cloud colour, glowing warm on the side of a low sun. */
 export function tintClouds(cloudColor, glow, sunDir, camPos) {
@@ -132,22 +133,7 @@ export function buildFireflies() {
   scene.add(fireflies);
 }
 
-export function buildButterflies() {
-  const wingGeoL = new THREE.PlaneGeometry(0.17, 0.13).translate(-0.085, 0, 0).rotateX(-Math.PI / 2);
-  const wingGeoR = new THREE.PlaneGeometry(0.17, 0.13).translate(0.085, 0, 0).rotateX(-Math.PI / 2);
-  const bodyMat = std('#2b2622');
-  const bodyGeo = new THREE.BoxGeometry(0.025, 0.025, 0.12);
-  ['#f4c542', '#ffffff', '#f08ab0', '#8fc6f0', '#ffa552', '#f4c542', '#ffffff', '#c9a7f0', '#f08ab0', '#ffffff', '#8fc6f0', '#ffa552'].forEach((c) => {
-    const wingMat = new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide });
-    const g = new THREE.Group();
-    const L = new THREE.Mesh(wingGeoL, wingMat), R = new THREE.Mesh(wingGeoR, wingMat);
-    g.add(new THREE.Mesh(bodyGeo, bodyMat), L, R);
-    scene.add(g);
-    butterflies.push({ g, L, R, bx: rand(-26, 26), bz: rand(-26, 26), p: rng() * TAU, s: rand(0.6, 1.2), last: new THREE.Vector3() });
-  });
-}
-
-/** Fireflies and butterflies wrap around `center` so there are always some nearby. */
+/** Fireflies and pollen wrap around `center` so there are always some nearby (the butterflies: world/butterflies.js). */
 export function updateAmbientLife(dt, t, center, dayLevel, wind) {
   if (birds.visible) updateBirds(t, center);
   if (pollen.visible) {
@@ -173,20 +159,6 @@ export function updateAmbientLife(dt, t, center, dayLevel, wind) {
     }
     ffGeo.attributes.position.needsUpdate = true;
     ffMat.size = 0.26 + Math.sin(t * 2.3) * 0.06;
-  }
-  if (dayLevel > 0.5) {
-    for (const b of butterflies) {
-      if (!b.g.visible) continue;
-      const x = wrap(b.bx - center.x, -26, 26) + center.x + Math.sin(t * 0.32 * b.s + b.p) * 3.5;
-      const z = wrap(b.bz - center.z, -26, 26) + center.z + Math.cos(t * 0.27 * b.s + b.p * 2.0) * 3.5;
-      const y = Math.max(heightAt(x, z), 0.3) + 0.7 + Math.sin(t * 1.4 * b.s + b.p) * 0.35;
-      const dx = x - b.last.x, dz = z - b.last.z;
-      if (dx * dx + dz * dz > 1e-6) b.g.rotation.y = Math.atan2(dx, dz);
-      b.g.position.set(x, y, z);
-      b.last.set(x, y, z);
-      const flap = Math.sin(t * 17 * b.s + b.p);
-      b.L.rotation.z = flap; b.R.rotation.z = -flap;
-    }
   }
   // the clouds drift on the wind, and the whole sky of them wraps round you so it is never empty
   for (const c of clouds) {

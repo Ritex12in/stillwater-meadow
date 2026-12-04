@@ -49,8 +49,12 @@ export function buildEffects() {
 export function spawnRipple(x, z, size, y = 0.045) {
   const r = ripples.find((q) => q.life <= 0);
   if (!r) return;
-  r.m.position.set(x, y, z); // (y: a river's water is higher than the lakes') r.life = 1.6; r.size = size; r.m.visible = true;
+  r.m.position.set(x, y, z); // (y: a river's water is higher than the lakes')
+  r.life = 1.6; r.size = size; r.m.visible = true; // (hidden behind the comment above from f960691 to 2026-12-04: no ripple showed)
 }
+
+/** For tests: how many ripples are spreading on the water now. */
+export const rippleView = () => ({ showing: ripples.filter((r) => r.life > 0 && r.m.visible).length });
 
 /** Hearts float up from an animal's head. */
 export function spawnHeart(a) {

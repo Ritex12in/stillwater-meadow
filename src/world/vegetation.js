@@ -11,6 +11,7 @@ import { world, obstacles } from '../core/state.js';
 import { kit, fit } from '../core/assets.js';
 import { kitTrees, kitRocks, kitFlowerSlots, KIT_FLOWER_COLOURS } from './kitplants.js';
 import { setLakeLifeSets, updateLakeLife } from './lakelife.js';
+import { buildLogs } from './logs.js';
 import { buildGrassField } from './grassfield.js';
 export { buildUndergrowth } from './kitplants.js';
 
@@ -90,6 +91,7 @@ export function buildTrees() {
 
 /** Make the boulders' shapes and the slots the wilds' boulders are drawn from. */
 export function buildRocks() {
+  buildLogs(); // (and the fallen logs, made in code: world/logs.js)
   if (kit) { kitRocks(); return; }
   const wild = slotSet([new THREE.IcosahedronGeometry(1, 0)], weatherize(std('#ffffff'), 'std'), 300, { cast: true, colored: true });
   world.setWildRocks = (list) => { wild.setItems(list, () => 0); return wild.dropped; };

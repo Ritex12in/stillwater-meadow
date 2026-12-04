@@ -23,6 +23,8 @@ import { col } from '../core/materials.js';
 import { world, obstacles } from '../core/state.js';
 import { kit } from '../core/assets.js';
 import { TILE_N, CELL, rockAmt } from './terrain.js';
+import { setCherryTrees } from './cherrypetals.js';
+import { setWildLogs } from './logs.js';
 import { setWildTrees, MODEL_FAR, TREE_COLOURS, BLOSSOM_PALETTES, dressFlower } from './vegetation.js';
 import { setFarTrees } from './farforest.js';
 import { treeFamily } from './kitplants.js';
@@ -105,6 +107,7 @@ const S = TILE_N * CELL;
  */
 export const WILD = { load: 235, drop: 265, nearIn: MODEL_FAR + 8, nearOut: MODEL_FAR + 30, closeIn: 66, closeOut: 86, tries: 96 };
 const squares = new Map();
+let logBlocks = [], logCount = 0, lostLogs = 0;
 let biomeCount = 0, cards = 0, lost = 0, near = 0, stale = false, rockCount = 0, smallCount = 0, pickCount = 0, lostRocks = 0, lostSmall = 0, rockBlocks = [];
 /** The cards show each tree's season colour: ask for them to be redone when the season has turned. */
 world.refreshFarTrees = () => { stale = true; };
@@ -114,7 +117,27 @@ const slopeOf = (x, z) => Math.hypot(height(x + 1.5, z) - height(x - 1.5, z), he
 /** The height a spot feels (for the treeline and rock: core/shape.js). */
 const feltAt = (x, z, h) => feltHeight(x, z, h, northness(x, z, h));
 /** Where the woods are (0 open country .. 1 deep wood): broad patches. */
-const woodAt = (x, z) => smooth(0.4, 0.62, fbm(x * 0.0063 + 31.7, z * 0.0063 - 12.2));
+export const woodAt = (x, z) => smooth(0.4, 0.62, fbm(x * 0.0063 + 31.7, z * 0.0063 - 12.2));
+
+/**
+ * Where wild cherries stand together (0 none .. 1 in the middle of a stand): about one cell in seven, 72 m across, has a
+ * stand of them some 9 to 16 m across (the owner's meadow picture has its cherries in a group, not one here and one
+ * there; item 4 of "what are we missing in our cherry blossom code"). The same for the same seed.
+ */
+const CHERRY_CELL = 72;
+const GATHER = 1;
+/** How far a place lets wild cherries grow: not in the desert, the volcanic country, the swamp or the snow. */
+const mildOf = (B, snow) => (1 - B.desert) * (1 - B.volcanic) * (1 - B.swamp) * (1 - snow);
+export function cherryStandAt(x, z) {
+  const ci = Math.floor(x / CHERRY_CELL), cj = Math.floor(z / CHERRY_CELL), sd = (WORLD.seed | 0) % 99991;
+  let best = 0;
+  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
+    if (hash(i * 3 + sd, j * 5 - 7) > 0.14) continue;
+    const px = (i + 0.2 + 0.6 * hash(i + 11, j * 7 + sd)) * CHERRY_CELL, pz = (j + 0.2 + 0.6 * hash(i * 13 - sd, j + 3)) * CHERRY_CELL, r = 9 + 7 * hash(i - 5 + sd, j - 9);
+    best = Math.max(best, 1 - smooth(r * 0.55, r, Math.hypot(x - px, z - pz)));
+  }
+  return best;
+}
 
 /**
  * A tree at a spot that has passed its tests: its kind by its place (speciesAt), its size by the wood about it, its
@@ -127,7 +150,9 @@ function dressTree(x, z, h, felt, c, roll, size, turn, tint, B, more, lone = fal
   const nearLine = smooth(TREELINE - 34, TREELINE - 8, felt);
   // (a blossom tree now and then anywhere mild, but not in the desert, the volcanic country, the swamp or the snow: the
   // owner, 2026-12-04, "why is there cherry blossom in desert")
-  const blossom = roll > 1 - (0.025 * (1 - B.desert) * (1 - B.volcanic) * (1 - B.swamp) * (1 - snow) + grove * 0.8 + smooth(0.9, 1, grove) * 0.2);
+  // (in stands, cherryStandAt: most trees in one are cherries, and only now and then one alone; as many cherries in all as when they stood one by one)
+  const away = smooth(160, 260, Math.hypot(x - HOME.x, z - HOME.z)); // (the home valley kept as it was: its cherries one by one)
+  const blossom = roll > 1 - ((0.025 + (0.8 * cherryStandAt(x, z) - 0.02) * away) * mildOf(B, snow) + grove * 0.8 + smooth(0.9, 1, grove) * 0.2);
   const e = blossom ? null : envAt(x, z, h, { h, cold, dry, lush, snow, grove, nearLine, lone, bank });
   const fam = blossom ? 'blossom' : speciesAt(x, z, e), type = blossom ? 'blossom' : PINE_KINDS.has(fam) ? 'pine' : 'round';
   // how big: bigger deep in a wood, smaller at its edge, an oak in the open broad and old, and now and then a
@@ -201,7 +226,12 @@ export function growSquare(ix, iz) {
     // woods always had, made sharper in the depth of a wood (not in the groves, nor in the home valley, kept as it is)
     const clump = fbm(x * 0.03 + 9, z * 0.03), far = smooth(160, 260, Math.hypot(x - HOME.x, z - HOME.z)) * (1 - grove), inner = smooth(0.3, 0.7, wood) * far;
     const gap = inner * (1 - smooth(0.34, 0.42, clump)), thicket = inner * smooth(0.56, 0.68, clump);
-    if (keep > wooded * (0.35 + clump) * (1 - gap) * (1 + thicket)) continue;
+    const stand = cherryStandAt(x, z) * mildOf(B, snow) * far, stood = wooded; // (far: none in the home valley, nor in a grove) // (a cherry stand is a stand of trees, in open country too)
+    // (outside the deep woods trees gather in copses with open meadow between, as in the owner's repainted meadow, not
+    // spread evenly over it: as many in all, drawn to where a broad noise says; not in the home valley, a grove, the enchanted wood)
+    const open = (1 - smooth(0.35, 0.75, wooded)) * far * (1 - B.enchanted) * GATHER, copse = smooth(0.42, 0.62, fbm(x * 0.017 + 41.3, z * 0.017 - 7.9));
+    const gather = (0.35 + clump) * (1 - open) + (0.1 + 2.2 * Math.max(copse, stand)) * open; // (a cherry stand is a copse of its own)
+    if (keep > Math.max(wooded, stand * 0.9) * gather * (1 - gap) * (1 + thicket)) continue;
     // not on rock, cliffs or the high peaks (the same test the grass and the ground's texture use)
     const slope = slopeOf(x, z);
     if (slope > 0.62 || rockAmt(h, slope, felt) > 0.3) continue;
@@ -210,9 +240,9 @@ export function growSquare(ix, iz) {
     const young = -0.6 * thicket, room = ROOM + (roomOf(x, z, wood, young) - ROOM) * far;
     if (trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < apart2(t.room || ROOM, room))) continue;
     // (a tree that would not have stood here before, a thicket's, does not stand on a camp or a lantern you have set down; one that always stood here stays)
-    if ((keep > wooded * (0.35 + clump) || trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 11)) && onSaved(x, z)) continue;
+    if ((keep > stood * (0.35 + clump) || trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 11)) && onSaved(x, z)) continue;
     const t = dressTree(x, z, h, felt, { cold, dry, lush, snow, grove }, roll, size, turn, tint, B, young);
-    t.room = room;
+    t.room = room; t.open = open; t.copse = copse * open;
     trees.push(t);
   }
   // more trees where the land calls for them (the owner: "keep going", after the trees' kinds were set by their
@@ -263,7 +293,7 @@ export function growSquare(ix, iz) {
 const SCREE_TRIES = 40;
 const ROCK_COLS = ['#8f8d82', '#7d7c73', '#a09d90', '#6f6e68'].map(col);
 /** The boulders of one square: a few in the meadows, many where the ground turns to rock and scree. */
-export function growRocks(ix, iz) {
+export function growRocks(ix, iz, trees = []) {
   const R = seedOf(ix, iz, 0x51ED27), x0 = ix * S, z0 = iz * S, rocks = [];
   for (let k = 0; k < 16; k++) {
     const x = x0 + R() * S, z = z0 + R() * S, size = R(), a = R(), b = R(), c = R(), turn = R(), tilt = R(), tint = R(), keep = R();
@@ -286,7 +316,44 @@ export function growRocks(ix, iz) {
     const s = 0.22 + size * 0.36;
     rocks.push({ x, z, y: h - s * 0.3, s, sx: s * (0.9 + a * 0.6), sy: s * (0.5 + b * 0.3), sz: s * (0.9 + c * 0.4), ry: turn * TAU, rx: tilt * 0.6 - 0.3, color: ROCK_COLS[Math.floor(tint * ROCK_COLS.length)] });
   }
+  // a mossy stone or two at the feet of a copse's trees (the owner's repainted meadow: trees in groups with rocks at
+  // their feet), from a stream of their own so no boulder above moves; most too small to stand in your way
+  const F = seedOf(ix, iz, 0x60D5EE);
+  for (const t of trees) {
+    const a = F() * TAU, d = 1.3 + F() * 1.4, size = F(), b = F(), c = F(), turn = F(), tilt = F(), tint = F(), keep = F();
+    if (!(keep < 0.3 * (t.copse || 0))) continue;
+    const x = t.x + Math.cos(a) * d * t.s, z = t.z + Math.sin(a) * d * t.s;
+    if (lakeT(x, z) < 1.15 || clearingAt(x, z) || trailDist(x, z) < 4 || onSaved(x, z)) continue;
+    const h = height(x, z);
+    if (slopeOf(x, z) > 0.6) continue;
+    const s = 0.32 + size * size * 0.5;
+    rocks.push({ x, z, y: h - s * 0.3, s, sx: s * (1 + b * 0.5), sy: s * (0.5 + c * 0.3), sz: s * (0.9 + b * 0.3), ry: turn * TAU, rx: tilt * 0.3 - 0.15, color: ROCK_COLS[Math.floor(tint * ROCK_COLS.length)] });
+  }
   return rocks;
+}
+
+/**
+ * Now and then a fallen log at the feet of a copse (world/logs.js draws them). From a stream of its own; not across a
+ * trail, nor on water, a clearing, a camp or a lantern, nor through a tree. It lies along the ground, its ends at the
+ * ground's height, and stands in your way.
+ */
+export function growLogs(ix, iz, trees = []) {
+  const F = seedOf(ix, iz, 0x10C5), logs = [];
+  for (const t of trees) {
+    const a = F() * TAU, d = 2.4 + F() * 2.2, turn = F() * TAU, len = 2.4 + F() * 2.0, girth = F(), shape = F(), tint = F(), keep = F();
+    if (!(keep < 0.11 * (t.copse || 0))) continue;
+    const x = t.x + Math.cos(a) * d * Math.max(1, t.s), z = t.z + Math.sin(a) * d * Math.max(1, t.s), dx = Math.cos(turn), dz = -Math.sin(turn);
+    const ends = [[x - dx * len * 0.5, z - dz * len * 0.5], [x, z], [x + dx * len * 0.5, z + dz * len * 0.5]];
+    if (ends.some(([ex, ez]) => lakeT(ex, ez) < 1.2 || clearingAt(ex, ez) || trailDist(ex, ez) < 7 || onSaved(ex, ez) || gladeAt(ex, ez))) continue;
+    const h0 = height(ends[0][0], ends[0][1]), h1 = height(ends[2][0], ends[2][1]), hm = height(x, z);
+    if (Math.abs(h1 - h0) > len * 0.45 || slopeOf(x, z) > 0.55) continue;
+    // (clear of every tree's trunk along its length)
+    const clear = trees.every((o) => { const px = o.x - x, pz = o.z - z, u = Math.max(-len / 2, Math.min(len / 2, px * dx + pz * dz)); return (px - u * dx) ** 2 + (pz - u * dz) ** 2 > (0.9 + 0.25 * o.s) ** 2; });
+    if (!clear || logs.some((l) => (l.x - x) ** 2 + (l.z - z) ** 2 < 16)) continue;
+    const rad = 0.2 + girth * 0.14;
+    logs.push({ x, z, y: Math.min((h0 + h1) / 2, hm) + rad * 0.62, sx: len, sy: rad, sz: rad, ry: turn, rz: Math.atan2(h1 - h0, len), len, rad, shape: Math.floor(shape * 3), color: col('#ffffff').multiplyScalar(0.85 + tint * 0.3) });
+  }
+  return logs;
 }
 
 const BUSH_GREENS = ['#7aa84a', '#86b352', '#6b9a40', '#93bb5a'].map(col);
@@ -301,7 +368,7 @@ export function growSmall(ix, iz, trees) {
   for (const t of trees) {
     const bush = R(), fern = R(), shroom = R(), a1 = R() * TAU, d1 = r(2.2, 3.6), a2 = R() * TAU, d2 = r(1.0, 2.2), a3 = R() * TAU;
     if (snow > 0.5) continue; // (under snow: nothing small)
-    if (bush < 0.16 * (1 - dry * 0.6)) { const x = t.x + Math.cos(a1) * d1, z = t.z + Math.sin(a1) * d1; if (fits(x, z)) out.bushes.push({ x, z, y: height(x, z) - 0.05, s: r(0.75, 1.3), ry: r(0, TAU), color: BUSH_GREENS[Math.floor(R() * BUSH_GREENS.length)], flowers: R() < 0.3 }); } // (some bushes are in flower)
+    if (bush < (0.16 + 0.42 * (t.copse || 0)) * (1 - dry * 0.6)) { const x = t.x + Math.cos(a1) * d1, z = t.z + Math.sin(a1) * d1; if (fits(x, z)) out.bushes.push({ x, z, y: height(x, z) - 0.05, s: r(0.75, 1.3), ry: r(0, TAU), color: BUSH_GREENS[Math.floor(R() * BUSH_GREENS.length)], flowers: R() < 0.3 }); } // (some bushes are in flower)
     if (t.type === 'pine' && fern < 0.3 + lush * 0.4) { const x = t.x + Math.cos(a2) * d2, z = t.z + Math.sin(a2) * d2; if (fits(x, z)) out.ferns.push({ x, z, y: height(x, z) - 0.03, s: r(0.8, 1.3), ry: r(0, TAU) }); }
     if (t.type !== 'pine' && shroom < 0.12 + lush * 0.18) for (let k = 0; k < 2; k++) { const d = r(0.7, 1.4), x = t.x + Math.cos(a3 + k * 2.1) * d, z = t.z + Math.sin(a3 + k * 2.1) * d; if (fits(x, z)) out.shrooms.push({ x, z, y: height(x, z) - 0.02, s: r(0.7, 1.3), ry: r(0, TAU) }); }
   }
@@ -460,7 +527,7 @@ export function updateWilds(cx, cz, all = false) {
     const d = away(q, cx, cz);
     if (d > WILD.drop) { squares.delete(key); if (q.trees.length) cardsDirty = true; if (q.near) modelsDirty = true; if (q.close) smallDirty = true; return; }
     const isNear = q.near ? d < WILD.nearOut : d < WILD.nearIn;
-    if (isNear !== q.near) { q.near = isNear; modelsDirty = true; if (isNear && !q.rocks) { q.rocks = growRocks(q.ix, q.iz); q.biome = growBiome(q.ix, q.iz); } }
+    if (isNear !== q.near) { q.near = isNear; modelsDirty = true; if (isNear && !q.rocks) { q.rocks = growRocks(q.ix, q.iz, q.trees); q.logs = growLogs(q.ix, q.iz, q.trees); q.biome = growBiome(q.ix, q.iz); } }
     const isClose = q.close ? d < WILD.closeOut : d < WILD.closeIn;
     if (isClose !== q.close) { q.close = isClose; smallDirty = true; if (isClose && !q.small && kit) q.small = growSmall(q.ix, q.iz, q.trees); if (isClose && !q.picks) q.picks = growPicks(q.ix, q.iz); }
   });
@@ -480,11 +547,23 @@ export function updateWilds(cx, cz, all = false) {
     });
     near = list.length;
     setWildTrees(list);
+    setCherryTrees(list); // (the cherries among them shed petals: world/cherrypetals.js)
     // boulders: drawn, and (the bigger ones) in the way
     rockBlocks.forEach((b) => { const i = obstacles.indexOf(b); if (i >= 0) obstacles.splice(i, 1); });
     rockBlocks = [];
     for (const r of rocks) if (r.s > 0.6) { const b = r.block || (r.block = { x: r.x, z: r.z, r: r.s * 0.95 }); obstacles.push(b); rockBlocks.push(b); }
     rockCount = rocks.length;
+    // fallen logs: drawn, and in the way along their length
+    const logs = [];
+    squares.forEach((q) => { if (q.near && q.logs) for (const l of q.logs) logs.push(l); });
+    logBlocks.forEach((b) => { const i = obstacles.indexOf(b); if (i >= 0) obstacles.splice(i, 1); });
+    logBlocks = [];
+    for (const l of logs) {
+      if (!l.blocks) { const n = Math.ceil(l.len / 0.8), dx = Math.cos(l.ry), dz = -Math.sin(l.ry); l.blocks = []; for (let k = 0; k <= n; k++) { const u = (k / n - 0.5) * (l.len - 0.3); l.blocks.push({ x: l.x + dx * u, z: l.z + dz * u, r: l.rad + 0.2 }); } }
+      for (const b of l.blocks) { obstacles.push(b); logBlocks.push(b); }
+    }
+    logCount = logs.length;
+    lostLogs = setWildLogs(logs);
     lostRocks = world.setWildRocks ? world.setWildRocks(rocks) : 0;
     // the biomes' own things, with the boulders
     const things = { palms: [], cacti: [], crystals: [], mushrooms: [], pools: [], lotus: [] };
@@ -514,4 +593,4 @@ export function settleWilds(x, z) { updateWilds(x, z, true); }
  * For tests and the debug panel: squares kept, trees with a card, trees drawn as models, boulders,
  * small plants and flowers to pick set out. `dropped` is things that found no free slot to be drawn in: it should stay 0.
  */
-export const wildStats = () => ({ squares: squares.size, cards, near, rocks: rockCount, things: biomeCount, small: smallCount, picks: pickCount, dropped: lost + lostRocks + lostSmall + (world.picksDropped || 0) + ((world.roundTop && world.roundTop.dropped) || 0) });
+export const wildStats = () => ({ squares: squares.size, cards, near, rocks: rockCount, things: biomeCount, small: smallCount, picks: pickCount, logs: logCount, dropped: lost + lostRocks + lostLogs + lostSmall + (world.picksDropped || 0) + ((world.roundTop && world.roundTop.dropped) || 0) });

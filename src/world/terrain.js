@@ -190,7 +190,8 @@ function* fill(t) {
       const bw = biomesAt(x, z, h, base, rain);
       // (and with it, how sheer the ground is: bare stone there, drawn over whatever the ground is)
       grv[k * 2] = groveAt(x, z) * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic)); grv[k * 2 + 1] = sheer;
-      look[k * 4] = Math.max(bw.desert * (1 - smooth(55, 110, h)) * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach) * (1 - wDirt); // (a path shows through the sand: the harbours' paths cross the beach, and the sand was laid over them) // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow) look[k * 4 + 1] = bw.swamp; look[k * 4 + 2] = bw.enchanted; look[k * 4 + 3] = bw.volcanic;
+      look[k * 4] = Math.max(bw.desert * (1 - smooth(55, 110, h)) * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach) * (1 - wDirt); // (a path shows through the sand: the harbours' paths cross the beach, and the sand was laid over them) // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow)
+      look[k * 4 + 1] = bw.swamp; look[k * 4 + 2] = bw.enchanted; look[k * 4 + 3] = bw.volcanic; // (hidden behind the comments above from e3a9dbb to 2026-12-04: the swamp's peat, the enchanted wood's loam and the volcano's black rock were not drawn on the ground)
       c.multiplyScalar(1 - lushOf(rain) * 0.16);
       if (textured) {
         // the grass patches become a tint around 1 (the texture brings the colour); weights go apart
@@ -402,6 +403,11 @@ function groundDetail(mat, textured) {
     sh.fragmentShader = 'varying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { return fract(sin(dot(mod(p, 1024.0), vec2(127.1, 311.7))) * 43758.5453); }
+      // the meadow's sunlit golden stretches and deep green ones, broad (the same noise the grass's tufts take: world/grassfield.js MEADOW_WARM)
+      float mwH(vec2 p) { return fract(sin(dot(mod(p, 512.0), vec2(127.1, 311.7))) * 43758.5453); }
+      float meadowWarm(vec2 p) { p = p / 46.0 + 11.0; vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        float n = mix(mix(mwH(i), mwH(i + vec2(1.0, 0.0)), f.x), mix(mwH(i + vec2(0.0, 1.0)), mwH(i + vec2(1.0, 1.0)), f.x), f.y);
+        return smoothstep(0.3, 0.72, n); }
       float gNoise(vec2 p) {
         vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
@@ -442,7 +448,13 @@ function groundDetail(mat, textured) {
           grass = mix(grass, bloom * 1.12, bloomP * 0.9);
         }
         grass *= vec3(1.03, 1.0, 0.84); // the painted grasses lean cool; warm them toward the meadow
+        grass *= mix(vec3(0.86, 0.98, 0.9), vec3(1.24, 1.07, 0.66), meadowWarm(q));
+        grass = mix(vec3(dot(grass, vec3(0.299, 0.587, 0.114))), grass, 0.86); // (and a little softer: the painted greens are loud) // (golden-green in broad sunlit stretches, deeper green between: the owner's meadow picture)
         grass = mix(grass, texture2D(tFine, q / 7.0).rgb * vec3(1.05, 1.0, 0.95), smoothstep(28.0, 70.0, d));
+        // under the grass's blades (out to their reach) the ground is the deep grass's floor: darker, greener and less mottled, so
+        // what shows between the blades reads as grass in its own shade, not bare turf (the owner, 2026-12-04: "grasses need rework")
+        grass = mix(grass, mix(grass, vec3(dot(grass, vec3(0.299, 0.587, 0.114))), 0.35) * vec3(0.68, 0.74, 0.5), 0.75 * (1.0 - smoothstep(18.0, 75.0, d))
+          * (1.0 - vGrove) * (1.0 - smoothstep(0.42, 0.65, chillNow(vClime.x, vYear))) * (1.0 - vLook.x) * (1.0 - vLook.y)); // (not where the grass is thin by design: a grove's moss, the tundra, the desert, the swamp)
         // autumn: drifts of fallen leaves over the grass, thickest in hollows of a broad noise
         if (uAutumn > 0.01) {
           vec4 lf = texture2D(tLeaves, gRot(q, 0.6) / 3.4);

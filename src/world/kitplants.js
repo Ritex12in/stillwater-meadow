@@ -5,11 +5,12 @@
 import * as THREE from 'three';
 import { lerp } from '../core/math.js';
 
-import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, neonAtNight, blossomGlow } from '../core/materials.js';
+import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, neonAtNight, blossomGlow, neonU } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
 import { variantAt } from './detail.js';
 import { world } from '../core/state.js';
 import { GROWN, KINDS } from './newtrees.js';
+import { blossomSpray } from './proctrees.js';
 
 export const KIT_GRASS_FADE = [6, 22];   // detailed grass thins out from near you; the light tufts fill in
 export const KIT_FLOWER_FADE = [26, 54];
@@ -128,7 +129,37 @@ export function treeFamily(t) {
   return h < 30 ? 'common' : h < 56 ? 'maple' : h < 76 ? 'birch' : kit.models.NormalTree_1 ? 'normal' : 'common';
 }
 /** How tall each family's model stands at scale 1 (the far cards are sized to match). */
-export const TREE_HEIGHT = { pine: 6.4, slimpine: 7.6, common: 6.2, blossom: 6.6, maple: 6.6, birch: 7.4, normal: 6.8, giant: 7.6, willow: 6.0 };
+/** The wild cherries' shape: the kit's twisted tree made broader and lower, a dome on a stout trunk (the owner's meadow
+ * picture, 2026-12-04: "cherry blossom looks better in AI generated image"; it stood a narrow column, half as wide as tall). */
+export const CHERRY = { wide: 1.32, tall: 0.86 };
+export function cherryShape(parts) { Object.values(parts).forEach((g) => { g.scale(CHERRY.wide, CHERRY.tall, CHERRY.wide); g.computeBoundingBox(); g.computeBoundingSphere(); }); return parts; }
+/**
+ * A blossom crown lit as a mass, not card by card: deeper rose underneath and inside it, toward a white blush on top where the
+ * sun is (by each card's height in the crown, from `lo` to `hi` m). The owner's meadow picture has its cherries so.
+ */
+function crownShade(mat, lo, hi) {
+  const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r);
+    sh.uniforms.uCrownNight = neonU;
+    sh.vertexShader = 'varying float vCrownH;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vCrownH = clamp((position.y - ${lo.toFixed(2)}) / ${(hi - lo).toFixed(2)}, 0.0, 1.0);`);
+    sh.fragmentShader = 'varying float vCrownH;\nuniform float uCrownNight;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.rgb *= mix(vec3(0.86, 0.74, 0.8), vec3(1.0), smoothstep(0.0, 0.8, vCrownH));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3333))), 0.42 * (1.0 - uCrownNight)) * 0.72; // (softer by day; at night the glow, core/materials.js blossomGlow, keeps the owner's pink)
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))) * vec3(1.0, 0.95, 0.97), 0.22 * smoothstep(0.55, 1.0, vCrownH));`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += diffuseColor.rgb * 0.12 * (1.0 - uCrownNight); // (a little light of its own, as the great cherries have: the side away from the sun, on the sky's light alone, was a muddy mauve-brown)`).replace('#include <fog_fragment>', `{
+        // (the sunlit side held below white in its own hue: the lifted pink's red passed 1 in the sun, the rest followed it and the lit half of the crown went white)
+        gl_FragColor.rgb = max(gl_FragColor.rgb, diffuseColor.rgb * 0.8 * (1.0 - uCrownNight)); // (and in its own shade never below a rose: there it went brown with the sky's light; by day: at night it made the crown one flat pink)
+        float cm = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
+        if (cm > 0.86) gl_FragColor.rgb *= (0.86 + 0.12 * (1.0 - exp(-(cm - 0.86) / 0.12))) / cm;
+      }
+      #include <fog_fragment>`);
+  };
+  mat.customProgramCacheKey = () => baseKey + '|crownshade';
+  return mat;
+}
+export const TREE_HEIGHT = { pine: 6.4, slimpine: 7.6, common: 6.2, blossom: 6.6 * CHERRY.tall, maple: 6.6, birch: 7.4, normal: 6.8, giant: 7.6, willow: 6.0 };
 for (const [fam, name] of Object.entries(GROWN)) TREE_HEIGHT[fam] = KINDS[name].h; // (the kinds grown from code since: world/newtrees.js)
 
 /**
@@ -163,10 +194,13 @@ export function kitTrees(lists, lod) {
   const commonKind = (t) => (t.family === 'common' ? roundKind(t) : -1), blossomKind = (t) => (t.type === 'blossom' ? variantAt(t.x, t.z, 5, 9) : -1);
   lodSetOf(rb, rb.map((b) => farBark(b, 3)), warpedBark(tex('bark')), 'rounds', commonKind, Object.assign({}, L, { depthMat: barkDepth() }));
   const common = lodSetOf(rl, rl.map((l) => farLeaves(l, FAR_KEEP)), roundLeaf, 'roundItems', commonKind, Object.assign({}, L, { depthMat: leafDepth(tex('leaves_round')) }));
-  const twisted = [1, 2, 3, 4, 5].map((i) => fit(pieces('TwistedTree_' + i), 6.6, 0.15));
-  const tl = twisted.map((m) => first(m, /Leaves/)), tb = twisted.map((m) => first(m, /Bark/));
+  // (the wild cherries: the kit's twisted trees, broader and lower, their crowns of code-made blossom (world/proctrees.js
+  // blossomSpray: the great cherries' own) in place of the kit's bush leaves, which read as pink leaves, or pink speckle far off)
+  const twisted = [1, 2, 3, 4, 5].map((i) => cherryShape(fit(Object.fromEntries(Object.entries(pieces('TwistedTree_' + i)).map(([k, g]) => [k, g.clone()])), 6.6, 0.15)));
+  const tl = twisted.map((m) => roundNormals(first(m, /Leaves/))), tb = twisted.map((m) => first(m, /Bark/)); // (lit as one rounded mass: card by card, they jumped from crimson to white)
+  const crownBox = new THREE.Box3(); tl.forEach((g) => crownBox.union(g.boundingBox));
   lodSetOf(tb, tb.map((b) => farBark(b, 3)), warpedBark(tex('bark_twisted')), 'rounds', blossomKind, Object.assign({}, L, { depthMat: barkDepth() }));
-  const blossom = lodSetOf(tl, tl.map((l) => farLeaves(l, FAR_KEEP)), blossomGlow(treeWarp(crownStd(tex('leaves_bush')))), 'roundItems', blossomKind, Object.assign({}, L, { depthMat: leafDepth(tex('leaves_bush')) }));
+  const blossom = lodSetOf(tl, tl.map((l) => farLeaves(l, FAR_KEEP)), blossomGlow(crownShade(treeWarp(crownStd(blossomSpray())), crownBox.min.y + 0.3, crownBox.max.y), 1.35), 'roundItems', blossomKind, Object.assign({}, L, { depthMat: leafDepth(blossomSpray()) }));
   const crowns = [common, blossom];
   if (meadow) {
     // maples (broad, spreading), birches (tall, white-barked) and light, airy common trees

@@ -9,7 +9,8 @@ import { hash } from '../core/math.js';
 import { weatherize, camU, softEdges, neonU } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
 import { world } from '../core/state.js';
-import { TREE_HEIGHT } from './kitplants.js';
+import { TREE_HEIGHT, cherryShape } from './kitplants.js';
+import { blossomSpray } from './proctrees.js';
 import { GROWN } from './newtrees.js';
 import { groundU, farHaze } from './terrain.js';
 
@@ -26,7 +27,7 @@ const FAMILIES = [
   { name: 'common', model: 'CommonTree_1', leaves: 'leaves_round', bark: 'bark' },
   { name: 'maple', model: 'MapleTree_2', leaves: 'maple_leaves', bark: 'maple_bark' },
   { name: 'birch', model: 'BirchTree_2', leaves: 'birch_leaves', bark: 'birch_bark' },
-  { name: 'blossom', model: 'TwistedTree_1', leaves: 'leaves_bush', bark: 'bark_twisted' },
+  { name: 'blossom', model: 'TwistedTree_1', leaves: 'leaves_bush', bark: 'bark_twisted', cherry: true }, // (as drawn near: world/kitplants.js cherryShape, blossomSpray)
   { name: 'normal', model: 'NormalTree_2', leaves: 'normal_leaves', bark: 'normal_bark' },
   { name: 'slimpine', model: 'PineTree_2', leaves: 'slimpine_leaves', bark: 'slimpine_bark' },
   { name: 'giant', model: 'GiantTree_2', leaves: 'giant_leaves', bark: 'giant_bark' },
@@ -54,10 +55,11 @@ function bakeAtlas(renderer) {
   const aspects = [];
   fams.forEach((f, i) => {
     const parts = fit(Object.fromEntries(Object.entries(kit.models[f.model]).map(([k, g]) => [k, g.clone()])), 2);
+    if (f.cherry) cherryShape(parts);
     const group = new THREE.Group();
     Object.entries(parts).forEach(([name, g]) => {
       const leaf = /Leaves/.test(name), flower = /Flowers/.test(name);
-      const mat = new THREE.MeshLambertMaterial({ map: kit.tex[flower ? f.flowers : leaf ? f.leaves : f.bark], alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: false, color: leaf || flower ? '#ffffff' : '#bbbbbb' });
+      const mat = new THREE.MeshLambertMaterial({ map: flower ? kit.tex[f.flowers] : leaf ? (f.cherry ? blossomSpray() : kit.tex[f.leaves]) : kit.tex[f.bark], alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: false, color: leaf || flower ? '#ffffff' : '#bbbbbb' });
       group.add(new THREE.Mesh(g, mat));
     });
     const box = new THREE.Box3().setFromObject(group), w = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);

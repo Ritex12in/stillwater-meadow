@@ -1,4 +1,4 @@
-// Graphics quality. A preset (Low … Ultra) is a set of separate options: resolution, shadows,
+// Graphics quality. A preset (Low … Ultra) is a set of separate options: resolution, shadows, clouds,
 // glow and sunbeams, grass density, wildflowers and the distant forest; any of
 // them can also be set on its own ("Custom"). "Auto" aims for a steady 60 fps: every second it
 // nudges the render resolution up or down a little (smoothly, between the preset's own and about
@@ -12,6 +12,7 @@ import { setShadowSize, sun } from '../world/lights.js';
 export const OPTIONS = {
   resolution: { label: 'Resolution', choices: { low: ['Low', [1, 0.65]], medium: ['Medium', [1.5, 0.85]], high: ['High', [2, 1]], ultra: ['Full', [3, 1]] } },           // cap on device pixels per CSS pixel
   shadows: { label: 'Shadows', choices: { off: ['Off', null], low: ['Low', [1024, 4]], medium: ['Medium', [1536, 3]], high: ['High', [2048, 2]], ultra: ['Ultra', [4096, 1]] } }, // [map size, refresh every n frames]
+  clouds: { label: 'Clouds', choices: { simple: ['Simple', 0], painted: ['Painted', 1], volume: ['Volumetric', 2], fine: ['Volumetric, fine', 3] } },
   effects: { label: 'Glow and sunbeams', choices: { off: ['Off', false], on: ['On', true] } },
   grass: { label: 'Grass', choices: { low: ['Sparse', 0.35], medium: ['Medium', 0.65], high: ['Dense', 1] } },
   flowers: { label: 'Wildflowers', choices: { off: ['Off', false], on: ['On', true] } },
@@ -19,10 +20,10 @@ export const OPTIONS = {
   view: { label: 'View distance', choices: { near: ['Near', 0], medium: ['Medium', 1], far: ['Far', 2] } }, // how far the land is drawn (about 0.7, 1.4 or 2.3 km)
 };
 export const PRESETS = {
-  low: { label: 'Low', resolution: 'low', shadows: 'low', effects: 'off', grass: 'low', flowers: 'off', forest: 'on', view: 'near' },
-  medium: { label: 'Medium', resolution: 'medium', shadows: 'medium', effects: 'off', grass: 'medium', flowers: 'on', forest: 'on', view: 'medium' },
-  high: { label: 'High', resolution: 'high', shadows: 'high', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'medium' },
-  ultra: { label: 'Ultra', resolution: 'ultra', shadows: 'ultra', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'far' },
+  low: { label: 'Low', resolution: 'low', shadows: 'low', clouds: 'painted', effects: 'off', grass: 'low', flowers: 'on', forest: 'on', view: 'near' },
+  medium: { label: 'Medium', resolution: 'medium', shadows: 'medium', clouds: 'painted', effects: 'off', grass: 'medium', flowers: 'on', forest: 'on', view: 'medium' },
+  high: { label: 'High', resolution: 'high', shadows: 'high', clouds: 'volume', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'medium' },
+  ultra: { label: 'Ultra', resolution: 'ultra', shadows: 'ultra', clouds: 'fine', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'far' },
 };
 const AUTO_ORDER = ['low', 'medium', 'high'];
 const KEYS = Object.keys(OPTIONS);
@@ -31,12 +32,13 @@ const KEYS = Object.keys(OPTIONS);
  * `setting` is what was asked for (auto, a preset, or custom); `level` the preset in force (or
  * 'custom'); `choice` the choice per option; `opts` their values, for the code that draws.
  */
-export const quality = { setting: 'auto', level: 'high', choice: {}, opts: {}, dpr: 1, frame: 0, fps: 60, scale: 1, fast: false };
+export const quality = { software: false, setting: 'auto', level: 'high', choice: {}, opts: {}, dpr: 1, frame: 0, fps: 60, scale: 1, fast: false };
 const MEMO = 'meadow-quality', LOADING = 'meadow-loading', SCALE_MIN = 0.55;
 const memo = (() => { try { return JSON.parse(localStorage.getItem(MEMO) || 'null') || {}; } catch (e) { return {}; } })();
 const remember = () => { try { localStorage.setItem(MEMO, JSON.stringify({ level: quality.level, scale: +quality.scale.toFixed(3) })); } catch (e) { /* private window */ } };
 /** Where Auto starts on a first visit: phones and low-memory computers lower. */
 function firstLevel() {
+  if (quality.software) return 'low'; // (drawn by the processor, no graphics card: stepping down from High rebuilt everything twice, at many seconds a frame)
   const mem = navigator.deviceMemory, touch = matchMedia('(pointer: coarse)').matches;
   if (touch) return mem >= 8 ? 'medium' : 'low';
   if (mem && mem <= 4) return 'low';
@@ -80,6 +82,8 @@ const pick = (preset) => Object.fromEntries(KEYS.map((k) => [k, PRESETS[preset][
 
 export function initQuality(r, resize, setting = 'auto', custom = null) {
   renderer = r; onResize = resize;
+  // is the picture drawn by the processor (SwiftShader, as the tests draw; llvmpipe; Microsoft's basic renderer)?
+  quality.software = (() => { try { const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) { return false; } })();
   setQuality(setting, custom);
 }
 

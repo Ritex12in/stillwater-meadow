@@ -132,14 +132,18 @@ test('flowers: pick a few and leave the bouquet on the bench', async ({ page }) 
   noErrors(errors);
 });
 
-test('ducks come for bread and do not get stuck afterwards', async ({ page }) => {
+test('ducks come for bread, leaving ripples, and do not get stuck afterwards', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#11');
   await step(page, 0.5);
   const p = await page.evaluate(() => window.__meadow.geo.dockAt(5, 0));
   const s = await side(page);
   await teleport(page, p.x, p.z, s.x, s.z);
   for (let i = 0; i < 6; i++) await press(page, 'KeyB', 3);
-  await step(page, 20);
+  // they swim to the bread leaving ripples behind them (none showed, f960691 to a21e73e: a comment had hidden the line)
+  let rippling = 0;
+  for (let i = 0; i < 10; i++) { await step(page, 0.5); rippling = Math.max(rippling, await page.evaluate(() => window.__meadow.ripples().showing)); }
+  expect(rippling, 'ripples on the water').toBeGreaterThan(0);
+  await step(page, 15);
   const st = await page.evaluate(() => { const { ducks, crumbs } = window.__meadow.ducks(); return { chasing: ducks.filter((d) => d.chasing).length, crumbs: crumbs.length }; });
   expect(st.chasing).toBe(0);
   noErrors(errors);

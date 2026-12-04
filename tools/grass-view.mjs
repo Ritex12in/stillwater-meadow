@@ -14,26 +14,37 @@ p.on('console', (m) => { if (m.type() === 'error') console.log('CON', m.text().s
 await p.goto(`http://127.0.0.1:8080/?seed=${E.SEED || 'tqyxwg'}&weather=clear#${E.HOUR || 10.1}`);
 await p.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 240000 });
 await p.addStyleTag({ content: 'body > *:not(canvas):not(#world) { display: none !important; }' });
-const o = { Q, X: num('X', 26), Z: num('Z', -521), H: num('H', 1.3), FACE: num('FACE', 200) * Math.PI / 180, DOWN: num('DOWN', 10) * Math.PI / 180, SPOT: E.SPOT || '', HOME: !!E.ATHOME, HX: num('HX', 0), HZ: num('HZ', 0) };
-await p.evaluate(async (o) => {
+const o = { Q, X: num('X', 26), Z: num('Z', -521), H: num('H', 1.3), FACE: num('FACE', 200) * Math.PI / 180, DOWN: num('DOWN', 10) * Math.PI / 180, SPOT: E.SPOT || '', COLD: E.COLD || '', HOME: !!E.ATHOME, HX: num('HX', 0), HZ: num('HZ', 0) };
+const at = await p.evaluate(async (o) => {
   const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), imp = (n) => import(url(n));
   const [QM, ST, R, PL, SH] = await Promise.all(['/src/systems/quality.js', '/src/core/state.js', '/src/core/render.js', '/src/characters/player.js', '/src/core/shape.js'].map(imp));
   QM.setQuality(o.Q);
   if (o.HOME) { const H = window.__meadow.home; o.X = H.x + o.HX; o.Z = H.z + o.HZ; } // (ATHOME=1: HX, HZ m from home; not HOME, the shell's own)
   // SPOT=trail: the nearest trail to (X, Z), standing on it; SPOT=bench or dock: home's bench or the jetty's foot (BOARD_POINT)
   if (o.SPOT === 'trail') { let best = null; for (let r = 0; r < 200 && !best; r += 2) for (let a = 0; a < 6.28 && !best; a += 0.1) { const x = o.X + Math.cos(a) * r, z = o.Z + Math.sin(a) * r; if (SH.trailAt(x, z) > 0.7) best = [x, z]; } if (best) [o.X, o.Z] = best; }
+  // SPOT=flat: the nearest gentle, walkable ground to (X, Z) (a country's point can fall on a ridge); COLD=a..b: and with the
+  // chill there between a and b (a snow edge: COLD=0.45..0.6), looking toward the colder side
+  if (o.SPOT === 'flat') { const [c0, c1] = (o.COLD || '0..9').split('..').map(Number); let best = null;
+    for (let r = 0; r < 400 && !best; r += 4) for (let a = 0; a < 6.28 && !best; a += 0.08) { const x = o.X + Math.cos(a) * r, z = o.Z + Math.sin(a) * r, c = SH.coldAt(x, z, SH.heightAt(x, z));
+      if (SH.walkable(x, z) && SH.slopeAt(x, z) < 0.12 && c >= c0 && c <= c1) best = [x, z]; }
+    if (best) { [o.X, o.Z] = best; if (o.COLD) { let bc = -9; for (let a = 0; a < 6.28; a += 0.3) { const c = SH.coldAt(o.X + Math.sin(a) * 30, o.Z + Math.cos(a) * 30, SH.heightAt(o.X + Math.sin(a) * 30, o.Z + Math.cos(a) * 30)); if (c > bc) { bc = c; o.FACE = a; } } } }
+    console.log('spot', JSON.stringify({ x: o.X, z: o.Z, found: !!best })); }
+  // SPOT=ducks: 3 m off the first duck on the lake you are at (home's, by default), looking at it (their ripples)
+  if (o.SPOT === 'ducks') { const d = window.__meadow.ducks().ducks[0]; if (d) { o.X = d.x - 3; o.Z = d.z - 3; o.FACE = Math.PI / 4; o.WATER = true; } }
   if (o.SPOT === 'bench') { o.X = SH.BENCH_SPOT.x; o.Z = SH.BENCH_SPOT.z; }
   if (o.SPOT === 'dock') { const b = window.__meadow.BOARD_POINT; o.X = b.x; o.Z = b.z; }
   window.__meadow.travelTo(o.X, o.Z, o.X + Math.sin(o.FACE), o.Z + Math.cos(o.FACE));
   await new Promise((res) => setTimeout(res, 3000));
   ST.hooks.camera.unshift(() => {
     if (PL.hero) PL.hero.root.visible = false;
-    const y = SH.groundAt(o.X, o.Z) + o.H;
+    const y = (o.WATER ? Math.max(SH.groundAt(o.X, o.Z), 0) : SH.groundAt(o.X, o.Z)) + o.H; // (over water, from its surface)
     R.camera.position.set(o.X, y, o.Z);
     R.camera.lookAt(o.X + Math.sin(o.FACE), y - Math.tan(o.DOWN), o.Z + Math.cos(o.FACE));
     return true;
   });
+  return { x: +o.X.toFixed(1), z: +o.Z.toFixed(1), face: +(o.FACE * 180 / Math.PI).toFixed(0), cold: +SH.coldAt(o.X, o.Z, SH.heightAt(o.X, o.Z)).toFixed(2) };
 }, o);
+console.log('at', JSON.stringify(at));
 await p.waitForTimeout(num('WAIT', 6000));
 await p.screenshot({ path: OUT });
 let fps = null;

@@ -30,7 +30,7 @@ import { chooseShrineSite, buildShrine, shrineNear } from './world/shrine.js';
 import { buildClouds, showPuffs, buildFireflies, buildPollen, buildBirds, birds, birdMat, updateAmbientLife, tintClouds, ffMat, fireflies, pollen, pollenMat } from './world/ambient.js';
 import { buildButterflies, updateButterflies, setButterflyCount, butterflyView } from './world/butterflies.js';
 import { buildHerd, setHerdSize, herdView, herdAt } from './features/herd.js';
-import { buildEffects, updateEffects } from './world/effects.js';
+import { buildEffects, updateEffects, rippleView } from './world/effects.js';
 import { player, hero, buildPlayer, updatePlayer } from './characters/player.js';
 import { resetMoves, movesView, pressJump, dropFrom, MOVES } from './characters/moves.js';
 import { animals, buildAnimals, updateAnimal, separateAnimals, shakeDogs } from './characters/animals.js';
@@ -519,7 +519,7 @@ window.__meadow = {
   trailStones: () => trailStonesShown(),
   characters: () => ({ heroShown: hero.root.visible, friendShown: !!(friend && friend.k && friend.k.root.visible) }),
   countries: (x = player.x, z = player.z) => nearestCountries(x, z),
-  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, grass: grassView,
+  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, grass: grassView, ripples: rippleView,
   wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), picks: growPicks, picksNear, biome: growBiome },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),

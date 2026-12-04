@@ -53,6 +53,9 @@ export function spawnRipple(x, z, size, y = 0.045) {
   r.life = 1.6; r.size = size; r.m.visible = true; // (hidden behind the comment above from f960691 to 2026-12-04: no ripple showed)
 }
 
+/** For tests: how many ripples are spreading on the water now. */
+export const rippleView = () => ({ showing: ripples.filter((r) => r.life > 0 && r.m.visible).length });
+
 /** Hearts float up from an animal's head. */
 export function spawnHeart(a) {
   const h = hearts.find((x) => x.life <= 0);

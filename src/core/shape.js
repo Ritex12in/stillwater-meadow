@@ -1478,7 +1478,7 @@ export const nearReserved = (x, z, r) => chairSpots.some((c) => Math.hypot(x - c
 // and flowers at each of theirs.) The grids last used are kept (GRID_KEEP), the others made again when wanted.
 // (cut and fill as deep as a mountain path's: the owner, 2026-12-04, "shape the environment also, not only trail ... find how paths look on mountains": a path climbs a mountain in a shelf cut into its side, built up on the downhill edge)
 const TRAIL_CELL = 800, TRAIL_W = 2.2, PATH_MAX = 2600, PATH_GRADE = 0.16, PATH_CUT = 16, PATH_FILL = 10, NODE_TILE = 1000;
-const GRID = 4, GN = TRAIL_CELL / GRID + 1, GR = 24, GRID_KEEP = 64, ROUTE = 20;
+const GRID = 4, GN = TRAIL_CELL / GRID + 1, GR = 24, GRID_KEEP = 64, ROUTE = 20, ROUTE_M = ROUTE;
 const TRAIL_KINDS = new Set(['heart', 'beachhut', 'pagoda', 'castle', 'ruin', 'hut', 'windmill', 'circle', 'cairn', 'spring', 'icecastle', 'grotto', 'waystone']);
 function placesAbout(x, z, r) {
   const out = [];
@@ -1550,7 +1550,7 @@ function heapPop(h) { const top = h[0], last = h.pop(); if (h.length) { h[0] = l
  * is none in the band searched (as wide as 0.35 of the way, 150 to 450 m either side of the straight line).
  */
 const STEPS16 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [1, 2], [1, -2], [-1, 2], [-1, -2], [2, 1], [2, -1], [-2, 1], [-2, -1]];
-function routeFind(a, b, ends, noRiver = false) {
+function routeFind(a, b, ends, noRiver = false, ROUTE = ROUTE_M) {
   const L = Math.hypot(b.x - a.x, b.z - a.z); if (L < ROUTE * 2) return null;
   const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, NI = Math.ceil(L / ROUTE), NJ = Math.ceil(Math.min(450, Math.max(150, L * 0.35)) / ROUTE), W = 2 * NJ + 1, S = L / NI;
   const own = (s) => ends.some((e) => e && (e.at === s || e.site === s || e.shrine === s));
@@ -1572,6 +1572,21 @@ function routeFind(a, b, ends, noRiver = false) {
     const st = siteAt(x, z, undefined, 4); if (st && !own(st) && (st.out > 0 || st.kind === 'hut')) { B[o] = 1; return; } // (nor a swamp hut on its stilts, which has no levelled ground)
     const rv = riverNear(x, z); if (rv && rv.d < rv.w / 2 + 2) B[o] = noRiver ? 1 : 2;
   };
+  // (the height half way between two points, kept once found: a ridge narrower than the points' spacing, its crest
+  // between two of them, had been crossed as if flat, and a trail went straight over a crest 40 m high: the owner, "ok fix")
+  const half = new Map(), hh = (I2, J2) => {
+    if (!(I2 & 1) && !(J2 & 1)) { const i = I2 / 2, j = J2 / 2, o = i * W + j + NJ; look(o, i, j); return H[o]; }
+    const key = I2 * 4096 + J2; let h = half.get(key);
+    if (h === undefined) { const [x, z] = at(I2 / 2, J2 / 2); h = heightBeforeRivers(x, z); half.set(key, h); }
+    return h;
+  };
+  /** The steepest grade along a straight step from (i, j) to (i2, j2), its half points looked at too. */
+  const steepest = (i, j, i2, j2) => {
+    const n = Math.max(Math.abs(i2 - i), Math.abs(j2 - j)) * 2, d = Math.hypot((i2 - i) * S, (j2 - j) * ROUTE) / n;
+    let s = 0, prev = hh(i * 2, j * 2);
+    for (let k = 1; k <= n; k++) { const h = hh(i * 2 + ((i2 - i) * 2 * k) / n, j * 2 + ((j2 - j) * 2 * k) / n); s = Math.max(s, Math.abs(h - prev) / d); prev = h; }
+    return s;
+  };
   const goal = NI * W + NJ, G2 = new Float32Array((NI + 1) * W).fill(Infinity), from = new Int32Array((NI + 1) * W).fill(-1), heap = [];
   G2[NJ] = 0; look(NJ, 0, 0); heapPush(heap, L, NJ);
   let seen = 0;
@@ -1585,13 +1600,16 @@ function routeFind(a, b, ends, noRiver = false) {
     for (const [di, dj] of STEPS16) {
       const i2 = i + di, j2 = j + dj; if (i2 < 0 || i2 > NI || j2 < -NJ || j2 > NJ) continue;
       const o2 = i2 * W + j2 + NJ; look(o2, i2, j2); if (B[o2] === 1) continue;
-      let s, d = Math.hypot(di * S, dj * ROUTE);
+      const d = Math.hypot(di * S, dj * ROUTE);
       if (Math.abs(di) === 2 || Math.abs(dj) === 2) {
-        // (a long step: the point half way along it too, open, and the steeper of its two halves)
+        // (a long step: the point half way along it open too)
         const im = i + (Math.abs(di) === 2 ? Math.sign(di) : 0), jm = j + (Math.abs(dj) === 2 ? Math.sign(dj) : 0), om = im * W + jm + NJ;
         look(om, im, jm); if (B[om] === 1) continue;
-        s = Math.max(Math.abs(H[om] - H[o]) / Math.hypot((im - i) * S, (jm - j) * ROUTE), Math.abs(H[o2] - H[om]) / Math.hypot((i2 - im) * S, (j2 - jm) * ROUTE));
-      } else s = Math.abs(H[o2] - H[o]) / d;
+      }
+      // (a knight's move, two and one, is not straight through grid points: taken as its two halves, each looked along)
+      let s;
+      if (Math.abs(di) + Math.abs(dj) === 3) { const im = i + (Math.abs(di) === 2 ? Math.sign(di) : 0), jm = j + (Math.abs(dj) === 2 ? Math.sign(dj) : 0); s = Math.max(steepest(i, j, im, jm), steepest(im, jm, i2, j2)); }
+      else s = steepest(i, j, i2, j2);
       const c = G2[o] + d * (1 + (s / PATH_GRADE) ** 4) + (B[o2] === 2 ? (B[o] !== 2 ? 40 : 0) + d * 4 : 0) + (B[o2] === 4 ? d * 3 : 0); // (a river: crossed where it is narrowest and square on, as a bridge would be; a lake's shore, kept to as little as may be)
       if (c < G2[o2]) { G2[o2] = c; from[o2] = o; heapPush(heap, c + Math.hypot((NI - i2) * S, j2 * ROUTE), o2); }
     }
@@ -1599,6 +1617,48 @@ function routeFind(a, b, ends, noRiver = false) {
   if (from[goal] < 0) return null;
   const out = []; for (let o = goal; o >= 0; o = from[o]) { const i = Math.floor(o / W), j = o % W - NJ; out.push(at(i, j)); }
   out.reverse(); out[0] = [a.x, a.z]; out[out.length - 1] = [b.x, b.z];
+  return out;
+}
+/**
+ * Where a way climbs a wall straight up it, steeper than SB_STEEP over 12 m, the way up that stretch found again on a
+ * fine grid (5 m, where the way's own is 20 m), free to wind across the wall as a mountain path does (the owner,
+ * 2026-12-04: "make it like real, find how paths look on mountains"; then, of a trail that climbed 31 m in 28 m, "ok
+ * fix"). Taken where its steepest comes out well under the straight climb's: where a band of cliff runs right across,
+ * there is no gentler way, and the stairs stay (world/trailstones.js).
+ */
+const SB_STEEP = 0.4, SB_STEP = 4, SB_FINE = 5;
+/** A line's points every SB_STEP metres. */
+function every4(P) {
+  const X = [P[0][0]], Z = [P[0][1]];
+  for (let i = 1; i < P.length; i++) { const sx = P[i - 1][0], sz = P[i - 1][1], dx = P[i][0] - sx, dz = P[i][1] - sz, m = Math.max(1, Math.round(Math.hypot(dx, dz) / SB_STEP)); for (let k = 1; k <= m; k++) { X.push(sx + dx * k / m); Z.push(sz + dz * k / m); } }
+  return { X, Z, H: X.map((x, i) => heightBeforePaths(x, Z[i])) };
+}
+/** The grade over 12 m at each point of such a line. */
+const grade12 = (L, i) => Math.abs(L.H[i + 3] - L.H[i]) / (SB_STEP * 3);
+function switchbacks(P, ends) {
+  const L = every4(P), { X, Z } = L, N = X.length;
+  if (N < 8) return P;
+  // the steep stretches, joined where close, each with its steepest grade
+  const steep = []; let run = null;
+  for (let i = 0; i + 3 < N; i++) {
+    const g = grade12(L, i);
+    if (g > SB_STEEP) { if (run && i - run[1] <= 4) { run[1] = i + 3; run[2] = Math.max(run[2], g); } else { run = [i, i + 3, g]; steep.push(run); } }
+  }
+  if (!steep.length) return P;
+  const out = []; let from = 0;
+  for (const [r0, r1, g0] of steep) {
+    const i0 = Math.max(from, r0 - 2), i1 = Math.min(N - 1, r1 + 2), x0 = X[i0], z0 = Z[i0], x1 = X[i1], z1 = Z[i1];
+    if (Math.hypot(x1 - x0, z1 - z0) < 12) continue;
+    const R = routeFind({ x: x0, z: z0 }, { x: x1, z: z1 }, ends, false, SB_FINE);
+    if (!R) continue;
+    const F = every4(R); let worst = 0; for (let m = 0; m + 3 < F.X.length; m++) worst = Math.max(worst, grade12(F, m));
+    if (worst > g0 * 0.75) continue;
+    for (let k = from; k <= i0; k++) out.push([X[k], Z[k]]);
+    out.push(...R.slice(1, -1));
+    from = i1;
+  }
+  if (!out.length) return P;
+  for (let k = from; k < N; k++) out.push([X[k], Z[k]]);
   return out;
 }
 const runs = new Map();
@@ -1615,6 +1675,7 @@ function makeRun(id, a, b, inner, ends, spur = false) {
   if (P) {
     // (smoothed: corners cut a third of the way along each length, twice)
     for (let it = 0; it < 2; it++) { const Q = [P[0]]; for (let i = 0; i < P.length - 1; i++) { const [x0, z0] = P[i], [x1, z1] = P[i + 1]; if (i > 0) Q.push([x0 * 0.7 + x1 * 0.3, z0 * 0.7 + z1 * 0.3]); if (i < P.length - 2) Q.push([x0 * 0.3 + x1 * 0.7, z0 * 0.3 + z1 * 0.7]); } Q.push(P[P.length - 1]); P = Q; }
+    P = switchbacks(P, ends);
   } else {
   P = [];
   for (let i = 0; i <= n; i++) { const t = i / n, w = Math.sin(t * L0 / 90 + phase) * Math.min(14, L0 * 0.03) * Math.sin(Math.PI * t); P.push([a.x + ux * L0 * t - uz * w, a.z + uz * L0 * t + ux * w]); }
@@ -2424,4 +2485,6 @@ function stonesAt(x, z) {
   return Math.hypot(S.ax + dx * t - x, S.az + dz * t - z) < STONE_W ? STONE_TOP : null;
 }
 sitesReady = true; // (from here on the land's height levels the buildings' ground)
+
+
 

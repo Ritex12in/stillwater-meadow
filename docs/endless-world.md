@@ -2463,3 +2463,18 @@ always"; "while in cinematic mode camera should not be affected by player state,
   the worst step in half a metre is now 1.7 m (it was 7.7), on a ridge the trail climbs straight over (19 m up and 32 m
   down in 28 m: that was there before, a trail too steep); on three other ways from home, under 0.3 m. Load time
   unchanged.
+
+### Trails over sharp ridges; switchbacks up steep walls
+
+The owner, 2026-12-04, of a trail that climbed straight over a sharp ridge (19 m up and 32 m down in 28 m): "ok fix".
+
+- **Ridges no longer slip between the route's points** (core/shape.js routeFind): the way is found over points 20 m
+  apart, and a ridge narrower than that, its crest between two of them, was crossed as if flat; the land under that
+  trail rose 40 m in 25 m (cut 16 m, the most a path may, it still climbed at 1.4). Every step is now looked along at its
+  half points too (kept once found).
+- **Switchbacks** (core/shape.js `switchbacks`): where a way climbs steeper than 0.4 over 12 m, that stretch is found
+  again on a grid of 5 m, free to wind across the wall as a mountain path does, and taken where its steepest comes out
+  at three quarters of the straight climb's or less. Where a band of cliff runs right across there is no gentler way, and
+  the stairs stay. On the mountain way from home to the nearest waystone (seed 1), 2.5 km became 2.8 km, the metres
+  steeper than 0.6 fell from 153 to 109, the steepest metre from 2.9 m to 1.7 m. Load time unchanged (14 s); the other
+  ways from home unchanged.

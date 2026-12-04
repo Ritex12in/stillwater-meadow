@@ -217,8 +217,8 @@ initPost(renderer, scene, camera);
 // (no graphics card, the picture drawn by the processor (SwiftShader, llvmpipe, Microsoft's basic renderer): seconds a
 // frame at the least. On Auto the meadow's own flowers and herbs are left out there, a third of such a frame; chosen
 // by hand, they are drawn)
-const SOFTWARE = (() => { try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) { return false; } })();
 initQuality(renderer, resize, store.settings.quality || 'auto', store.settings.gfx || null);
+const SOFTWARE = quality.software; // (drawn by the processor: systems/quality.js)
 onQualityChange((o) => {
   grassU.density.value = o.grass;
   setGrassTier(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0); // (the grass's blades: fewer on lower settings, and drawn by the processor)

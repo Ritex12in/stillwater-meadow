@@ -32,12 +32,13 @@ const KEYS = Object.keys(OPTIONS);
  * `setting` is what was asked for (auto, a preset, or custom); `level` the preset in force (or
  * 'custom'); `choice` the choice per option; `opts` their values, for the code that draws.
  */
-export const quality = { setting: 'auto', level: 'high', choice: {}, opts: {}, dpr: 1, frame: 0, fps: 60, scale: 1, fast: false };
+export const quality = { software: false, setting: 'auto', level: 'high', choice: {}, opts: {}, dpr: 1, frame: 0, fps: 60, scale: 1, fast: false };
 const MEMO = 'meadow-quality', LOADING = 'meadow-loading', SCALE_MIN = 0.55;
 const memo = (() => { try { return JSON.parse(localStorage.getItem(MEMO) || 'null') || {}; } catch (e) { return {}; } })();
 const remember = () => { try { localStorage.setItem(MEMO, JSON.stringify({ level: quality.level, scale: +quality.scale.toFixed(3) })); } catch (e) { /* private window */ } };
 /** Where Auto starts on a first visit: phones and low-memory computers lower. */
 function firstLevel() {
+  if (quality.software) return 'low'; // (drawn by the processor, no graphics card: stepping down from High rebuilt everything twice, at many seconds a frame)
   const mem = navigator.deviceMemory, touch = matchMedia('(pointer: coarse)').matches;
   if (touch) return mem >= 8 ? 'medium' : 'low';
   if (mem && mem <= 4) return 'low';
@@ -81,6 +82,8 @@ const pick = (preset) => Object.fromEntries(KEYS.map((k) => [k, PRESETS[preset][
 
 export function initQuality(r, resize, setting = 'auto', custom = null) {
   renderer = r; onResize = resize;
+  // is the picture drawn by the processor (SwiftShader, as the tests draw; llvmpipe; Microsoft's basic renderer)?
+  quality.software = (() => { try { const gl = r.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) { return false; } })();
   setQuality(setting, custom);
 }
 

@@ -148,7 +148,8 @@ function dressTree(x, z, h, felt, c, roll, size, turn, tint, B, more, lone = fal
   // (a blossom tree now and then anywhere mild, but not in the desert, the volcanic country, the swamp or the snow: the
   // owner, 2026-12-04, "why is there cherry blossom in desert")
   // (in stands, cherryStandAt: most trees in one are cherries, and only now and then one alone; as many cherries in all as when they stood one by one)
-  const blossom = roll > 1 - ((0.005 + 0.8 * cherryStandAt(x, z)) * mildOf(B, snow) + grove * 0.8 + smooth(0.9, 1, grove) * 0.2);
+  const away = smooth(160, 260, Math.hypot(x - HOME.x, z - HOME.z)); // (the home valley kept as it was: its cherries one by one)
+  const blossom = roll > 1 - ((0.025 + (0.8 * cherryStandAt(x, z) - 0.02) * away) * mildOf(B, snow) + grove * 0.8 + smooth(0.9, 1, grove) * 0.2);
   const e = blossom ? null : envAt(x, z, h, { h, cold, dry, lush, snow, grove, nearLine, lone, bank });
   const fam = blossom ? 'blossom' : speciesAt(x, z, e), type = blossom ? 'blossom' : PINE_KINDS.has(fam) ? 'pine' : 'round';
   // how big: bigger deep in a wood, smaller at its edge, an oak in the open broad and old, and now and then a
@@ -222,7 +223,7 @@ export function growSquare(ix, iz) {
     // woods always had, made sharper in the depth of a wood (not in the groves, nor in the home valley, kept as it is)
     const clump = fbm(x * 0.03 + 9, z * 0.03), far = smooth(160, 260, Math.hypot(x - HOME.x, z - HOME.z)) * (1 - grove), inner = smooth(0.3, 0.7, wood) * far;
     const gap = inner * (1 - smooth(0.34, 0.42, clump)), thicket = inner * smooth(0.56, 0.68, clump);
-    const stand = cherryStandAt(x, z) * mildOf(B, snow) * (1 - grove), stood = wooded; // (a cherry stand is a stand of trees, in open country too)
+    const stand = cherryStandAt(x, z) * mildOf(B, snow) * far, stood = wooded; // (far: none in the home valley, nor in a grove) // (a cherry stand is a stand of trees, in open country too)
     if (keep > Math.max(wooded, stand * 0.9) * (0.35 + clump) * (1 - gap) * (1 + thicket)) continue;
     // not on rock, cliffs or the high peaks (the same test the grass and the ground's texture use)
     const slope = slopeOf(x, z);

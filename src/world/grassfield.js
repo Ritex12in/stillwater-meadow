@@ -52,7 +52,8 @@ export function updateGrassMap(cx, cz) {
         // (on the tundra, cold country too dry for snow, the grass is sparse, low and tawny)
         const tundra = smooth(0.42, 0.65, chill) * (1 - snowOf(cold));
         // (and little grass on scree)
-        mapNext[o] = h; mapNext[o + 1] = grassy(x, z, h, north, base) * (1 - 0.55 * tundra) * (1 - 0.85 * scree) * biomeGrass(biomesAt(x, z, h, base, wet)) * (1 - 0.7 * groveAt(x, z)); // (in a blossom grove the grass is thin: moss and petals show) mapNext[o + 2] = cold; mapNext[o + 3] = Math.max(dryOf(wet), tundra * 0.85);
+        mapNext[o] = h; mapNext[o + 1] = grassy(x, z, h, north, base) * (1 - 0.55 * tundra) * (1 - 0.85 * scree) * biomeGrass(biomesAt(x, z, h, base, wet)) * (1 - 0.7 * groveAt(x, z)); // (in a blossom grove the grass is thin: moss and petals show)
+        mapNext[o + 2] = cold; mapNext[o + 3] = Math.max(dryOf(wet), tundra * 0.85); // (the climate: these went unwritten behind the comment above from a93329c to 2026-12-04, so cold and dry read 0)
       }
     }
   }

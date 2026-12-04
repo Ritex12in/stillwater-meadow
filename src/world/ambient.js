@@ -114,6 +114,8 @@ export function buildClouds() {
   }
 }
 
+/** The painted puffs show only where the sky draws no clouds of its own (world/skyclouds.js). */
+export function showPuffs(on) { for (const c of clouds) c.visible = on; }
 const cTmp = new THREE.Vector3(), cCol = new THREE.Color();
 /** Once a frame: clouds take the sky's cloud colour, glowing warm on the side of a low sun. */
 export function tintClouds(cloudColor, glow, sunDir, camPos) {

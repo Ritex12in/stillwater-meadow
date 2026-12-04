@@ -1,4 +1,4 @@
-// Graphics quality. A preset (Low … Ultra) is a set of separate options: resolution, shadows,
+// Graphics quality. A preset (Low … Ultra) is a set of separate options: resolution, shadows, clouds,
 // glow and sunbeams, grass density, wildflowers and the distant forest; any of
 // them can also be set on its own ("Custom"). "Auto" aims for a steady 60 fps: every second it
 // nudges the render resolution up or down a little (smoothly, between the preset's own and about
@@ -12,6 +12,7 @@ import { setShadowSize, sun } from '../world/lights.js';
 export const OPTIONS = {
   resolution: { label: 'Resolution', choices: { low: ['Low', [1, 0.65]], medium: ['Medium', [1.5, 0.85]], high: ['High', [2, 1]], ultra: ['Full', [3, 1]] } },           // cap on device pixels per CSS pixel
   shadows: { label: 'Shadows', choices: { off: ['Off', null], low: ['Low', [1024, 4]], medium: ['Medium', [1536, 3]], high: ['High', [2048, 2]], ultra: ['Ultra', [4096, 1]] } }, // [map size, refresh every n frames]
+  clouds: { label: 'Clouds', choices: { simple: ['Simple', 0], painted: ['Painted', 1], volume: ['Volumetric', 2], fine: ['Volumetric, fine', 3] } },
   effects: { label: 'Glow and sunbeams', choices: { off: ['Off', false], on: ['On', true] } },
   grass: { label: 'Grass', choices: { low: ['Sparse', 0.35], medium: ['Medium', 0.65], high: ['Dense', 1] } },
   flowers: { label: 'Wildflowers', choices: { off: ['Off', false], on: ['On', true] } },
@@ -19,10 +20,10 @@ export const OPTIONS = {
   view: { label: 'View distance', choices: { near: ['Near', 0], medium: ['Medium', 1], far: ['Far', 2] } }, // how far the land is drawn (about 0.7, 1.4 or 2.3 km)
 };
 export const PRESETS = {
-  low: { label: 'Low', resolution: 'low', shadows: 'low', effects: 'off', grass: 'low', flowers: 'off', forest: 'on', view: 'near' },
-  medium: { label: 'Medium', resolution: 'medium', shadows: 'medium', effects: 'off', grass: 'medium', flowers: 'on', forest: 'on', view: 'medium' },
-  high: { label: 'High', resolution: 'high', shadows: 'high', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'medium' },
-  ultra: { label: 'Ultra', resolution: 'ultra', shadows: 'ultra', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'far' },
+  low: { label: 'Low', resolution: 'low', shadows: 'low', clouds: 'painted', effects: 'off', grass: 'low', flowers: 'off', forest: 'on', view: 'near' },
+  medium: { label: 'Medium', resolution: 'medium', shadows: 'medium', clouds: 'painted', effects: 'off', grass: 'medium', flowers: 'on', forest: 'on', view: 'medium' },
+  high: { label: 'High', resolution: 'high', shadows: 'high', clouds: 'volume', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'medium' },
+  ultra: { label: 'Ultra', resolution: 'ultra', shadows: 'ultra', clouds: 'fine', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'far' },
 };
 const AUTO_ORDER = ['low', 'medium', 'high'];
 const KEYS = Object.keys(OPTIONS);

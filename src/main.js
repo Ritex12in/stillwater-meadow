@@ -9,7 +9,8 @@ import { timeU, updateDetail, neonU } from './core/materials.js';
 import { lakeT, lakePoint, walkable, dockAt, dockDir, onDock, FIRE_SPOT, SPAWN, WORLD, height, rawHeight, heightAt, shrineSitesNear, coldAt, moistAt, snowCold, dryOf, lushOf, snowOf, groveAt, lakesNear, groundAt, kitOf, KIT, BENCH_SPOT, HOME, landNear, riverNear, harbourById, slopeAt, continentAt, latitudeAt, beltOf, seaAt } from './core/shape.js';
 import { hooks, seasonState, seats, world, obstacles } from './core/state.js';
 import { clock } from './core/clock.js';
-import { buildSky, sky, skyU } from './world/sky.js';
+import { buildSky, sky, skyU, setSkyClouds } from './world/sky.js';
+import { updateSkyClouds } from './world/skyclouds.js';
 import { buildLights, hemi, ambient, sun, placeSun } from './world/lights.js';
 import { buildGround, updateGround, pumpGround, settleGround, groundStats, groundU } from './world/terrain.js';
 import { buildWater, updateWater, waterLakes, waterU, seaShown, seaDrawnAt } from './world/water.js';
@@ -25,7 +26,7 @@ import { buildDockAndBench, buildChairs, buildLamps, lampMat, lampGlows, lampSpo
 import { buildWildflowers } from './world/wildflowers.js';
 import { buildFarForest } from './world/farforest.js';
 import { chooseShrineSite, buildShrine, shrineNear } from './world/shrine.js';
-import { buildClouds, buildFireflies, buildButterflies, buildPollen, buildBirds, birds, birdMat, updateAmbientLife, tintClouds, ffMat, fireflies, butterflies, pollen, pollenMat } from './world/ambient.js';
+import { buildClouds, showPuffs, buildFireflies, buildButterflies, buildPollen, buildBirds, birds, birdMat, updateAmbientLife, tintClouds, ffMat, fireflies, butterflies, pollen, pollenMat } from './world/ambient.js';
 import { buildEffects, updateEffects } from './world/effects.js';
 import { player, hero, buildPlayer, updatePlayer } from './characters/player.js';
 import { resetMoves, movesView, pressJump, dropFrom, MOVES } from './characters/moves.js';
@@ -214,6 +215,8 @@ onQualityChange((o) => {
   farForest.forEach((m) => { m.visible = o.forest; });
   TREE_REACH.value = o.forest && farForest.length ? MODEL_FAR : Infinity; // (no cards to take over: keep the tree models at any distance)
   world.wildAllowed = o.flowers; world.wildOn = null; // re-applied with the season below
+  const cl = renderer.capabilities.isWebGL2 ? o.clouds : 0; // (the sky's own clouds need 3D textures)
+  setSkyClouds(cl); showPuffs(!cl);
 });
 window.addEventListener('resize', resize);
 
@@ -361,6 +364,7 @@ export function tick(dt) {
   safe('sound', () => updateBeds(dt, { nearWater: 1 - smooth(1.0, 1.9, lakeT(player.x, player.z)), day: cur.day, eve: cur.eve, rain: wx.rain, storm: wx.storm, snow: wx.snow, wind: wx.wind, bugs: seasonState.bugs }));
   runHooks(hooks.frame, 'a feature', dt, clock.elapsed, camera);
   sky.position.copy(camera.position);
+  updateSkyClouds(dt, camera.position, wx.wind, Math.min(1, 0.18 + wx.cloud * 0.95), cur.cloud, cur.top, cur.horizon);
   sunAim.set(camTarget.x, camTarget.y - 1.55, camTarget.z);
   placeSun(sunAim, lightDir);
   safe('detail', () => updateDetail(camera, camTarget));

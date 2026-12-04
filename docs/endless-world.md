@@ -2478,3 +2478,41 @@ The owner, 2026-12-04, of a trail that climbed straight over a sharp ridge (19 m
   the stairs stay. On the mountain way from home to the nearest waystone (seed 1), 2.5 km became 2.8 km, the metres
   steeper than 0.6 fell from 153 to 109, the steepest metre from 2.9 m to 1.7 m. Load time unchanged (14 s); the other
   ways from home unchanged.
+
+## The meadow shot: a better world, step by step
+
+The owner, 2026-12-04: "go to random seed, random place, take pic, regenerate it with better world, then find difference
+then propose how to achieve that in game". A spot at random (seed `tqyxwg`, 26, -521: 835 m from home, a meadow among
+pines, a few cherry trees, at 10 am) was pictured, and the owner had it repainted as a richer version of the same place
+(e:/Games/_assets/reference/meadow-target.png, "Wholesome Meadow Adventure"). `tools/meadow-view.mjs` takes the same
+picture (Q=low … ultra; UP=18 looks up into the sky) beside it. The differences, and the plan, in order:
+
+1. **Sky and light**: theirs a blue sky with big white clouds; ours a pale band of beige over the horizon, no clouds in view.
+2. **Ground cover**: theirs grass of mixed heights and greens, broad-leaved weeds, flowers everywhere; ours even tufts
+   in rows, one height, one lime green, flowers only round the places you walk and sit.
+3. **Trees in groups** with bushes, rocks and a fallen log at their feet; ours lone trees on bare lawn.
+4. **Something to look at**: a stream with a little fall, a ruin on a hill; ours nothing.
+5. **A worn footpath** leading the eye; ours none.
+6. **Life**: a deer, butterflies, birds; ours none in view.
+
+The owner, on how far to go: "we can render high graphic on low gpu and no gpu, it is only speed which matter ... it can
+be enjoyed by a person with good setup, and for person like me, make low graphics also". So each new look is built at
+its best for good cards, with a cheaper form (or none) in the Low settings.
+
+### 1. Clouds in the sky; the blue comes down the sky
+
+- **Clouds drawn in the sky dome** (world/skyclouds.js, world/sky.js): fair-weather cumulus that close into an overcast
+  as the weather turns (rain, a storm), fixed over the land (they wrap round as you travel) and drifting on the wind,
+  melting into the haze toward the horizon, taking the sky's light (pink and gold at sunset, dark blue at night, where
+  they hide the stars and the moon). A new graphics option, Clouds: *Painted* (Low, Medium: one layer a kilometre and a
+  half up, shaded by how much cloud lies toward the sun; a few texture reads a pixel) or *Volumetric* (High: a slab of air
+  from 1.1 to 2.4 km up marched through in 24 steps, each step's light found by a short march toward the sun, so the
+  clouds have lit tops, grey bellies and a glowing rim by a low sun; Ultra: 40 steps, four toward the sun). *Simple* keeps
+  the old painted puffs, which also stay where the card has no WebGL 2. One 64³ noise texture, tiling, baked when clouds
+  are first asked for. (In a loop, texture reads must give their level: with implicit derivatives they read nothing there.)
+- **The blue comes down the sky**: the sky turned from the horizon's colour to the blue overhead slowly, so the strip of
+  sky the usual camera sees was all horizon; it now turns quickly, pale only in a band over the horizon. And the sunrise's
+  peach lingered on the horizon till noon (the palette went from 7:12 straight to 12:30); by 9:18 it is now a pale blue,
+  so the distant hills fade to blue in the morning too.
+- Tried and left: a stronger sun against less light from the sky, for more light and shade; it hardly changed the
+  meadow, whose flatness is the ground's own (step 2).

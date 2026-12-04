@@ -2640,9 +2640,19 @@ tufts, the cream seed spikes, colour and light)
   Ultra): gold 12% and mean brightness 0.61 (14% and 0.67 before; the owner's repainting 33% and 0.65); a first try, with
   greener tips and a darker floor, fell to 5% and 0.58 and was warmed. Low: 11% and 0.60.
 - **Cost** (the grass shown against hidden, in one page, tools/grass-view.mjs FPS=1, the meadow shot's spot): Ultra
-  12.7 ms a frame (5.1 before; 17.7 fps with it, 22.8 without), Low 0.3 ms (0.2 before; Low runs near the 60 fps cap, so
-  less is seen there).
+  12.7 ms a frame (5.1 before; 17.7 fps with it, 22.8 without). Low, with frames not held to 60 (UNCAP=1): 3.6 ms (3.3
+  before). Auto, on the owner's machine (tools/auto-settle.mjs), settles at Low with the resolution at 0.55, 52 fps, as it
+  did before (53 fps): the rework costs Auto nothing it can see, and the owner sees Low's grass. So Low keeps its cost.
+- **Second pass** (shot over the heath, a grove from its hill, a trail, the jetty and the bench; the tundra's and a snow
+  edge's points fell on bare ridges, so the new grass there is not yet seen): on the heath the warm tip,
+  the meadow's warmth and the heath's gold multiplied into lemon yellow; a blade's colour is now held to a ripe straw's
+  saturation, and no brighter than white. The dark floor under the grass is left off where the grass is thin by design (a
+  grove's moss, the tundra, the desert, the swamp). Looked down on from 8 m, no dark ring follows you. A few blades lean
+  over a trail's edge; none stand on it.
 - **Found on the way**: since a93329c the grass map's cold and dry had not been written (a comment had swallowed the
   line), so the grass did not thin toward snow nor turn gold and tall on the heath, and the meadow's flowers did not keep
-  to their country. Fixed first, on its own (82d0b84).
-- Tools: grass-view (the grass up close; FPS=1 its cost; ATHOME=1 with HX, HZ from home).
+  to their country. Fixed first, on its own (82d0b84). Two more lines swallowed the same way (a21e73e): the ground's
+  swamp, enchanted-wood and volcanic looks (since e3a9dbb) and the ripples (since f960691: none showed). All three are
+  on main too.
+- Tools: grass-view (the grass up close; FPS=1 its cost, UNCAP=1 unheld; ATHOME=1 with HX, HZ from home; SPOT=trail,
+  dock or bench), auto-settle (where Auto settles, and at what frame rate).

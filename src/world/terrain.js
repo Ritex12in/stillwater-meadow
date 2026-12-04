@@ -453,7 +453,8 @@ function groundDetail(mat, textured) {
         grass = mix(grass, texture2D(tFine, q / 7.0).rgb * vec3(1.05, 1.0, 0.95), smoothstep(28.0, 70.0, d));
         // under the grass's blades (out to their reach) the ground is the deep grass's floor: darker, greener and less mottled, so
         // what shows between the blades reads as grass in its own shade, not bare turf (the owner, 2026-12-04: "grasses need rework")
-        grass = mix(grass, mix(grass, vec3(dot(grass, vec3(0.299, 0.587, 0.114))), 0.35) * vec3(0.68, 0.74, 0.5), 0.75 * (1.0 - smoothstep(18.0, 75.0, d)));
+        grass = mix(grass, mix(grass, vec3(dot(grass, vec3(0.299, 0.587, 0.114))), 0.35) * vec3(0.68, 0.74, 0.5), 0.75 * (1.0 - smoothstep(18.0, 75.0, d))
+          * (1.0 - vGrove) * (1.0 - smoothstep(0.42, 0.65, chillNow(vClime.x, vYear))) * (1.0 - vLook.x) * (1.0 - vLook.y)); // (not where the grass is thin by design: a grove's moss, the tundra, the desert, the swamp)
         // autumn: drifts of fallen leaves over the grass, thickest in hollows of a broad noise
         if (uAutumn > 0.01) {
           vec4 lf = texture2D(tLeaves, gRot(q, 0.6) / 3.4);

@@ -181,6 +181,11 @@ function grassMaterial(map) {
           bc *= mix(vec3(0.9, 1.0, 1.08), vec3(1.12, 1.04, 0.8), own);
           bc = mix(bc, vec3(0.62, 0.56, 0.3) * (0.55 + 0.6 * bt), step(0.94, own) * 0.8);
           vColor.rgb = bc * tuftTint;
+          // (the tints multiply: a warm tip, the meadow's warmth and the heath's gold together went lemon yellow; keep a blade's
+          // colour no more saturated than a ripe straw, and no brighter than white)
+          { float mx = max(vColor.r, max(vColor.g, vColor.b)), mn = min(vColor.r, min(vColor.g, vColor.b)), sat = (mx - mn) / max(mx, 0.001);
+            if (sat > 0.68) vColor.rgb = mx - (mx - vColor.rgb) * (0.68 / sat);
+            vColor.rgb *= min(1.0, 1.0 / max(mx, 0.001)); }
           vColor.rgb = mix(vec3(dot(vColor.rgb, vec3(0.299, 0.587, 0.114))), vColor.rgb, 0.86); // (a little softer, as the ground under it)
         }`);
     sh.fragmentShader = 'varying float vGust;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>

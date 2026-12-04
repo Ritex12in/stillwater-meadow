@@ -6,19 +6,24 @@
 import { chromium } from 'playwright';
 const E = process.env, num = (k, d) => (E[k] === undefined ? d : +E[k]);
 const Q = E.Q || 'ultra', OUT = `e:/Games/_assets/previews/grass-${Q}${E.TAG ? '-' + E.TAG : ''}.png`;
-const b = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] });
+// (UNCAP=1: frames not held to the screen's 60 a second, so a cheap setting's cost can be seen)
+const b = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', ...(E.UNCAP ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] });
 const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
 p.on('pageerror', (e) => console.log('ERR', e.message));
 p.on('console', (m) => { if (m.type() === 'error') console.log('CON', m.text().slice(0, 300)); });
 await p.goto(`http://127.0.0.1:8080/?seed=${E.SEED || 'tqyxwg'}&weather=clear#${E.HOUR || 10.1}`);
 await p.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 240000 });
 await p.addStyleTag({ content: 'body > *:not(canvas):not(#world) { display: none !important; }' });
-const o = { Q, X: num('X', 26), Z: num('Z', -521), H: num('H', 1.3), FACE: num('FACE', 200) * Math.PI / 180, DOWN: num('DOWN', 10) * Math.PI / 180, HOME: !!E.ATHOME, HX: num('HX', 0), HZ: num('HZ', 0) };
+const o = { Q, X: num('X', 26), Z: num('Z', -521), H: num('H', 1.3), FACE: num('FACE', 200) * Math.PI / 180, DOWN: num('DOWN', 10) * Math.PI / 180, SPOT: E.SPOT || '', HOME: !!E.ATHOME, HX: num('HX', 0), HZ: num('HZ', 0) };
 await p.evaluate(async (o) => {
   const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), imp = (n) => import(url(n));
   const [QM, ST, R, PL, SH] = await Promise.all(['/src/systems/quality.js', '/src/core/state.js', '/src/core/render.js', '/src/characters/player.js', '/src/core/shape.js'].map(imp));
   QM.setQuality(o.Q);
   if (o.HOME) { const H = window.__meadow.home; o.X = H.x + o.HX; o.Z = H.z + o.HZ; } // (ATHOME=1: HX, HZ m from home; not HOME, the shell's own)
+  // SPOT=trail: the nearest trail to (X, Z), standing on it; SPOT=bench or dock: home's bench or the jetty's foot (BOARD_POINT)
+  if (o.SPOT === 'trail') { let best = null; for (let r = 0; r < 200 && !best; r += 2) for (let a = 0; a < 6.28 && !best; a += 0.1) { const x = o.X + Math.cos(a) * r, z = o.Z + Math.sin(a) * r; if (SH.trailAt(x, z) > 0.7) best = [x, z]; } if (best) [o.X, o.Z] = best; }
+  if (o.SPOT === 'bench') { o.X = SH.BENCH_SPOT.x; o.Z = SH.BENCH_SPOT.z; }
+  if (o.SPOT === 'dock') { const b = window.__meadow.BOARD_POINT; o.X = b.x; o.Z = b.z; }
   window.__meadow.travelTo(o.X, o.Z, o.X + Math.sin(o.FACE), o.Z + Math.cos(o.FACE));
   await new Promise((res) => setTimeout(res, 3000));
   ST.hooks.camera.unshift(() => {

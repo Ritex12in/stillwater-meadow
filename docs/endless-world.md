@@ -2564,3 +2564,14 @@ its best for good cards, with a cheaper form (or none) in the Low settings.
   nearest cherry to a cherry is now 6 to 7 m off (it was 26 to 33 m); about as many in all (1.9% and 1.2% of the wild
   trees on seed tqyxwg and seed 1, 1.7% and 1.9% before). Away from the stands the trees stand where they stood, most
   of the lone cherries now another kind. Tool: cherry-count.
+
+### 3. Trees in groups, with bushes, rocks and a fallen log at their feet
+
+(the owner: "go")
+
+- **Copses with open meadow between** (world/wilds.js `growSquare`): outside the deep woods the trees spread evenly
+  over the meadow; they now gather where a broad noise (some 60 m) says, as many in all, open grass between. Not in the
+  home valley, a grove or the enchanted wood. Trees that stand with three others within 10 m, in country outside the
+  woods: 45% to 57% (seed tqyxwg, the meadow shot), 16% to 34% and 45% to 52% (seed 1); trees in all 4745 to 4765,
+  1391 to 1465, 7180 to 7264. Each tree keeps how open its place is and how deep in a copse (`open`, `copse`) for what
+  grows at its feet. Tool: copse-count.

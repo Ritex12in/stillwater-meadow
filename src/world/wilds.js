@@ -115,7 +115,7 @@ const slopeOf = (x, z) => Math.hypot(height(x + 1.5, z) - height(x - 1.5, z), he
 /** The height a spot feels (for the treeline and rock: core/shape.js). */
 const feltAt = (x, z, h) => feltHeight(x, z, h, northness(x, z, h));
 /** Where the woods are (0 open country .. 1 deep wood): broad patches. */
-const woodAt = (x, z) => smooth(0.4, 0.62, fbm(x * 0.0063 + 31.7, z * 0.0063 - 12.2));
+export const woodAt = (x, z) => smooth(0.4, 0.62, fbm(x * 0.0063 + 31.7, z * 0.0063 - 12.2));
 
 /**
  * Where wild cherries stand together (0 none .. 1 in the middle of a stand): about one cell in seven, 72 m across, has a
@@ -123,6 +123,7 @@ const woodAt = (x, z) => smooth(0.4, 0.62, fbm(x * 0.0063 + 31.7, z * 0.0063 - 1
  * there; item 4 of "what are we missing in our cherry blossom code"). The same for the same seed.
  */
 const CHERRY_CELL = 72;
+const GATHER = 1;
 /** How far a place lets wild cherries grow: not in the desert, the volcanic country, the swamp or the snow. */
 const mildOf = (B, snow) => (1 - B.desert) * (1 - B.volcanic) * (1 - B.swamp) * (1 - snow);
 export function cherryStandAt(x, z) {
@@ -224,7 +225,11 @@ export function growSquare(ix, iz) {
     const clump = fbm(x * 0.03 + 9, z * 0.03), far = smooth(160, 260, Math.hypot(x - HOME.x, z - HOME.z)) * (1 - grove), inner = smooth(0.3, 0.7, wood) * far;
     const gap = inner * (1 - smooth(0.34, 0.42, clump)), thicket = inner * smooth(0.56, 0.68, clump);
     const stand = cherryStandAt(x, z) * mildOf(B, snow) * far, stood = wooded; // (far: none in the home valley, nor in a grove) // (a cherry stand is a stand of trees, in open country too)
-    if (keep > Math.max(wooded, stand * 0.9) * (0.35 + clump) * (1 - gap) * (1 + thicket)) continue;
+    // (outside the deep woods trees gather in copses with open meadow between, as in the owner's repainted meadow, not
+    // spread evenly over it: as many in all, drawn to where a broad noise says; not in the home valley, a grove, the enchanted wood)
+    const open = (1 - smooth(0.35, 0.75, wooded)) * far * (1 - B.enchanted) * GATHER, copse = smooth(0.42, 0.62, fbm(x * 0.017 + 41.3, z * 0.017 - 7.9));
+    const gather = (0.35 + clump) * (1 - open) + (0.1 + 2.2 * copse) * open;
+    if (keep > Math.max(wooded, stand * 0.9) * gather * (1 - gap) * (1 + thicket)) continue;
     // not on rock, cliffs or the high peaks (the same test the grass and the ground's texture use)
     const slope = slopeOf(x, z);
     if (slope > 0.62 || rockAmt(h, slope, felt) > 0.3) continue;
@@ -235,7 +240,7 @@ export function growSquare(ix, iz) {
     // (a tree that would not have stood here before, a thicket's, does not stand on a camp or a lantern you have set down; one that always stood here stays)
     if ((keep > stood * (0.35 + clump) || trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 11)) && onSaved(x, z)) continue;
     const t = dressTree(x, z, h, felt, { cold, dry, lush, snow, grove }, roll, size, turn, tint, B, young);
-    t.room = room;
+    t.room = room; t.open = open; t.copse = copse * open;
     trees.push(t);
   }
   // more trees where the land calls for them (the owner: "keep going", after the trees' kinds were set by their

@@ -18,6 +18,7 @@ import { buildWater, updateWater, waterLakes, waterU, seaShown, seaDrawnAt } fro
 import { updateRivers, riversShown, resizeRivers, riversView } from './world/rivers.js';
 import { updateCrossings, crossingsShown } from './world/crossings.js';
 import { updateTrailside, lightTrailside, trailsideShown, lanternSpots } from './world/trailside.js';
+import { updatePathside, lightPathside, setPathsideLow, pathsideView } from './world/pathside.js';
 import { updateTrailStones, trailStonesShown } from './world/trailstones.js';
 import { buildTrees, buildRocks, buildGrass, buildFlowers, buildReedsAndPads, buildUndergrowth, treeSpots, TREE_REACH, MODEL_FAR } from './world/vegetation.js';
 import { loadKit, kit } from './core/assets.js';
@@ -178,7 +179,7 @@ function travelTo(x, z, faceX, faceZ) {
   updateLifeLake(0, x, z, true);
   shrineNear(x, z, true); // (and the shrine, if a site of its own is nearer here)
   settleSeason(x, z); // (and the season is the one here)
-  settleGround(x, z); settleWilds(x, z); updateWater(x, z, true); updateRivers(x, z, true); updateCrossings(x, z, true); updateTrailside(x, z, true); updateTrailStones(x, z, true); updateLakeLife(x, z);
+  settleGround(x, z); settleWilds(x, z); updateWater(x, z, true); updateRivers(x, z, true); updateCrossings(x, z, true); updateTrailside(x, z, true); updatePathside(x, z, true); updateTrailStones(x, z, true); updateLakeLife(x, z);
   bringCompanions(x, z);
   flush();
 }
@@ -223,7 +224,7 @@ initQuality(renderer, resize, store.settings.quality || 'auto', store.settings.g
 const SOFTWARE = quality.software; // (drawn by the processor: systems/quality.js)
 onQualityChange((o) => {
   grassU.density.value = o.grass;
-  setMiddleLayerLow(o.grass < 0.65); // (the middle layer: cheaper shapes and half as many on Low)
+  setMiddleLayerLow(o.grass < 0.65); setPathsideLow(o.grass < 0.65); // (and the fences and lantern posts: boxes on Low) // (the middle layer: cheaper shapes and half as many on Low)
   setGrassTier(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0); // (the grass's blades: fewer on lower settings, and drawn by the processor)
   setMeadowReach(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings; none drawn by the processor, below)
   plantU.flowers.value = o.flowers ? 1 : 0;
@@ -356,7 +357,7 @@ function applySky() {
   ambient.intensity = cur.amb;
   tintClouds(cur.cloud, cur.glow, sunDir, camera.position);
   lampMat.emissiveIntensity = cur.eve * 1.6;
-  lightTrailside(cur.eve);
+  lightTrailside(cur.eve); lightPathside(cur.eve);
   if (lampGlows.length) lampGlows[0].material.opacity = cur.eve * 0.75; // the lamps share one glow material
   lampGlows.forEach((g) => { g.visible = cur.eve > 0.02; });
   const ffAmt = Math.max(seasonState.bugs, seasonState.enchantedHere || 0); // (the enchanted wood has its fireflies in any season)
@@ -481,6 +482,7 @@ function frame(now) {
   updateRivers(camera.position.x, camera.position.z);
   updateCrossings(camera.position.x, camera.position.z);
   updateTrailside(camera.position.x, camera.position.z);
+  updatePathside(camera.position.x, camera.position.z); // (fences and lantern posts along the trails)
   updateTrailStones(camera.position.x, camera.position.z);
   updateLakeLife(camera.position.x, camera.position.z);
   renderNow();
@@ -554,7 +556,7 @@ window.__meadow = {
   /** The moods of the country at a spot (each 0..1; with the grove's air they sum to 1), and the air as it is now (docs/beauty-and-discovery.md step 1). */
   moods: (x = player.x, z = player.z) => moodsAtSpot(x, z), air: () => ({ horizon: '#' + scene.fog.color.getHexString(), near: scene.fog.near, far: scene.fog.far, weights: Object.assign({}, moodW) }),
   herd: { view: herdView, at: herdAt }, butterflies: butterflyView, grass: grassView, ripples: rippleView,
-  wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, picks: growPicks, picksNear, biome: growBiome },
+  wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),
   /** How many objects the scene holds (it must not creep up as you travel). */

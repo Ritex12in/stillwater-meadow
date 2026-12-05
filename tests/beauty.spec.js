@@ -64,3 +64,28 @@ test('A. the middle layer: each country grows its own plants (heather on the hea
   expect(low, 'Low draws the cheaper shapes').toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('along the paths: split-rail fences by stretches of trail in the open countries, snow-capped in the snow, and lantern posts at the footbridges, lit at dusk; none in the desert or a grove, boxes on Low', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#20');
+  const r = await page.evaluate(async () => {
+    const u = performance.getEntriesByType('resource').map((e) => e.name), P = await import(u.find((x) => x.includes('/src/world/pathside.js'))), S = await import(u.find((x) => x.includes('/src/core/shape.js')));
+    const f = P.fenceSpots(0, 0, 2000), l = P.lampSpots(0, 0, 2000);
+    const bad = f.filter((q) => { const h = S.heightAt(q.x, q.z), B = S.biomesAt(q.x, q.z, h); return B.desert > 0.6 || B.swamp > 0.6 || S.groveAt(q.x, q.z) > 0.6 || !S.walkable(q.x, q.z) || S.lakeT(q.x, q.z) < 1.1; }).length;
+    const offTrail = f.filter((q) => { const d = S.trailDist(q.x, q.z); return !(d > 1.2 && d < 5); }).length;
+    const again = P.fenceSpots(0, 0, 2000).length;
+    return { fences: f.length, snowy: f.filter((q) => q.snow).length, lamps: l.length, bad, offTrail, again, first: l[0] };
+  });
+  expect(r.fences, 'fence lengths along the trails within 2 km of home').toBeGreaterThan(300);
+  expect(r.snowy, 'some of them in the snow, capped').toBeGreaterThan(0);
+  expect(r.bad, 'none in the desert, the swamp, a grove, on water or where you cannot walk').toBe(0);
+  expect(r.offTrail, 'each beside a trail, a couple of metres off its middle').toBeLessThan(r.fences * 0.05);
+  expect(r.again, 'the same every time').toBe(r.fences);
+  expect(r.lamps, 'lantern posts at the footbridges and where trails come in to places').toBeGreaterThan(2);
+  // go to the first lantern at dusk: it stands, glowing, and the fences near it are drawn
+  const v = await page.evaluate(async ([x, z]) => { const m = window.__meadow; m.travelTo(x + 4, z + 4); for (let i = 0; i < 30; i++) m.tick(1 / 30); await new Promise((r) => setTimeout(r, 800)); return m.wilds.pathside(); }, [r.first.x, r.first.z]);
+  expect(v.lamps, 'the lantern by the bridge is drawn').toBeGreaterThan(0);
+  for (const [k, t] of Object.entries(v.tris)) expect(t.low, `${k}: the Low form costs no more`).toBeLessThanOrEqual(t.full);
+  const low = await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('low'); await new Promise((r) => setTimeout(r, 500)); return window.__meadow.wilds.pathside().low; });
+  expect(low, 'Low draws the boxes').toBe(true);
+  expect(errors).toEqual([]);
+});

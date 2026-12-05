@@ -455,7 +455,7 @@ export function tick(dt) {
   safe('critters', () => updateCritters(dt, player, moodW, cur.day * (1 - wx.rain * 0.7) * (1 - wx.storm)));
   // mist in the hollows: on the heath and over the swamp, a little in the north and lush country; thickest at dawn and dusk
   safe('mist', () => updateMist(dt, clock.elapsed, player.x, player.z, ((moodW.heath || 0) * 0.85 + (moodW.swamp || 0) + (moodW.tundra || 0) * 0.3 + (moodW.lush || 0) * 0.15 + (moodW.enchanted || 0) * 0.4) * (0.45 + 0.55 * (1 - smooth(4, 30, solar.sunElev))) * (1 - wx.rain * 0.5), scene.fog.color, wx.wind));
-  safe('footprints', () => updateFootprints(dt, player, (seasonState.moodHere && seasonState.moodHere.snow > 0.45) || seasonState.coverFloor > 0.5, player.move > 0.1 && !player.seat && Math.abs(player.y - heightAt(player.x, player.z)) < 0.4));
+  safe('footprints', () => updateFootprints(dt, player, (seasonState.moodHere && seasonState.moodHere.snow > 0.45) || seasonState.coverFloor > 0.5, !player.seat && Math.abs(player.y - heightAt(player.x, player.z)) < 0.4)); // (on foot on the ground; footprints.js lays one each stride you cover)
   safe('effects', () => updateEffects(dt, cur.day));
   safe('precipitation', () => updatePrecip(dt, clock.elapsed, camera, cur, sunDir, solar.sunElev));
   safe('sound', () => updateBeds(dt, { nearWater: 1 - smooth(1.0, 1.9, lakeT(player.x, player.z)), day: cur.day, eve: cur.eve, rain: wx.rain, storm: wx.storm, snow: wx.snow, wind: wx.wind, bugs: seasonState.bugs }));

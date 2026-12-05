@@ -115,7 +115,7 @@ function checkLand() {
   if (store.gen === WORLD_GEN) return;
   const had = (store.found && store.found.length > 1) || (store.waypoints && store.waypoints.length) || (store.harbours && store.harbours.length) || store.camp || (store.lanterns && store.lanterns.length) || (store.explored && Object.keys(store.explored).length > 1);
   if (store.lanterns && store.lanterns.length) store.lanternsBack = (store.lanternsBack || 0) + store.lanterns.length;
-  for (const k of ['where', 'found', 'explored', 'waypoints', 'track', 'harbours', 'camp', 'lanterns']) delete store[k];
+  for (const k of ['where', 'found', 'explored', 'waypoints', 'track', 'harbours', 'camp', 'lanterns', 'findsGot']) delete store[k]; // (the small finds picked up: their places moved with the land. What you found is kept: store.finds)
   landChanged = !!had;
   store.gen = WORLD_GEN;
 }

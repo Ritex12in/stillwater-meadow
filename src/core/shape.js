@@ -2163,7 +2163,9 @@ export const riverWidth = (along) => 2.4 + 17.6 * smooth(20, 500, along);
  * easing over the last 150 m), and its middle; kind null and k 0 where there is none.
  */
 export const RARE_CELL = 1600, RARE_R = 420, RARE_HOME = 1000, RARE_KINDS = ['golden', 'misty', 'autumn'];
-const rareCells = new Map(), NO_RARE = { kind: null, k: 0, x: 0, z: 0 };
+const rareCells = new Map(), NO_RARE = { kind: null, k: 0, x: 0, z: 0, name: '' };
+// (each rare valley's name, by rule from its square: step 5's name card and journal)
+const RARE_NAMES = { golden: ['Golden Vale', 'Amber Dale', 'Sunset Combe', 'Honey Vale', 'Lantern Dale', 'Evenlight Vale'], misty: ['Misty Hollow', 'Veiled Mere', 'Fogwater Vale', 'Greymist Dale', 'Whisper Hollow', 'Cloudfold'], autumn: ['Ember Vale', 'Russet Dale', 'Maple Hollow', 'Copper Combe', 'Rowan Dale', 'Goldleaf Vale'] };
 function rareOfCell(cx, cz) {
   const key = cx * 100003 + cz;
   let r = rareCells.get(key);
@@ -2171,7 +2173,7 @@ function rareOfCell(cx, cz) {
   r = null;
   if (hash(cx * 31 + WORLD.seed, cz * 17 + 0x5A) < 0.17) for (let t = 0; t < 4 && !r; t++) { // (on land: of four spots in the square's middle, the first above the sea)
     const x = (cx + 0.25 + 0.5 * hash(cx * 7 - 3 + t * 101, cz * 5 + WORLD.seed)) * RARE_CELL, z = (cz + 0.25 + 0.5 * hash(cx * 11 + WORLD.seed, cz * 13 - 9 + t * 97)) * RARE_CELL;
-    if (Math.hypot(x - HOME.x, z - HOME.z) > RARE_HOME && seaAt(x, z) < 0.02 && rawHeight(x, z) > 2) r = { kind: RARE_KINDS[Math.floor(hash(cx * 3 + 1, cz * 19 + WORLD.seed) * 3) % 3], x, z, cx, cz };
+    if (Math.hypot(x - HOME.x, z - HOME.z) > RARE_HOME && seaAt(x, z) < 0.02 && rawHeight(x, z) > 2) { const kind = RARE_KINDS[Math.floor(hash(cx * 3 + 1, cz * 19 + WORLD.seed) * 3) % 3], names = RARE_NAMES[kind]; r = { kind, x, z, cx, cz, name: names[Math.floor(hash(cx * 5 + 2, cz * 7 - 1) * names.length) % names.length] }; }
   }
   if (rareCells.size > 400) rareCells.clear();
   rareCells.set(key, r);
@@ -2184,7 +2186,7 @@ export function rareAt(x, z) {
     const r = rareOfCell(cx + dx, cz + dz);
     if (!r) continue;
     const k = 1 - smooth(RARE_R - 150, RARE_R, Math.hypot(x - r.x, z - r.z));
-    if (k > bk) { bk = k; best = { kind: r.kind, k, x: r.x, z: r.z }; }
+    if (k > bk) { bk = k; best = { kind: r.kind, k, x: r.x, z: r.z, name: r.name }; }
   }
   return best;
 }

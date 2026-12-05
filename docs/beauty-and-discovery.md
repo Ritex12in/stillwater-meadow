@@ -1,6 +1,7 @@
 # Plan: a world worth discovering (moods, logic, beauty, discovery)
 
-Planned 2026-12-06, nothing built. From the owner: "every scene, every movement, everywhere seems so beautiful and
+Planned 2026-12-06, nothing built. A living plan: new ideas are brainstormed with the owner and added ("keep adding in
+plan, we will brainstorm new ideas and add in plan"); ideas not yet placed in the steps are under "Ideas" at the end. From the owner: "every scene, every movement, everywhere seems so beautiful and
 calm ... currently every place looks the same. It should give the vibe of discovering a new place."
 
 Sources:
@@ -25,7 +26,9 @@ Sources:
 ## Rules for this plan
 
 - Nothing cycles. Each place keeps its season and its mood for good; events are keyed to the clock and the seed.
-- Day and night follow the real clock (unless the owner rules otherwise for rare moods, decision 2).
+- Day and night follow the real clock, except in rare places that hold the sun low (owner, 2026-12-06).
+- No one is playing yet (owner: "think like no one playing"): changes that move places, rivers or biomes are made
+  freely; raise WORLD_GEN (systems/save.js) and do not keep old rules for old saves.
 - New visuals are made in code; the downloaded art stays.
 - Each step has its full form for good machines and a cheaper Low form; anything that touches the GPU is measured on
   the owner's Iris Xe, A/B in one page.
@@ -75,8 +78,8 @@ untested in r128). Full: sun tint and height. Low: plain haze with the sun's tin
 
 ### 5. Arriving and finding
 - The region's name shown as you arrive, with its mood and sound already turning.
-- Rare moods, about 1 region in 10: for example a misty lake basin, a glade round one giant tree, a golden valley
-  (decision 2), autumn held for good.
+- Rare moods, about 1 region in 10: a golden valley where the sun is held low at any hour, with long shadows (allowed,
+  owner 2026-12-06; in the pictures), a misty lake basin, a glade round one giant tree, autumn held for good.
 - Rarity among places, with budgets: common in the first hour, uncommon by flag, a few rare forms that take tens of
   hours to meet.
 - An album by kind of place, in place of the rolling 30 postcards.
@@ -90,7 +93,7 @@ No GPU cost; no Low form needed.
   regions this needs), in a worker and cached.
 - Flowers by country; woods that read the new rain.
 - Sites scored by the land: overlook, water, fords, springs; a landmark's top seen over a ridge before its base.
-Generation only; no Low form. Needs decision 3 first.
+Generation only; no Low form. Places a player has seen may move (owner: no one is playing yet): one WORLD_GEN raise.
 
 ### 7. Life for every region
 Two or three creatures of each kind of country, code-made, tied to places (birds round a ruin, lizards on warm stone),
@@ -105,11 +108,45 @@ most work.
 Lakes from filled hollows at their own levels, each spilling into a river: lake chains and outlets. Last, because the
 level-0 assumption runs through code not yet traced (step 0).
 
-## Decisions for the owner
+## Owner decisions
 
-1. **Which moods to keep or change** (the pictures).
-2. **May a rare place hold the sun low at any hour** (the golden valley)? It bends the real clock in that place.
-   Without it, golden hour stays the shared evening everywhere.
-3. **May places a player has seen move** when step 6 lands? Or the new rules only on continents not yet visited (the
-   report's suggestion, untested)?
-4. The order: as above (cheap and visible first), or another.
+2026-12-06:
+1. **All the moods are kept** ("keep all mood"): the six in the pictures and the golden valley.
+2. **A rare place may hold the sun low at any hour** ("yes rare place can hold sun low").
+3. **Seen places may move**: "think like no one playing". No rules kept for old saves.
+4. The order: not yet said; as above until the owner says otherwise.
+
+## Ideas (brainstorm, not yet placed in the steps)
+
+Beauty and calm:
+- **Cloud shadows** drifting across the land on the wind: a big, slow, calm movement. Full: soft shadows scrolled from
+  the sky clouds in the ground and tree shaders. Low: none.
+- **Clouds by region**: towering white heaps over the meadow, a low flat lid over the heath, a clear sky in the desert,
+  lens clouds over snow peaks. Same cost both forms.
+- **Light through the trees**: sunbeams in woods when the sun is low behind them. Full: beams. Low: none.
+- **Water with the mood**: lakes reflect the region's sky; a glitter path toward the sun; mist rising off still water at
+  dawn; water colour by region (clear in the mountains, turquoise under glaciers, green in the swamp).
+- **Nights by region**: glowing mushrooms in the enchanted wood, fireflies in the swamp, glowing waves on the coast,
+  stars mirrored in still lakes.
+- **Rare weather moments**: a rainbow after rain with the sun behind you, sun pillars over snow, heat shimmer in the
+  desert, a sea of cloud below a summit at dawn.
+- **A resting camera**: sit on a bench or a summit and the camera slowly draws back into a wide, framed view; left
+  still for a while, it drifts gently round the scene.
+
+Discovery:
+- **Lookouts**: crests where the view opens, kept clear and marked by a bench or cairn; sitting there names the places
+  in view on the map.
+- **Hidden glades**: rare clearings deep in woods, with one giant tree, a pool, deer.
+- **Natural wonders by rule**: rock arches, balanced stones, a lone tree on an island, a tree grown through a ruin,
+  ruins drowned in a lake and seen through the water, a waterfall with a pool behind it.
+- **Led by sound and light**: a pagoda's bell or wind chimes heard before they are seen; lantern glow far off at night;
+  stone circles that glow after dark, seen from a distance.
+- **Rare creatures**: a white stag at dawn in one region, a whale off a coast, a great koi in one lake.
+- **Things to gather by country**: shells on coasts, feathers from each region's birds, stones and crystals.
+- **A sky to learn**: constellations, each first seen from a certain land; a star page in the journal.
+
+Logic (signs of the world's forces):
+- Moss and snow on north faces of rocks and trunks; trees leaning with the prevailing wind on coasts and cliffs.
+- Old woods with fallen trunks and stumps; driftwood on shores; shingle bars on the inside of river bends.
+- Game paths worn toward water; birds flying to water at dusk.
+- Woods that step down at their edges: tall trees, then bushes, then grass.

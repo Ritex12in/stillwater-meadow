@@ -169,6 +169,8 @@ function grassMaterial(map) {
           // (deep green where the grass is lush, warm yellow-green where it is short and sunlit, gold-tipped in a stand)
           vec3 tuftTint = mix(vec3(0.66, 0.86, 0.68), vec3(1.14, 1.05, 0.78), smoothstep(0.2, 0.8, drift * 0.75 + h2 * 0.25)) * (0.82 + 0.3 * h2);
           tuftTint = mix(tuftTint, vec3(1.22, 1.08, 0.66), stand * 0.35);
+          { float tone = vn2(base / 21.0 + 71.0) * 0.7 + vn2(base / 6.5 + 13.0) * 0.3; // (emerald, sage, gold: patches you can see across a slope)
+            tuftTint *= mix(mix(vec3(0.72, 1.0, 0.74), vec3(0.92, 0.96, 0.86), smoothstep(0.25, 0.5, tone)), vec3(1.18, 1.08, 0.72), smoothstep(0.55, 0.8, tone)); }
           { vec2 wq = base / 46.0 + 11.0; float wn = vn2(wq); tuftTint *= mix(vec3(0.86, 0.98, 0.9), vec3(1.24, 1.07, 0.66), smoothstep(0.3, 0.72, wn)); } // (MEADOW_WARM: as the ground under it, world/terrain.js meadowWarm)
           tuftTint *= mix(vec3(1.0), vec3(1.34, 1.1, 0.6), clamp(g.w + droughtNow(g.z, uYearHere), 0.0, 1.0)); // gold on the heath (and in a warm country's drought)
           tuftTint = mix(tuftTint, vec3(1.05, 1.1, 1.0), smoothstep(0.25, 0.5, chillNow(g.z, uYearHere)) * 0.5); // frosted pale toward the snow
@@ -342,9 +344,9 @@ function plantGeo(kind) {
 // strays beyond them, its size, its three colours, whether it is a flower (the wildflower setting, the bloom where you
 // are), the country it likes (`dry`: more on the heath, or fewer), and whether it grows in the grass's stands of long grass
 const KINDS = {
-  daisy: { spacing: 0.95, patch: 10, cut: 0.52, stray: 0.06, size: [0.85, 1.25], flower: true, dry: -0.1 },
-  buttercup: { spacing: 0.95, patch: 7, cut: 0.56, stray: 0.04, size: [0.85, 1.2], flower: true, dry: 0.15 },
-  spike: { spacing: 1.7, patch: 20, cut: 0.71, stray: 0.004, size: [0.8, 1.25], flower: true, dry: -0.2, pal: ['#7b5bd6', '#c46fd0', '#e58fc9'] },
+  daisy: { spacing: 0.75, patch: 15, cut: 0.45, stray: 0.06, size: [0.85, 1.25], flower: true, dry: -0.1 },
+  buttercup: { spacing: 0.8, patch: 11, cut: 0.49, stray: 0.04, size: [0.85, 1.2], flower: true, dry: 0.15 },
+  spike: { spacing: 1.2, patch: 24, cut: 0.6, stray: 0.006, size: [0.8, 1.25], flower: true, dry: -0.2, pal: ['#7b5bd6', '#c46fd0', '#e58fc9'] },
   rosette: { spacing: 1.5, patch: 5, cut: 0.5, stray: 0.08, size: [1.3, 2.0], flower: false, dry: -0.05 },
   seedgrass: { spacing: 0.95, patch: 14, cut: 0.6, stray: 0.02, size: [0.85, 1.2], flower: false, dry: 0.1, stand: true },
 };

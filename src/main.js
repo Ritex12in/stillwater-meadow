@@ -267,11 +267,32 @@ const sunScreen = new THREE.Vector3();
 // it bright, almost none of it green). Eased in as you walk into one; less at night, and under snow.
 let groveAir = 0;
 const airC = new THREE.Color(), coolC = new THREE.Color(), lumOf = (c) => 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+// each country's mood (docs/beauty-and-discovery.md, step 1; the owner kept all of them, 2026-12-06): sky top and horizon (the
+// haze takes the horizon's colour), the sun's colour and glow, the fill light from the sky and the ground, how near the haze
+// closes in, the sun's strength, and how far toward them (k)
+const MOODS = {
+  meadow: { k: 0.8, top: '#3f84de', horizon: '#c2e0ff', sun: '#fffaf0', hemiSky: '#dcecff', hemiGround: '#6f8a4a', near: 1.3, far: 1.45, sunI: 1.08 }, // clear bright
+  heath: { k: 0.85, top: '#aab8ca', horizon: '#e8ded2', sun: '#fff0dc', hemiSky: '#ebe4dc', hemiGround: '#7e6c5c', near: 0.35, far: 0.55, sunI: 0.85 }, // moorland mist
+  desert: { k: 0.8, top: '#93a8dc', horizon: '#ffc19c', sun: '#ffbb80', hemiSky: '#ffd6b6', hemiGround: '#c27a50', near: 0.85, far: 0.8, sunI: 1.1 }, // rose heat
+  snow: { k: 0.85, top: '#4a82d6', horizon: '#cfe3ff', sun: '#fff3de', hemiSky: '#d6e6ff', hemiGround: '#7f8fb0', near: 1.4, far: 1.5, sunI: 1.04 }, // crystal cold
+  swamp: { k: 0.85, top: '#7c9a98', horizon: '#a6c2ae', sun: '#e6efc6', hemiSky: '#b6cfbf', hemiGround: '#3c503e', near: 0.32, far: 0.5, sunI: 0.7 }, // green gloom
+  lush: { k: 0.8, top: '#6fb0dc', horizon: '#dff0b8', sun: '#ffe8a0', hemiSky: '#def0c6', hemiGround: '#46682e', near: 0.5, far: 0.62, sunI: 1.08 }, // emerald light
+};
+const moodW = {};
 function airOfPlace() {
   groveAir += ((seasonState.groveHere || 0) * (seasonState.winterHere ? 0.35 : 1) - groveAir) * 0.02;
+  // toward a colour, at about the brightness the thing already has (so night stays night), a little lifted
+  const towardK = (c, hex, k, lift) => { airC.set(hex); c.lerp(airC.multiplyScalar(Math.min(1.7, (lumOf(c) + 0.03) / lumOf(airC) * lift)), k); };
+  const here = seasonState.moodHere || {};
+  for (const id in MOODS) {
+    const M = MOODS[id], w = (moodW[id] = (moodW[id] || 0) + ((here[id] || 0) - (moodW[id] || 0)) * 0.02), k = M.k * w;
+    if (k < 0.002) continue;
+    towardK(cur.top, M.top, k, 1.05); towardK(cur.horizon, M.horizon, k, 1.08); towardK(cur.glow, M.sun, k * 0.7, 1.05);
+    towardK(cur.light, M.sun, k, 1.05); towardK(cur.hemiSky, M.hemiSky, k, 1.05); towardK(cur.hemiGround, M.hemiGround, k, 1.05);
+    cur.fogNear *= 1 + (M.near - 1) * w; cur.fogFar *= 1 + (M.far - 1) * w; cur.lightI *= 1 + (M.sunI - 1) * w;
+  }
   const g = smooth(0.15, 0.7, groveAir);
   if (g <= 0.002) return;
-  // toward a colour, at about the brightness the thing already has (so night stays night), a little lifted
   const toward = (c, hex, k, lift = 1.12) => { airC.set(hex); c.lerp(airC.multiplyScalar(Math.min(1.7, (lumOf(c) + 0.03) / lumOf(airC) * lift)), k * g); };
   toward(cur.top, '#c3a2ea', 0.6); toward(cur.horizon, '#f8c3dd', 0.75, 1.2); toward(cur.glow, '#ffc7dc', 0.5);
   toward(cur.light, '#ffdfeb', 0.4); toward(cur.hemiSky, '#f5cde6', 0.55, 1.2); toward(cur.hemiGround, '#d6a0b6', 0.6, 1.25);

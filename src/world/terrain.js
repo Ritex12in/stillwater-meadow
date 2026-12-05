@@ -558,7 +558,10 @@ function groundDetail(mat, textured) {
           float gRock = smoothstep(0.2, 0.8, vGrove);
           stone = mix(stone, stone * vec3(1.14, 1.13, 1.4), gRock); // (pale lilac in the light, as the picture's cliffs are) // (grey-violet: measured against the picture, a warm dark brown was a quarter too dark and not blue enough)
           float mossP = smoothstep(0.5, 0.72, gNoise(vGround.xz * 0.09 + vGround.y * 0.07) * 0.6 + gNoise(vec2(along * 0.5, vGround.y * 0.35)) * 0.5);
-          stone = mix(stone, vec3(0.3, 0.38, 0.16) * (0.75 + 0.5 * grit), mossP * 0.5 * gRock);
+          float damp = (1.0 - vLook.x) * (1.0 - vLook.w) * (1.0 - smoothstep(0.42, 0.6, chillNow(vClime.x, vYear))) * (1.0 - smoothstep(0.3, 0.7, vClime.y));
+          stone = mix(stone, vec3(0.3, 0.38, 0.16) * (0.75 + 0.5 * grit), mossP * mix(0.55 * damp, 0.5, gRock));
+          { float ivy = smoothstep(0.6, 0.78, gNoise(vec2(along * 1.6, 3.0)) * 0.7 + gNoise(vec2(along * 0.4, vGround.y * 0.12)) * 0.3) * (0.6 + 0.4 * gNoise(vec2(along * 3.0, vGround.y * 0.5)));
+            stone = mix(stone, mix(vec3(0.16, 0.27, 0.09), vec3(0.3, 0.42, 0.15), grit), ivy * 0.85 * damp * (1.0 - gRock)); } // (hanging in strands down the face)
           // by a heart's falls the rock is wet and dark, with moss in streaks down it (by the pixel, from where the falls leave the lip)
           float wet = 0.0;
           for (int i = 0; i < 3; i++) wet = max(wet, uFalls[i].z * (1.0 - smoothstep(3.0, 9.5, length(vGround.xz - uFalls[i].xy))));

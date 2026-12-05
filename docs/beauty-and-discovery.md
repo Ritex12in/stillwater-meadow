@@ -49,7 +49,7 @@ change, then the hearts, then upland lakes). Tests are written as each step land
 | Step | State |
 |---|---|
 | Preparation (asset plan, moods for every country, short turf, high desert) | done |
-| A. Middle layer of plants | planned |
+| A. Middle layer of plants | done: world/undergrowth.js (heather, berry bush and its snowy form, dry shrub, straw in snow, reeds; full and Low shapes, half as many on Low), wilds.js growMiddle (at the feet of boulders, along trails, by streams and lakes, drifts in the open, ferns under every tree in lush country), moss on boulder tops (none in dry or snowy country), flower heads 1.3 to 1.4 times bigger |
 | Along paths: fences, lanterns | planned |
 | D. Camera | planned |
 | E / 7. Life in every region | planned |

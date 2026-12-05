@@ -27,3 +27,40 @@ test('every country has its own mood: the moods at a spot sum to one, each count
   expect(meadow.weights.meadow, 'and the meadow\'s in the meadow').toBeGreaterThan(0.4);
   expect(errors).toEqual([]);
 });
+
+test('A. the middle layer: each country grows its own plants (heather on the heath, dry shrubs in the desert, straw and berries in the snow, reeds in the swamp), all drawn, with a cheaper Low form', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#16');
+  // what grows in the 5 x 5 squares round each country's spot (from the land alone: the same every time)
+  const grown = await page.evaluate((S) => {
+    const m = window.__meadow, Q = 57.6, out = {};
+    for (const [id, [x, z]] of Object.entries(S)) {
+      const tot = {};
+      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) { const o = m.wilds.middle(Math.floor(x / Q) + dx, Math.floor(z / Q) + dz); for (const k in o) tot[k] = (tot[k] || 0) + o[k].length; }
+      out[id] = tot;
+    }
+    return out;
+  }, SPOTS);
+  expect(grown.heath.heather, 'heather on the heath').toBeGreaterThan(200);
+  expect(grown.desert.shrub, 'dry shrubs in the desert').toBeGreaterThan(200);
+  expect(grown.snow.snowgrass, 'straw standing out of the snow').toBeGreaterThan(100);
+  expect(grown.snow.berrySnow, 'white-topped berry bushes in the snow').toBeGreaterThan(20);
+  expect(grown.swamp.reeds, 'reeds in the swamp').toBeGreaterThan(100);
+  expect(grown.lush.ferns, 'ferns under the trees of lush country').toBeGreaterThan(200);
+  expect(grown.desert.heather || 0, 'the desert is not a heath').toBeLessThan(grown.desert.shrub / 5);
+  expect(grown.heath.snowgrass || 0, 'and no straw-in-snow on the heath').toBe(0);
+  // the same square grows the same plants every time
+  const again = await page.evaluate(() => { const a = window.__meadow.wilds.middle(20, -2), b = window.__meadow.wilds.middle(20, -2); return JSON.stringify(a.heather.map((p) => [p.x, p.z])) === JSON.stringify(b.heather.map((p) => [p.x, p.z])); });
+  expect(again, 'grown from the land alone').toBe(true);
+  // standing on the heath and in the swamp, they are drawn, and none goes without a slot
+  for (const [id, kind] of [['heath', 'heather'], ['swamp', 'reeds'], ['desert', 'shrub']]) {
+    const v = await page.evaluate(async ([x, z]) => { const m = window.__meadow; m.travelTo(x, z); for (let i = 0; i < 60; i++) m.tick(1 / 30); await new Promise((r) => setTimeout(r, 1500)); return { view: m.wilds.middleView(), stats: m.wilds.stats() }; }, SPOTS[id]);
+    expect(v.view.drawn[kind], `${id}: its ${kind} drawn`).toBeGreaterThan(10);
+    expect(v.stats.dropped, `${id}: no plant went without a slot`).toBe(0);
+  }
+  // every shape has a full form and a cheaper Low one, and Low draws the cheap ones
+  const tris = await page.evaluate(() => window.__meadow.wilds.middleView().tris);
+  for (const [k, t] of Object.entries(tris)) expect(t.low, `${k}: the Low form is cheaper`).toBeLessThan(t.full);
+  const low = await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('low'); await new Promise((r) => setTimeout(r, 500)); return window.__meadow.wilds.middleView().low; });
+  expect(low, 'Low draws the cheaper shapes').toBe(true);
+  expect(errors).toEqual([]);
+});

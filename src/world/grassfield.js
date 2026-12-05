@@ -344,9 +344,9 @@ function plantGeo(kind) {
 // strays beyond them, its size, its three colours, whether it is a flower (the wildflower setting, the bloom where you
 // are), the country it likes (`dry`: more on the heath, or fewer), and whether it grows in the grass's stands of long grass
 const KINDS = {
-  daisy: { spacing: 0.75, patch: 15, cut: 0.45, stray: 0.06, size: [0.85, 1.25], flower: true, dry: -0.1 },
-  buttercup: { spacing: 0.8, patch: 11, cut: 0.49, stray: 0.04, size: [0.85, 1.2], flower: true, dry: 0.15 },
-  spike: { spacing: 1.2, patch: 24, cut: 0.6, stray: 0.006, size: [0.8, 1.25], flower: true, dry: -0.2, pal: ['#7b5bd6', '#c46fd0', '#e58fc9'] },
+  daisy: { spacing: 0.75, patch: 15, cut: 0.45, stray: 0.06, size: [1.15, 1.7], flower: true, dry: -0.1 },
+  buttercup: { spacing: 0.8, patch: 11, cut: 0.49, stray: 0.04, size: [1.1, 1.6], flower: true, dry: 0.15 },
+  spike: { spacing: 1.2, patch: 24, cut: 0.6, stray: 0.006, size: [1.05, 1.6], flower: true, dry: -0.2, pal: ['#7b5bd6', '#c46fd0', '#e58fc9'] },
   rosette: { spacing: 1.5, patch: 5, cut: 0.5, stray: 0.08, size: [1.3, 2.0], flower: false, dry: -0.05 },
   seedgrass: { spacing: 0.95, patch: 14, cut: 0.6, stray: 0.02, size: [0.85, 1.2], flower: false, dry: 0.1, stand: true },
 };

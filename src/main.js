@@ -46,7 +46,9 @@ import { wx, WX_LABEL, buildWeather, updateWeather, updatePrecip, weatherModify,
 import { quality, initQuality, tickQuality, onQualityChange, loadingStarted, loadingFinished } from './systems/quality.js';
 import { grassU, updateGrassMap, resetGrassMap, plantU, setMeadowReach, setGrassTier, grassView } from './world/grassfield.js';
 import { farForest } from './world/farforest.js';
-import { updateWilds, settleWilds, wildStats, growSquare, growRocks, growLogs, growSmall, growPicks, picksNear, growBiome } from './world/wilds.js';
+import { updateWilds, settleWilds, wildStats, growSquare, growRocks, growLogs, growSmall, growMiddle, growPicks, picksNear, growBiome } from './world/wilds.js';
+import { buildMiddleLayer, setMiddleLayerLow, middleLayerView } from './world/undergrowth.js';
+import { mossU } from './world/kitplants.js';
 import { buildBiomeThings } from './world/biomethings.js';
 import { biomesAt, biomeAt } from './core/biome.js';
 import { initPost, resizePost, renderFrame, post } from './systems/post.js';
@@ -125,6 +127,7 @@ buildFlowers();
 buildBiomeThings();
 buildReedsAndPads();
 if (kit) buildUndergrowth();
+buildMiddleLayer(); // (the middle layer of plants, made in code: heather, berries, dry shrubs, straw in the snow, reeds)
 if (kit) buildWildflowers();
 if (kit) buildFarForest(renderer);
 loadingStep(0.8, 'Setting out the jetty…'); await paint();
@@ -220,6 +223,7 @@ initQuality(renderer, resize, store.settings.quality || 'auto', store.settings.g
 const SOFTWARE = quality.software; // (drawn by the processor: systems/quality.js)
 onQualityChange((o) => {
   grassU.density.value = o.grass;
+  setMiddleLayerLow(o.grass < 0.65); // (the middle layer: cheaper shapes and half as many on Low)
   setGrassTier(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0); // (the grass's blades: fewer on lower settings, and drawn by the processor)
   setMeadowReach(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings; none drawn by the processor, below)
   plantU.flowers.value = o.flowers ? 1 : 0;
@@ -297,6 +301,8 @@ function airOfPlace() {
     towardK(cur.light, M.sun, k, 1.05); towardK(cur.hemiSky, M.hemiSky, k, 1.05); towardK(cur.hemiGround, M.hemiGround, k, 1.05);
     cur.fogNear *= 1 + (M.near - 1) * w; cur.fogFar *= 1 + (M.far - 1) * w; cur.lightI *= 1 + (M.sunI - 1) * w;
   }
+  // (moss on the boulders as much as the country is damp: none in the desert or the ember country, little on the heath)
+  mossU.value = Math.max(0, 1 - (moodW.desert || 0) * 1.2 - (moodW.volcanic || 0) - (moodW.heath || 0) * 0.5 - (moodW.coast || 0) * 0.5 - (moodW.snow || 0) * 1.5 - (moodW.tundra || 0) * 0.6);
   const g = smooth(0.15, 0.7, groveAir);
   if (g <= 0.002) return;
   const toward = (c, hex, k, lift = 1.12) => { airC.set(hex); c.lerp(airC.multiplyScalar(Math.min(1.7, (lumOf(c) + 0.03) / lumOf(airC) * lift)), k * g); };
@@ -548,7 +554,7 @@ window.__meadow = {
   /** The moods of the country at a spot (each 0..1; with the grove's air they sum to 1), and the air as it is now (docs/beauty-and-discovery.md step 1). */
   moods: (x = player.x, z = player.z) => moodsAtSpot(x, z), air: () => ({ horizon: '#' + scene.fog.color.getHexString(), near: scene.fog.near, far: scene.fog.far, weights: Object.assign({}, moodW) }),
   herd: { view: herdView, at: herdAt }, butterflies: butterflyView, grass: grassView, ripples: rippleView,
-  wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), picks: growPicks, picksNear, biome: growBiome },
+  wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, picks: growPicks, picksNear, biome: growBiome },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),
   /** How many objects the scene holds (it must not creep up as you travel). */

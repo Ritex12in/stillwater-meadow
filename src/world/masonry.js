@@ -170,7 +170,10 @@ export function layMasonry(plan) {
  * - an arch stands only whole, every wedge stone left and both its jambs held; else only its springers stay, on a side
  *   whose jamb is held (set into the wall).
  */
-export function supportOf(plan, stones, { keep = null, half = false } = {}) {
+export function supportOf(plan, stones, opts = {}) { const it = supportSteps(plan, stones, opts); let r; while (!(r = it.next()).done); return r.value; }
+/** supportOf a little at a time: a generator that stops after each course (and every 40 stones in one), for a building
+ * made over frames (world/ruins.js buildingSteps). */
+export function* supportSteps(plan, stones, { keep = null, half = false } = {}) {
   const ch = plan.style.courseH, runs = Object.fromEntries(plan.runs.map((r) => [r.id, { ...r, g: geometry(r) }]));
   const on = (i) => !keep || keep[i];
   const byC = new Map(), arches = new Map(), skews = [];
@@ -189,6 +192,7 @@ export function supportOf(plan, stones, { keep = null, half = false } = {}) {
   const archList = [...arches.values()];
   const spandrel = (x, z, c) => archList.some((vs) => vs.some((j) => held[j] && [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].some((f) => inArch(stones[j], x, c * ch - 0.02 - f * (ch + 0.16), z))));
   for (let c = 0; c <= top; c++) {
+    yield;
     const below = byC.get(c - 1) || [];
     for (const [id, vs] of arches) { // (an arch whose springing course this is)
       const o = archOpen.get(id), run = stones[vs[0]].run;
@@ -202,7 +206,9 @@ export function supportOf(plan, stones, { keep = null, half = false } = {}) {
       }
     }
     const here = byC.get(c) || [];
+    let nh = 0;
     for (const i of here) {
+      if (++nh % 40 === 0) yield;
       const s = stones[i], g = runs[s.run].g;
       if (c === 0) { held[i] = true; share[i] = 1; continue; }
       const pts = [0.12, 0.5, 0.88].map((f) => g.pos(s.a + (s.b - s.a) * f, (s.n0 + s.n1) / 2));

@@ -11,12 +11,15 @@ import { hooks, obstacles } from '../core/state.js';
 import { cur } from '../systems/time.js';
 import * as THREE from 'three';
 import { heartPlace, harbour, waystone, pagoda, castle, stiltHut, windmill, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
-import { ruinFor } from './ruins.js';
+import { ruinFor, FAR_AT } from './ruins.js';
+import { quality, onQualityChange } from '../systems/quality.js';
 import { seats } from '../core/state.js';
 import { glowTex } from '../core/materials.js';
 import { biomesAt } from '../core/biome.js';
 
-/** Per kind: how far off it shows, how many can stand at once, its variants, and its footprint (blockers: [x, z, r] round its middle). */
+/** Per kind: how far off it shows, how many can stand at once, its variants, and its footprint (blockers: [x, z, r] round its middle).
+ * `unique(s)`: a model made for each site at once; `steps(s, low)`: one made for each site a little at a time over frames
+ * (a generator, as world/ruins.js buildingSteps; it stands once made). */
 const KINDS = {
   pagoda: { view: 520, pool: 3, make: [0, 1, 2].map((v) => () => pagoda(v)) },
   castle: { view: 1100, pool: 2, make: [0, 1].map((v) => () => castle(v)) },
@@ -125,6 +128,46 @@ export const landmarksView = () => Object.entries(made).flatMap(([kind, vs]) => 
 
 /** The ground under a point of a site's model (its own coordinates, as place() turns it), from the model's foot. */
 const siteGround = (s) => { const cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05; return (lx, lz) => groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0; };
+/**
+ * Models made over frames (docs/ruins.md step 6): each a generator that stops after each small piece of the work. Every
+ * frame runs them for up to BUDGET ms, the first in the queue first; a slice is never cut short, so the longest slice is
+ * what a frame can lose. A job whose site is left behind before it is done is dropped.
+ */
+const jobs = [], BUDGET = 4;
+/** For tests and tools: how the slices went (the longest one, in ms, and how many). */
+export const buildStats = { longest: 0, slices: 0, ms: 0, made: 0 };
+/** Queue a job: `it` a generator, `done(result)` called with what it returns; `key` names it (to drop it). */
+export function buildInFrames(it, done, key = null) { jobs.push({ it, done, key }); }
+function runJobs(budget) {
+  const end = performance.now() + budget;
+  while (jobs.length) {
+    const j = jobs[0], t0 = performance.now(), r = j.it.next(), dt = performance.now() - t0;
+    buildStats.slices++; buildStats.ms += dt; if (dt > buildStats.longest) buildStats.longest = dt;
+    if (r.done) { jobs.shift(); buildStats.made++; j.done(r.value); }
+    if (performance.now() >= end) break;
+  }
+}
+function dropJobs(keep) { for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].key && !keep(jobs[i].key)) { jobs[i].it.return(); jobs.splice(i, 1); } }
+/** For tests: how many models are still being made; and make them all now. */
+export const landmarksPending = () => jobs.length;
+export function finishLandmarks() { while (jobs.length) runJobs(1e9); }
+/** A model made over frames is done: it stands at its site (in the first free slot), its far form beside it, hidden. */
+function madeFor(kind, s, model) {
+  const byV = made[kind] || (made[kind] = []); let v = 0; while (byV[v]) v++;
+  if (model.outline) { model.outline.visible = false; model.group.add(model.outline); model.group.userData.far = model.outline; }
+  byV[v] = { proto: model, copies: [] };
+  const c = copyFor(kind, v);
+  if (c) place(c, s, kind);
+}
+/** Near, a building made over frames shows itself; from FAR_AT its far form instead, never both. */
+function nearOrFar(camera) {
+  const at = quality.level === 'low' ? FAR_AT.low : FAR_AT.full;
+  for (const kind in KINDS) if (KINDS[kind].steps) for (const vs of made[kind] || []) if (vs) for (const c of vs.copies) {
+    const far = c.group.userData.far; if (!c.site || !far) continue;
+    const isFar = Math.hypot(camera.position.x - c.site.x, camera.position.z - c.site.z) > at;
+    if (far.visible !== isFar) for (const ch of c.group.children) ch.visible = ch === far ? isFar : !isFar;
+  }
+}
 /** Lets go the models of a kind made one per site whose sites are all left behind (their geometry; the materials are shared). */
 function forgetUnused(kind) {
   const byV = made[kind] || [];
@@ -141,10 +184,15 @@ export function updateLandmarks(x, z) {
     const K = KINDS[kind], want = (kind === 'harbour' ? harboursNear(x, z, K.view, true) : sitesNear(x, z, K.view, kind)).slice(0, K.pool);
     const ids = new Set(want.map((s) => s.id));
     for (const vs of made[kind] || []) if (vs) for (const c of vs.copies) if (c.site && !ids.has(c.site.id)) release(c);
-    if (K.unique) forgetUnused(kind); // (one made for a single site is let go when that site is left behind)
+    if (K.unique || K.steps) forgetUnused(kind); // (one made for a single site is let go when that site is left behind)
+    if (K.steps) dropJobs((key) => key.kind !== kind || ids.has(key.id)); // (and one still being made, dropped)
     for (const s of want) {
       const standing = (made[kind] || []).some((vs) => vs && vs.copies.some((c) => c.site === s));
       if (standing) continue;
+      if (K.steps) { // (made over the next frames; it stands when done)
+        if (!jobs.some((j) => j.key && j.key.kind === kind && j.key.id === s.id)) buildInFrames(K.steps(s, quality.level === 'low'), (m) => madeFor(kind, s, m), { kind, id: s.id });
+        continue;
+      }
       // (a kind made one for each site, as the ruins are, has its model made here, in the first free slot)
       let v = s.variant % (K.make ? K.make.length : 1);
       if (K.unique) { const byV = made[kind] || (made[kind] = []); v = 0; while (byV[v]) v++; byV[v] = { proto: K.unique(s), copies: [] }; }
@@ -155,11 +203,19 @@ export function updateLandmarks(x, z) {
 }
 
 export function initLandmarks() {
-  let lookIn = 0;
+  let lookIn = 0, lowNow = null;
   const mats = buildingMats();
+  // (a building made over frames is made for the graphics level: going to or from Low, those standing are made again)
+  onQualityChange(() => {
+    const low = quality.level === 'low';
+    if (lowNow !== null && low !== lowNow) for (const kind in KINDS) if (KINDS[kind].steps) { for (const vs of made[kind] || []) if (vs) for (const c of vs.copies) if (c.site) release(c); forgetUnused(kind); dropJobs((key) => key.kind !== kind); lookIn = 0; }
+    lowNow = low;
+  });
   hooks.frame.push((dt, t, camera) => {
     lookIn -= dt;
     if (lookIn <= 0) { lookIn = 1; updateLandmarks(camera.position.x, camera.position.z); }
+    if (jobs.length) runJobs(BUDGET);
+    nearOrFar(camera);
     mats.glass.emissiveIntensity = cur.eve * 1.6; // (windows lit at dusk)
     mats.paper.emissiveIntensity = Math.max(0.9, cur.eve * 1.6);
     if (mats.rune) mats.rune.emissiveIntensity = cur.eve * 2.4; // (the stones' runes glow at night)

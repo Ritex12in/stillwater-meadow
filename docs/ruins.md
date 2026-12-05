@@ -362,6 +362,47 @@ trail ring stays at 8.5 m, so the paths don't move.
      heaped 181, drawn 1039, blocks 61).
    - Not done here: narrow stacks are still uncapped (a gateway's pylon corner can stand alone).
 6. Built a part per frame, the Low tier and the far outline; measured on the owner's machine.
+   **Done, 2026-12-05** (the machinery; the buildings go into the world in step 7).
+   - `buildingSteps` in `world/ruins.js` makes a building a little at a time: a generator that stops after each small
+     piece of the work. Decay (`decaySteps`), the support pass (`supportSteps`, a course at a time) and the weathering
+     are generators too. `buildingFor` (and `decay`, `supportOf`) run them to the end, so what is made is the same
+     (tower house 46 checked again).
+   - `world/landmarks.js` runs such jobs from its frame hook, up to 4 ms a frame, first come first served
+     (`buildInFrames`). A kind with `steps(site, low)` in place of `unique(site)` is made this way: it stands when done.
+     A job whose site is left behind is dropped. Tests can wait with `landmarksPending()` or finish them at once
+     with `finishLandmarks()`.
+   - **Far form:** each building also makes `outline`, what still stands as plain boxes 0.75 m along each wall in bands
+     0.5 m high, so high windows and fallen middles still show. The lowest boxes reach 0.3 m into the ground. About
+     300 to 750 triangles, with no stone texture. From 150 m (100 m on Low) the landmarks show it instead of the
+     building, never both together. At 160 m the two look alike (the far form a little flatter in colour).
+   - **Low:** a building is made Low (no worn edges, half the leaves and grass) when the graphics level is Low. Going
+     to or from Low, those standing are made again.
+   - Measured on the owner's machine (Intel Iris Xe, read from the graphics driver; 1920 x 1080), with
+     `tools/ruin-cost.mjs`, everything in one page:
+     - The game itself runs at 50 to 67 ms a frame on High and 33 ms on Low there.
+     - **Slices:** warm, the longest is 4 to 8.5 ms (most often the stone mesh handed to three.js). The first building
+       of a session (cold) has one slice of 20 to 27 ms. A big tower house takes 150 to 330 ms of work over 30 to 60
+       frames (2 to 4 s), a temple 60 ms over 11 frames.
+     - **Frames while building** (screen-rate frames): no worse than with nothing to build in 5 of 6 builds. One frame
+       of 200 ms was seen once, during a curtain wall; I don't know its cause.
+     - **Drawing one building 20 m off, filling much of the view** (mean frame time, 6 turns each):
+
+       | graphics level | none | far form | Low form | full form |
+       |---|---|---|---|---|
+       | High | 43.9 ms | 44.0 ms | 45.3 ms | 45.6 ms |
+       | Low | 21.1 ms | 20.7 ms | 21.8 ms | 24.7 ms |
+
+       So a building costs about 1.5 ms on High, and the far form nothing that shows. On Low, the Low form saves about
+       3 ms against the full one. The runs drift by a few ms, so these are rough. An earlier run with the frame rate
+       uncapped showed the full form at about 9 ms. Uncapped frames come in uneven pairs (94 ms and 10 ms), so only
+       their means can be used.
+   - The tests check each drawn building's far form: under 3000 triangles, inside the ring, reaching into the ground,
+     and as tall as what stands within 0.8 m. That check caught piers of narrow stones being left out; a band is now
+     filled where its stones together cover half of it. The tower house and chapel test now takes about 69 s of its
+     90 (the generators are a little slower than plain loops).
+   - Not done here: the blocks come only with the finished model, so for the 1 to 3 s a building is being made it
+     does not block the way. Walking, it is done long before you reach it (it is begun 420 m off); only arriving
+     beside one (travelling to a place) could find it not yet there.
 7. Hilltop placement.
 
 ## Sources

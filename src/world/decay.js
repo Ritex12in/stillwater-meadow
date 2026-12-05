@@ -8,7 +8,7 @@
 //   the core behind is left bare.
 // - Then what is left must be held up (masonry.js supportOf, the ruin's rule): what is not falls, with all on it.
 import { mulberry32 } from '../core/math.js';
-import { supportOf } from './masonry.js';
+import { supportSteps } from './masonry.js';
 
 /** A site's ruin's age, from its building's number: from fairly whole to nearly gone. */
 export const ageOf = (plan) => 0.3 + 0.7 * mulberry32((plan.seed ^ 0x0a9e) >>> 0)();
@@ -20,7 +20,10 @@ function wobble(R, len, step) {
 }
 
 /** The ruin of a building's stones at an age: { keep, fell, robbed, bury }, keep and fell per stone. */
-export function decay(plan, stones, age) {
+export function decay(plan, stones, age) { const it = decaySteps(plan, stones, age); let r; while (!(r = it.next()).done); return r.value; }
+/** decay a little at a time: a generator that stops every 150 stones and through the support pass (world/ruins.js
+ * buildingSteps makes a building over frames). The same ruin as decay(). */
+export function* decaySteps(plan, stones, age) {
   const keep = stones.map(() => true), fell = stones.map(() => false), robbedBy = stones.map(() => false);
   if (!(age > 0)) return { keep, fell, robbed: 0, bury: 0 };
   const R = mulberry32((plan.seed ^ 0xdeca) >>> 0), ch = plan.style.courseH, r = (a, b) => a + (b - a) * R();
@@ -38,20 +41,21 @@ export function decay(plan, stones, age) {
     }
     rob[run.id] = { much: Math.min(1, age * r(0.3, 1.8)), patch: wobble(R, run.len, r(1, 2.5)) };
   }
-  stones.forEach((s, i) => {
-    const slant = s.c < 0, u = slant ? s.cu : (s.a + s.b) / 2, y0 = slant ? s.cy : s.c * ch, y1 = slant ? s.cy + s.h : y0 + ch;
+  for (let i = 0; i < stones.length; i++) {
+    if (i % 150 === 149) yield;
+    const s = stones[i], slant = s.c < 0, u = slant ? s.cu : (s.a + s.b) / 2, y0 = slant ? s.cy : s.c * ch, y1 = slant ? s.cy + s.h : y0 + ch;
     const line = lines[s.run](u) + (R() - 0.5) * ch;
     // weather: gone above the broken top, and many near it; a face stone dropped out here and there
-    if (y1 > line || (y1 > line - 0.5 && R() < 0.2 * age) || (s.kind === 'face' && R() < 0.05 * age * (0.4 + y0 / 6))) { keep[i] = false; fell[i] = true; return; }
+    if (y1 > line || (y1 > line - 0.5 && R() < 0.2 * age) || (s.kind === 'face' && R() < 0.05 * age * (0.4 + y0 / 6))) { keep[i] = false; fell[i] = true; continue; }
     // robbing: facing within reach, in patches; the core left (a through-stone of a thin wall taken less)
     const B = rob[s.run], through = s.n1 - s.n0 > plan.runs.find((q) => q.id === s.run).t - 0.05;
     if (!slant && s.kind !== 'core' && y0 > 0.4 && y0 < 3) {
       const want = s.dressed ? (s.kind === 'jamb' ? 0.5 : 1) : through ? 0.25 : 0.85;
       if (R() < B.much * want * Math.min(1, Math.max(0, B.patch(u) * 1.2 + 0.5))) { keep[i] = false; robbedBy[i] = true; }
     }
-  });
+  }
   // then what is left must stand: what is not held up falls
-  const sp = supportOf(plan, stones, { keep, half: true });
+  const sp = yield* supportSteps(plan, stones, { keep, half: true });
   stones.forEach((_, i) => { if (keep[i] && !sp.held[i]) { keep[i] = false; fell[i] = true; } });
   return { keep, fell, robbed: robbedBy.filter(Boolean).length, bury: age * r(0.15, 0.6) };
 }

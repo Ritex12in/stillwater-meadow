@@ -301,7 +301,7 @@ async function buildingsCheck(page, types) {
     }
     // drawn on real ruin sites, turned as world/landmarks.js turns them, on their slopes, as built and as fallen
     const sites = SH.sitesNear(window.__meadow.home.x, window.__meadow.home.z, 8000, 'ruin'), floating = [], shut = [], wrongGreen = [], low = [];
-    let far = 0, blocksFar = 0, heaped = 0, drifts = 0, agedSandy = 0; const grown = { sods: 0, leaves: 0, tufts: 0, sapling: 0, stained: 0, lichen: 0 };
+    let far = 0, blocksFar = 0, heaped = 0, drifts = 0, agedSandy = 0; const outline = { tris: 0, far: 0, low: -Infinity, short: [] }; const grown = { sods: 0, leaves: 0, tufts: 0, sapling: 0, stained: 0, lichen: 0 };
     const tris = (m) => { let n = 0; m.group.traverse((o) => { if (o.geometry) n += o.geometry.attributes.position.count / 3; }); return n; };
     for (let v = 0; v < 24; v++) {
       const s = sites[v % sites.length], cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05, type = types[v % types.length], sandy = sandyOf(type, v);
@@ -318,6 +318,11 @@ async function buildingsCheck(page, types) {
         low.push({ v, same: JSON.stringify([L.ruin, L.blocks]) === JSON.stringify([m.ruin, m.blocks]), share: +(lt / full).toFixed(2) });
         L.group.traverse((o) => o.geometry && o.geometry.dispose());
       }
+      // (step 6) the far form: a few hundred triangles, inside the ring, its foot in the ground, as tall as what stands
+      { const p = m.outline.geometry.attributes.position; let lo = Infinity, hi = -Infinity; outline.tris = Math.max(outline.tris, p.count / 3);
+        for (let k = 0; k < p.count; k++) { outline.far = Math.max(outline.far, Math.hypot(p.getX(k), p.getZ(k))); lo = Math.min(lo, p.getY(k) - opts.ground(p.getX(k), p.getZ(k))); hi = Math.max(hi, p.getY(k)); }
+        outline.low = Math.max(outline.low, lo); if (Math.abs(hi - m.height) > 0.8) outline.short.push({ v, type: m.kind, far: +hi.toFixed(2), height: +m.height.toFixed(2) });
+        m.outline.geometry.dispose(); }
       m.group.traverse((o) => { if (!o.geometry) return; const p = o.geometry.attributes.position; for (let k = 0; k < p.count; k++) far = Math.max(far, Math.hypot(p.getX(k), p.getZ(k))); o.geometry.dispose(); });
       blocksFar = Math.max(blocksFar, ...m.blocks.map(([x, z, br]) => Math.hypot(x, z) + br));
       // each way in at the ground (doors, and arches that start at the foot of the wall) a way through for one 0.3 m
@@ -331,7 +336,7 @@ async function buildingsCheck(page, types) {
       }
       heaped += m.ruin.heaped;
     }
-    Object.assign(out, { floating, far, blocksFar, heaped, shut, wrongGreen, grown, low, drifts, agedSandy });
+    Object.assign(out, { floating, far, blocksFar, heaped, shut, wrongGreen, grown, low, drifts, agedSandy, outline });
     return out;
   }, { types, SANDY });
   expect(Object.keys(r.types).sort(), 'the building types').toEqual([...types].sort());
@@ -353,6 +358,10 @@ async function buildingsCheck(page, types) {
   expect(r.shut, 'ways in at the ground the circles that block the way leave too narrow').toEqual([]);
   expect(r.far, 'every stone, standing or fallen, inside the trails\' ring').toBeLessThan(8.5);
   expect(r.blocksFar, 'what blocks the way inside the ring').toBeLessThan(8.5);
+  expect(r.outline.tris, 'the far form: a few hundred triangles').toBeLessThan(3000);
+  expect(r.outline.far, 'the far form inside the ring').toBeLessThan(8.5);
+  expect(r.outline.low, 'the far form reaches into the ground').toBeLessThan(-0.1);
+  expect(r.outline.short, 'the far form as tall as what stands').toEqual([]);
   noErrors(errors);
   return r;
 }

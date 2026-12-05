@@ -109,37 +109,7 @@ export function castle(variant = 0, ice = false) {
   return { group: k.build(), radius: S + 3, height: th + 7 };
 }
 
-// ───────────── ruins (the plains, the desert) ─────────────
-/** A ruined arch: two pillars, part of the arch between them, fallen stones about. `sandy` for the desert's sandstone. */
-export function ruinArch(variant = 0, sandy = false) {
-  const R = mulberry32(8100 + variant * 19), m = buildingMats(), k = new Kit(), mat = sandy ? m.sand : m.stone;
-  const span = 4 + R() * 3, H = 4.5 + R() * 2.5, P = 1.1;
-  for (const sx of [-1, 1]) {
-    const h = sx < 0 || R() < 0.6 ? H : H * (0.4 + R() * 0.4);
-    for (let y = 0; y < h; y += 0.9) k.add(mat, box(P + (R() - 0.5) * 0.12, 0.88, P + (R() - 0.5) * 0.12, sx * (span / 2 + P / 2), y, 0));
-  }
-  // the arch: blocks round a half circle, some fallen
-  const n = 9, r = span / 2 + P / 2;
-  for (let i = 0; i <= n; i++) {
-    if (R() < 0.3) continue;
-    const a = Math.PI - (i / n) * Math.PI, x = Math.cos(a) * r, y = H + Math.sin(a) * r * 0.75;
-    k.add(mat, new THREE.BoxGeometry(P, 0.9, P).rotateZ(a - Math.PI / 2).translate(x, y, 0));
-  }
-  for (let i = 0; i < 6; i++) { const a = R() * TAU, d = 2 + R() * 4; k.add(mat, new THREE.BoxGeometry(0.9, 0.7, 0.9).rotateY(R() * 3).rotateZ((R() - 0.5) * 0.6).translate(Math.cos(a) * d, 0.3, Math.sin(a) * d)); }
-  return { group: k.build(), radius: span / 2 + 5, height: H + r };
-}
-/** A broken colonnade: a row of columns, some whole, some fallen. */
-export function colonnade(variant = 0, sandy = false) {
-  const R = mulberry32(8300 + variant * 23), m = buildingMats(), k = new Kit(), mat = sandy ? m.sand : m.stone;
-  const n = 4 + Math.floor(R() * 4), gap = 3.2, H = 5;
-  k.add(mat, box(n * gap + 2, 0.6, 5, 0, 0, 0));
-  for (let i = 0; i < n; i++) {
-    const x = (i - (n - 1) / 2) * gap, broken = R() < 0.4, h = broken ? H * (0.25 + R() * 0.5) : H;
-    k.add(mat, cyl(0.55, 0.5, h, 10, x, 0.6, -1.4)); k.add(mat, box(1.4, 0.4, 1.4, x, 0.6 + h, -1.4));
-    if (broken && R() < 0.6) k.add(mat, new THREE.CylinderGeometry(0.5, 0.5, H * 0.6, 10).rotateZ(Math.PI / 2).rotateY(R() * 3).translate(x + 1, 1.1, 1.2));
-  }
-  return { group: k.build(), radius: n * gap / 2 + 3, height: H + 1.5 };
-}
+// (the ruins of the plains and the desert are made in world/ruins.js, each its own)
 
 // ───────────── a hut on stilts (the swamp) ─────────────
 /** A wooden hut on stilts over the water: a deck, plank walls, a steep thatched roof, a lit window, a ladder. */

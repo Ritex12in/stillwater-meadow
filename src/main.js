@@ -65,7 +65,6 @@ import { initHarbours, harboursView, sail } from './features/harbours.js';
 import { initGlider, gliderView } from './features/glider.js';
 import { initCamp } from './features/camp.js';
 import { initLandmarks, landmarksView, landmarkBlocks, landmarkSeats } from './world/landmarks.js';
-import { initSignposts, signsNear, signBlocks } from './world/signposts.js';
 import { initCloudSea } from './world/cloudsea.js';
 import * as pack from './systems/pack.js';
 import { initCompass, compassView } from './ui/compass.js';
@@ -235,7 +234,7 @@ onQualityChange((o) => {
 window.addEventListener('resize', resize);
 
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initSignposts, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initJourney: () => initJourney(bringCompanions), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
+const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initJourney: () => initJourney(bringCompanions), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();
@@ -477,7 +476,7 @@ window.__meadow = {
   geo: { get lakePoint() { return lakePoint; }, lakeT, riverNear, walkable, dockAt, dockDir, onDock, FIRE_SPOT, BENCH_SPOT, height, heightAt, bench: () => seats.find((s) => s.name === 'bench') }, // (lakePoint: whichever lake the landmarks stand at)
   seed: WORLD.seed,
   backpack: backpackView,
-  found: foundView, landmarks: landmarksView, signs: signsNear,
+  found: foundView, landmarks: landmarksView,
   /** The backpack's contents and the ways to change them (systems/pack.js). */
   pack: { view: pack.packView, add: pack.add, addItem: pack.addItem, take: pack.take, count: pack.count, hold: pack.hold, held: pack.held, fish: () => pack.units('fish').map((u) => ({ id: u.key, cm: u.unit })), tie: (kinds) => world.tieBouquet(kinds) },
   compass: compassView,
@@ -506,7 +505,7 @@ window.__meadow = {
   moveAnchor: (id) => { const L = lakesNear(player.x, player.z, 6000).find((q) => q.id === id); return !!L && moveAnchor(L); },
   /** What the scene holds besides the ground's own pooled tiles (which fill up once and are then reused), and the lists things are registered in. */
   // (the biomes' buildings are left out: each kind's copies are made the first time one is needed, then reused)
-  counts: () => { let n = 0; const walk = (o) => { if (o.userData.pooledLandmark) return; n++; o.children.forEach(walk); }; walk(scene); return { objects: n - groundStats().parts, obstacles: obstacles.length - landmarkBlocks() - signBlocks(), seats: seats.length - landmarkSeats() }; },
+  counts: () => { let n = 0; const walk = (o) => { if (o.userData.pooledLandmark) return; n++; o.children.forEach(walk); }; walk(scene); return { objects: n - groundStats().parts, obstacles: obstacles.length - landmarkBlocks(), seats: seats.length - landmarkSeats() }; },
   /** The climate at a spot: how much snow lies, how parched, how lush, how much of a blossom grove (each 0..1). */
   climate: (x, z) => { const wet = moistAt(x, z), cold = coldAt(x, z, height(x, z)); return { snow: snowOf(snowCold(cold, wet)), cold, wet, dry: dryOf(wet), lush: lushOf(wet), grove: groveAt(x, z) }; },
   // the ground's tiles: what is loaded, and ways to bring it up to date without waiting for frames

@@ -125,7 +125,7 @@ test('the characters: you and your friend are the sculpted children; there is no
   noErrors(errors);
 });
 
-test('trails join the places: worn paths with no trees on them, and signposts naming where they go', async ({ page }) => {
+test('trails join the places: worn paths with no trees on them', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   const r = await page.evaluate(async () => {
     const url = (name) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(name));
@@ -142,11 +142,9 @@ test('trails join the places: worn paths with no trees on them, and signposts na
         for (const t of m.wilds.square(Math.floor(bx / S), Math.floor(bz / S))) if (Math.hypot(t.x - bx, t.z - bz) < 1.2) trees++;
       }
     }
-    return { ends: ends.length, signs: m.signs(m.spawn.x, m.spawn.z), share: onTrail / looked, trees };
+    return { ends: ends.length, share: onTrail / looked, trees };
   });
   expect(r.ends, 'trails within 3 km of home').toBeGreaterThan(3);
-  expect(r.signs.length, 'a signpost by the home lake').toBeGreaterThan(0);
-  expect(r.signs[0].to.length).toBeGreaterThan(3);
   expect(r.share, 'the trails run on unbroken (but across lakes)').toBeGreaterThan(0.8);
   expect(r.trees, 'no tree stands on a trail').toBe(0);
   noErrors(errors);

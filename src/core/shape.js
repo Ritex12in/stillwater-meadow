@@ -995,7 +995,8 @@ export function biomeAt(x, z, h, min = 0.5) {
 // Where the biomes' buildings stand (world/landmarks.js builds and sets them down): fixed by the
 // land, so by the seed, each kind by its own rule, one or none to a square of its own size, in the
 // square's middle half (so two are never close), on ground levelled for it (see height()), clear
-// of every lake, of the shrines and of the start. `flat`/`out`: the levelled ground's radii.
+// of every lake, of the shrines and of the start. `flat`/`out`: the levelled ground's radii. Of a square's tries that
+// pass, the flattest is taken (`score`, if a kind has one, weighs other things in).
 /** The side (m) of the square a waystone has to itself (the map looks them up square by square). */
 export const WAYSTONE_CELL = 1500;
 const SITE_KINDS = {
@@ -1003,8 +1004,11 @@ const SITE_KINDS = {
   pagoda: { cell: 700, flat: 10, out: 18, salt: 0x9A60D, tries: 10, chance: 0.6, rule: (x, z, h) => groveRaw(x, z) > 0.6 && h > 1 && h < 45 },
   // a castle on a hilltop in mild, open country
   castle: { cell: 1500, flat: 20, out: 34, relief: 10, salt: 0x2C451E, tries: 16, chance: 0.6, rule: (x, z, h) => Math.abs(coldBase(x, z)) < 0.2 && rangeAt(x, z) < 0.15 && h > 8 && h < 60 && hilltop(x, z, h) > 5 },
-  // ruins: in the plains, and sandstone ones in the desert
-  ruin: { cell: 900, flat: 7, out: 12, salt: 0x5017, tries: 10, chance: 0.35, rule: (x, z, h) => h > 1 && h < 50 && (biomesAt(x, z, h).desert > 0.5 || (rangeAt(x, z) < 0.2 && Math.abs(coldBase(x, z)) < 0.25)) },
+  // ruins: in the plains, and sandstone ones in the desert; in the plains on a rise where there is one (docs/ruins.md
+  // step 7: of its tries, the one with the least relief, less 0.6 for each metre it stands above the ground about it (plus
+  // 0.6 for each it stands below), up to 8 either way: so on a rise rather than in a hollow)
+  ruin: { cell: 900, flat: 7, out: 12, salt: 0x5017, tries: 10, chance: 0.35, rule: (x, z, h) => h > 1 && h < 50 && (biomesAt(x, z, h).desert > 0.5 || (rangeAt(x, z) < 0.2 && Math.abs(coldBase(x, z)) < 0.25)),
+    score: (x, z, h, relief) => (biomesAt(x, z, h).desert > 0.5 ? relief : relief - 0.6 * Math.max(-8, Math.min(8, hilltop(x, z, h)))) },
   // a hut on stilts in the swamp (no levelled ground: it stands over the water)
   hut: { cell: 420, flat: 0, out: 0, salt: 0x4D7, tries: 12, rule: (x, z, h) => h < 4 && biomesAt(x, z, h).swamp > 0.5 },
   // a windmill on an open, windy rise
@@ -1280,7 +1284,8 @@ function siteOfCell(kind, cx, cz) {
       if (relief > (K.relief || 6)) continue; // (how far the ground about may rise or fall: a summit's cairn allows a steep one)
       const near = shrineSitesNear(x, z, K.mesa ? 200 : 80);
       if (near.length) continue;
-      if (!best || relief < best.relief) best = { x, z, h, relief, turn, variant };
+      const score = K.score ? K.score(x, z, h, relief) : relief; // (by default the flattest try; a kind may weigh others in)
+      if (!best || score < best.score) best = { x, z, h, relief, score, turn, variant };
     }
     if (best) site = { id: key, kind, x: best.x, z: best.z, y: K.ship ? 0 : best.h - (K.sink || 0), turn: best.turn * TAU, variant: Math.floor(best.variant * 1000), flat: K.flat, out: K.out };
     if (site && K.mesa) { Object.assign(site, heartShape(site)); site.y = site.T; site.turn = Math.atan2(Math.cos(site.th), Math.sin(site.th)); } // (it stands at its top's level, its own front toward the cliff)
@@ -2102,7 +2107,7 @@ export const trailPoint = (s, t) => {
   const u = c[hi] > c[lo] ? (want - c[lo]) / (c[hi] - c[lo]) : 0;
   return { x: s.px[lo] + (s.px[hi] - s.px[lo]) * u, z: s.pz[lo] + (s.pz[hi] - s.pz[lo]) * u };
 };
-/** For signposts: the trails leaving places near a spot, each with the place at its far end. */
+/** The trails leaving places near a spot, each with the place at its far end (and where a signpost stood, 6 m out: the owner had them taken away, 2026-12-05). */
 export function trailEndsNear(x, z, r) {
   const out = [];
   for (const s of trailsNear(x, z, r)) for (const [from, to, dir] of [[s.a, s.b, 1], [s.b, s.a, -1]]) {

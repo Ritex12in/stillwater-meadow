@@ -439,7 +439,16 @@ budgets checked on the owner's machine. The scope is many milestones; each lands
 - **Building sites** (`SITE_KINDS` in `core/shape.js`): one or none to a square of each kind's
   size, each kind by its own rule, on ground levelled for it (`height()`), clear of lakes, shrines
   and the start, and kept clear of plants (`clearingAt`): pagodas (blossom groves), castles (mild
-  hilltops), ruins (plains; sandstone in the desert), stilt huts (swamp), windmills (open rises),
+  hilltops), ruins (plains; sandstone in the desert: `world/ruins.js`, each made for its own site
+  from its number, stone by stone, and fitted to its ground: an arcade of one to three arches,
+  round or pointed; a colonnade in one row or two; a broken wall with windows, a door, a gable or
+  a corner of its room; a round or square tower fallen on one side; a keep, a wall with a tower at
+  one end or both. Each stone its own shade, out of true, a painted face with relief (pits, cracks,
+  lichen), moss on its top; ivy down the walls, grass at their feet, fallen stones in the grass.
+  The stones laid on the ground reach down into it where it falls away, the rubble and grass lie
+  on the slope; walls and columns stay within 7.5 m of the middle, inside the trails' ring at
+  8.5 m. Made as a ruin comes within 420 m, 3 to 60 ms and 1.3k to 5.6k triangles, and let go
+  when it is left behind; `tools/ruin-view.mjs` shows them, 2026-12-05), stilt huts (swamp), windmills (open rises),
   stone circles (hilltops, runes glow at night), summit cairns (with a bench), hot springs (snow
   country, steaming, to sit in), ice castles (snowy heights), crystal grottos (a basin sunk 6 m, in a
   wonder), floating islands (a wonder in the hills: an updraft lifts you onto the main island, its
@@ -459,9 +468,9 @@ budgets checked on the owner's machine. The scope is many milestones; each lands
 - **Skating**: on ice you gather speed and glide on (`characters/player.js`). Ice fishing was there.
 - **Trails** (`trailAt`, `trailEndsNear` in `core/shape.js`; milestone 8): each place (the home lake,
   the shrines, the buildings) is joined to its nearest neighbour within 1.4 km by a worn path that
-  wanders a little and keeps off lakes; bare earth on the ground, no trees or grass on it; a
-  signpost where a trail leaves a place names the place at its other end and how far
-  (`world/signposts.js`). Islands in big lakes were left out (the boat only tours the home lake).
+  wanders a little and keeps off lakes; bare earth on the ground, no trees or grass on it. (The
+  signposts that stood where a trail leaves a place, `world/signposts.js`, were taken away at the
+  owner's word, 2026-12-05.) Islands in big lakes were left out (the boat only tours the home lake).
 - **Verdant plains** (`plainsAt`): broad, mild country, neither wet nor dry, out of the hills; the
   land there lies flatter and the woods thin to lone trees. About 7% of world 1's land.
 - **Windy cliffs** (`cliffsAt`): in mild foothills the hills rise higher and step into plateaus about

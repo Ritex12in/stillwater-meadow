@@ -797,6 +797,9 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
       // (the mortar bed behind it: one slab along each stretch of a face's course, set back so the joints show it)
       const key = `${st.run}|${st.c}|${st.n1 > 0 ? 1 : 0}`; if (!beds.has(key)) beds.set(key, []); beds.get(key).push([st.a, st.b, st.n0, st.n1]);
     }
+    if (sandy && age > 0 && y0 > -ch && y0 < 0.5) { // (in the desert the wind cuts the stone back just above the sand)
+      const cut = 0.03 + 0.07 * age, hw = runOf[st.run].t / 2; if (st.n1 > hw - 0.05) n1 -= cut; if (st.n0 < -hw + 0.05) n0 += cut;
+    }
     lay(st.run, st.a, st.b, n0, n1, y, h, moss, look);
     tops[i] = y + h; drawn++;
   });
@@ -849,7 +852,7 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
   // growth (step 4; drawn after all the above, so what stands, what fell and what blocks the way are as they were): turf
   // on the broken tops, ivy climbing from the ground (more on the shady faces), now and then a sapling on an old wall's
   // top, grass inside and among the heaps. None on a building as it stood, and none in the desert (step 5).
-  const green = { sods: 0, leaves: 0, tufts: 0, sapling: 0 }, few = low ? 0.5 : 1, caps = [];
+  const green = { sods: 0, leaves: 0, tufts: 0, sapling: 0, drifts: 0 }, few = low ? 0.5 : 1, caps = [];
   if (!sandy && age > 0.12) {
     M.tag = 'turf';
     const share = Math.min(1, (age - 0.1) * 1.8);
@@ -918,6 +921,35 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
     M.tag = 'grass';
     for (let q = 0, n = Math.round((8 + 40 * age) * few); q < n; q++) { const a = M.R() * TAU, d = Math.sqrt(M.R()) * (REACH - 0.4), x = Math.cos(a) * d, z = Math.sin(a) * d; if (inWall(x, z)) continue; M.tuft(x, 0, z, M.r(0.2, 0.45), 7); green.tufts++; }
     for (const [x, z] of heap) if (M.R() < 0.35 * age * few) { M.tuft(x + M.r(-0.3, 0.3), 0, z + M.r(-0.3, 0.3), M.r(0.2, 0.4), 7); green.tufts++; }
+  }
+  // sand: drifts banked against the walls, deepest on the faces the wind comes at (from the west), where wall stands
+  if (sandy && age > 0.1) {
+    M.tag = 'drift';
+    const wind = [-Math.cos(turn), -Math.sin(turn)], sand = M.base.map((v, i) => v * [1.02, 1.02, 0.98][i] + 0.04);
+    for (const r of plan.runs) for (const side of [1, -1]) {
+      const g = geo[r.id], t = r.t, [ax, az] = g.pos(r.len / 2, 0), [bx, bz] = g.pos(r.len / 2, side), deep = age * (0.25 + 0.75 * Math.max(0, (bx - ax) * wind[0] + (bz - az) * wind[1])) * M.r(0.5, 1.1);
+      if (deep < 0.1) continue;
+      const n = Math.max(2, Math.ceil(r.len / 0.4)), ph = M.R() * 6;
+      let hs = Array.from({ length: n + 1 }, (_, i) => { const u = (i / n) * r.len, [x, z] = g.pos(u, side * (t / 2 + 0.1)), gy = M.ground(x, z); return faceAt(r.id, side, u, gy + 0.15) && faceAt(r.id, side, u, gy + deep * 0.8) ? deep * (0.6 + 0.4 * Math.sin(u * 1.3 + ph)) : 0; });
+      for (let k = 0; k < 2; k++) hs = hs.map((h, i) => (h ? (h + (hs[i - 1] || 0) + (hs[i + 1] || 0)) / 3 : 0)); // (tapering where the wall ends or has a way through)
+      const pt = (i) => {
+        const u = (i / n) * r.len, h = hs[i]; let out = t / 2 + 0.05 + 2.4 * h;
+        const [fx, fz] = g.pos(u, side * (t / 2 + 0.02)); let [ox, oz] = g.pos(u, side * out);
+        while (Math.hypot(ox, oz) > REACH - 0.2 && out > t / 2 + 0.3) { out -= 0.1; [ox, oz] = g.pos(u, side * out); } // (kept inside the trails' ring)
+        return [[fx, M.ground(fx, fz) + h - 0.03, fz], [ox, M.ground(ox, oz) - 0.04, oz]];
+      };
+      for (let i = 0; i < n; i++) {
+        if (hs[i] < 0.03 && hs[i + 1] < 0.03) continue;
+        const [A0, B0] = pt(i), [A1, B1] = pt(i + 1), first = M.gr.p.length / 3, sh = M.r(0.95, 1.05);
+        for (const tri of [[A0, A1, B1], [A0, B1, B0]]) {
+          const e1 = [0, 1, 2].map((k) => tri[1][k] - tri[0][k]), e2 = [0, 1, 2].map((k) => tri[2][k] - tri[0][k]);
+          let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0]; const flip = ny < 0, l = Math.hypot(nx, ny, nz) || 1;
+          if (flip) { nx = -nx; ny = -ny; nz = -nz; }
+          for (const q of flip ? [tri[0], tri[2], tri[1]] : tri) { M.gr.p.push(...q); M.gr.n.push(nx / l, ny / l, nz / l); M.gr.c.push(...sand.map((v) => v * sh * (q === A0 || q === A1 ? 0.93 : 1))); }
+        }
+        M.tuftAt.push([B0[0], B0[1], B0[2], first, M.gr.p.length / 3, 'drift']); green.drifts++;
+      }
+    }
   }
   const T3 = performance.now(), out = M.build(REACH + 1, plan.type);
   out.green = green; green.stained = stones.filter((s, i) => keep[i] && wear.wear(i).wet && wear.wear(i).wet[0] > 0.2).length; green.lichen = stones.filter((s, i) => keep[i] && wear.wear(i).lichen).length;

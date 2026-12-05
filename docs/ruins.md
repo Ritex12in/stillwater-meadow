@@ -304,6 +304,63 @@ trail ring stays at 8.5 m, so the paths don't move.
      - Up close, turf is a flat-topped sod with grass on it.
      - Ivy leaves are simple diamonds.
 5. The other types, and the desert versions.
+   **Done, 2026-12-05** (still not in the world).
+   - Seven more types in `world/ruinplan.js`, nine in all. `planFor(variant, sandy)` with no type
+     picks from the biome's list: plains `PLAINS_TYPES` (tower house, chapel, farmhouse, curtain
+     wall, gatehouse, aqueduct, temple), desert `DESERT_TYPES` (temple, gateway, courtyard).
+     - **Farmhouse:** a long low house with gable chimney stacks. Maybe a byre at one end, an
+       outshut behind, a loft door, a second stack.
+     - **Curtain wall:** a stretch of wall with a wall walk and parapet. Maybe round towers at its
+       ends, a square corner tower, a gate.
+     - **Gatehouse:** an arched passage through a block. Maybe drum towers either side, guard rooms,
+       stubs of curtain wall.
+     - **Aqueduct:** a row of piers and arches, a channel on top. Maybe a second tier, cutwaters, a
+       parapet.
+     - **Temple:** a stepped base with a ring of square piers under a lintel band. Maybe a walled
+       cella inside, pediments at the ends.
+     - **Gateway (desert):** two tall tapered pylons either side of a lower portal. Maybe rooms in
+       the passage, flanking walls.
+     - **Courtyard house (desert):** rooms round a yard. Maybe a portico of piers, a well.
+   - New laying rules, all opt-in so the first two types are unchanged:
+     - a chimney stack stands on a gable (`stack` on a run); decay keeps it taller than the wall;
+     - a round tower closes on itself (`end: 'wrap'`); no opening may straddle the closing joint, so
+       the joint sits where a wall meets the tower;
+     - a run can lay its quoins after its openings (`quoinsLast`), so a temple's lintels are not cut
+       short by its corner stones.
+   - **Desert:** sandstone, no turf, moss or ivy.
+     - Sand drifts against the walls, deepest on the side the wind comes from (west), only where
+       there is wall, tapering where the wall ends or has a way through. They stay inside the ring
+       and are checked for air like the grass. No grass grows in the desert.
+     - The lowest courses are undercut (scoured back 0.03 to 0.1 m, more with age).
+   - The test "buildings and their ruins" is now three tests, one per group of types (each well
+     inside the 90 s limit: about 61, 63 and 47 s): tower house and chapel; farmhouse, curtain wall,
+     gatehouse and aqueduct; temple, gateway and courtyard.
+     - Each type in its own stone: the desert's sandy, the temple both.
+     - 100 of each type: nothing unheld as built (either rule) or as fallen; inside 7.5 m; every
+       expected part made; over 70 of 100 look different (over 55 for the temple and gateway, which
+       have fewer parts to vary). Arch checks for the types that have arches.
+     - 24 drawn on real sites per group: nothing on air, nothing green as built or in the desert.
+     - Every way in at the ground, doors and arches alike, has 0.75 m clear between blocks.
+     - The desert group has sand drifts on its aged ruins.
+   - Numbers (100 of each type):
+
+     | | looks | most stones left | fewest |
+     |---|---|---|---|
+     | tower house | 83 | 79% | 14% |
+     | chapel | 93 | 74% | 16% |
+     | farmhouse | 83 | 84% | 17% |
+     | curtain wall | 76 | 90% | 9% |
+     | gatehouse | 85 | 79% | 14% |
+     | aqueduct | 85 | 78% | 9% |
+     | temple | 63 | 64% | 14% |
+     | gateway | 64 | 72% | 7% |
+     | courtyard | 82 | 76% | 11% |
+
+   - Cost, one of each, checks on: 20k to 69k triangles. A big gatehouse took about 400 ms and a
+     curtain wall about 210 ms; the rest under 130 ms. Step 6 spreads it over frames.
+   - Checked: tower house 46 at age 0.45 is the same ruin as before (kept 1189, fell 662, robbed 52,
+     heaped 181, drawn 1039, blocks 61).
+   - Not done here: narrow stacks are still uncapped (a gateway's pylon corner can stand alone).
 6. Built a part per frame, the Low tier and the far outline; measured on the owner's machine.
 7. Hilltop placement.
 

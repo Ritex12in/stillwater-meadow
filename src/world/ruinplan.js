@@ -190,20 +190,241 @@ function chapel(R, S, k) {
   return { runs, parts: [parts.east !== 'none' && parts.east, parts.porch && 'porch', parts.bell && 'bell gable', S.buttress && 'buttresses'].filter(Boolean) };
 }
 
-const TYPES = { towerhouse: towerHouse, chapel };
+/** Openings set by hand along a run, each checked to stand under its top (those that cannot are left out). */
+const push = (r, list) => { for (const o of list) if (fit(r, o)) r.openings.push(o); };
+/** A gable end carried up over its middle as a chimney stack, a little above the apex (the last of a house to stand). */
+function stackOn(r, ch) {
+  const G = r.gable, apex = G.body + (G.half * Math.tan(G.slope)) / ch, top0 = r.top, w = 0.6;
+  r.top = (u) => (Math.abs(u - G.mid) < w ? Math.max(top0(u), Math.ceil(apex) + Math.round(0.9 / ch)) : top0(u));
+  r.stack = { u: G.mid, w: 2 * w };
+}
+/** A run split in two about a gap from u = a to b (a way through a low wall, a flight of steps), its new ends free. */
+function gapIn(r, a, b, idA, idB) {
+  const dx = (r.x1 - r.x0) / r.len, dz = (r.z1 - r.z0) / r.len;
+  return [line(idA, r.x0, r.z0, r.x0 + dx * a, r.z0 + dz * a, r.t, r.courses, r.parity, [r.ends[0], 'butt']), line(idB, r.x0 + dx * b, r.z0 + dz * b, r.x1, r.z1, r.t, r.courses, r.parity, ['butt', r.ends[1]])];
+}
 
-/** The plan for the building of a site's number, of a type (any, if not given). */
+/** A farmhouse: one long low range under a pitched roof, gabled at both ends, a chimney stack on a gable (the last of
+ * it to stand); maybe a byre on one end, an outshut along the back, a loft lit from the gables, a stack at each end. */
+function farmhouse(R, S, k) {
+  const ch = S.courseH, t = S.heavy ? 0.8 + R() * 0.15 : 0.66 + R() * 0.1, slope = 0.75 + R() * 0.2;
+  const parts = { byre: R() < 0.45, outshut: R() < 0.4, loft: R() < 0.4, 'two stacks': R() < 0.3 };
+  const body = Math.round((parts.loft ? 3.5 : 2.6 + R() * 0.4) / ch);
+  const L = (7.4 + R() * 1.8) * k, D = (4.6 + R() * 0.8) * k, byreL = parts.byre ? (3.6 + R() * 1.0) * k : 0, xa = -(L + byreL) / 2, xb = xa + L;
+  const runs = rect(xa, -D / 2, xb, D / 2, t, body, 0), [south, east, north, west] = runs, ids = { n: 10 };
+  for (const r of [east, west]) gable(r, body, slope, ch);
+  stackOn(west, ch); if (parts['two stacks']) stackOn(east, ch);
+  place(R, south, 1.0 + R() * 0.15, 0, Math.round(2.0 / ch), 'flat', 'door', {}, 0.3 + R() * 0.4);
+  for (let i = 0; i < 2; i++) place(R, south, 0.75 + R() * 0.2, Math.round(0.9 / ch), Math.round(1.1 / ch), 'flat', 'window');
+  if (R() < 0.7) place(R, north, 0.6, Math.round(1.0 / ch), Math.round(0.9 / ch), 'flat', 'window');
+  if (parts.loft) for (const r of [east, west]) place(R, r, 0.55, body, Math.round(0.9 / ch), 'flat', 'window', {}, 0.5);
+  if (parts.byre) { // (a byre on the east end, lower, its far end gabled: a wide door, slits for air)
+    const x0 = xb + t / 2, x1 = x0 + byreL - t / 2, d = D * (0.85 + R() * 0.1), bc = Math.round(2.4 / ch), bt = t * 0.9;
+    const bs = line(ids.n++, x0, -d / 2, x1, -d / 2, bt, bc, 0, ['butt', 'bond']), be = line(ids.n++, x1, -d / 2, x1, d / 2, bt, bc, 1, ['bond', 'bond']), bn = line(ids.n++, x1, d / 2, x0, d / 2, bt, bc, 0, ['bond', 'butt']);
+    gable(be, bc, slope, ch);
+    place(R, bs, 1.1, 0, Math.round(1.8 / ch), 'flat', 'door', {}, 0.5);
+    for (const r of [bn, be]) place(R, r, 0.25, Math.round(1.0 / ch), Math.round(0.8 / ch), 'flat', 'slit');
+    runs.push(bs, be, bn);
+  }
+  if (parts.outshut) { // (a lean-to along the back, its walls low and flat-topped, butting against the house)
+    const w = Math.min(3.6, L * 0.5), x0 = xa + t + R() * (L - w - 2 * t), z0 = D / 2 + t / 2, d = 2.0 * k, oc = Math.round(2.0 / ch), ot = 0.6;
+    const ow = line(ids.n++, x0, z0, x0, z0 + d, ot, oc, 0, ['butt', 'bond']), on = line(ids.n++, x0, z0 + d, x0 + w, z0 + d, ot, oc, 1, ['bond', 'bond']), oe = line(ids.n++, x0 + w, z0 + d, x0 + w, z0, ot, oc, 0, ['bond', 'butt']);
+    // (its outer face away from the house: the runs go round it the other way)
+    for (const r of [ow, on, oe]) { [r.x0, r.z0, r.x1, r.z1] = [r.x1, r.z1, r.x0, r.z0]; r.ends = [r.ends[1], r.ends[0]]; }
+    place(R, on, 0.5, Math.round(0.9 / ch), Math.round(0.8 / ch), 'flat', 'window', {}, 0.5);
+    runs.push(ow, on, oe);
+  }
+  if (S.band === 0) S.band = -1;
+  return { runs, parts: Object.keys(parts).filter((p) => parts[p]) };
+}
+
+/** A stretch of curtain wall with its towers: a thick wall with a wall-walk and battlements between two towers, round
+ * or square; or a corner tower with the wall running off both ways and broken off; maybe a gate through the wall. */
+function curtain(R, S, k) {
+  const ch = S.courseH, t = (1.6 + R() * 0.4) * Math.max(0.8, k), wc = Math.round((4.8 + R() * 1.4) / ch), round = R() < 0.5, corner = R() < 0.4, gate = R() < 0.5;
+  const tt = 1.1 + R() * 0.2, tr = (round ? 2.0 + R() * 0.3 : 1.9 + R() * 0.3) * k, tc = wc + Math.round((2.0 + R() * 0.8) / ch);
+  const parapet = { courses: 2, t: 0.55, merlon: 0.9 + R() * 0.3, crenel: 0.55 + R() * 0.15 }, runs = [], ids = { n: 30 };
+  const outer = round ? tr + tt / 2 : tr + tt / 2, endIn = round ? Math.sqrt(outer * outer - (t / 2) ** 2) - 0.02 : outer; // (where the wall meets a tower: its face)
+  // (a tower at (cx, cz), its door toward the inside (`door`: which way, or none), slits looking out)
+  const tower = (cx, cz, id, door, seam) => {
+    if (round) { // (its ring closed where a wall meets it, so no opening lies across the join)
+      const a0 = seam, tw = arc(id, cx, cz, tr, a0, a0 + 2 * Math.PI, tt, tc, ['wrap', 'wrap']), at = (th) => (((th - a0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) * tr;
+      tw.parapet = { ...parapet, t: 0.5 }; const ud = at(door);
+      push(tw, [{ u0: ud - 0.5, u1: ud + 0.5, c0: 0, c1: Math.round(2.1 / ch), head: S.arch, kind: 'door' }, ...[-0.6, 0, 0.6].map((d) => { const u = at(-Math.PI / 2 + d * 1.6); return { u0: u - 0.14, u1: u + 0.14, c0: Math.round(2.6 / ch), c1: Math.round(3.6 / ch), head: 'flat', kind: 'slit' }; })]);
+      runs.push(tw);
+    } else {
+      const sq = rect(cx - tr, cz - tr, cx + tr, cz + tr, tt, tc, id), [s, , n] = sq;
+      for (const r of sq) r.parapet = { ...parapet, t: 0.5 };
+      if (!corner) place(R, n, 1.0, 0, Math.round(2.1 / ch), S.arch, 'door', {}, 0.5); // (a corner tower's inner faces have the walls against them: it was entered from the wall-walk)
+      place(R, s, 0.28, Math.round(2.6 / ch), Math.round(1.0 / ch), 'flat', 'slit', {}, 0.5);
+      runs.push(...sq);
+    }
+  };
+  let walls;
+  if (!corner) { // (two towers and the wall between, its outer face south)
+    const half = (5.2 + R() * 0.6) * k;
+    tower(-half, 0, 0, Math.PI / 2, 0); tower(half, 0, 10, Math.PI / 2, Math.PI);
+    walls = [line(ids.n++, -half + endIn, 0, half - endIn, 0, t, wc, 0, ['butt', 'butt'])];
+  } else { // (a corner tower, the wall running east and north from it, broken off)
+    const c = -2.6 * k, arm = (7.6 + R() * 0.8) * k;
+    tower(c, c, 0, Math.PI / 4, 0);
+    walls = [line(ids.n++, c + endIn, c, c + arm, c, t, wc, 0, ['butt', 'butt']), line(ids.n++, c, c + arm, c, c + endIn, t, wc, 0, ['butt', 'butt'])];
+  }
+  for (const w of walls) { w.parapet = parapet; runs.push(w); }
+  if (gate) place(R, walls[0], 2.4 + R() * 0.4, 0, Math.round(2.4 / ch), 'round', 'door', { hood: S.framed }, 0.5);
+  if (S.band === 0) S.band = -1;
+  return { runs, parts: [round && 'round towers', corner && 'corner', gate && walls[0].openings.length && 'gate'].filter(Boolean) };
+}
+
+/** A gatehouse: a strong block with an arched passage through it, guard rooms either side of the passage, windows over
+ * the gate, battlements; maybe two drum towers flanking the gate, stubs of the curtain wall leaving its sides. */
+function gatehouse(R, S, k) {
+  const ch = S.courseH, t = 1.3 + R() * 0.25, body = Math.round((5.6 + R() * 1.6) / ch), W = (7.6 + R() * 1.2) * k, D = (5.8 + R() * 1.0) * k, gw = 2.4 + R() * 0.4;
+  const parts = { 'drum towers': R() < 0.55, 'guard rooms': R() < 0.7, 'curtain stubs': R() < 0.45 };
+  const runs = rect(-W / 2, -D / 2, W / 2, D / 2, t, body, 0), [south, east, north, west] = runs, ids = { n: 10 };
+  const parapet = { courses: 2, t: 0.55, merlon: 0.85 + R() * 0.3, crenel: 0.5 + R() * 0.15 };
+  for (const r of runs) r.parapet = parapet;
+  const gc = Math.round(2.6 / ch), gate = (r) => push(r, [{ u0: W / 2 - gw / 2, u1: W / 2 + gw / 2, c0: 0, c1: gc, head: 'round', kind: 'door', hood: S.framed && r === south }]);
+  gate(south); gate(north);
+  const over = headTop(south.openings[0] || { c1: gc, head: 'round', u0: 0, u1: gw }) + 1;
+  for (const r of [south, north]) for (const f of [0.15, 0.85]) place(R, r, 0.7, over, Math.round(1.2 / ch), 'flat', 'window', { mullion: false }, f);
+  for (const r of [east, west]) place(R, r, 0.28, Math.round(1.6 / ch), Math.round(1.0 / ch), 'flat', 'slit', {}, 0.5);
+  if (parts['guard rooms']) for (const s of [-1, 1]) { // (the passage's side walls, a door from it into each room)
+    const x = s * (gw / 2 + 0.45), pw = line(ids.n++, x, -D / 2 + t / 2, x, D / 2 - t / 2, 0.8, Math.round(3.4 / ch), 0, ['butt', 'butt']);
+    if (s < 0) { [pw.x0, pw.z0, pw.x1, pw.z1] = [pw.x1, pw.z1, pw.x0, pw.z0]; } // (its outer face into the room)
+    place(R, pw, 0.9, 0, Math.round(2.0 / ch), 'flat', 'door', {}, 0.5);
+    runs.push(pw);
+  }
+  if (parts['drum towers']) for (const s of [-1, 1]) { // (half-round towers against the front, either side of the gate)
+    const rd = 1.5 + R() * 0.2, cx = s * (gw / 2 + 0.75 + rd), cz = -D / 2 - t / 2, dr = arc(ids.n++, cx, cz, rd, Math.PI, 2 * Math.PI, 1.0, body + Math.round(1.2 / ch), ['butt', 'butt']);
+    dr.parapet = { ...parapet, t: 0.45 };
+    push(dr, [0.3, 0.7].map((f) => ({ u0: dr.len * f - 0.14, u1: dr.len * f + 0.14, c0: Math.round(1.8 / ch), c1: Math.round(2.8 / ch), head: 'flat', kind: 'slit' })));
+    runs.push(dr);
+  }
+  if (parts['curtain stubs']) for (const s of [-1, 1]) {
+    const x0 = s * (W / 2 + t / 2), st = line(ids.n++, x0, 0.4, x0 + s * 2.2 * k, 0.4, 1.4, body - Math.round(1.4 / ch), 0, ['butt', 'butt']);
+    if (s < 0) { [st.x0, st.z0, st.x1, st.z1] = [st.x1, st.z1, st.x0, st.z0]; st.ends = ['butt', 'butt']; } // (its outer face south)
+    st.parapet = parapet; runs.push(st);
+  }
+  if (S.band === 0) S.band = gc - 1;
+  return { runs, parts: Object.keys(parts).filter((p) => parts[p]) };
+}
+
+/** An aqueduct: a row of tall round arches on piers carrying a water channel, one tier or two, a plain parapet along
+ * its top; maybe cutwaters against the piers. Its ends broken off. */
+function aqueduct(R, S, k) {
+  const ch = S.courseH, t = 1.5 + R() * 0.3, n = R() < 0.5 ? 3 : 4, L = (13.4 + R() * 1.0) * k, pier = (n === 3 ? 1.3 : 1.05) * (0.95 + R() * 0.15) * k, span = (L - (n + 1) * pier) / n;
+  const parts = { 'two tiers': R() < 0.45, cutwaters: R() < 0.45, parapet: R() < 0.6 };
+  const c1 = Math.round((2.4 + R() * 1.0) / ch), proto = { u0: 0, u1: span, c0: 0, c1, head: 'round', kind: 'arch' }, top1 = headTop(proto) + 1;
+  let courses = top1 + 1;
+  const tier2 = parts['two tiers'] ? { w: span * 0.55, c0: top1 + 1, c1: top1 + 1 + Math.round(1.0 / ch) } : null;
+  if (tier2) courses = headTop({ u0: 0, u1: tier2.w, c1: tier2.c1, head: 'round' }) + 2;
+  const run = line(0, -L / 2, 0, L / 2, 0, t, courses, 0, ['butt', 'butt']);
+  for (let i = 0; i < n; i++) {
+    const u0 = pier + i * (span + pier);
+    push(run, [{ u0, u1: u0 + span, c0: 0, c1, head: 'round', kind: 'arch' }]);
+    if (tier2) { const m = u0 + span / 2; push(run, [{ u0: m - tier2.w / 2, u1: m + tier2.w / 2, c0: tier2.c0, c1: tier2.c1, head: 'round', kind: 'window' }]); }
+  }
+  if (parts.cutwaters) for (let i = 1; i < n; i++) run.buttresses.push({ u: i * (span + pier) + pier / 2, w: pier * 0.7, proj: 0.6, c1: c1 - 1, steps: 1 });
+  if (parts.parapet) run.parapet = { courses: 2, t: 0.45, merlon: 0, crenel: 0 };
+  if (S.band === 0) S.band = top1;
+  return { runs: [run], parts: Object.keys(parts).filter((p) => parts[p]) };
+}
+
+/** A temple: a colonnade of square piers round a stepped platform, a lintel over each bay and a course or two over all;
+ * a way in up the middle of the front; maybe a walled room (the cella) inside, low pediments over the ends (not in the
+ * desert, where the top is flat and the piers heavier). */
+function temple(R, S, k, sandy) {
+  const ch = S.courseH, P = 2 + Math.floor(R() * 2), p = (sandy ? 0.9 + R() * 0.25 : 0.72 + R() * 0.12) * Math.max(0.85, k), gap = (sandy ? 1.3 + R() * 0.25 : 1.35 + R() * 0.35) * k, bay = gap + p;
+  const nf = 3, ns = 4 + (R() < 0.4 ? 1 : 0), cp = p / 2 + 0.62, W = nf * gap + (nf - 1) * p + 2 * cp, D = ns * gap + (ns - 1) * p + 2 * cp, colC = Math.round((sandy ? 2.6 + R() * 0.8 : 2.8 + R() * 1.0) / ch), body = P + colC + 2;
+  const parts = { cella: R() < 0.6, pediments: !sandy && R() < 0.7 };
+  // (cp: the corner piers stouter, wider than their quoins)
+  const runs = rect(-W / 2, -D / 2, W / 2, D / 2, p, body, 0), [south, east, north, west] = runs, ids = { n: 10 };
+  for (const r of runs) { // (a bay between each two piers; the front's middle one open to the ground, the way in)
+    r.quoinsLast = true; const bays = r === south || r === north ? nf : ns;
+    push(r, Array.from({ length: bays }, (_, i) => { const u0 = cp + i * bay, door = r === south && i === (bays - 1) / 2; return { u0, u1: u0 + gap, c0: door ? 0 : P, c1: P + colC, head: 'flat', kind: door ? 'door' : 'window' }; }));
+  }
+  if (parts.pediments) for (const r of [south, north]) { gable(r, body, 0.3 + R() * 0.12, ch); }
+  // the steps: rings round the platform, each a course lower, open before the way in
+  const sw = 0.45 * k;
+  for (let s = 1; s < P; s++) {
+    const off = p / 2 + (s - 0.5) * sw, ring = rect(-W / 2 - off, -D / 2 - off, W / 2 + off, D / 2 + off, sw, P - s, 100 + s * 10), front = ring[0], mid = front.len / 2;
+    runs.push(...gapIn(front, mid - gap / 2, mid + gap / 2, 100 + s * 10 + 4, 100 + s * 10 + 5), ...ring.slice(1));
+  }
+  if (parts.cella && W - 2 * (cp + gap) > 2.4) { // (the room inside, a bay in from the colonnade, its door facing the way in)
+    const cx = W / 2 - cp - gap + p / 2, cz = D / 2 - cp - gap + p / 2, cl = rect(-cx, -cz, cx, cz, 0.7, P + colC - 1, 40);
+    place(R, cl[0], 1.3, 0, Math.round(2.4 / ch), sandy ? 'flat' : S.arch, 'door', {}, 0.5);
+    runs.push(...cl);
+  } else parts.cella = false;
+  S.band = P + colC + 1; // (the cornice: a course of dressed stone over the lintels)
+  return { runs, parts: Object.keys(parts).filter((p) => parts[p]) };
+}
+
+/** A desert gateway: a great block, its two ends risen as towers (pylons) and lower over the gate between, a passage
+ * through it; maybe rooms off the passage, walls running off its sides. */
+function gateway(R, S, k) {
+  const ch = S.courseH, t = 1.4 + R() * 0.3, W = (9.0 + R() * 1.6) * k, D = (4.6 + R() * 1.0) * k, gw = 1.8 + R() * 0.3;
+  const high = Math.round((6.4 + R() * 1.8) / ch), low = Math.round((4.2 + R() * 0.8) / ch), parts = { 'passage rooms': R() < 0.5, 'flanking walls': R() < 0.5 };
+  const runs = rect(-W / 2, -D / 2, W / 2, D / 2, t, high, 0), [south, east, north, west] = runs, ids = { n: 10 };
+  for (const r of [south, north]) { const m = r.len / 2, w = gw / 2 + 1.0; r.top = (u) => (Math.abs(u - m) < w ? low : high); } // (the pylons either side, the portal lower between)
+  for (const r of [south, north]) push(r, [{ u0: W / 2 - gw / 2, u1: W / 2 + gw / 2, c0: 0, c1: Math.round(3.0 / ch), head: 'flat', kind: 'door' }]);
+  for (const r of [east, west]) place(R, r, 0.3, Math.round(2.2 / ch), Math.round(1.0 / ch), 'flat', 'slit', {}, 0.5);
+  if (parts['passage rooms']) for (const s of [-1, 1]) {
+    const x = s * (gw / 2 + 0.4), pw = line(ids.n++, x, -D / 2 + t / 2, x, D / 2 - t / 2, 0.7, Math.round(3.4 / ch), 0, ['butt', 'butt']);
+    if (s < 0) { [pw.x0, pw.z0, pw.x1, pw.z1] = [pw.x1, pw.z1, pw.x0, pw.z0]; }
+    place(R, pw, 0.9, 0, Math.round(2.0 / ch), 'flat', 'door', {}, 0.5);
+    runs.push(pw);
+  }
+  if (parts['flanking walls']) for (const s of [-1, 1]) {
+    const x0 = s * (W / 2 + t / 2), fw = line(ids.n++, x0, 0, x0 + s * 1.8 * k, 0, 1.0, Math.round(3.4 / ch), 0, ['butt', 'butt']);
+    if (s < 0) { [fw.x0, fw.z0, fw.x1, fw.z1] = [fw.x1, fw.z1, fw.x0, fw.z0]; }
+    runs.push(fw);
+  }
+  S.band = low - 1; // (a cornice of dressed stone at the portal's top)
+  return { runs, parts: Object.keys(parts).filter((p) => parts[p]) };
+}
+
+/** A walled courtyard in the desert: a high enclosure wall with an arched gate; maybe a range of rooms along the back, a
+ * portico of piers down one side, a well in the yard. */
+function courtyard(R, S, k) {
+  const ch = S.courseH, t = 0.8 + R() * 0.2, W = (10 + R() * 1.4) * k, D = (8.6 + R() * 1.2) * k, hc = Math.round((3.0 + R() * 0.8) / ch);
+  const parts = { rooms: R() < 0.6, portico: R() < 0.5, well: R() < 0.45 };
+  const runs = rect(-W / 2, -D / 2, W / 2, D / 2, t, hc, 0), [south, east, north, west] = runs, ids = { n: 10 };
+  place(R, south, 1.9 + R() * 0.3, 0, Math.round(2.3 / ch), S.arch, 'door', {}, 0.5);
+  const back = parts.rooms ? D / 2 - (3.0 + R() * 0.4) * k : D / 2 - t / 2;
+  if (parts.rooms) { // (a wall across the back, doors in it, cross walls dividing the rooms behind)
+    const pw = line(ids.n++, -W / 2 + t / 2, back, W / 2 - t / 2, back, 0.65, hc, 0, ['butt', 'butt']);
+    for (const f of [0.22, 0.78]) place(R, pw, 0.9, 0, Math.round(2.0 / ch), 'flat', 'door', {}, f);
+    runs.push(pw);
+    for (const f of [0.5]) { const x = -W / 2 + W * f, cw = line(ids.n++, x, back + 0.325, x, D / 2 - t / 2, 0.6, hc, 0, ['butt', 'butt']); runs.push(cw); }
+  }
+  if (parts.portico) { // (piers down the east side, a lintel over each bay)
+    const x = W / 2 - t / 2 - 2.4 * k, z0 = -D / 2 + t / 2, z1 = parts.rooms ? back - 0.325 : D / 2 - t / 2, pc = Math.round(2.6 / ch) + 2;
+    const pp = 0.8, po = line(ids.n++, x, z1, x, z0, 0.6, pc, 0, ['butt', 'butt']), bays = Math.max(2, Math.round((po.len - pp) / 2.4)), bay = (po.len - pp) / bays; // (piers broad enough for two lintels' ends)
+    push(po, Array.from({ length: bays }, (_, i) => ({ u0: pp + i * bay, u1: (i + 1) * bay, c0: 0, c1: pc - 2, head: 'flat', kind: 'door' })));
+    runs.push(po);
+  }
+  if (parts.well) runs.push(arc(ids.n++, -W * 0.15, -D * 0.12, 0.55, 0, 2 * Math.PI, 0.35, 2, ['wrap', 'wrap']));
+  if (S.band === 0) S.band = -1;
+  return { runs, parts: Object.keys(parts).filter((p) => parts[p]) };
+}
+
+const TYPES = { towerhouse: towerHouse, chapel, farmhouse, curtain, gatehouse, aqueduct, temple, gateway, courtyard };
+/** Which types stand where: the plains' and the desert's. */
+export const PLAINS_TYPES = ['towerhouse', 'chapel', 'farmhouse', 'curtain', 'gatehouse', 'aqueduct', 'temple'], DESERT_TYPES = ['temple', 'gateway', 'courtyard'];
+
+/** The plan for the building of a site's number, of a type (any of its country's, if not given). */
 export function planFor(variant, sandy = false, type = null) {
   const seed = (Math.imul(variant + 7, 0x9E3779B1) ^ (sandy ? 0x51ab : 0x2c1)) >>> 0;
   let R = mulberry32(seed);
-  const style = styleFor(R);
-  type = type || Object.keys(TYPES)[Math.floor(R() * Object.keys(TYPES).length)];
+  const style = styleFor(R), list = sandy ? DESERT_TYPES : PLAINS_TYPES;
+  type = type || list[Math.floor(R() * list.length)];
   // (made smaller until it fits within REACH of the middle)
   const s0 = R() * 2 ** 31;
   for (let k = 1; ; k *= 0.93) {
     R = mulberry32(s0 >>> 0);
     CH = style.courseH;
-    const S = { ...style }, plan = TYPES[type](R, S, k), reach = reachOf(plan.runs);
+    const S = { ...style }, plan = TYPES[type](R, S, k, sandy), reach = reachOf(plan.runs);
     if (reach <= REACH || k < 0.6) return { type, style: S, sandy, seed: Math.floor(R() * 2 ** 31), ...plan, reach };
   }
 }

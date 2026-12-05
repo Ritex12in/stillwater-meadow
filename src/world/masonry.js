@@ -74,7 +74,8 @@ export function layMasonry(plan) {
         for (const [u, w] of parts) if (w - u > 0.05) fixed.push({ a: u, b: w, kind, ...extra });
       };
       // (quoins at the corners; none in a gable above the eaves, where the wall's edge is its slope, stepped)
-      if (owns && !gab) { const q = (para ? P.t : t) + rnd(0.3, 0.6); if (run.ends[0] === 'bond') put(start, start + q, 'quoin'); if (run.ends[1] === 'bond') put(end - q, end, 'quoin'); }
+      const quoins = () => { if (owns && !gab) { const q = (para ? P.t : t) + rnd(0.3, 0.6); if (run.ends[0] === 'bond') put(start, start + q, 'quoin'); if (run.ends[1] === 'bond') put(end - q, end, 'quoin'); } };
+      if (!run.quoinsLast) quoins(); // (a colonnade's corner piers: its lintels and jambs set first, the quoins cut to them)
       if (!para) for (const o of run.openings) {
         const mid = (o.u0 + o.u1) / 2, r = (o.u1 - o.u0) / 2;
         if (c >= o.c0 && c < o.c1) {
@@ -86,6 +87,7 @@ export function layMasonry(plan) {
         // (a hood mould stands proud over the face stones' outer edge, so no slot is cut for it through the wall)
         if (o.head !== 'flat' && c >= o.c1) { const h = archHalf(o.head, r, RING, (c + 1) * ch - o.c1 * ch); if (h > 0) open.push([mid - h, mid + h]); }
       }
+      if (run.quoinsLast) quoins();
       const kept = [];
       for (const f of fixed) {
         // (cut to where the wall stands this high, under a gable's slope; one that meets an opening: a quoin is cut back

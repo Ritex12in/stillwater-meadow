@@ -16,7 +16,7 @@ import { clamp, damp, rnd, mulberry32, hash } from '../core/math.js';
 import { query } from '../core/env.js';
 import { glowTex, neonU } from '../core/materials.js';
 import { hooks, seasonState as st, world } from '../core/state.js';
-import { coldAt, coldBase, northness, ASPECT, HOME, lakeChill, height, groveAt, biomesAt, yearAt, yearOf, latitudeAt, beltOf, wetSeasonAt, moistAt, snowCold, snowOf, dryOf, lushOf } from '../core/shape.js';
+import { coldAt, coldBase, northness, ASPECT, HOME, lakeChill, height, groveAt, biomesAt, yearAt, yearOf, latitudeAt, beltOf, wetSeasonAt, moistAt, snowCold, snowOf, dryOf, lushOf, cliffsAt } from '../core/shape.js';
 import { yearPhase, seasonValue, isCooling, phaseName, dayOfPhase, chillNow, snowFrom, iceFrom, flowersOut, leavesAt, SEASON_PHASE, ICE_LAG, seasonU, yearHereU, seasonHere, phaseHere } from '../core/year.js';
 import { bindKey } from '../systems/actions.js';
 import { store, saveSoon } from '../systems/save.js';
@@ -125,17 +125,31 @@ function readHere(x, z) {
   st.groveHere = groveAt(x, z);
   st.enchantedHere = biomesAt(x, z, h, base).enchanted;
   // the moods of the country here (each 0..1, summing to 1 with the grove's own air): main.js airOfPlace
-  { const wet = moistAt(x, z), b = biomesAt(x, z, h, base, wet), sn = snowOf(snowCold(c, wet)), g = st.groveHere;
-    const m = st.moodHere || (st.moodHere = {});
-    m.desert = b.desert * (1 - g); m.swamp = b.swamp * (1 - g) * (1 - m.desert);
-    m.snow = sn * (1 - g) * (1 - m.desert); m.heath = dryOf(wet) * (1 - b.desert) * (1 - sn) * (1 - g);
-    m.lush = lushOf(wet) * (1 - sn) * (1 - b.swamp) * (1 - g) * (1 - b.enchanted);
-    m.meadow = Math.max(0, 1 - g - m.desert - m.swamp - m.snow - m.heath - m.lush); }
+  st.moodHere = moodsAt(x, z, h, base, c);
   // the northern lights: over cold country (more of them in winter)
   st.auroraHere = Math.min(1, Math.max(0, (base - 0.25) / 0.45) + Math.max(0, now - 0.6) * 0.8);
   // the snowman and the home lake's skating go by the home lake
   st.homeWinter = chillNow(lakeChill(HOME), st.season) > 0.47;
 }
+
+/**
+ * The moods of the country at a spot (docs/beauty-and-discovery.md step 1), each 0..1: the share of each country's air
+ * there, summing with the blossom grove's own air (main.js airOfPlace) to 1. The biomes first (they lie over the climate),
+ * then the climate's countries, then the mild meadow takes what is left. `c` is the spot's chill.
+ */
+export function moodsAt(x, z, h, base, c) {
+  const wet = moistAt(x, z), b = biomesAt(x, z, h, base, wet), sn = snowOf(snowCold(c, wet)), g = groveAt(x, z), m = {};
+  let left = 1 - g;
+  const take = (id, v) => { const k = Math.max(0, Math.min(left, v * left)); m[id] = k; left -= k; };
+  take('volcanic', b.volcanic); take('desert', b.desert); take('swamp', b.swamp); take('enchanted', b.enchanted); take('coast', b.beach);
+  take('snow', sn); take('tundra', Math.max(0, Math.min(1, (c - 0.42) / 0.23)) * (1 - sn)); take('cliffs', cliffsAt(x, z));
+  take('heath', dryOf(wet)); take('lush', lushOf(wet)); take('plains', b.plains);
+  m.meadow = Math.max(0, left);
+  return m;
+}
+
+/** The moods at a spot, from the land alone (for tests and tools). */
+export function moodsAtSpot(x, z) { const h = height(x, z), base = coldBase(x, z); return moodsAt(x, z, h, base, coldAt(x, z, h + ASPECT * northness(x, z, h, base), base)); }
 
 /** The ways the year can be held: 'auto' (it turns on its own) or a season. */
 export const SEASON_MODES = ORDER;

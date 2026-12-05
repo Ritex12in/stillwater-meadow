@@ -91,7 +91,7 @@ import { initDanceMusic } from './features/dancemusic.js';
 import { initFoley } from './features/foley.js';
 import { ferry, boatSeat, BOARD_POINT, boat } from './characters/boat.js';
 import { updateLakeLife, updateLifeLake, lifeLake, lifeStats, lifeOf } from './world/lakelife.js';
-import { seasonNow, holdPhase, settleSeason } from './features/seasons.js';
+import { seasonNow, holdPhase, settleSeason, moodsAtSpot } from './features/seasons.js';
 
 let renderer;
 try {
@@ -277,6 +277,12 @@ const MOODS = {
   snow: { k: 0.85, top: '#4a82d6', horizon: '#cfe3ff', sun: '#fff3de', hemiSky: '#d6e6ff', hemiGround: '#7f8fb0', near: 1.4, far: 1.5, sunI: 1.04 }, // crystal cold
   swamp: { k: 0.85, top: '#7c9a98', horizon: '#a6c2ae', sun: '#e6efc6', hemiSky: '#b6cfbf', hemiGround: '#3c503e', near: 0.32, far: 0.5, sunI: 0.7 }, // green gloom
   lush: { k: 0.8, top: '#6fb0dc', horizon: '#dff0b8', sun: '#ffe8a0', hemiSky: '#def0c6', hemiGround: '#46682e', near: 0.5, far: 0.62, sunI: 1.08 }, // emerald light
+  plains: { k: 0.75, top: '#5a94e0', horizon: '#e2eed2', sun: '#fff4d6', hemiSky: '#e6f0dc', hemiGround: '#7d9a4a', near: 1.2, far: 1.4, sunI: 1.06 }, // wide summer
+  tundra: { k: 0.8, top: '#7f9cc8', horizon: '#dfe6ee', sun: '#fdf2e2', hemiSky: '#e2e8ee', hemiGround: '#8a8a78', near: 1.1, far: 1.3, sunI: 0.95 }, // pale north
+  cliffs: { k: 0.75, top: '#4f8ad8', horizon: '#d6ecf6', sun: '#fffaf0', hemiSky: '#e0eef8', hemiGround: '#7a8a5a', near: 1.2, far: 1.4, sunI: 1.05 }, // sea wind
+  coast: { k: 0.75, top: '#48a0e6', horizon: '#cfeef4', sun: '#fff6e6', hemiSky: '#def2f6', hemiGround: '#c8b88a', near: 1.2, far: 1.4, sunI: 1.06 }, // bright shore
+  volcanic: { k: 0.8, top: '#8a8aa0', horizon: '#e0b08a', sun: '#ffb070', hemiSky: '#e6c4a8', hemiGround: '#5a3a2a', near: 0.6, far: 0.7, sunI: 0.9 }, // ember haze
+  enchanted: { k: 0.85, top: '#7a7ac8', horizon: '#c8b8e8', sun: '#e8d8ff', hemiSky: '#d6ccf0', hemiGround: '#4a3a6a', near: 0.45, far: 0.6, sunI: 0.85 }, // twilight wood
 };
 const moodW = {};
 function airOfPlace() {
@@ -539,6 +545,8 @@ window.__meadow = {
   trailStones: () => trailStonesShown(),
   characters: () => ({ heroShown: hero.root.visible, friendShown: !!(friend && friend.k && friend.k.root.visible) }),
   countries: (x = player.x, z = player.z) => nearestCountries(x, z),
+  /** The moods of the country at a spot (each 0..1; with the grove's air they sum to 1), and the air as it is now (docs/beauty-and-discovery.md step 1). */
+  moods: (x = player.x, z = player.z) => moodsAtSpot(x, z), air: () => ({ horizon: '#' + scene.fog.color.getHexString(), near: scene.fog.near, far: scene.fog.far, weights: Object.assign({}, moodW) }),
   herd: { view: herdView, at: herdAt }, butterflies: butterflyView, grass: grassView, ripples: rippleView,
   wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), picks: growPicks, picksNear, biome: growBiome },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */

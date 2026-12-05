@@ -39,6 +39,63 @@ Sources:
   the owner's Iris Xe, A/B in one page.
 - The game stays playable and the affected tests pass after every step.
 
+## State (kept current in every step's commit)
+
+The owner, 2026-12-06: "time to build, keep building until you finish all, no need to ask me anything, write tests but
+don't run, we will run all test once everything is build from plan. Plan all assets, a detailed one and low version
+also. Take idea from photos". Built on branch `moods`, in this order (non-generation steps first, then one generation
+change, then the hearts, then upland lakes). Tests are written as each step lands and run all together at the end.
+
+| Step | State |
+|---|---|
+| Preparation (asset plan, moods for every country, short turf, high desert) | done |
+| A. Middle layer of plants | planned |
+| Along paths: fences, lanterns | planned |
+| D. Camera | planned |
+| E / 7. Life in every region | planned |
+| 1. Moods (rest: mist banks, motes, grade, rare moods) | planned |
+| 2. Sound | planned |
+| 3. One wind | planned |
+| 4. Haze that is light | planned |
+| C. Ultra tier | planned |
+| 6 + B + 5's rarity. The land given causes, landmarks along paths (one WORLD_GEN raise) | planned |
+| 5. Arriving and finding (the rest) | planned |
+| 8. Hearts | planned |
+| 9. Upland lakes | planned |
+
+## Assets (each with its full form and its Low form)
+
+All made in code (the downloaded art stays as it is). Triangle counts are per copy, rough. "Far" is what stands beyond
+the near reach. The pictures each asset follows are in `e:\Games\_assets\reference\chatgpt-2026-12-06\`.
+
+| Asset | Where | Full | Low | Far | From the pictures |
+|---|---|---|---|---|---|
+| Round bush, in flower or not (kit leaves, today's) | meadow, plains, lush, wood edges, round rocks, along paths | today's kit bush, more of them, ringing rocks and paths | same model, half as many, nearer | none | every meadow picture: bushes at every edge |
+| Fern (kit, today's) | lush woods, shade under any tree, by streams, swamp edges | more, in clumps of 3 to 5 | half, singles | none | storybook meadow, valley |
+| Heather clump | heath | low mound of 7 to 9 lobes, purple-pink tips, ~180 tris | 3 lobes, ~50 | none | (heath: the moorland look) |
+| Berry bush | cold country, taiga, snow edges; snow on top in winter places | dark rounded shrub, 12 to 20 red berries, ~260 tris | shrub, 6 berries, ~70 | none | winter bridge, snowy lookout: red berries in the snow |
+| Dry shrub | desert, tundra, dry heath | twiggy ball of 10 to 14 bent strands, grey-green, ~160 tris | 6 strands, ~60 | none | (desert) |
+| Dry grass tuft in snow | snow, tundra | 6 to 9 straw blades standing out of the snow, ~60 tris | 4 blades, ~24 | none | snowy lookout, winter bridge |
+| Reed clump | swamp, stream banks | 10 to 14 reeds, 3 with heads, ~150 tris | 6 reeds, ~50 | none | (swamp) |
+| Big flower clumps | meadow, plains, lush, grove | today's plant field, heads 1.3 to 1.6 times bigger, thicker drifts | fewer, nearer | ground drift colours (today's) | storybook meadow, valley: big readable heads |
+| Mossy boulder top | damp country, every boulder | moss on the upward faces of boulders (colour, no new triangles) | same | same | storybook meadow |
+| Rail fence | along stretches of trail in meadow, plains, heath, cold country; by bridges | split posts and 2 rails, bevelled, ~70 tris a 3 m length, snow capped where snow lies | posts and rails as boxes, ~24 | none beyond 120 m | valley, storybook, winter bridge, lookout |
+| Lantern post | at footbridges and crossings, forks of trails | wooden post, arm, hanging lantern that glows at dusk, ~150 tris | post and a glowing box, ~40 | glow sprite at night | valley, winter bridge, lookout |
+| Footprints in snow | behind you in snow | soft prints that fade after 40 s | same, fewer | none | winter bridge, lookout |
+| Snow on the trees | trees in snow country | white on the upward faces of crowns (shader) | same | far forest too | winter bridge, lookout |
+| Rabbit | meadow, plains, heath (brown), snow and tundra (white) | sculpted chibi rabbit, hops, sits, flees, ~500 tris | ~150 | none | storybook, crystal circle, lookout |
+| Songbird on a perch | fences, rocks, ruins | small round bird, perches and flits, ~120 tris | ~40 | none | crystal circle (a bluebird on a stone) |
+| Butterflies by country | everywhere warm | today's, colours by country | fewer | none | every summer picture |
+| Birds in the sky | everywhere | today's flock, more often, by country | same | same | valley, winter bridge |
+| Deer by country | woods and meadows | today's herd, let into more countries | smaller herd | none | valley |
+| Lizard on warm stone | desert | low, ~120 tris, darts | ~40 | none | (desert) |
+| Lookout tower | hilltops in cold country and meadow (a landmark kind) | wooden tower, braced legs, platform, roof, ladder, ~900 tris | ~260 | outline boxes | snowy lookout |
+| Mist banks | heath, swamp, low ground at dawn | soft sprites lying in hollows | none (closer haze instead) | none | (moods) |
+| Motes in the air | every country, its own (pollen, seeds, dust, glitter, spores) | today's pollen system, by country | fewer | none | every picture |
+| Hearts (step 8) | one per region kind | as docs/endless-world.md plans them, laid stone by stone as the ruins are | the ruins' Low way | far outline | valley's ruin on a hill |
+
+Signposts are left out: the owner had the trail signposts taken away on 2026-12-05, the day before this plan.
+
 ## The steps, in order
 
 ### What the owner's pictures have (and the world does not yet)

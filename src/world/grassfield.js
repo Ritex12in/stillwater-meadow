@@ -150,7 +150,7 @@ function grassMaterial(map) {
           // here and there a stand of long meadow grass (where the seed heads grow: plantField's 'seedgrass')
           float drift = vn2(base / 9.0) * 0.6 + vn2(base / 3.3 + 7.0) * 0.4;
           float stand = smoothstep(0.56, 0.74, vn2(base / 14.0 + 31.0));
-          float tall = mix(0.13, 0.42, h3 * 0.4 + drift * 0.6) * (1.0 + stand * 1.1) * uScale * k * (1.0 + g.w * 0.45); // (taller on the heath)
+          float tall = mix(0.22, 0.44, h3 * 0.4 + drift * 0.6) /* (the short turf between the drifts was 13 cm and showed as a bare lawn) */ * (1.0 + stand * 1.1) * uScale * k * (1.0 + g.w * 0.45); // (taller on the heath)
           float ang = h1 * 6.2832;
           vec3 p = position;
           // (thinned-away tufts shrink to nothing sideways too: flat, they would stick out of a slope)

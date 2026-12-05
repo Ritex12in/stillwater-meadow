@@ -1008,7 +1008,10 @@ const SITE_KINDS = {
   // step 7: of its tries, the one with the least relief, less 0.6 for each metre it stands above the ground about it (plus
   // 0.6 for each it stands below), up to 8 either way: so on a rise rather than in a hollow)
   ruin: { cell: 900, flat: 7, out: 12, salt: 0x5017, tries: 10, chance: 0.35, rule: (x, z, h) => h > 1 && h < 50 && (biomesAt(x, z, h).desert > 0.5 || (rangeAt(x, z) < 0.2 && Math.abs(coldBase(x, z)) < 0.25)),
-    score: (x, z, h, relief) => (biomesAt(x, z, h).desert > 0.5 ? relief : relief - 0.6 * Math.max(-8, Math.min(8, hilltop(x, z, h)))) },
+    score: (x, z, h, relief) => (biomesAt(x, z, h).desert > 0.5 ? relief : relief - 0.6 * Math.max(-8, Math.min(8, hilltop(x, z, h)))),
+    // (and a plains ruin looks at 10 more spots for a rise, 2026-12-06: only where the first 10 found it a site, so no
+    // site is added or lost, nor any in the desert moved)
+    more: (best) => (biomesAt(best.x, best.z, best.h).desert > 0.5 ? 0 : 10) },
   // a hut on stilts in the swamp (no levelled ground: it stands over the water)
   hut: { cell: 420, flat: 0, out: 0, salt: 0x4D7, tries: 12, rule: (x, z, h) => h < 4 && biomesAt(x, z, h).swamp > 0.5 },
   // a windmill on an open, windy rise
@@ -1268,7 +1271,7 @@ function siteOfCell(kind, cx, cz) {
   const chance = R(), home = homeShrineSite();
   if (chance < (K.chance === undefined ? 1 : K.chance)) {
     let best = null;
-    for (let k = 0; k < K.tries; k++) {
+    for (let k = 0, n = K.tries; k < n || (k === K.tries && best && K.more && (n += K.more(best)) > k); k++) { // (a kind may look at more spots once its first tries found one; the first ones stay the same)
       const x = (cx + 0.25 + R() * 0.5) * K.cell, z = (cz + 0.25 + R() * 0.5) * K.cell, turn = R(), variant = R();
       if (Math.hypot(x - HOME.x, z - HOME.z) < 600 || Math.hypot(x - home.x, z - home.z) < 120) continue;
       if (kind !== 'heart' && heartNear(x, z, (K.cone || K.out || 0) + 14)) continue;

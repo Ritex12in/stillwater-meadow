@@ -267,3 +267,34 @@ test('ruins stand on their ground: no stone, tuft or leaf of 300 ruins hangs in 
   expect(r.unheldShare, 'the rules that lay the stones leave almost none on air').toBeLessThan(0.01);
   noErrors(errors);
 });
+
+test('buildings as they stood: every stone of 200 tower houses and chapels is held up, and they differ', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=summer', '#12');
+  const r = await page.evaluate(async () => {
+    const url = (name) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(name));
+    const [PL, MA] = await Promise.all([import(url('/src/world/ruinplan.js')), import(url('/src/world/masonry.js'))]);
+    const out = {};
+    for (const type of PL.PLAN_TYPES) {
+      const bad = [], looks = new Set(), parts = new Set();
+      let reach = 0, stones = 0;
+      for (let v = 0; v < 100; v++) {
+        const plan = PL.planFor(v, v % 3 === 2, type), st = MA.layMasonry(plan), sp = MA.supportOf(plan, st), S = plan.style;
+        if (sp.unheld) bad.push({ v, unheld: sp.unheld });
+        reach = Math.max(reach, plan.reach); stones += st.length;
+        plan.parts.forEach((p) => parts.add(p));
+        looks.add([plan.parts.join('+'), S.masonry, S.arch, S.heavy, S.framed, S.band >= 0, S.buttress].join('|'));
+      }
+      out[type] = { bad, reach, stones, looks: looks.size, parts: [...parts].sort() };
+    }
+    return out;
+  });
+  expect(Object.keys(r).sort(), 'the building types').toEqual(['chapel', 'towerhouse']);
+  for (const [type, t] of Object.entries(r)) {
+    expect(t.bad, `${type}s with stones on air`).toEqual([]);
+    expect(t.reach, `${type}s stay inside the trails' ring`).toBeLessThanOrEqual(7.5);
+    expect(t.looks, `${type}s of 100 numbers that look alike`).toBeGreaterThan(70);
+  }
+  expect(r.towerhouse.parts, 'tower house parts').toEqual(['turret', 'wing', 'yard']);
+  expect(r.chapel.parts, 'chapel parts').toEqual(['apse', 'bell gable', 'buttresses', 'chancel', 'porch']);
+  noErrors(errors);
+});

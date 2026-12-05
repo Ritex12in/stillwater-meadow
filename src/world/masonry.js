@@ -1,0 +1,193 @@
+// Lays the stones of a plan (world/ruinplan.js): plain data, no drawing (docs/ruins.md, step 2). Each wall is two faces
+// of stone with a rubble core between, laid course by course on the building's one course height; at a corner the two
+// walls take it in turns, course by course, to run through it with a long dressed quoin; openings have dressed jambs
+// (long and short), sills, lintels or arches of wedge stones, a mullion in a wide window and a hood mould over an arch;
+// the top is a course of through-stones, a parapet with merlons, or a gable stepped up under sloping coping stones;
+// buttresses stand against the outside, set back as they rise. Walls run straight or round (a turret, an apse). Each
+// stone records its wall (run), its course and where it lies along and through the wall, so what holds it up is exact
+// (step 3 ruins it by that), and world/ruins.js turns it into a box to draw.
+import { mulberry32 } from '../core/math.js';
+
+/**
+ * A run's geometry: pos(u, n) the point u along it and n out from its centre line (out: its outer face's way), un(x, z)
+ * the reverse, ry(u) how a stone there is turned, and wide(n) how much longer a stretch is n out (for a round wall).
+ */
+export function geometry(r) {
+  if (r.kind === 'arc') {
+    const th = (u) => r.a0 + u / r.r;
+    return {
+      pos: (u, n) => [r.cx + (r.r + n) * Math.cos(th(u)), r.cz + (r.r + n) * Math.sin(th(u))],
+      un: (x, z) => { let a = Math.atan2(z - r.cz, x - r.cx) - r.a0; a = ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return [a * r.r, Math.hypot(x - r.cx, z - r.cz) - r.r]; },
+      ry: (u) => -th(u) - Math.PI / 2,
+      wide: (n) => (r.r + n) / r.r,
+    };
+  }
+  const dx = (r.x1 - r.x0) / r.len, dz = (r.z1 - r.z0) / r.len, nx = dz, nz = -dx;
+  return { pos: (u, n) => [r.x0 + dx * u + nx * n, r.z0 + dz * u + nz * n], un: (x, z) => [(x - r.x0) * dx + (z - r.z0) * dz, (x - r.x0) * nx + (z - r.z0) * nz], ry: () => Math.atan2(-dz, dx), wide: () => 1 };
+}
+
+/** An arch's curve: from its foot at -r (t = 0) over to its foot at +r (t = 1): [u, y, the way out from the curve] from its springing's middle. */
+export function archCurve(head, r) {
+  if (head !== 'pointed') return (t) => { const a = (1 - t) * Math.PI; return [Math.cos(a) * r, Math.sin(a) * r, a]; };
+  const R2 = r * 1.5, d = R2 - r, thMax = Math.acos(d / R2); // (two arcs, each centred d toward the other side, meeting at a point)
+  return (t) => { const th = (t < 0.5 ? t : 1 - t) * 2 * thMax; return t < 0.5 ? [d - R2 * Math.cos(th), R2 * Math.sin(th), Math.PI - th] : [-d + R2 * Math.cos(th), R2 * Math.sin(th), th]; };
+}
+/** How far either side of its middle an arch's outer edge (a ring `ring` thick) reaches at height h above its springing. */
+function archHalf(head, r, ring, h) {
+  if (h < 0) return r + ring;
+  if (head !== 'pointed') return h < r + ring ? Math.sqrt((r + ring) ** 2 - h * h) : 0;
+  const R2 = r * 1.5, d = R2 - r, q = (R2 + ring) ** 2 - h * h;
+  return q > 0 ? Math.max(0, Math.sqrt(q) - d) : 0;
+}
+const RING = 0.45; // (an arch's wedge stones, this deep from its inner curve)
+const archLen = (head, r) => (head === 'pointed' ? 2 * r * 1.5 * Math.acos(1 / 3) : Math.PI * r);
+/** A run's height in courses at u: its own profile (a gable) or its number of courses. */
+const topAt = (run, u) => (run.top ? run.top(u) : run.courses);
+
+/** Cuts the spans `cuts` out of the stretches `parts` ([[a, b]]). */
+const cutOut = (parts, cuts) => { for (const [p, q] of cuts) parts = parts.flatMap(([u, w]) => (q <= u || p >= w ? [[u, w]] : [[u, Math.min(w, p)], [Math.max(u, q), w]].filter(([m, n]) => n - m > 0.02))); return parts; };
+
+/**
+ * The stones of a plan: [{ run, c, a, b, n0, n1, kind, dressed }] for a stone of a course (c its course, a..b along its
+ * run, n0..n1 through it), and { run, c: -1 (an arch's) or -2 (a gable's coping), cu, cy, ang, w, h, n0, n1 } for one
+ * set on a slant (its foot's middle at cu along and cy up, turned to `ang`).
+ */
+export function layMasonry(plan) {
+  const R = mulberry32(plan.seed), S = plan.style, ch = S.courseH, stones = [], rnd = (a, b) => a + (b - a) * R();
+  for (const run of plan.runs) {
+    const L = run.len, t = run.t, P = run.parapet, body = Math.max(...Array.from({ length: 41 }, (_, i) => topAt(run, (i / 40) * L))), total = Math.ceil(body) + (P ? P.courses : 0);
+    for (let c = 0; c < total; c++) {
+      const owns = c % 2 === run.parity, para = !!P && c >= run.courses;
+      const n0 = para ? t / 2 - P.t : -t / 2, n1 = t / 2, thick = n1 - n0;
+      const endAt = (mode, sign) => (mode === 'bond' ? (owns ? -t / 2 : para ? -t / 2 + P.t : t / 2) : mode === 'butt' ? (run.buttIn || 0) : 0) * sign;
+      const start = endAt(run.ends[0], 1), end = L - endAt(run.ends[1], 1);
+      // (where the wall stands this high: all along it, or under a gable's slope)
+      let stand = [[start, end]];
+      if (run.top && !para) { stand = []; let s0 = null; for (let u = start; u <= end + 1e-6; u += 0.04) { const up = topAt(run, u) >= c + 1 - 1e-6; if (up && s0 === null) s0 = u; if ((!up || u + 0.04 > end + 1e-6) && s0 !== null) { stand.push([s0, up ? end : u]); s0 = null; } } }
+      if (!stand.length) continue;
+      const fixed = [], open = [];
+      const put = (a, b, kind, extra) => { // (trimmed to what is not already set, so no two stones share a place)
+        let parts = [[Math.max(start, a), Math.min(end, b)]];
+        for (const f of fixed) parts = parts.flatMap(([u, w]) => (f.b <= u || f.a >= w ? [[u, w]] : [[u, Math.min(w, f.a)], [Math.max(u, f.b), w]]));
+        for (const [u, w] of parts) if (w - u > 0.05) fixed.push({ a: u, b: w, kind, ...extra });
+      };
+      if (owns) { const q = (para ? P.t : t) + rnd(0.3, 0.6); if (run.ends[0] === 'bond') put(start, start + q, 'quoin'); if (run.ends[1] === 'bond') put(end - q, end, 'quoin'); }
+      if (!para) for (const o of run.openings) {
+        const mid = (o.u0 + o.u1) / 2, r = (o.u1 - o.u0) / 2;
+        if (c >= o.c0 && c < o.c1) {
+          const j = (c - o.c0) % 2 ? 0.32 : 0.58; open.push([o.u0, o.u1]); put(o.u0 - j, o.u0, 'jamb'); put(o.u1, o.u1 + j, 'jamb');
+          if (o.mullion) fixed.push({ a: mid - 0.1, b: mid + 0.1, kind: 'mullion', keep: true });
+        }
+        if (c === o.c0 - 1 && o.kind !== 'door') put(o.u0 - 0.22, o.u1 + 0.22, 'sill');
+        if (o.head === 'flat' && c === o.c1) put(o.u0 - 0.36, o.u1 + 0.36, 'lintel');
+        if (o.head !== 'flat' && c >= o.c1) { const h = archHalf(o.head, r, RING + (o.hood ? 0.16 : 0), (c + 1) * ch - o.c1 * ch); if (h > 0) open.push([mid - h, mid + h]); }
+      }
+      const kept = [];
+      for (const f of fixed) {
+        // (cut to where the wall stands this high, under a gable's slope; one that meets an opening: a quoin is cut back
+        // to it, anything else goes)
+        const within = stand.map(([p, q]) => [Math.max(p, f.a), Math.min(q, f.b)]).filter(([p, q]) => q - p > 0.05);
+        const cut = within.length !== 1 || within[0][0] > f.a + 0.01 || within[0][1] < f.b - 0.01;
+        if (!within.length || (cut && f.kind !== 'quoin')) continue;
+        const hits = !f.keep && open.some(([p, q]) => f.a < q - 0.01 && p + 0.01 < f.b);
+        if (hits && f.kind !== 'quoin') continue;
+        for (const [a, b] of hits ? cutOut(within, open) : within) if (b - a > (hits || cut ? 0.15 : 0.05)) { stones.push({ run: run.id, c, a, b, n0, n1, kind: f.kind, dressed: true }); kept.push([a, b]); }
+      }
+      const free = cutOut(stand, [...kept, ...open]);
+      // the rest: through-stones at the top (under the parapet, or the topmost course of a gable's step), in a thin wall
+      // and the parapet; else two faces and the core between. Merlons and crenels on the parapet's last course.
+      const crenel = para && c === total - 1 && P.crenel > 0;
+      for (const [a, b] of free) {
+        if (crenel) {
+          const k = Math.max(1, Math.round((b - a + P.merlon) / (P.crenel + P.merlon))), unit = (b - a + P.merlon) / k, cw = unit * P.crenel / (P.crenel + P.merlon);
+          for (let i = 0; i < k - 1; i++) { const m0 = a + i * unit + cw, m1 = Math.min(b, m0 + unit - cw); if (m1 - m0 > 0.1) stones.push({ run: run.id, c, a: m0, b: m1, n0, n1, kind: 'merlon', dressed: true }); }
+          continue;
+        }
+        // (split where the course is the top one here, for a gable's steps)
+        const segs = [];
+        if (run.top && !para) { let s0 = a, tp = topAt(run, a) < c + 2; for (let u = a + 0.04; u < b; u += 0.04) { const q = topAt(run, u) < c + 2; if (q !== tp) { segs.push([s0, u, tp]); s0 = u; tp = q; } } segs.push([s0, b, tp]); }
+        else segs.push([a, b, c === run.courses - 1 || para]);
+        for (const [sa, sb, topmost] of segs) {
+          const through = topmost || thick < 0.85, bands = through ? [[n0, n1, 'face']] : [[t / 2 - S.face, t / 2, 'face'], [-t / 2, -t / 2 + S.face, 'face'], [-t / 2 + S.face, t / 2 - S.face, 'core']];
+          for (const [p0, p1, kind] of bands) {
+            const [lo, hi] = kind === 'core' ? [0.4, 0.8] : S.stoneLen;
+            let u = sa;
+            while (sb - u > 0.02) {
+              let w = rnd(lo, hi) * (u === sa ? rnd(0.4, 1) : 1); // (the first stone of a stretch a part length: the joints stagger)
+              if (sb - (u + w) < lo * 0.5) w = sb - u; // (no sliver at the end)
+              stones.push({ run: run.id, c, a: u, b: u + w, n0: p0, n1: p1, kind: through ? (topmost ? 'coping' : 'face') : kind, dressed: false, band: S.band === c && p1 > 0 });
+              u += w;
+            }
+          }
+        }
+      }
+    }
+    // buttresses against the outside: through-stones course by course, set back at each offset, a weathered top
+    for (const b of run.buttresses || []) for (let c = 0; c < b.c1; c++) {
+      const k = Math.floor((c / b.c1) * b.steps), proj = b.proj * (1 - k / (b.steps + 0.5)), w = b.w * (1 - k * 0.12);
+      stones.push({ run: run.id, c, a: b.u - w / 2, b: b.u + w / 2, n0: t / 2 - 0.05, n1: t / 2 + proj, kind: c === b.c1 - 1 ? 'coping' : 'buttress', dressed: true });
+    }
+    // the arches over the openings: wedge stones round the curve, through the wall, springing from the head's course;
+    // a hood mould round the outside of some, a thin dressed ring standing proud of the face
+    for (const o of run.openings) {
+      if (o.head === 'flat') continue;
+      const r = (o.u1 - o.u0) / 2, mid = (o.u0 + o.u1) / 2, y1 = o.c1 * ch, curve = archCurve(o.head, r), along = archLen(o.head, r), n = Math.max(5, Math.round(along / 0.36)), id = `${run.id}:${o.u0.toFixed(2)}`;
+      for (let k = 0; k < n; k++) {
+        const [du, dy, ang] = curve((k + 0.5) / n);
+        stones.push({ run: run.id, c: -1, cu: mid + du, cy: y1 + dy, ang, w: (along * (r + RING / 2)) / r / n - 0.03, h: RING, n0: -t / 2, n1: t / 2, kind: 'voussoir', dressed: true, arch: id });
+        if (o.hood) { const hx = Math.cos(ang) * RING, hy = Math.sin(ang) * RING; stones.push({ run: run.id, c: -1, cu: mid + du + hx, cy: y1 + dy + hy, ang, w: (along * (r + RING)) / r / n - 0.01, h: 0.15, n0: t / 2 - 0.1, n1: t / 2 + 0.09, kind: 'hood', dressed: true, arch: id }); }
+      }
+    }
+    // a gable's coping: sloping stones up each side, on the steps' corners, meeting at the top
+    if (run.gable) {
+      const G = run.gable, y0 = G.body * ch, rise = G.half * Math.tan(G.slope), n = Math.max(3, Math.round(G.half / Math.cos(G.slope) / 0.8)), len = G.half / Math.cos(G.slope) / n;
+      for (const side of [-1, 1]) for (let k = 0; k < n; k++) {
+        // (each reaching a course down under the slope, over the steps' corners, so no saw edge shows under it)
+        const f = (k + 0.5) / n, u = G.mid + side * G.half * (1 - f), y = y0 + rise * f - ch;
+        stones.push({ run: run.id, c: -2, cu: u, cy: y, ang: Math.PI / 2 - side * G.slope, w: len - 0.02, h: ch * Math.cos(G.slope) + 0.3, n0: -t / 2 - 0.06, n1: t / 2 + 0.06, kind: 'skew', dressed: true });
+      }
+    }
+  }
+  return stones;
+}
+
+/**
+ * What holds each stone up (exact, from the plan): a stone of the first course stands on the ground; any other is held
+ * where its foot rests on a held stone of the course below, of any wall, or on an arch's wedge stones; an arch is held
+ * if the jambs it springs from are, a gable's coping if the steps under it are. Returns each stone's share of its foot
+ * that rests on something, and how many are unheld.
+ */
+export function supportOf(plan, stones) {
+  const ch = plan.style.courseH, runs = Object.fromEntries(plan.runs.map((r) => [r.id, { ...r, g: geometry(r) }]));
+  const byC = new Map(), arches = new Map(), skews = [];
+  stones.forEach((s, i) => { if (s.c >= 0) { if (!byC.has(s.c)) byC.set(s.c, []); byC.get(s.c).push(i); } else if (s.c === -1) { if (!arches.has(s.arch)) arches.set(s.arch, []); arches.get(s.arch).push(i); } else skews.push(i); });
+  const inside = (s, x, z, e = 0.03) => { const [u, n] = runs[s.run].g.un(x, z); return u > s.a - e && u < s.b + e && n > s.n0 - e && n < s.n1 + e; };
+  const inArch = (v, x, y, z) => { const [u, dn] = runs[v.run].g.un(x, z), du = u - v.cu, dy = y - v.cy, a = -(v.ang - Math.PI / 2), lx = du * Math.cos(a) - dy * Math.sin(a), ly = du * Math.sin(a) + dy * Math.cos(a); return Math.abs(lx) < v.w / 2 + 0.06 && ly > -0.06 && ly < v.h + 0.06 && dn > v.n0 - 0.03 && dn < v.n1 + 0.03; };
+  const held = new Array(stones.length).fill(false), share = new Array(stones.length).fill(0);
+  const archOpen = new Map(); for (const r of plan.runs) for (const o of r.openings) if (o.head !== 'flat') archOpen.set(`${r.id}:${o.u0.toFixed(2)}`, o);
+  // (over an arch: the spandrel between its back and the course above, filled with rubble, carries what is laid on it;
+  // a stone cut round the arch's back rests on it)
+  const spandrel = (x, z, c) => [...arches.values()].some((vs) => vs.some((j) => held[j] && [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1].some((f) => inArch(stones[j], x, c * ch - 0.02 - f * (ch + 0.16), z))));
+  for (const c of [...byC.keys()].sort((a, b) => a - b)) {
+    for (const [id, vs] of arches) { // (an arch whose springing course this is: held if a held jamb stands under each foot)
+      const o = archOpen.get(id), run = stones[vs[0]].run;
+      if (o.c1 !== c) continue;
+      const ok = [o.u0 - 0.1, o.u1 + 0.1].every((u) => (byC.get(c - 1) || []).some((i) => held[i] && stones[i].run === run && u > stones[i].a && u < stones[i].b));
+      for (const i of vs) { held[i] = ok; share[i] = ok ? 1 : 0; }
+    }
+    for (const i of byC.get(c)) {
+      const s = stones[i], g = runs[s.run].g;
+      if (c === 0) { held[i] = true; share[i] = 1; continue; }
+      const pts = [0.12, 0.5, 0.88].map((f) => g.pos(s.a + (s.b - s.a) * f, (s.n0 + s.n1) / 2));
+      let on = 0;
+      for (const [x, z] of pts) if ((byC.get(c - 1) || []).some((j) => held[j] && inside(stones[j], x, z)) || spandrel(x, z, c)) on++;
+      share[i] = on / pts.length; held[i] = on > 0;
+    }
+  }
+  for (const i of skews) { // (a gable's coping stone: held if the step it lies on is)
+    const s = stones[i], cb = Math.floor(s.cy / ch + 1e-6) - 1; // (the highest course whose top is at or under its foot)
+    held[i] = [cb, cb - 1].some((c) => (byC.get(c) || []).some((j) => held[j] && stones[j].run === s.run && s.cu > stones[j].a - 0.3 && s.cu < stones[j].b + 0.3));
+    share[i] = held[i] ? 1 : 0;
+  }
+  return { held, share, unheld: held.reduce((n, h) => n + (h ? 0 : 1), 0) };
+}

@@ -160,6 +160,36 @@ trail ring stays at 8.5 m, so the paths don't move.
      `tools/ruin-view.mjs PAINT=1` shows the unheld parts red.
 2. Blueprint and masonry: two-faced walls with a core, quoins, jambs. Two types, tower house and
    chapel, each assembled from parts and in the styles above.
+   **Done, 2026-12-05** (the buildings whole; not in the world yet).
+   - `world/ruinplan.js` writes the plan: walls as runs, straight or round, on one course height,
+     with their openings, gables, parapets and buttresses.
+     - Tower house: 3 to 4 storeys, a door, slits low down, windows above (the hall's larger), a
+       crenellated parapet. Maybe a round stair turret at a corner, a lower gabled wing, or a walled
+       yard with a gate.
+     - Chapel: a nave with gable ends and bays of windows. Maybe a chancel or an apse beyond an
+       arch, a porch, a bell gable, buttresses.
+     - Styles: rubble, coursed or cut stone; round or pointed arches; thick or thin walls; plain or
+       framed windows (hood moulds, mullions); a string course of a second stone.
+     - Made smaller until it fits within 7.5 m of the middle.
+   - `world/masonry.js` lays the stones:
+     - two faces and a core;
+     - corners bonded, the walls taking turns course by course, with quoins;
+     - jambs long and short, sills, lintels;
+     - arches of wedge stones;
+     - through-stones at the top;
+     - merlons;
+     - gables stepped under sloping coping;
+     - buttresses set back as they rise.
+     `supportOf` says exactly what holds each stone. These files are plain data, so they run
+     without the game.
+   - `buildingFor` in `world/ruins.js` draws the stones as boxes. The core is not drawn. Rubble sits
+     short and uneven, with mortar behind it.
+   - The test "buildings as they stood" lays 100 of each type and finds every stone held. All stay
+     inside 7.5 m, and over 70 of each 100 look different. Of 400 numbers, 274 tower houses and 337
+     chapels differ in parts or style.
+   - `tools/ruin-view.mjs BUILD=1 TYPE=towerhouse|chapel` shows them; `TURN=deg` turns them.
+   - Heavy for now: 11k to 36k triangles and 30 to 150 ms each. Step 6 builds them in parts over
+     frames and gives Low a cheaper form.
 3. Decay, the support pass, fallen stones, burial.
 4. Weathering and growth: turf crests, climbing ivy, streaks, bevels.
 5. The other types, and the desert versions.

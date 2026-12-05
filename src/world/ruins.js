@@ -15,6 +15,8 @@
 import * as THREE from 'three';
 import { TAU, mulberry32 } from '../core/math.js';
 import { std, weatherize, bothSides } from '../core/materials.js';
+import { planFor } from './ruinplan.js';
+import { layMasonry, supportOf, geometry } from './masonry.js';
 
 let MATS = null;
 /** The stone's face, painted in code: its colour multiplies each stone's own, and the same picture gives it relief. */
@@ -56,11 +58,24 @@ const PER_M = 0.4;
 // (a ruin's walls and columns stand within SPAN / 2 of its middle: the trails round a ruin run 8.5 m out, core/shape.js ringOf)
 const SPAN = 15; // (the stone's face repeats every 2.5 m)
 
+// A box's faces: for each, its four corners (bit 1 +x, bit 2 +y, bit 4 +z), its outward normal and its corners' uv;
+// the two triangles' corner order is found once, so each faces outward.
+const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _n = new THREE.Vector3();
+const BOX_QUADS = [[1, 5, 7, 3], [0, 4, 6, 2], [2, 3, 7, 6], [0, 1, 5, 4], [4, 5, 7, 6], [0, 1, 3, 2]]; // (the first edge along the face's u)
+const BOX_FACES = BOX_QUADS.map((quad, f) => {
+  const normal = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]][f], P = (i) => [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1];
+  const [a, b, c] = quad.slice(0, 3).map(P), e1 = b.map((v, i) => v - a[i]), e2 = c.map((v, i) => v - a[i]);
+  const cr = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], out = cr[0] * normal[0] + cr[1] * normal[1] + cr[2] * normal[2] > 0;
+  const order = out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2], uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  return [order, normal, uvs];
+});
+
 /** Collects a ruin's stones and its greenery, each as plain triangles with a colour at every corner. */
 class Mason {
   constructor(seed, sandy, ground) {
     this.R = mulberry32(seed); this.sandy = sandy; this.ground = ground || (() => 0); // (ground(x, z): the ground's height under a point of the ruin, from its foot)
     const pal = sandy ? STONE.sand : STONE.grey; this.base = pal[Math.floor(this.R() * pal.length)]; // (each ruin quarried its own stone)
+    this.tone2 = this.base.map((v, i) => v * [0.92, 0.84, 0.74][i]); // (a second stone, warmer and darker, for bands and dressings in some styles)
     this.mossiness = sandy ? 0.3 : this.r(0.5, 1.1); // (some ruins mossier than others: older, damper)
     this.s = { p: [], n: [], c: [], u: [] }; this.gr = { p: [], n: [], c: [] }; this.blocks = []; this.top = 0;
     this.pieces = []; this.tuftAt = []; this.leafAt = []; // (each stone's run of points, and where each tuft and leaf is: for floatingParts())
@@ -78,31 +93,31 @@ class Mason {
    * `moss` 0..1: how mossy its top is. Its corners are pushed a little out of true, and it is set a little smaller than
    * its place, so the joints show.
    */
-  stone(w, h, d, x, y, z, ry = 0, moss = 0.5, rx = 0, rz = 0) {
+  stone(w, h, d, x, y, z, ry = 0, moss = 0.5, rx = 0, rz = 0, look = null) {
     if (y < 0.05 && Math.abs(rx) < 0.1 && Math.abs(rz) < 0.1) { // (laid on the ground: its foot goes down into the ground wherever that falls away, so nothing stands on air)
       const e = Math.max(w, d) / 2, low = Math.min(...[[0, 0], [e, 0], [-e, 0], [0, e], [0, -e], [e, e], [-e, -e], [e, -e], [-e, e]].map(([a, b]) => this.ground(x + a, z + b))) - 0.3;
       if (low < y) { h += y - low; y = low; }
     }
-    const W = Math.max(0.05, w - 0.05), Hh = Math.max(0.05, h - 0.04), D = Math.max(0.05, d - 0.05);
-    const geo = new THREE.BoxGeometry(W, Hh, D).toNonIndexed();
-    const pos = geo.attributes.position, nrm = geo.attributes.normal, uv = geo.attributes.uv;
-    // (the same corner moves the same way on every face that shares it, so the stone stays whole)
-    const j = {}, key = (a, b, c) => `${a > 0 ? 1 : 0}${b > 0 ? 1 : 0}${c > 0 ? 1 : 0}`, J = Math.min(w, h, d) * 0.1;
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), v = new THREE.Vector3(), nn = new THREE.Vector3();
-    const shade = this.r(0.78, 1.1) * (this.R() < 0.1 ? 0.84 : 1), warm = this.r(-0.07, 0.07), mossy = moss * this.mossiness * this.r(0.5, 1.3), mc = this.pick(MOSS);
+    // (its eight corners, each pushed a little out of true, the same on every face that shares it, so the stone stays
+    // whole; set a little smaller than its place, so the joints show; written straight out, as so many are laid)
+    const gap = look && look.gap !== undefined ? look.gap : 0.05, W = Math.max(0.05, w - gap), Hh = Math.max(0.05, h - gap * 0.8), D = Math.max(0.05, d - (look && look.flat ? 0 : 0.05)), J = Math.min(w, h, d) * (look && look.rough !== undefined ? look.rough : look && look.dressed ? 0.04 : 0.1);
+    const q = _q.setFromEuler(_e.set(rx, ry, rz)), cs = [];
+    for (let i = 0; i < 8; i++) { _v.set((i & 1 ? 0.5 : -0.5) * W + (this.R() - 0.5) * J, (i & 2 ? Hh : 0) + 0.02 + (this.R() - 0.5) * J, (i & 4 ? 0.5 : -0.5) * D + (this.R() - 0.5) * J).applyQuaternion(q); cs.push([_v.x + x, _v.y + y, _v.z + z]); }
+    const tone = look && look.tone ? this.tone2 : this.base, dressed = look && look.dressed;
+    const shade = dressed ? this.r(1.02, 1.14) : this.r(0.76, 1.1) * (this.R() < 0.1 ? 0.84 : 1), warm = this.r(-0.07, 0.07), mossy = moss * this.mossiness * this.r(0.5, 1.3), mc = this.pick(MOSS);
     const u0 = this.R(), v0 = this.R(), dims = [[D, Hh], [D, Hh], [W, D], [W, D], [W, Hh], [W, Hh]]; // (the face's size, so the picture keeps its scale)
-    const first = this.s.p.length / 3;
-    for (let i = 0; i < pos.count; i++) {
-      const k = key(pos.getX(i), pos.getY(i), pos.getZ(i));
-      if (!j[k]) j[k] = [(this.R() - 0.5) * J, (this.R() - 0.5) * J, (this.R() - 0.5) * J];
-      v.set(pos.getX(i) + j[k][0], pos.getY(i) + h / 2 + j[k][1], pos.getZ(i) + j[k][2]).applyQuaternion(q).add({ x, y, z });
-      nn.set(nrm.getX(i), nrm.getY(i), nrm.getZ(i)).applyQuaternion(q);
-      const f = dims[Math.floor(i / 6)];
-      this.s.p.push(v.x, v.y, v.z); this.s.n.push(nn.x, nn.y, nn.z); this.s.u.push(u0 + uv.getX(i) * f[0] * PER_M, v0 + uv.getY(i) * f[1] * PER_M);
-      const c = this.tint(shade, warm, mossy, mc, v.y, nn.y, (1 - Math.abs(nn.y)) * 0.35 * Math.max(0, (v.y - y) / Math.max(h, 0.1)));
-      this.s.c.push(c[0], c[1], c[2]);
-      this.top = Math.max(this.top, v.y);
-    }
+    const first = this.s.p.length / 3, base = this.base; this.base = tone;
+    BOX_FACES.forEach(([order, normal, uvs], f) => {
+      _n.set(normal[0], normal[1], normal[2]).applyQuaternion(q);
+      for (const k of order) {
+        const [px, py, pz] = cs[BOX_QUADS[f][k]];
+        this.s.p.push(px, py, pz); this.s.n.push(_n.x, _n.y, _n.z); this.s.u.push(u0 + uvs[k][0] * dims[f][0] * PER_M, v0 + uvs[k][1] * dims[f][1] * PER_M);
+        const c = look && look.flat ? look.flat : this.tint(shade, warm, mossy, mc, py, _n.y, (1 - Math.abs(_n.y)) * 0.35 * Math.max(0, (py - y) / Math.max(h, 0.1)));
+        this.s.c.push(c[0], c[1], c[2]);
+        if (py > this.top) this.top = py;
+      }
+    });
+    this.base = base;
     this.pieces.push([first, this.s.p.length / 3]);
     return this.s.p.length / 3; // (where its corners end, for one to be turned after)
   }
@@ -238,7 +253,7 @@ class Mason {
       this.pieces.forEach(([a, b], i) => { if (!held[i]) for (let k = a; k < b; k++) this.s.c.splice(k * 3, 3, 1, 0.05, 0.05); });
       this.leafAt.forEach((l) => { if (!this.leafOk(l, near)) for (let k = l[3]; k < l[4]; k++) this.gr.c.splice(k * 3, 3, 1, 0.1, 0.9); });
       this.dropped = { stones: 0, of: this.pieces.length };
-    } else this.settle();
+    } else if (!this.exact) this.settle(); // (a building laid from a plan knows exactly what holds each stone: world/masonry.js)
     const M = mats(), g = new THREE.Group();
     const mk = (b, mat, uv) => {
       const geo = new THREE.BufferGeometry();
@@ -548,3 +563,56 @@ export function ruinFor(variant, sandy = false, { kind = null, ground = null, ch
   return MAKERS[kind](M);
 }
 export const RUIN_KINDS = Object.keys(MAKERS);
+
+/**
+ * A building as it stood, laid from its plan (docs/ruins.md, step 2; not yet set down in the world: step 3 ruins it
+ * first): world/ruinplan.js plans it, world/masonry.js lays its stones, and here each becomes a box. The rubble core is
+ * not drawn where the faces hide it (in a whole building, nowhere). `check`: also say what holds each stone up.
+ */
+export function buildingFor(variant, sandy = false, { type = null, ground = null, check = false } = {}) {
+  const plan = planFor(variant, sandy, type), stones = layMasonry(plan), ch = plan.style.courseH;
+  const M = new Mason(plan.seed ^ 0x51ed, sandy, ground); M.exact = true;
+  const geo = Object.fromEntries(plan.runs.map((r) => [r.id, geometry(r)])), round = Object.fromEntries(plan.runs.map((r) => [r.id, r.kind === 'arc']));
+  const MOSSY = { coping: 1, merlon: 1, skew: 1, sill: 0.8, hood: 0.7, lintel: 0.5, voussoir: 0.5, buttress: 0.4 };
+  // (how a face stone sits, by the style: cut stone fills its place, tight; coursed rubble a little short of it; rubble
+  // well short, uneven in height and set in or out, the mortar showing round it. Dressed stones are always crisp.)
+  const S = plan.style, sit = { ashlar: { h: [0.97, 1], gap: 0.04, rough: 0.05, out: 0.01 }, coursed: { h: [0.82, 0.97], gap: 0.07, rough: 0.1, out: 0.025 }, rubble: { h: [0.6, 0.94], gap: 0.1, rough: 0.2, out: 0.045 } }[S.masonry];
+  const mortar = (sandy ? [0.8, 0.7, 0.55] : M.base.map((v) => v * 0.95 + 0.06)), beds = new Map();
+  /** A box along run `run` from a to b, n0 to n1 through, y up, h high (cut into pieces round a curve, so it follows it). */
+  const lay = (run, a, b, n0, n1, y, h, moss, look) => {
+    const g = geo[run], nm = (n0 + n1) / 2, k = round[run] ? Math.max(1, Math.ceil(((b - a) * g.wide(nm)) / 0.45)) : 1, step = (b - a) / k;
+    for (let i = 0; i < k; i++) { const um = a + (i + 0.5) * step, [x, z] = g.pos(um, nm); M.stone(step * g.wide(nm) + (k > 1 ? 0.03 : 0), h, n1 - n0, x, y, z, g.ry(um), moss, 0, 0, look); }
+  };
+  let drawn = 0;
+  for (const st of stones) {
+    if (st.kind === 'core') continue;
+    const g = geo[st.run], moss = MOSSY[st.kind] || 0.15;
+    if (st.c < 0) { // (set on a slant: an arch's wedge stone, a hood mould, a gable's coping)
+      const [x, z] = g.pos(st.cu, (st.n0 + st.n1) / 2);
+      M.stone(st.w, st.h, st.n1 - st.n0, x, st.cy, z, g.ry(st.cu), moss, 0, st.ang - Math.PI / 2, { dressed: true, tone: st.kind === 'hood' && S.band >= 0 });
+      drawn++; continue;
+    }
+    const rough = !st.dressed && st.kind === 'face' && !st.band;
+    let n0 = st.n0, n1 = st.n1, h = ch, y = st.c * ch, look = { dressed: true };
+    if (st.band) { n1 += 0.04; look = { dressed: true, tone: true }; } // (a string course: a second stone, standing a little proud)
+    else if (rough) {
+      h = ch * M.r(sit.h[0], sit.h[1]); y += M.r(0, ch - h) * 0.5; const o = (st.n1 > 0 ? 1 : -1) * M.r(-sit.out, sit.out); n0 += o; n1 += o;
+      look = { gap: sit.gap, rough: sit.rough };
+      // (the mortar bed behind it: one slab along each stretch of a face's course, set back so the joints show it)
+      const key = `${st.run}|${st.c}|${st.n1 > 0 ? 1 : 0}`; if (!beds.has(key)) beds.set(key, []); beds.get(key).push([st.a, st.b, st.n0, st.n1]);
+    }
+    lay(st.run, st.a, st.b, n0, n1, y, h, moss, look);
+    drawn++;
+  }
+  for (const [key, list] of beds) {
+    const [run, c, out] = key.split('|').map(Number);
+    list.sort((p, q) => p[0] - q[0]);
+    const merged = []; for (const q of list) { const m = merged[merged.length - 1]; if (m && q[0] - m[1] < 0.03) m[1] = q[1]; else merged.push(q.slice()); }
+    for (const [a, b, n0, n1] of merged) { const face = out ? n1 : n0, nm = face + (out ? -1 : 1) * 0.12; lay(run, a, b, nm - 0.08, nm + 0.08, c * ch, ch, 0, { flat: mortar, gap: 0, rough: 0 }); }
+  }
+  const out = M.build(plan.reach + 3, plan.type);
+  out.plan = plan; out.stones = stones.length; out.drawn = drawn;
+  if (check) { const sp = supportOf(plan, stones); out.support = { unheld: sp.unheld, weak: sp.share.filter((v) => v < 0.5).length }; }
+  return out;
+}
+

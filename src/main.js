@@ -31,6 +31,8 @@ import { chooseShrineSite, buildShrine, shrineNear } from './world/shrine.js';
 import { buildClouds, showPuffs, buildFireflies, buildPollen, buildBirds, birds, birdMat, updateAmbientLife, tintClouds, ffMat, fireflies, pollen, pollenMat } from './world/ambient.js';
 import { buildButterflies, updateButterflies, setButterflyCount, setButterflyCountry, butterflyView } from './world/butterflies.js';
 import { buildCritters, updateCritters, setCritterTier, critterView } from './world/critters.js';
+import { buildMist, updateMist, setMistOn, mistView } from './world/mist.js';
+import { buildFootprints, updateFootprints, setFootprintsLow, footprintsView } from './world/footprints.js';
 import { fencePostsNear } from './world/pathside.js';
 import { buildHerd, setHerdSize, herdView, herdAt } from './features/herd.js';
 import { buildEffects, updateEffects, rippleView } from './world/effects.js';
@@ -143,6 +145,7 @@ buildClouds();
 buildFireflies();
 buildButterflies();
 buildCritters(fencePostsNear); // (rabbits, songbirds on the fence posts, lizards: step E)
+buildMist(); buildFootprints(); // (mist in the hollows, prints in the snow: step 1)
 let butterfliesOut = false;
 buildPollen();
 buildBirds();
@@ -231,7 +234,8 @@ onQualityChange((o) => {
   setGrassTier(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0); // (the grass's blades: fewer on lower settings, and drawn by the processor)
   setMeadowReach(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings; none drawn by the processor, below)
   plantU.flowers.value = o.flowers ? 1 : 0;
-  { const tier = o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0; setButterflyCount([8, 14, 20, 24][tier]); setHerdSize([2, 3, 4, 4][tier]); setCritterTier(tier); } // (the meadow's life: butterflies, and a herd of deer, fewer on lower settings)
+  { const tier = o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0; setButterflyCount([8, 14, 20, 24][tier]); setHerdSize([2, 3, 4, 4][tier]); setCritterTier(tier); }
+  { const full = !(SOFTWARE && quality.setting === 'auto') && o.grass >= 1; post.grade = full; setMistOn(full); setFootprintsLow(o.grass < 0.65); post.moteShare = [0.4, 0.65, 1, 1][o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0]; } // (the grade and the mist banks are the full form, High and up; fewer motes on Low) // (the meadow's life: butterflies, and a herd of deer, fewer on lower settings)
   setCherryPetals(o.grass >= 1 ? (o.view >= 2 ? 40 : 28) : o.grass >= 0.65 ? 18 : 10); // (petals falling from the wild cherries, a tree's at once)
   farForest.forEach((m) => { m.visible = o.forest; });
   TREE_REACH.value = o.forest && farForest.length ? MODEL_FAR : Infinity; // (no cards to take over: keep the tree models at any distance)
@@ -293,6 +297,41 @@ const MOODS = {
   enchanted: { k: 0.85, top: '#7a7ac8', horizon: '#c8b8e8', sun: '#e8d8ff', hemiSky: '#d6ccf0', hemiGround: '#4a3a6a', near: 0.45, far: 0.6, sunI: 0.85 }, // twilight wood
 };
 const moodW = {};
+/**
+ * Each country's colour grade (post.js) and the motes in its air (the pollen system): saturation, contrast, the shadows'
+ * tint (lift) and the lights' (gain); the motes' colour, size and how many (docs/beauty-and-discovery.md step 1).
+ */
+const GRADES = {
+  meadow: { sat: 1.08, con: 1.04, lift: '#000000', gain: '#fffaf0', mote: '#fff6e0', size: 0.11, motes: 1 }, // white seeds
+  heath: { sat: 0.9, con: 0.97, lift: '#1a1408', gain: '#fff0d4', mote: '#f2dc96', size: 0.09, motes: 0.8 }, // muted gold
+  desert: { sat: 1.05, con: 1.06, lift: '#1e0e08', gain: '#ffe6cc', mote: '#e8b890', size: 0.07, motes: 1.4 }, // dust
+  snow: { sat: 0.94, con: 1.08, lift: '#06122a', gain: '#eef6ff', mote: '#eef6ff', size: 0.06, motes: 1.3 }, // glitter
+  swamp: { sat: 0.86, con: 0.95, lift: '#06201a', gain: '#e6f6e0', mote: '#a8ffd0', size: 0.1, motes: 1.2 }, // glowing spores
+  lush: { sat: 1.12, con: 1.03, lift: '#081806', gain: '#fff6d4', mote: '#fff0a0', size: 0.1, motes: 1.2 }, // sunlit dust
+  plains: { sat: 1.06, con: 1.03, lift: '#0a0804', gain: '#fff4e0', mote: '#fff2d0', size: 0.1, motes: 0.9 },
+  tundra: { sat: 0.86, con: 1.02, lift: '#0a1018', gain: '#f2f4f6', mote: '#f4f6fa', size: 0.07, motes: 0.6 },
+  cliffs: { sat: 1.0, con: 1.04, lift: '#04080e', gain: '#f4faff', mote: '#ffffff', size: 0.08, motes: 0.5 },
+  coast: { sat: 1.08, con: 1.03, lift: '#020a0e', gain: '#f8fcff', mote: '#ffffff', size: 0.08, motes: 0.6 },
+  volcanic: { sat: 0.9, con: 1.1, lift: '#200a04', gain: '#ffdcc4', mote: '#ffa060', size: 0.08, motes: 1.4 }, // embers and ash
+  enchanted: { sat: 1.05, con: 1.02, lift: '#140a24', gain: '#f0e6ff', mote: '#d8b8ff', size: 0.12, motes: 1.4 }, // glitter of the wood
+};
+const gradeC = new THREE.Color(), moteC = new THREE.Color();
+let moteSize = 0.11, moteAmt = 1; // (and post.moteShare: fewer motes on lower settings, set with the quality)
+/** Blend the grade and the motes from the moods as they stand (eased with the air). */
+function gradeOfPlace() {
+  let sat = 0, con = 0, size = 0, motes = 0, sum = 0;
+  post.lift.setRGB(0, 0, 0); post.gain.setRGB(0, 0, 0); moteC.setRGB(0, 0, 0);
+  for (const id in GRADES) {
+    const w = moodW[id] || 0;
+    if (w <= 0) continue;
+    const G = GRADES[id]; sum += w;
+    sat += G.sat * w; con += G.con * w; size += G.size * w; motes += G.motes * w;
+    post.lift.add(gradeC.set(G.lift).multiplyScalar(w)); post.gain.add(gradeC.set(G.gain).multiplyScalar(w)); moteC.add(gradeC.set(G.mote).multiplyScalar(w));
+  }
+  const rest = Math.max(0, 1 - sum); // (the blossom grove's share: left neutral)
+  post.sat = sat + rest; post.con = con + rest; post.gain.add(gradeC.setRGB(rest, rest, rest)); moteC.add(gradeC.set('#fff1c2').multiplyScalar(rest));
+  moteSize = size + 0.11 * rest; moteAmt = motes + rest;
+}
 function airOfPlace() {
   groveAir += ((seasonState.groveHere || 0) * (seasonState.winterHere ? 0.35 : 1) - groveAir) * 0.02;
   // toward a colour, at about the brightness the thing already has (so night stays night), a little lifted
@@ -370,7 +409,9 @@ function applySky() {
   butterfliesOut = showBf; setButterflyCountry(moodW); // (their kinds and numbers by the country)
   // pollen glints in clear daylight, most of all in low golden sun
   const pollenAmt = cur.day * (1 - wx.rain) * (1 - wx.snow) * (1 - wx.fog * 0.8) * (1 - wx.cloud * 0.6) * (0.3 + 0.7 * seasonState.bugs);
-  pollenMat.opacity = pollenAmt * (0.45 + 0.35 * (1 - smooth(10, 40, solar.sunElev)));
+  gradeOfPlace();
+  pollenMat.color.copy(moteC); pollenMat.size = moteSize; // (the country's motes: seeds, dust, glitter, spores, embers)
+  pollenMat.opacity = Math.min(1, pollenAmt * (0.45 + 0.35 * (1 - smooth(10, 40, solar.sunElev))) * moteAmt * (post.moteShare === undefined ? 1 : post.moteShare));
   pollen.visible = pollenAmt > 0.03;
   birds.visible = cur.day > 0.25 && wx.rain < 0.3 && wx.snow < 0.3 && wx.storm < 0.1;
   birdMat.color.copy(cur.hemiGround).multiplyScalar(0.55); // silhouettes, a little lifted by the haze
@@ -412,6 +453,9 @@ export function tick(dt) {
   safe('ambient', () => updateAmbientLife(dt, clock.elapsed, camTarget, cur.day, wx.wind));
   safe('butterflies', () => updateButterflies(dt, clock.elapsed, camTarget, butterfliesOut));
   safe('critters', () => updateCritters(dt, player, moodW, cur.day * (1 - wx.rain * 0.7) * (1 - wx.storm)));
+  // mist in the hollows: on the heath and over the swamp, a little in the north and lush country; thickest at dawn and dusk
+  safe('mist', () => updateMist(dt, clock.elapsed, player.x, player.z, ((moodW.heath || 0) * 0.85 + (moodW.swamp || 0) + (moodW.tundra || 0) * 0.3 + (moodW.lush || 0) * 0.15 + (moodW.enchanted || 0) * 0.4) * (0.45 + 0.55 * (1 - smooth(4, 30, solar.sunElev))) * (1 - wx.rain * 0.5), scene.fog.color, wx.wind));
+  safe('footprints', () => updateFootprints(dt, player, (seasonState.moodHere && seasonState.moodHere.snow > 0.45) || seasonState.coverFloor > 0.5, player.move > 0.1 && !player.seat && Math.abs(player.y - heightAt(player.x, player.z)) < 0.4));
   safe('effects', () => updateEffects(dt, cur.day));
   safe('precipitation', () => updatePrecip(dt, clock.elapsed, camera, cur, sunDir, solar.sunElev));
   safe('sound', () => updateBeds(dt, { nearWater: 1 - smooth(1.0, 1.9, lakeT(player.x, player.z)), day: cur.day, eve: cur.eve, rain: wx.rain, storm: wx.storm, snow: wx.snow, wind: wx.wind, bugs: seasonState.bugs }));
@@ -560,7 +604,7 @@ window.__meadow = {
   /** The moods of the country at a spot (each 0..1; with the grove's air they sum to 1), and the air as it is now (docs/beauty-and-discovery.md step 1). */
   moods: (x = player.x, z = player.z) => moodsAtSpot(x, z), air: () => ({ horizon: '#' + scene.fog.color.getHexString(), near: scene.fog.near, far: scene.fog.far, weights: Object.assign({}, moodW) }),
   camView, // (step D: how far the camera has come to rest)
-  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, critters: critterView, grass: grassView, ripples: rippleView,
+  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, critters: critterView, mist: mistView, footprints: footprintsView, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
   wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),

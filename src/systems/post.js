@@ -31,8 +31,24 @@ const RaysShader = {
     }`,
 };
 
-let composer = null, bloom = null, bokeh = null, rays = null, renderer, scene, camera;
-export const post = { bloom: 0, focus: false, focusDist: 8, rays: 0, sunPos: new THREE.Vector2(), raysTint: new THREE.Color() };
+// A colour grade by country (docs/beauty-and-discovery.md step 1): saturation, contrast, and a lift (the shadows' tint) and
+// gain (the lights' tint), blended from the moods where you stand (main.js). The full form only (High and up).
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, sat: { value: 1 }, con: { value: 1 }, lift: { value: new THREE.Color(0, 0, 0) }, gain: { value: new THREE.Color(1, 1, 1) } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float sat; uniform float con; uniform vec3 lift; uniform vec3 gain; varying vec2 vUv;
+    void main() {
+      vec4 base = texture2D(tDiffuse, vUv);
+      vec3 c = base.rgb;
+      c = gain * c + lift * (1.0 - c);
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, sat);
+      c = (c - 0.5) * con + 0.5;
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), base.a);
+    }`,
+};
+let composer = null, bloom = null, bokeh = null, rays = null, grade = null, renderer, scene, camera;
+export const post = { bloom: 0, focus: false, focusDist: 8, rays: 0, sunPos: new THREE.Vector2(), raysTint: new THREE.Color(), grade: false, sat: 1, con: 1, lift: new THREE.Color(0, 0, 0), gain: new THREE.Color(1, 1, 1) };
 
 export function initPost(r, s, c) {
   renderer = r; scene = s; camera = c;
@@ -49,6 +65,8 @@ export function initPost(r, s, c) {
   composer.addPass(bloom);
   rays = new ShaderPass(RaysShader);
   composer.addPass(rays);
+  grade = new ShaderPass(GradeShader);
+  composer.addPass(grade);
   bokeh = new BokehPass(scene, camera, { focus: 8, aperture: 0.0012, maxblur: 0.012, width: window.innerWidth, height: window.innerHeight });
   composer.addPass(bokeh);
   resizePost();
@@ -62,8 +80,10 @@ export function resizePost() {
 
 /** Render the frame, through the composer only when an effect is actually on. */
 export function renderFrame(bloomAllowed) {
-  const useBloom = bloomAllowed && post.bloom > 0.02, useRays = bloomAllowed && post.rays > 0.02;
-  if (!useBloom && !post.focus && !useRays) { renderer.render(scene, camera); return; }
+  const useBloom = bloomAllowed && post.bloom > 0.02, useRays = bloomAllowed && post.rays > 0.02, useGrade = post.grade;
+  if (!useBloom && !post.focus && !useRays && !useGrade) { renderer.render(scene, camera); return; }
+  grade.enabled = useGrade;
+  if (useGrade) { const u = grade.uniforms; u.sat.value = post.sat; u.con.value = post.con; u.lift.value.copy(post.lift); u.gain.value.copy(post.gain); }
   bloom.enabled = useBloom;
   rays.enabled = useRays;
   if (useRays) {

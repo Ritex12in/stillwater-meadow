@@ -131,3 +131,31 @@ test('E. life in every country: rabbits in the open (white in the snow), songbir
   expect(['flee', 'gone'], 'a rabbit bolts as you come up to it').toContain(fled);
   expect(errors).toEqual([]);
 });
+
+test('1. the rest of the moods: a colour grade and motes of each country, mist lying in the hollows of the heath and the swamp at dawn, footprints left in the snow', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#7');
+  await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('high'); });
+  const go = async ([x, z]) => page.evaluate(([x, z]) => { const m = window.__meadow; m.travelTo(x, z); for (let i = 0; i < 30 * 25; i++) m.tick(1 / 30); return { grade: m.grade(), mist: m.mist() }; }, [x, z]);
+  const heath = await go(SPOTS.heath), swamp = await go(SPOTS.swamp), snow = await go(SPOTS.snow), desert = await go(SPOTS.desert), lush = await go(SPOTS.lush);
+  expect(heath.grade.on, 'the grade is on at High').toBe(true);
+  expect(heath.grade.sat, 'the heath muted').toBeLessThan(1);
+  expect(lush.grade.sat, 'lush country rich').toBeGreaterThan(1.05);
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [sr, , sb] = rgb(snow.grade.lift), [dr, , db] = rgb(desert.grade.lift);
+  expect(sb, 'the snow\'s shadows lean blue').toBeGreaterThan(sr);
+  expect(dr, 'the desert\'s lean rose').toBeGreaterThan(db);
+  expect(swamp.grade.mote, 'the swamp\'s motes are its green spores').not.toBe(desert.grade.mote);
+  expect(heath.mist.amount, 'mist on the heath at dawn').toBeGreaterThan(0.3);
+  expect(swamp.mist.shown, 'banks lying in the swamp\'s hollows').toBeGreaterThan(0);
+  expect(desert.mist.amount, 'none in the desert').toBeLessThan(0.1);
+  // walk a way in the snow: prints behind you
+  const prints = await page.evaluate(([x, z]) => { const m = window.__meadow, p = m.player; m.travelTo(x, z); for (let i = 0; i < 60; i++) m.tick(1 / 30); const before = m.footprints().made; for (let i = 0; i < 90; i++) { p.x += 0.06; p.z += 0.02; p.move = 1; m.tick(1 / 30); } return { made: m.footprints().made - before, shown: m.footprints().shown }; }, SPOTS.snow);
+  expect(prints.made, 'footprints left as you walk in the snow').toBeGreaterThan(3);
+  // and none on the meadow
+  const grass = await page.evaluate(([x, z]) => { const m = window.__meadow, p = m.player; m.travelTo(x, z); for (let i = 0; i < 60; i++) m.tick(1 / 30); const before = m.footprints().made; for (let i = 0; i < 90; i++) { p.x += 0.06; p.move = 1; m.tick(1 / 30); } return m.footprints().made - before; }, SPOTS.meadow);
+  expect(grass, 'none on the grass').toBe(0);
+  // on Low: no grade pass and no banks (the moods' colours and nearer haze stand in)
+  const low = await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('low'); await new Promise((r) => setTimeout(r, 300)); const m = window.__meadow; return { grade: m.grade().on, mist: m.mist().on }; });
+  expect(low, 'Low: the cheaper form').toEqual({ grade: false, mist: false });
+  expect(errors).toEqual([]);
+});

@@ -106,3 +106,28 @@ test('D. the camera frames the world: it stands wider and higher, looks over the
   expect(back.rest, 'touched: it leaves its rest').toBeLessThan(0.1);
   expect(errors).toEqual([]);
 });
+
+test('E. life in every country: rabbits in the open (white in the snow), songbirds on the fence posts, lizards in the desert, butterflies of the country; each with a cheaper Low shape', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#11');
+  const at = async ([x, z]) => page.evaluate(([x, z]) => {
+    const m = window.__meadow; m.travelTo(x, z); for (let i = 0; i < 30 * 40; i++) m.tick(1 / 30);
+    const c = m.critters(), by = {};
+    for (const o of c.out) { const k = o.kind + (o.kind === 'rabbit' && o.v ? ':white' : ''); by[k] = (by[k] || 0) + 1; }
+    return { by, perched: c.out.filter((o) => o.perched).length, bf: m.butterflies(), tris: c.tris };
+  }, [x, z]);
+  const meadow = await at(SPOTS.meadow), desert = await at(SPOTS.desert), snow = await at(SPOTS.snow), lush = await at([-786, -908]);
+  expect(meadow.by.rabbit || 0, 'brown rabbits in the meadow').toBeGreaterThan(0);
+  expect(meadow.by.lizard || 0, 'no lizards in the meadow').toBe(0);
+  expect(desert.by.lizard || 0, 'lizards in the desert').toBeGreaterThan(0);
+  expect((desert.by.rabbit || 0) + (desert.by['rabbit:white'] || 0), 'no rabbits in the desert').toBe(0);
+  expect(snow.by['rabbit:white'] || 0, 'white hares in the snow').toBeGreaterThan(0);
+  expect(snow.by.rabbit || 0, 'and no brown ones there').toBe(0);
+  expect(lush.perched, 'songbirds perched on the fence posts by the trail').toBeGreaterThan(0);
+  expect(snow.bf.out, 'no butterflies in the snow').toBe(0);
+  expect(lush.bf.kinds.some((k) => ['peacock', 'brimstone', 'orange tip'].includes(k)), 'lush country\'s own butterflies').toBe(true);
+  for (const [k, t] of Object.entries(meadow.tris)) expect(t.low, `${k}: the Low shape is cheaper`).toBeLessThan(t.full);
+  // a rabbit bolts when you come near
+  const fled = await page.evaluate(() => { const m = window.__meadow, r = m.critters().out.find((o) => o.kind === 'rabbit'); if (!r) return null; m.travelTo(r.x + 3, r.z + 3); for (let i = 0; i < 10; i++) m.tick(1 / 30); const after = m.critters().out.find((o) => o.kind === 'rabbit' && Math.hypot(o.x - r.x, o.z - r.z) < 3); return after ? after.state : 'gone'; });
+  expect(['flee', 'gone'], 'a rabbit bolts as you come up to it').toContain(fled);
+  expect(errors).toEqual([]);
+});

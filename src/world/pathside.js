@@ -123,6 +123,9 @@ export function lampSpots(x, z, r = REACH) {
 }
 
 // ───────────── drawing ─────────────
+let posts = [];
+/** The tops of the fence posts standing near a spot (for the songbirds to perch on, world/critters.js). */
+export const fencePostsNear = (x, z, r) => posts.filter((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r);
 let fence = null, caps = null, lamp = null, glass = null, low = false, lastX = NaN, lastZ = NaN, nFence = 0, nLamp = 0, shapes = null;
 function build() {
   shapes = { fence: [fenceGeo(false), fenceGeo(true)], cap: [capGeo(false), capGeo(true)], lamp: [lampGeo(false), lampGeo(true)], glass: [glassGeo(false), glassGeo(true)] };
@@ -145,6 +148,7 @@ export function updatePathside(x, z, now = false) {
   fs.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
   let nc = 0;
   nFence = Math.min(FENCE_MAX, fs.length);
+  posts = fs.slice(0, nFence).map((f) => ({ x: f.x, y: f.y + 1.15, z: f.z }));
   for (let i = 0; i < nFence; i++) {
     const f = fs[i];
     M.compose(P.set(f.x, f.y, f.z), Q.setFromEuler(E.set(0, f.ry, f.pitch, 'YZX')), S.set(f.len, 1, 1));

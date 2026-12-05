@@ -9,6 +9,9 @@ Sources:
   `e:\Games\_assets\research\research_notes\World logic beauty and discovery\`).
 - The mood pictures: `e:\Games\_assets\previews\moods\moods-sheet.png`, made by `tools/mood-view.mjs`. They are a rough
   preview: sky, haze and light colours, a CSS colour filter, motes and mist sprites, laid over the game in the page.
+- The owner's generated pictures (2026-12-06, ChatGPT repaints of game screenshots), in the owner's Downloads:
+  "Chibi Explorer's Enchanted Valley", "Storybook Meadow Adventure", "Enchanted Crystal Meadow Circle", "Chibi Explorer's
+  Winter Bridge Journey", "Snowy Trail to the Mountain Lookout". The look to aim at; see "What the owner's pictures have".
 
 ## Why every place looks the same
 
@@ -30,11 +33,57 @@ Sources:
 - No one is playing yet (owner: "think like no one playing"): changes that move places, rivers or biomes are made
   freely; raise WORLD_GEN (systems/save.js) and do not keep old rules for old saves.
 - New visuals are made in code; the downloaded art stays.
+- Fences, lanterns, signposts and such may stand along paths and trails in the wild (the owner lifted the 2026-11-22
+  rule for them, 2026-12-06: "yes"). Away from paths the wild stays wild.
 - Each step has its full form for good machines and a cheaper Low form; anything that touches the GPU is measured on
   the owner's Iris Xe, A/B in one page.
 - The game stays playable and the affected tests pass after every step.
 
 ## The steps, in order
+
+### What the owner's pictures have (and the world does not yet)
+Compared 2026-12-06, the five pictures against the game's own views of the same places. Not the computer's limit: the
+world lacks the layers, and High is tuned to the Iris Xe, not to a strong machine. About 80% can be built; the painted
+brushwork and hand-composed pixels cannot.
+- A landmark placed in every view (a ruin on a hill, a windmill, a waterfall, a bridge, a lookout tower), with a path
+  leading the eye to it and framing at the edges.
+- A middle layer of plants: bushes, ferns and shrubs round every rock, path and tree; flowers in thick clumps with big
+  readable heads.
+- Human touches along the way: fences, lanterns, signposts, barrels, banners.
+- Soft light: dark contact shade where a rock meets grass (ambient occlusion), light bouncing, dappled shade, glow.
+- Depth in layers: green near, blue-green in the middle, blue far mountains.
+- Life in view: deer, rabbits, butterflies, birds.
+- Snow scenes: snow lying on branches, footprints, blue shadows on snow.
+- A wide, raised camera with the child small in the frame.
+
+The five biggest wins from them, in order: steps A to E below, to be built before or among the numbered steps as the
+owner chooses.
+
+### A. The middle layer of plants
+Bushes, ferns and shrubs, code-made and instanced: ringing rocks and tree feet, edging paths and woods (tall trees,
+then bushes, then grass), in hollows and along streams; by country (ferns in lush woods, heather on the heath, berry
+bushes in the cold, reeds in the swamp). Flowers in thicker clumps with bigger heads, as the pictures have them.
+Full: dense, out to the grass's reach and beyond. Low: fewer and nearer.
+
+### B. A landmark in view along every path
+Trails routed so a landmark stands ahead at their bends and crests; landmarks placed where they are seen (on a rise, over
+water, at a bend of the river): a ruin on a hill, a windmill, a waterfall, a bridge, a lookout tower. With the site
+scoring of step 6. Far forms as the ruins have.
+
+### C. An Ultra tier for strong machines
+Ambient occlusion (dark contact shade under rocks, trees and walls), stronger glow, shadows reaching further, denser
+plants, further view. Built for good machines, slow is fine; High and Low keep their cheaper forms.
+
+### D. A camera that frames the world
+Wider and higher, the child lower and smaller in the frame, looking over the land rather than at the back of the head;
+the resting camera (Ideas) drawing back into a composed view. Same cost in every tier.
+
+### E. Life in every region
+Deer, rabbits, foxes, butterflies and birds where the pictures have them, by country (step 7, brought forward).
+
+### Along paths: fences, lanterns, signposts
+Rail fences along stretches of trail, signposts at forks, lanterns at bridges and crossings, a bench at a view; banners
+and barrels at settled places. Code-made, each with a far and a Low form.
 
 ### 0. Measure first (no change to the game)
 - A sweep of findable places per km since the continents arrived (the seed tools), to compare with any spacing rule.

@@ -205,3 +205,16 @@ test('4. haze that is light: haze pooling in the low ground, thickest on the hea
   expect(errors.filter((e) => /Sun haze|shader/i.test(e)), 'the fog shader patched cleanly').toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test('C. the Ultra tier: soft shade in the creases from the depth buffer and a gentle glow by day, on Ultra only; the frame still draws without errors', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#12');
+  const set = async (q) => page.evaluate(async (q) => { const u = performance.getEntriesByType('resource').map((e) => e.name), Q = await import(u.find((x) => x.includes('/src/systems/quality.js'))), P = await import(u.find((x) => x.includes('/src/systems/post.js'))); Q.setQuality(q); await new Promise((r) => setTimeout(r, 400)); for (let i = 0; i < 5; i++) window.__meadow.tick(1 / 30); return { ao: P.post.ao, glow: P.post.dayGlow, opt: Q.quality.opts.ao }; }, q);
+  const ultra = await set('ultra'), high = await set('high'), low = await set('low');
+  expect(ultra, 'Ultra: soft shade and day glow').toEqual({ ao: true, glow: 0.28, opt: true });
+  expect(high.ao, 'not on High').toBe(false);
+  expect(low.ao, 'nor on Low').toBe(false);
+  await set('ultra');
+  await page.waitForTimeout(1500);
+  expect(errors.filter((e) => /shader|WebGL|feedback/i.test(e)), 'no shader or feedback-loop errors with the soft shade on').toEqual([]);
+  expect(errors).toEqual([]);
+});

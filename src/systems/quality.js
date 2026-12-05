@@ -18,12 +18,13 @@ export const OPTIONS = {
   flowers: { label: 'Wildflowers', choices: { off: ['Off', false], on: ['On', true] } },
   forest: { label: 'Distant forest', choices: { off: ['Off', false], on: ['On', true] } },
   view: { label: 'View distance', choices: { near: ['Near', 0], medium: ['Medium', 1], far: ['Far', 2] } }, // how far the land is drawn (about 0.7, 1.4 or 2.3 km)
+  ao: { label: 'Soft shade and day glow', choices: { off: ['Off', false], on: ['On', true] } }, // (Ultra: shade in the creases from the depth buffer, and a soft glow on the brightest light by day; docs/beauty-and-discovery.md step C)
 };
 export const PRESETS = {
-  low: { label: 'Low', resolution: 'low', shadows: 'low', clouds: 'painted', effects: 'off', grass: 'low', flowers: 'on', forest: 'on', view: 'near' },
-  medium: { label: 'Medium', resolution: 'medium', shadows: 'medium', clouds: 'painted', effects: 'off', grass: 'medium', flowers: 'on', forest: 'on', view: 'medium' },
-  high: { label: 'High', resolution: 'high', shadows: 'high', clouds: 'volume', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'medium' },
-  ultra: { label: 'Ultra', resolution: 'ultra', shadows: 'ultra', clouds: 'fine', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'far' },
+  low: { label: 'Low', resolution: 'low', shadows: 'low', clouds: 'painted', effects: 'off', grass: 'low', flowers: 'on', forest: 'on', view: 'near', ao: 'off' },
+  medium: { label: 'Medium', resolution: 'medium', shadows: 'medium', clouds: 'painted', effects: 'off', grass: 'medium', flowers: 'on', forest: 'on', view: 'medium', ao: 'off' },
+  high: { label: 'High', resolution: 'high', shadows: 'high', clouds: 'volume', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'medium', ao: 'off' },
+  ultra: { label: 'Ultra', resolution: 'ultra', shadows: 'ultra', clouds: 'fine', effects: 'on', grass: 'high', flowers: 'on', forest: 'on', view: 'far', ao: 'on' },
 };
 const AUTO_ORDER = ['low', 'medium', 'high'];
 const KEYS = Object.keys(OPTIONS);
@@ -57,7 +58,8 @@ export function onQualityChange(fn) { listeners.push(fn); if (renderer) fn(quali
 
 function apply(level, choice) {
   quality.level = level;
-  quality.choice = Object.assign({}, choice);
+  quality.choice = Object.assign({ ao: level === 'ultra' ? 'on' : 'off' }, choice); // (a custom set saved before the soft shade came takes it off, unless on Ultra)
+  choice = quality.choice;
   KEYS.forEach((k) => { quality.opts[k] = (OPTIONS[k].choices[choice[k]] || Object.values(OPTIONS[k].choices).pop())[1]; });
   const o = quality.opts;
   applyScale(true);

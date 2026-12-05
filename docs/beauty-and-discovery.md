@@ -51,7 +51,7 @@ change, then the hearts, then upland lakes). Tests are written as each step land
 | Preparation (asset plan, moods for every country, short turf, high desert) | done |
 | A. Middle layer of plants | done: world/undergrowth.js (heather, berry bush and its snowy form, dry shrub, straw in snow, reeds; full and Low shapes, half as many on Low), wilds.js growMiddle (at the feet of boulders, along trails, by streams and lakes, drifts in the open, ferns under every tree in lush country), moss on boulder tops (none in dry or snowy country), flower heads 1.3 to 1.4 times bigger |
 | Along paths: fences, lanterns | done: world/pathside.js (split-rail fences beside stretches of trail in the open countries, a block of 28 m at a time, snow caps where snow lies, only on gentle ground; lantern posts at each footbridge end and where a trail comes in to a place, lit at dusk; boxes on Low; nothing beyond 130 m) |
-| D. Camera | planned |
+| D. Camera | done: systems/camera.js (8.4 m at 0.36, was 6.2 m at 0.32; drawn out to 22 m; field of view 58, was 55; looks over the head by 11% of the distance so the child sits low in the frame; at rest after 25 s still and untouched it draws back a third, lowers toward the horizon and drifts round, until you move or touch it) |
 | E / 7. Life in every region | planned |
 | 1. Moods (rest: mist banks, motes, grade, rare moods) | planned |
 | 2. Sound | planned |

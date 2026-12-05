@@ -87,7 +87,7 @@ function berryBush(low, snowy) {
   const B = builder(), R = mulberry32(snowy ? 0xBE77 : 0xBE11), n = low ? 3 : 6, top = snowy ? C('#eef2f8') : C('#4f7a3a');
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + R(), d = i === 0 ? 0 : 0.25 + R() * 0.15, r = 0.28 + R() * 0.14;
-    B.lobe(Math.cos(a) * d, 0.3 + R() * 0.2, Math.sin(a) * d, r, 0.85, C('#22381c'), top, R);
+    B.lobe(Math.cos(a) * d, 0.3 + R() * 0.2, Math.sin(a) * d, r, 0.85, C('#22381c'), top, R, low ? 0 : 1); // (the full form's lobes rounder)
   }
   for (let i = 0, m = low ? 6 : 16; i < m; i++) {
     const a = R() * TAU, h = 0.25 + R() * 0.45, d = 0.35 + R() * 0.2;

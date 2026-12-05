@@ -89,3 +89,20 @@ test('along the paths: split-rail fences by stretches of trail in the open count
   expect(low, 'Low draws the boxes').toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('D. the camera frames the world: it stands wider and higher, looks over the head, and when you stand still a while it rests, drawing back toward the horizon, until you move', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#16');
+  const r = await page.evaluate(() => { const m = window.__meadow; return { dist: m.camState.dist, pitch: m.camState.pitch, max: m.camState.maxDist }; });
+  expect(r.dist, 'it stands further off than the 6.2 m it did').toBeGreaterThan(7.5);
+  expect(r.max, 'and can be drawn out further').toBeGreaterThanOrEqual(20);
+  // the child sits below the middle of the picture
+  const low = await page.evaluate(async () => { const m = window.__meadow; for (let i = 0; i < 60; i++) m.tick(1 / 30); const u = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/core/render.js')); const { camera } = await import(u); const T = await import(performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/.vite/deps/three.js'))); const v = new T.Vector3(m.player.x, m.player.y + 1.0, m.player.z).project(camera); return v.y; });
+  expect(low, 'the child is low in the frame (below the middle)').toBeLessThan(-0.05);
+  // stand still: it comes to rest, further off; move, and it comes back
+  const rested = await page.evaluate(() => { const m = window.__meadow; for (let i = 0; i < 30 * 45; i++) m.tick(1 / 30); return m.camView(); });
+  expect(rested.rest, 'still for 45 s: at rest').toBeGreaterThan(0.8);
+  expect(rested.dist, 'drawn back').toBeGreaterThan(r.dist * 1.2);
+  const back = await page.evaluate(() => { const m = window.__meadow; m.camState.dist = m.camState.dist + 0.01; for (let i = 0; i < 30 * 2; i++) m.tick(1 / 30); return m.camView(); });
+  expect(back.rest, 'touched: it leaves its rest').toBeLessThan(0.1);
+  expect(errors).toEqual([]);
+});

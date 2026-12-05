@@ -1,6 +1,6 @@
 // Stillwater Meadow: boot, build the world in a fixed order, and run the frame loop.
 import './style.css';
-import { updateAtmosphere, setCoolHaze } from './core/atmosphere.js'; // patches the fog shader; keep first
+import { updateAtmosphere, setCoolHaze, setHeightHaze, heightHazeView } from './core/atmosphere.js'; // patches the fog shader; keep first
 import * as THREE from 'three';
 import { clamp, smooth, rng } from './core/math.js';
 import { reduceMotion, debug, query } from './core/env.js';
@@ -230,7 +230,7 @@ initQuality(renderer, resize, store.settings.quality || 'auto', store.settings.g
 const SOFTWARE = quality.software; // (drawn by the processor: systems/quality.js)
 onQualityChange((o) => {
   grassU.density.value = o.grass;
-  setMiddleLayerLow(o.grass < 0.65); setPathsideLow(o.grass < 0.65); // (and the fences and lantern posts: boxes on Low) // (the middle layer: cheaper shapes and half as many on Low)
+  setMiddleLayerLow(o.grass < 0.65); setPathsideLow(o.grass < 0.65); hazeOn = o.grass >= 0.65; // (the height haze from Medium up) // (and the fences and lantern posts: boxes on Low) // (the middle layer: cheaper shapes and half as many on Low)
   setGrassTier(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0); // (the grass's blades: fewer on lower settings, and drawn by the processor)
   setMeadowReach(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings; none drawn by the processor, below)
   plantU.flowers.value = o.flowers ? 1 : 0;
@@ -298,6 +298,7 @@ const MOODS = {
   enchanted: { k: 0.85, top: '#7a7ac8', horizon: '#c8b8e8', sun: '#e8d8ff', hemiSky: '#d6ccf0', hemiGround: '#4a3a6a', near: 0.45, far: 0.6, sunI: 0.85 }, // twilight wood
 };
 const moodW = {};
+var hazeOn; // (the height haze, step 4: Medium and up; a var with no starting value, as the quality's first call comes before this line runs)
 /**
  * Each country's colour grade (post.js) and the motes in its air (the pollen system): saturation, contrast, the shadows'
  * tint (lift) and the lights' (gain); the motes' colour, size and how many (docs/beauty-and-discovery.md step 1).
@@ -469,6 +470,12 @@ export function tick(dt) {
   safe('detail', () => updateDetail(camera, camTarget));
   safe('grass', () => updateGrassMap(camera.position.x, camera.position.z));
   updateAtmosphere(camera, sunDir, cur.glow, 1, lampSpots, cur.eve);
+  // haze pooling in the low ground (step 4): by country (most on the heath, over the swamp and by the sea, little in the
+  // clear snow), thicker in the low sun of morning and evening and in fog; its base 8 m below where you stand, so the
+  // valleys below you fill and the hilltops stand clear. Medium and up; on Low the plain sun-tinted haze.
+  { const g = (k) => moodW[k] || 0, low = 1 - smooth(4, 30, solar.sunElev);
+    const dens = (0.0015 + g('heath') * 0.006 + g('swamp') * 0.009 + g('lush') * 0.003 + g('coast') * 0.004 + g('cliffs') * 0.003 + g('enchanted') * 0.005 + g('tundra') * 0.002 + g('desert') * 0.0015 - g('snow') * 0.001) * (1 + low * 1.5) * (1 + wx.fog * 2) * (1 - wx.rain * 0.3);
+    setHeightHaze(Math.max(0, dens), 0.07, heightAt(player.x, player.z) - 8, hazeOn !== false); }
   actionTimer -= dt;
   if (actionTimer <= 0) { actionTimer = 0.1; safe('prompts', () => renderPrompts(evaluateActions())); }
   updateHud(dt);
@@ -605,7 +612,7 @@ window.__meadow = {
   /** The moods of the country at a spot (each 0..1; with the grove's air they sum to 1), and the air as it is now (docs/beauty-and-discovery.md step 1). */
   moods: (x = player.x, z = player.z) => moodsAtSpot(x, z), air: () => ({ horizon: '#' + scene.fog.color.getHexString(), near: scene.fog.near, far: scene.fog.far, weights: Object.assign({}, moodW) }),
   camView, // (step D: how far the camera has come to rest)
-  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, critters: critterView, mist: mistView, footprints: footprintsView, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
+  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, critters: critterView, mist: mistView, footprints: footprintsView, heightHaze: heightHazeView, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
   wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),

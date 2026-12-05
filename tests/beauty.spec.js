@@ -191,3 +191,17 @@ test('3. one wind: grass, flowers, petals, pollen and mist go one way, the gusts
   expect(Math.hypot(r.dir[0], r.dir[1]), 'the wind\'s way is a unit direction').toBeCloseTo(1, 2);
   expect(errors).toEqual([]);
 });
+
+test('4. haze that is light: haze pooling in the low ground, thickest on the heath and over the swamp and in the low sun, set from Medium up, off on Low; the fog shader still patched', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#7');
+  await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('high'); });
+  const at = async ([x, z], hour) => page.evaluate(([x, z]) => { const m = window.__meadow; m.travelTo(x, z); for (let i = 0; i < 30 * 25; i++) m.tick(1 / 30); return m.heightHaze(); }, [x, z]);
+  const swamp = await at(SPOTS.swamp), snow = await at(SPOTS.snow);
+  expect(swamp.w, 'on at High').toBe(1);
+  expect(swamp.x, 'thick over the swamp').toBeGreaterThan(snow.x * 2);
+  expect(Math.abs(swamp.z - (await page.evaluate(() => window.__meadow.geo.heightAt(window.__meadow.player.x, window.__meadow.player.z))) + 8), 'its base below where you stand').toBeLessThan(1.5);
+  const low = await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('low'); await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 3; i++) window.__meadow.tick(1 / 30); return window.__meadow.heightHaze().w; });
+  expect(low, 'off on Low').toBe(0);
+  expect(errors.filter((e) => /Sun haze|shader/i.test(e)), 'the fog shader patched cleanly').toEqual([]);
+  expect(errors).toEqual([]);
+});

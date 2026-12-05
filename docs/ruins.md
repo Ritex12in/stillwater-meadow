@@ -201,6 +201,49 @@ trail ring stays at 8.5 m, so the paths don't move.
    - Heavy for now: 11k to 36k triangles and 30 to 150 ms each. Step 6 builds them in parts over
      frames and gives Low a cheaper form.
 3. Decay, the support pass, fallen stones, burial.
+   **Done, 2026-12-05** (still not in the world).
+   - `world/decay.js` ruins a building's stones at an age. `ageOf(plan)` gives each site 0.3 to 1.
+     - **Weather:** each wall has a broken top line, lower and more ragged with age, with breaches
+       cut into it. Stones above it go, and some near it. Half the gable ends and turrets stand
+       taller than the walls between. Here and there a face stone drops out.
+     - **Robbing:** facing taken 0.4 to 3 m up, in patches, dressed stone most. The core stays.
+     - **Support pass:** `supportOf(plan, stones, { keep, half: true })`.
+       - A stone needs two of its three foot points on something, one of them its middle; a lintel
+         or sill needs both ends.
+       - A face stone also stands where the wall's core under it stands, so facing stays over a
+         robbed hole.
+       - An arch stands only whole (every wedge stone, both jambs). Otherwise only the springers
+         stay, on a side whose jamb holds.
+       - Gable coping stands as a chain up from the eaves, on steps under both ends and the middle.
+   - `buildingFor` draws what is left:
+     - The core shows where its face, the course over it or its neighbour is gone: a mortar
+       block with a rough stone in it.
+     - Fallen stone (up to 240 drawn) is thrown out from its face, farther the higher it fell,
+       heaped where much landed. It never lands in a wall and stays inside the ring.
+     - The ground has risen 0.05 to 0.6 m against the walls. Stones wholly under it are not drawn.
+     - `blocks`: circles along each wall where its low courses still stand, so doors and breaches
+       are ways through.
+   - Laying fixes found on the way:
+     - Gable corners above the eaves: the gable has the corner to itself, and no quoin there.
+       (Those quoins were the "weak" stones step 2 owed.)
+     - A pointed arch's keystone stands upright.
+     - Arch stones are drawn deeper than their ring, filling the spandrel up to the course above.
+   - The test "buildings and their ruins" (replaces "buildings as they stood"):
+     - 100 of each type: nothing unheld as built, by either rule, or as fallen at its own age.
+     - Some arches standing at middle age, but not all.
+     - 24 drawn on real sites, as built and fallen: nothing on air.
+     - Every stone, standing or fallen, inside 8.5 m.
+   - Numbers (60 of each type):
+     | | age 0.3 | 0.5 | 0.7 | 0.9 |
+     |---|---|---|---|---|
+     | tower house stones left | 73% | 55% | 38% | 24% |
+     | chapel stones left | 69% | 53% | 41% | 29% |
+     | stones robbed (both) | 2 to 4% | 3 to 5% | 4 to 6% | 3 to 5% |
+   - Cost (in the browser, checks off): a big rubble tower house takes about 200 ms intact and 100
+     to 230 ms ruined, mostly making the stone boxes (about 35 µs each). Step 6 spreads this over
+     frames.
+   - Not done here: turf, plants, streaks (step 4); a window with a mullion in chapel 0 shows one
+     stone set at 45 degrees over its head (there in step 2 too; not yet found).
 4. Weathering and growth: turf crests, climbing ivy, streaks, bevels.
 5. The other types, and the desert versions.
 6. Built a part per frame, the Low tier and the far outline; measured on the owner's machine.

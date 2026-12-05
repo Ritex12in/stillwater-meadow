@@ -268,45 +268,59 @@ test('ruins stand on their ground: no stone, tuft or leaf of 300 ruins hangs in 
   noErrors(errors);
 });
 
-test('buildings as they stood: every stone of 200 tower houses and chapels is held up, on their sites too, and they differ', async ({ page }) => {
+test('buildings and their ruins: every stone held up, as built and as fallen, nothing on air on real sites, and they differ', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   const r = await page.evaluate(async () => {
     const url = (name) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(name));
-    const [PL, MA] = await Promise.all([import(url('/src/world/ruinplan.js')), import(url('/src/world/masonry.js'))]);
-    const out = {};
+    const [PL, MA, DE, SH, RU] = await Promise.all(['/src/world/ruinplan.js', '/src/world/masonry.js', '/src/world/decay.js', '/src/core/shape.js', '/src/world/ruins.js'].map((n) => import(url(n))));
+    const out = { types: {} };
     for (const type of PL.PLAN_TYPES) {
-      const bad = [], looks = new Set(), parts = new Set();
-      let reach = 0, stones = 0;
+      const bad = [], looks = new Set(), parts = new Set(), ages = [], kept = [];
+      let reach = 0, archesWhole = 0, archesMid = 0;
       for (let v = 0; v < 100; v++) {
-        const plan = PL.planFor(v, v % 3 === 2, type), st = MA.layMasonry(plan), sp = MA.supportOf(plan, st), S = plan.style;
-        if (sp.unheld) bad.push({ v, unheld: sp.unheld });
-        reach = Math.max(reach, plan.reach); stones += st.length;
+        const plan = PL.planFor(v, v % 3 === 2, type), st = MA.layMasonry(plan), S = plan.style;
+        // as built, by the rule it was laid by and by the ruin's stricter one: nothing falls
+        const built = MA.supportOf(plan, st).unheld, strict = MA.supportOf(plan, st, { keep: st.map(() => true), half: true }).unheld;
+        // as fallen, at its own age: what is left all held
+        const age = DE.ageOf(plan), ruin = DE.decay(plan, st, age), left = MA.supportOf(plan, st, { keep: ruin.keep, half: true }).unheld;
+        if (built || strict || left) bad.push({ v, built, strict, left });
+        ages.push(age); kept.push(ruin.keep.filter(Boolean).length / st.length);
+        if (age > 0.4 && age < 0.7) { const a = {}; st.forEach((s, i) => { if (s.kind === 'voussoir') (a[s.arch] ||= []).push(ruin.keep[i]); }); for (const k of Object.values(a)) { archesMid++; if (k.every(Boolean)) archesWhole++; } }
+        reach = Math.max(reach, plan.reach);
         plan.parts.forEach((p) => parts.add(p));
         looks.add([plan.parts.join('+'), S.masonry, S.arch, S.heavy, S.framed, S.band >= 0, S.buttress].join('|'));
       }
-      out[type] = { bad, reach, stones, looks: looks.size, parts: [...parts].sort() };
+      out.types[type] = { bad, reach, looks: looks.size, parts: [...parts].sort(), age: [Math.min(...ages), Math.max(...ages)], kept: [Math.min(...kept), Math.max(...kept)], archesWhole, archesMid };
     }
-    // and drawn on real ruin sites, turned as world/landmarks.js turns them, on their slopes: nothing on air
-    const [SH, RU] = await Promise.all([import(url('/src/core/shape.js')), import(url('/src/world/ruins.js'))]);
+    // drawn on real ruin sites, turned as world/landmarks.js turns them, on their slopes, as built and as fallen
     const sites = SH.sitesNear(window.__meadow.home.x, window.__meadow.home.z, 8000, 'ruin'), floating = [];
+    let far = 0, blocksFar = 0, heaped = 0;
     for (let v = 0; v < 24; v++) {
       const s = sites[v % sites.length], cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05;
-      const m = RU.buildingFor(v, v % 3 === 2, { type: PL.PLAN_TYPES[v % 2], check: true, ground: (lx, lz) => SH.groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0 });
-      if (m.floating.stones) floating.push({ v, type: m.kind, style: m.plan.style.masonry, ...m.floating });
-      m.group.traverse((o) => o.geometry && o.geometry.dispose());
+      const m = RU.buildingFor(v, v % 3 === 2, { type: PL.PLAN_TYPES[v % 2], check: 'list', age: v < 4 ? 0 : null, ground: (lx, lz) => SH.groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0 });
+      if (m.floating.stones) floating.push({ v, type: m.kind, age: m.age, ...m.floating });
+      m.group.traverse((o) => { if (!o.geometry) return; const p = o.geometry.attributes.position; for (let k = 0; k < p.count; k++) far = Math.max(far, Math.hypot(p.getX(k), p.getZ(k))); o.geometry.dispose(); });
+      blocksFar = Math.max(blocksFar, ...m.blocks.map(([x, z, br]) => Math.hypot(x, z) + br));
+      heaped += m.ruin.heaped;
     }
-    out.floating = floating;
+    Object.assign(out, { floating, far, blocksFar, heaped });
     return out;
   });
-  const { floating, ...types } = r;
-  expect(Object.keys(types).sort(), 'the building types').toEqual(['chapel', 'towerhouse']);
-  expect(floating, 'drawn on their sites, stones on air').toEqual([]);
-  for (const [type, t] of Object.entries(types)) {
+  expect(Object.keys(r.types).sort(), 'the building types').toEqual(['chapel', 'towerhouse']);
+  for (const [type, t] of Object.entries(r.types)) {
     expect(t.bad, `${type}s with stones on air`).toEqual([]);
     expect(t.reach, `${type}s stay inside the trails' ring`).toBeLessThanOrEqual(7.5);
     expect(t.looks, `${type}s of 100 numbers that look alike`).toBeGreaterThan(70);
+    expect(t.age[0], `${type}s: none still whole`).toBeGreaterThan(0.25);
+    expect(t.kept[1] - t.kept[0], `${type}s: some fairly whole, some nearly gone`).toBeGreaterThan(0.4);
+    expect(t.archesWhole, `${type}s of middle age with an arch still standing`).toBeGreaterThan(0);
+    expect(t.archesWhole, `${type}s of middle age: not every arch standing`).toBeLessThan(t.archesMid);
   }
-  expect(r.towerhouse.parts, 'tower house parts').toEqual(['turret', 'wing', 'yard']);
-  expect(r.chapel.parts, 'chapel parts').toEqual(['apse', 'bell gable', 'buttresses', 'chancel', 'porch']);
+  expect(r.types.towerhouse.parts, 'tower house parts').toEqual(['turret', 'wing', 'yard']);
+  expect(r.types.chapel.parts, 'chapel parts').toEqual(['apse', 'bell gable', 'buttresses', 'chancel', 'porch']);
+  expect(r.floating, 'drawn on their sites, stones on air').toEqual([]);
+  expect(r.heaped, 'fallen stone lies about them').toBeGreaterThan(1000);
+  expect(r.far, 'every stone, standing or fallen, inside the trails\' ring').toBeLessThan(8.5);
+  expect(r.blocksFar, 'what blocks the way inside the ring').toBeLessThan(8.5);
   noErrors(errors);
 });

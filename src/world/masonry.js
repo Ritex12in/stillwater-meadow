@@ -135,7 +135,7 @@ export function layMasonry(plan) {
     // a hood mould round the outside of some, a thin dressed ring standing proud of the face
     for (const o of run.openings) {
       if (o.head === 'flat') continue;
-      const r = (o.u1 - o.u0) / 2, mid = (o.u0 + o.u1) / 2, y1 = o.c1 * ch, curve = archCurve(o.head, r), along = archLen(o.head, r), n = Math.max(5, Math.round(along / 0.36)), id = `${run.id}:${o.u0.toFixed(2)}`;
+      const r = (o.u1 - o.u0) / 2, mid = (o.u0 + o.u1) / 2, y1 = o.c1 * ch, curve = archCurve(o.head, r), along = archLen(o.head, r), n = Math.max(7, Math.round(along / 0.3)), id = `${run.id}:${o.u0.toFixed(2)}`;
       for (let k = 0; k < n; k++) {
         const [du, dy, ang] = curve((k + 0.5) / n);
         stones.push({ run: run.id, c: -1, cu: mid + du, cy: y1 + dy, ang, w: (along * (r + RING / 2)) / r / n - 0.03, h: RING, n0: -t / 2, n1: t / 2, kind: 'voussoir', dressed: true, arch: id });

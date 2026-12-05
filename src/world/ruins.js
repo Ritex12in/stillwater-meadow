@@ -200,7 +200,7 @@ class Mason {
    * so on up (a stone with nothing under it would have fallen). `near(x, y, z, m)`: is a point within m of a held stone.
    */
   support() {
-    const P = this.s.p, g = this.ground, C = 1.5, grid = new Map(), cell = (x, z) => `${Math.floor(x / C)},${Math.floor(z / C)}`;
+    const P = this.s.p, g = this.trueGround || this.ground, C = 1.5, grid = new Map(), cell = (x, z) => `${Math.floor(x / C)},${Math.floor(z / C)}`;
     const boxes = this.pieces.map(([a, b]) => {
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (let k = a; k < b; k++) for (let c = 0; c < 3; c++) { const v = P[k * 3 + c]; if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; }
@@ -589,7 +589,7 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
   const T0 = performance.now(), plan = planFor(variant, sandy, type), stones = layMasonry(plan), ch = plan.style.courseH;
   if (age === null) age = ageOf(plan);
   const ruin = decay(plan, stones, age), keep = ruin.keep, sink = ruin.bury;
-  const T1 = performance.now(), M = new Mason(plan.seed ^ 0x51ed, sandy, ground && gridded(ground, REACH + 1.5)); M.exact = true; M.check = check; const T2 = performance.now();
+  const T1 = performance.now(), M = new Mason(plan.seed ^ 0x51ed, sandy, ground && gridded(ground, REACH + 1.5)); M.exact = true; M.check = check; M.trueGround = ground; const T2 = performance.now(); // (what floats is judged on the ground itself, not the grid)
   const runOf = Object.fromEntries(plan.runs.map((r) => [r.id, r])), geo = Object.fromEntries(plan.runs.map((r) => [r.id, geometry(r)]));
   const MOSSY = { coping: 1, merlon: 1, skew: 1, sill: 0.8, hood: 0.7, lintel: 0.5, voussoir: 0.5, buttress: 0.4 };
   // (how a face stone sits, by the style: cut stone fills its place, tight; coursed rubble a little short of it; rubble
@@ -622,10 +622,12 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
     const g = geo[st.run], moss = MOSSY[st.kind] || 0.15; M.tag = st.kind + ' ' + i;
     if (st.c < 0) { // (set on a slant: an arch's wedge stone, a hood mould, a gable's coping)
       const [x, z] = g.pos(st.cu, (st.n0 + st.n1) / 2);
-      // (an arch's wedge stone drawn deeper than its ring, filling the spandrel up to the course over it: the course
-      // stones round it are cut to its back, and hide the rest)
-      const deep = st.kind === 'voussoir' ? st.h + ch * 0.9 : st.h;
-      M.stone(st.w, deep, st.n1 - st.n0, x, st.cy - sink, z, g.ry(st.cu), moss, 0, st.ang - Math.PI / 2, { dressed: true, tone: st.kind === 'hood' && S.band >= 0 });
+      M.stone(st.w, st.h, st.n1 - st.n0, x, st.cy - sink, z, g.ry(st.cu), moss, 0, st.ang - Math.PI / 2, { dressed: true, tone: st.kind === 'hood' && S.band >= 0 });
+      if (st.kind === 'voussoir') { // (the spandrel over it, straight up from its top to the course above: rubble in mortar, set back from the faces)
+        const ca = Math.cos(st.ang), sa = Math.sin(st.ang), cs = [[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([k, q]) => [st.cu + k * sa * st.w / 2 + q * ca * st.h, st.cy - k * ca * st.w / 2 + q * sa * st.h]);
+        const u0 = Math.min(...cs.map((p) => p[0])), u1 = Math.max(...cs.map((p) => p[0])), by = Math.max(...cs.map((p) => p[1])), top = (Math.floor(by / ch + 1e-6) + 1) * ch, [sx, sz] = g.pos((u0 + u1) / 2, (st.n0 + st.n1) / 2);
+        M.stone((u1 - u0) * 0.9, top - by + 0.18, st.n1 - st.n0 - 0.12, sx, by - sink - 0.14, sz, g.ry((u0 + u1) / 2), 0, 0, 0, { flat: coreMortar, gap: 0, rough: 0 });
+      }
       drawn++; return;
     }
     const y0 = st.c * ch - sink;
@@ -678,10 +680,20 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
     M.stone(w, h, M.r(0.25, 0.55), x, M.ground(x, z) + p - h * 0.45, z, M.R() * TAU, 0.3, M.r(-0.35, 0.35), M.r(-0.35, 0.35), { gap: 0.03, rough: 0.12 });
     pile.set(key, Math.min(0.8, p + h * 0.3)); heaped++;
   }
-  // where it blocks the way: along each wall where its low courses still stand (so doors and breaches are ways through)
+  // where it blocks the way: circles along each stretch of wall whose low courses still stand, kept inside the stretch,
+  // so doors and breaches are ways through (a door's sill course, a step, does not block)
   for (const r of plan.runs) {
-    const low = stones.filter((s, i) => keep[i] && s.run === r.id && s.c >= 0 && (s.c + 1) * ch - sink > 0.3 && s.c * ch - sink < 1.2);
-    for (let u = 0.3; u < r.len; u += Math.max(0.8, r.t)) if (low.some((s) => u > s.a && u < s.b)) { const [x, z] = geo[r.id].pos(u, 0); M.block(x, z, Math.max(0.55, r.t * 0.6)); }
+    const doors = r.openings.filter((o) => o.kind === 'door');
+    const low = stones.filter((s, i) => keep[i] && s.run === r.id && s.c >= 0 && (s.c + 1) * ch - sink > 0.35 && s.c * ch - sink < 1.2)
+      .flatMap((s) => doors.filter((o) => s.c < o.c0).reduce((parts, o) => parts.flatMap(([a, b]) => (o.u1 <= a || o.u0 >= b ? [[a, b]] : [[a, Math.min(b, o.u0)], [Math.max(a, o.u1), b]].filter(([p, q]) => q - p > 0.05))), [[s.a, s.b]]))
+      .sort((p, q) => p[0] - q[0]);
+    const spans = []; for (const [a, b] of low) { const m = spans[spans.length - 1]; if (m && a < m[1] + 0.1) m[1] = Math.max(m[1], b); else spans.push([a, b]); }
+    const rad = Math.max(0.35, r.t / 2 + 0.05), step = rad * 1.4;
+    for (const [a, b] of spans) {
+      if (b - a < 2 * rad) { const [x, z] = geo[r.id].pos((a + b) / 2, 0); M.block(x, z, Math.max(0.25, (b - a) / 2)); continue; }
+      const k = Math.ceil((b - a - 2 * rad) / step);
+      for (let i = 0; i <= k; i++) { const [x, z] = geo[r.id].pos(a + rad + ((b - a - 2 * rad) * i) / Math.max(1, k), 0); M.block(x, z, rad); }
+    }
   }
   const T3 = performance.now(), out = M.build(REACH + 1, plan.type);
   out.ms = { plan: +(T1 - T0).toFixed(1), ground: +(T2 - T1).toFixed(1), stones: +(T3 - T2).toFixed(1), mesh: +(performance.now() - T3).toFixed(1) };

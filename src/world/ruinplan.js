@@ -109,8 +109,9 @@ function towerHouse(R, S, k) {
   const parapet = { courses: 2 + Math.floor(R() * 2), t: 0.5 + R() * 0.12, merlon: 0.8 + R() * 0.3, crenel: 0.5 + R() * 0.15 };
   for (const r of runs) r.parapet = parapet;
   if (parts.turret) { // (a round stair turret at a corner, rising a little above the parapet, lit by slits)
-    const sx = R() < 0.5 ? -1 : 1, sz = R() < 0.5 ? -1 : 1, cx = ox + sx * W / 2, cz = sz * D / 2, rr = 1.3 + R() * 0.3;
-    // (its wall the three quarters outside the tower's corner, butting into the tower's two walls)
+    const sx = (R() < 0.5 || parts.wing || parts.yard) ? -1 : 1, sz = (R(), door === south ? 1 : -1), cx = ox + sx * W / 2, cz = sz * D / 2, rr = 1.3 + R() * 0.3;
+    // (on a corner away from a wing or yard and from the door; its wall the three quarters outside the tower's corner, butting into the
+    // tower's two walls)
     const inward = Math.atan2(-sz, -sx), a0 = inward + Math.PI / 4;
     const tu = arc(ids.n++, cx, cz, rr, a0, a0 + 1.5 * Math.PI, 0.7, body + parapet.courses, ['butt', 'butt']);
     tu.parapet = { courses: 2, t: 0.45, merlon: 0.7, crenel: 0.45 };

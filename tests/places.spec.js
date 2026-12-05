@@ -293,7 +293,7 @@ test('buildings and their ruins: every stone held up, as built and as fallen, no
       out.types[type] = { bad, reach, looks: looks.size, parts: [...parts].sort(), age: [Math.min(...ages), Math.max(...ages)], kept: [Math.min(...kept), Math.max(...kept)], archesWhole, archesMid };
     }
     // drawn on real ruin sites, turned as world/landmarks.js turns them, on their slopes, as built and as fallen
-    const sites = SH.sitesNear(window.__meadow.home.x, window.__meadow.home.z, 8000, 'ruin'), floating = [];
+    const sites = SH.sitesNear(window.__meadow.home.x, window.__meadow.home.z, 8000, 'ruin'), floating = [], shut = [];
     let far = 0, blocksFar = 0, heaped = 0;
     for (let v = 0; v < 24; v++) {
       const s = sites[v % sites.length], cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05;
@@ -301,9 +301,17 @@ test('buildings and their ruins: every stone held up, as built and as fallen, no
       if (m.floating.stones) floating.push({ v, type: m.kind, age: m.age, ...m.floating });
       m.group.traverse((o) => { if (!o.geometry) return; const p = o.geometry.attributes.position; for (let k = 0; k < p.count; k++) far = Math.max(far, Math.hypot(p.getX(k), p.getZ(k))); o.geometry.dispose(); });
       blocksFar = Math.max(blocksFar, ...m.blocks.map(([x, z, br]) => Math.hypot(x, z) + br));
+      // each door a way through for one 0.3 m round (and some room): what the circles leave of it
+      for (const run of m.plan.runs) for (const o of run.openings.filter((q) => q.kind === 'door')) {
+        const g = MA.geometry(run);
+        let free = [[o.u0, o.u1]];
+        for (const [x, z, br] of m.blocks) { const [u, n] = g.un(x, z); if (Math.abs(n) >= br) continue; const h = Math.sqrt(br * br - n * n); free = free.flatMap(([a, b]) => (u + h <= a || u - h >= b ? [[a, b]] : [[a, Math.min(b, u - h)], [Math.max(a, u + h), b]].filter(([p, q]) => q > p))); }
+        const width = Math.max(0, ...free.map(([a, b]) => b - a));
+        if (width < 0.75) shut.push({ v, type: m.kind, age: +m.age.toFixed(2), run: run.id, door: +(o.u1 - o.u0).toFixed(2), width: +width.toFixed(2) });
+      }
       heaped += m.ruin.heaped;
     }
-    Object.assign(out, { floating, far, blocksFar, heaped });
+    Object.assign(out, { floating, far, blocksFar, heaped, shut });
     return out;
   });
   expect(Object.keys(r.types).sort(), 'the building types').toEqual(['chapel', 'towerhouse']);
@@ -320,6 +328,7 @@ test('buildings and their ruins: every stone held up, as built and as fallen, no
   expect(r.types.chapel.parts, 'chapel parts').toEqual(['apse', 'bell gable', 'buttresses', 'chancel', 'porch']);
   expect(r.floating, 'drawn on their sites, stones on air').toEqual([]);
   expect(r.heaped, 'fallen stone lies about them').toBeGreaterThan(1000);
+  expect(r.shut, 'doors the circles that block the way leave too narrow').toEqual([]);
   expect(r.far, 'every stone, standing or fallen, inside the trails\' ring').toBeLessThan(8.5);
   expect(r.blocksFar, 'what blocks the way inside the ring').toBeLessThan(8.5);
   noErrors(errors);

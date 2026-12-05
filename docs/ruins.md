@@ -194,9 +194,9 @@ trail ring stays at 8.5 m, so the paths don't move.
        and a bit above it;
      - a stone cut round the arch's back rests on it.
    - Owed before they go in the world:
-     - 4 quoins in 100 tower houses and 38 in 100 chapels rest on less than half their foot. Step
-       3's half rule would drop them at age 0; fix the laying or let corner stones count whole.
-     - No footprint for the player to bump into yet (`blocks` is empty).
+     - 4 quoins in 100 tower houses and 38 in 100 chapels rest on less than half their foot.
+       (Fixed in step 3.)
+     - No footprint for the player to bump into yet. (Done in step 3.)
    - `tools/ruin-view.mjs BUILD=1 TYPE=towerhouse|chapel` shows them; `TURN=deg` turns them.
    - Heavy for now: 11k to 36k triangles and 30 to 150 ms each. Step 6 builds them in parts over
      frames and gives Low a cheaper form.
@@ -208,12 +208,13 @@ trail ring stays at 8.5 m, so the paths don't move.
        taller than the walls between. Here and there a face stone drops out.
      - **Robbing:** facing taken 0.4 to 3 m up, in patches, dressed stone most. The core stays.
      - **Support pass:** `supportOf(plan, stones, { keep, half: true })`.
-       - A stone needs two of its three foot points on something, one of them its middle; a lintel
-         or sill needs both ends.
+       - A stone needs any two of its three foot points (two ends, middle) on something; a lintel
+         or sill needs both ends. So a stack one stone wide, about 2 m tall, can still stand.
+       - An arch's stones may rest on it with a gap up to a course and 0.16 m (the spandrel).
        - A face stone also stands where the wall's core under it stands, so facing stays over a
          robbed hole.
        - An arch stands only whole (every wedge stone, both jambs). Otherwise only the springers
-         stay, on a side whose jamb holds.
+         stay, on a side whose jamb holds. A hood mould goes with its arch.
        - Gable coping stands as a chain up from the eaves, on steps under both ends and the middle.
    - `buildingFor` draws what is left:
      - The core shows where its face, the course over it or its neighbour is gone: a mortar
@@ -221,18 +222,27 @@ trail ring stays at 8.5 m, so the paths don't move.
      - Fallen stone (up to 240 drawn) is thrown out from its face, farther the higher it fell,
        heaped where much landed. It never lands in a wall and stays inside the ring.
      - The ground has risen 0.05 to 0.6 m against the walls. Stones wholly under it are not drawn.
-     - `blocks`: circles along each wall where its low courses still stand, so doors and breaches
-       are ways through.
+     - `blocks`: circles (radius at least 0.35 m) along the spans of wall whose low courses still
+       stand. Door thresholds are cut out, so doors and breaches are ways through.
    - Laying fixes found on the way:
      - Gable corners above the eaves: the gable has the corner to itself, and no quoin there.
        (Those quoins were the "weak" stones step 2 owed.)
      - A pointed arch's keystone stands upright.
-     - Arch stones are drawn deeper than their ring, filling the spandrel up to the course above.
+     - At least 7 stones to an arch (5 made near-square wedges, one drawn tipped 45 degrees).
+     - Behind each arch stone an upright mortar block, set back, fills the spandrel up to the
+       course above.
+     - A tower house's turret goes on a corner away from its wing, yard and door (it had blocked
+       a door to 0.47 m).
    - The test "buildings and their ruins" (replaces "buildings as they stood"):
      - 100 of each type: nothing unheld as built, by either rule, or as fallen at its own age.
      - Some arches standing at middle age, but not all.
-     - 24 drawn on real sites, as built and fallen: nothing on air.
-     - Every stone, standing or fallen, inside 8.5 m.
+     - 24 drawn on real sites, as built and fallen: nothing on air, checked against the true
+       ground (not the 0.5 m grid stones are placed on). The drawn check is a looser box test,
+       allowing a gap of 0.12 m, up to about 0.29 m in rough rubble; the exact rule above is the
+       one that counts.
+     - Every stone, standing or fallen, and every block inside 8.5 m.
+     - Every door has at least 0.75 m clear between blocks (the player is 0.6 m wide).
+     - Proved to catch: lifting the fallen stone 0.4 m makes it fail.
    - Numbers (60 of each type):
      | | age 0.3 | 0.5 | 0.7 | 0.9 |
      |---|---|---|---|---|
@@ -242,8 +252,8 @@ trail ring stays at 8.5 m, so the paths don't move.
    - Cost (in the browser, checks off): a big rubble tower house takes about 200 ms intact and 100
      to 230 ms ruined, mostly making the stone boxes (about 35 µs each). Step 6 spreads this over
      frames.
-   - Not done here: turf, plants, streaks (step 4); a window with a mullion in chapel 0 shows one
-     stone set at 45 degrees over its head (there in step 2 too; not yet found).
+   - Not done here: turf, plants, streaks (step 4). Robbing is light (2 to 6% of stones) and
+     shows mostly as bare core low down.
 4. Weathering and growth: turf crests, climbing ivy, streaks, bevels.
 5. The other types, and the desert versions.
 6. Built a part per frame, the Low tier and the far outline; measured on the owner's machine.

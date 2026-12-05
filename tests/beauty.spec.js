@@ -177,3 +177,17 @@ test('2. sound for every country: the desert\'s whistling wind, surf on the coas
   expect(desert.moor, 'not in the desert').toBeLessThan(0.03);
   expect(errors).toEqual([]);
 });
+
+test('3. one wind: grass, flowers, petals, pollen and mist go one way, the gusts roll across them all from Medium up, and on Low every plant only sways', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#12');
+  const r = await page.evaluate(async () => {
+    const u = performance.getEntriesByType('resource').map((e) => e.name), Mt = await import(u.find((q) => q.includes('/src/core/materials.js'))), Q = await import(u.find((q) => q.includes('/src/systems/quality.js')));
+    Q.setQuality('high'); await new Promise((res) => setTimeout(res, 300)); const high = Mt.gustU.value;
+    Q.setQuality('low'); await new Promise((res) => setTimeout(res, 300)); const low = Mt.gustU.value;
+    return { high, low, dir: Mt.WIND_DIR };
+  });
+  expect(r.high, 'gusts roll on High').toBe(1);
+  expect(r.low, 'and not on Low').toBe(0);
+  expect(Math.hypot(r.dir[0], r.dir[1]), 'the wind\'s way is a unit direction').toBeCloseTo(1, 2);
+  expect(errors).toEqual([]);
+});

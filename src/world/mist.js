@@ -63,8 +63,8 @@ export function updateMist(dt, t, cx, cz, amt, tint, wind = 0.3) {
     banks.forEach((b, i) => { const p = spots[i]; b.s.visible = !!p; if (p) Object.assign(b, p); });
   }
   for (let i = 0; i < shown; i++) {
-    const b = banks[i], drift = Math.sin(t * 0.05 + b.ph) * 3 + t * wind * 0.4 % 6;
-    b.s.position.set(b.x + Math.cos(b.ph) * drift, b.y + Math.sin(t * 0.2 + b.ph) * 0.15, b.z + Math.sin(b.ph) * drift);
+    const b = banks[i], drift = Math.sin(t * 0.05 + b.ph) * 2 + ((t * (0.15 + wind * 0.5) + b.ph * 3) % 8) - 4; // (drifting with the one wind, and back: they stay in their hollows)
+    b.s.position.set(b.x + 0.894 * drift, b.y + Math.sin(t * 0.2 + b.ph) * 0.15, b.z + 0.447 * drift);
     b.s.scale.set(b.w, b.w * 0.28, 1);
     const near = Math.hypot(b.x - cx, b.z - cz);
     b.s.material.opacity = amt * 0.55 * Math.min(1, near / 18); // (thinner as you walk into it, so it never walls the view)

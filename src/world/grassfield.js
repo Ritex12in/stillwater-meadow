@@ -10,7 +10,7 @@ import { smooth } from '../core/math.js';
 import { SEASON_GLSL, seasonU, yearHereU } from '../core/year.js';
 import { biomesAt } from '../core/biome.js';
 import { groveAt, heightAt, slopeAt, lakeAt, trailAt, riverBank, isleQ, nearReserved, onDock, BENCH_SPOT, SPAWN, coldBase, coldAt, dryOf, slopeLook, feltHeight, ASPECT, moistAt, snowCold, snowOf } from '../core/shape.js';
-import { weatherize, bothSides, timeU, windU, camU } from '../core/materials.js';
+import { weatherize, bothSides, timeU, windU, camU, gustU } from '../core/materials.js';
 import { onShrineGround } from './shrine.js';
 import { rockAmt } from './terrain.js';
 
@@ -123,9 +123,9 @@ const GROUND_GLSL = `
 function grassMaterial(map) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU });
+    Object.assign(sh.uniforms, { tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU });
     sh.vertexShader = SEASON_GLSL + 'uniform vec2 uYearHere;\n' + `
-      uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform vec3 uCamG;
+      uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform float uGusts; uniform vec3 uCamG;
       uniform float uSpacing; uniform float uInner; uniform vec2 uFade; uniform float uScale; uniform float uDensity;
       attribute vec2 aCell;
       varying float vGust;
@@ -160,7 +160,7 @@ function grassMaterial(map) {
           // wind: the same sway and rolling gusts as the other plants
           float wv = sin(uTime * 1.7 + base.x * 0.31 + base.y * 0.23) * 0.6 + sin(uTime * 3.1 + base.x * 0.8 - base.y * 0.5) * 0.25;
           float gb = dot(base, vec2(0.894, 0.447)) * 0.075 - uTime * 0.9 + sin(base.x * 0.043 - base.y * 0.061 + uTime * 0.13) * 2.2;
-          float gust = pow(0.5 + 0.5 * sin(gb), 4.0) * (0.55 + 0.45 * sin(base.y * 0.021 + base.x * 0.013 + uTime * 0.07));
+          float gust = pow(0.5 + 0.5 * sin(gb), 4.0) * (0.55 + 0.45 * sin(base.y * 0.021 + base.x * 0.013 + uTime * 0.07)) * uGusts;
           vGust = gust * min(uWind, 1.6);
           float bend = (wv + gust * 1.8) * uWind * position.y * position.y * tall * 0.55;
           p.x += bend; p.z += bend * 0.5;
@@ -356,13 +356,13 @@ function plantMaterial(map, kind, K, fade) {
   const stand = K.stand ? 'drift = max(drift, smoothstep(0.56, 0.74, vn2(base / 14.0 + 31.0)) * 0.9);' : '';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
-      tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU,
+      tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU,
       uSpacing: { value: K.spacing }, uDensity: grassU.density, uFade: fade, uBloom: K.flower ? plantU.bloom : { value: 1 }, uShow: K.flower ? plantU.flowers : { value: 1 },
       uPatch: { value: new THREE.Vector4(K.patch, K.cut, K.stray, K.dry) }, uSize: { value: new THREE.Vector2(K.size[0], K.size[1]) },
       uSeed: { value: Object.keys(KINDS).indexOf(kind) * 41.7 + 3.3 }, uPal: { value: pal },
     });
     sh.vertexShader = SEASON_GLSL + 'uniform vec2 uYearHere;\n' + `
-      uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform vec3 uCamG;
+      uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform float uGusts; uniform vec3 uCamG;
       uniform float uSpacing; uniform float uDensity; uniform float uFade; uniform float uBloom; uniform float uShow;
       uniform vec4 uPatch; uniform vec2 uSize; uniform float uSeed; uniform vec3 uPal[3];
       attribute vec2 aCell;
@@ -386,7 +386,10 @@ function plantMaterial(map, kind, K, fade) {
           vec3 p = position * sz;
           p.xz = vec2(cos(ang) * p.x - sin(ang) * p.z, sin(ang) * p.x + cos(ang) * p.z);
           float wv = sin(uTime * 1.7 + base.x * 0.31 + base.y * 0.23) * 0.6 + sin(uTime * 3.1 + base.x * 0.8 - base.y * 0.5) * 0.25;
-          float bend = wv * uWind * p.y * p.y * 0.35;
+          // (the same rolling gusts as the grass, so a gust crosses flowers and grass alike: one wind)
+          float fgb = dot(base, vec2(0.894, 0.447)) * 0.075 - uTime * 0.9 + sin(base.x * 0.043 - base.y * 0.061 + uTime * 0.13) * 2.2;
+          float fgust = pow(0.5 + 0.5 * sin(fgb), 4.0) * (0.55 + 0.45 * sin(base.y * 0.021 + base.x * 0.013 + uTime * 0.07)) * uGusts;
+          float bend = (wv + fgust * 1.8) * uWind * p.y * p.y * 0.35;
           p.x += bend; p.z += bend * 0.5;
           transformed = vec3(base.x + p.x, g.x - 0.03 + p.y, base.y + p.z);
           // its own colours, or (blue over 1.5) one of the kind's three, chosen per clump

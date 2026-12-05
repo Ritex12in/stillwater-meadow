@@ -411,24 +411,28 @@ test('ruins in the world: each ruin site has its building, of its biome\'s types
       b.group.traverse((o) => o.geometry && o.geometry.dispose()); b.outline.geometry.dispose();
     }
     Object.assign(out, { sites: sites.length, types, wrongType, bad });
-    // 2. in the world: the nearest ruin site, come to from 40 m; made over frames, then standing, blocking the way
+    // 2. in the world: the nearest ruin site, seen from 200 m: made over frames; then from 40 m, standing, blocking the way
     QM.setQuality('high');
     const s = sites[0], form = () => L.landmarkForms().find((f) => f.id === s.id), go = (x, z) => { m.travelTo(x, z); m.tick(1); };
-    go(s.x + 40, s.z);
+    go(s.x + 200, s.z);
     let ticks = 0; while (!form() && ticks < 900) { m.tick(1 / 30); ticks++; }
+    go(s.x + 40, s.z); for (let i = 0; i < 3; i++) m.tick(1 / 30);
     out.made = { ticks, ...form() };
     // 3. 250 m off: its far form, not the building
     go(s.x + 250, s.z); for (let i = 0; i < 3; i++) m.tick(1 / 30); out.far = form();
     // 4. Low: made again, Low (from 100 m its far form)
-    QM.setQuality('low'); m.tick(1); ticks = 0; while ((!form() || !form().low) && ticks < 900) { m.tick(1 / 30); ticks++; }
+    QM.setQuality('low'); m.tick(1 / 30); out.lowMeanwhile = !!form(); m.tick(1); ticks = 0; while ((!form() || !form().low) && ticks < 900) { m.tick(1 / 30); ticks++; }
     go(s.x + 40, s.z); for (let i = 0; i < 3; i++) m.tick(1 / 30); out.low = { ticks, ...form() };
     go(s.x + 120, s.z); for (let i = 0; i < 3; i++) m.tick(1 / 30); out.lowFar = form();
     QM.setQuality('high'); m.tick(1);
     // 5. a ruin still being made when you go away: dropped, nothing left standing or queued
     const s2 = sites.find((q) => Math.hypot(q.x - s.x, q.z - s.z) > 2000), f2 = () => L.landmarkForms().find((f) => f.id === s2.id);
-    go(s2.x + 40, s2.z); out.queued = L.landmarksPending();
+    go(s2.x + 200, s2.z); out.queued = L.landmarksPending();
     go(H.x, H.z); for (let i = 0; i < 3; i++) m.tick(1 / 30);
     out.left = { pending: L.landmarksPending(), standing: !!f2(), first: !!form() };
+    // 6. arriving beside one (travelling to a place): there at once, blocking the way
+    const s3 = sites.find((q) => Math.hypot(q.x - s.x, q.z - s.z) > 2000 && Math.hypot(q.x - s2.x, q.z - s2.z) > 2000) || s2, f3 = () => L.landmarkForms().find((f) => f.id === s3.id);
+    go(s3.x + 30, s3.z); out.arrived = f3() ? { near: f3().near, blocks: f3().blocks } : null;
     return out;
   });
   expect(r.sites, 'ruin sites within 8 km of home').toBeGreaterThan(5);
@@ -443,5 +447,8 @@ test('ruins in the world: each ruin site has its building, of its biome\'s types
   expect(r.lowFar, 'on Low its far form from 100 m').toMatchObject({ near: false, far: true });
   expect(r.queued, 'one being made').toBeGreaterThan(0);
   expect(r.left, 'gone away: dropped, nothing standing or queued').toEqual({ pending: 0, standing: false, first: false });
+  expect(r.lowMeanwhile, 'going to Low, the old one stands until the new one is made').toBe(true);
+  expect(r.arrived, 'arriving 30 m from one: there at once').toMatchObject({ near: true });
+  expect(r.arrived.blocks, 'and blocking the way').toBeGreaterThan(5);
   noErrors(errors);
 });

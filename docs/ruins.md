@@ -376,7 +376,8 @@ trail ring stays at 8.5 m, so the paths don't move.
      300 to 750 triangles, with no stone texture. From 150 m (100 m on Low) the landmarks show it instead of the
      building, never both together. At 160 m the two look alike (the far form a little flatter in colour).
    - **Low:** a building is made Low (no worn edges, half the leaves and grass) when the graphics level is Low. Going
-     to or from Low, those standing are made again.
+     to or from Low (Auto can step there by itself), those standing are made again, each standing as it was until
+     its new one is ready (step 7).
    - Measured on the owner's machine (Intel Iris Xe, read from the graphics driver; 1920 x 1080), with
      `tools/ruin-cost.mjs`, everything in one page:
      - The game itself runs at 50 to 67 ms a frame on High and 33 ms on Low there.
@@ -400,9 +401,9 @@ trail ring stays at 8.5 m, so the paths don't move.
      and as tall as what stands within 0.8 m. That check caught piers of narrow stones being left out; a band is now
      filled where its stones together cover half of it. The tower house and chapel test now takes about 69 s of its
      90 (the generators are a little slower than plain loops).
-   - Not done here: the blocks come only with the finished model, so for the 1 to 3 s a building is being made it
-     does not block the way. Walking, it is done long before you reach it (it is begun 420 m off); only arriving
-     beside one (travelling to a place) could find it not yet there.
+   - The blocks come only with the finished model, so for the 2 to 4 s a building is being made it does not block
+     the way. Walking, it is done long before you reach it (it is begun 420 m off). Arriving within 80 m of one
+     (travelling to a place), it is made at once instead (step 7).
 7. Hilltop placement.
    **Done, 2026-12-05.** The buildings are in the world.
    - `KINDS.ruin` in `world/landmarks.js` now makes each site's building over frames: `siteBuilding` in
@@ -425,7 +426,15 @@ trail ring stays at 8.5 m, so the paths don't move.
      - in the game, the nearest made over several frames, then standing and blocking the way;
      - near it the building, all of it; 250 m off the far form; never both;
      - on Low made again, Low, its far form from 100 m;
-     - one still being made is dropped when you go away, nothing left standing or queued.
+     - one still being made is dropped when you go away, nothing left standing or queued;
+     - going to Low, the old one stands until the new one is made;
+     - arriving 30 m from one, it is there at once and blocks the way.
+   - Fixed on the way: arriving beside a ruin found empty ground for 2 to 4 s, so within 80 m one is now made at once
+     (a single hitch of 150 to 330 ms, at a moment of travel). Going to or from Low had made every standing ruin
+     vanish until rebuilt; now each stays until its new one is ready.
+   - Saved places keep where a place was, so a saved place at one of the two moved ruins now points 106 m or 262 m
+     from it (the ruin is in view from there). Raising \`WORLD_GEN\` in \`systems/save.js\` would clear every player's
+     places, map and waystones for this, so I left it.
 
 ## Sources
 

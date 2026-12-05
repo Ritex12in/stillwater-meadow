@@ -153,6 +153,14 @@ function runJobs(budget) {
     if (performance.now() >= end) break;
   }
 }
+/** Run one job to its end now (and hand over what it made). */
+function finishJob(j) {
+  const i = jobs.indexOf(j); if (i < 0) return;
+  let r; while (!(r = j.it.next()).done);
+  jobs.splice(jobs.indexOf(j), 1); buildStats.made++; j.done(r.value);
+}
+/** How near (m) a building being made over frames must be to be made at once instead. */
+const NEAR_NOW = 80;
 function dropJobs(keep) { for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].key && !keep(jobs[i].key)) { jobs[i].it.return(); jobs.splice(i, 1); } }
 /** For tests: how many models are still being made; and make them all now. */
 export const landmarksPending = () => jobs.length;
@@ -196,7 +204,9 @@ export function updateLandmarks(x, z) {
       const standing = (made[kind] || []).some((vs) => vs && vs.copies.some((c) => c.site === s));
       if (standing) continue;
       if (K.steps) { // (made over the next frames; it stands when done)
-        if (!jobs.some((j) => j.key && j.key.kind === kind && j.key.id === s.id)) buildInFrames(K.steps(s, quality.level === 'low'), (m) => madeFor(kind, s, m), { kind, id: s.id });
+        let j = jobs.find((q) => q.key && q.key.kind === kind && q.key.id === s.id);
+        if (!j) { buildInFrames(K.steps(s, quality.level === 'low'), (m) => madeFor(kind, s, m), { kind, id: s.id }); j = jobs[jobs.length - 1]; }
+        if (Math.hypot(s.x - x, s.z - z) < NEAR_NOW) finishJob(j); // (arriving beside one, as travelling to a place does: made at once, so it is there and blocks the way)
         continue;
       }
       // (a kind made one for each site, as the ruins are, has its model made here, in the first free slot)
@@ -211,10 +221,20 @@ export function updateLandmarks(x, z) {
 export function initLandmarks() {
   let lookIn = 0, lowNow = null;
   const mats = buildingMats();
-  // (a building made over frames is made for the graphics level: going to or from Low, those standing are made again)
+  // (a building made over frames is made for the graphics level: going to or from Low, those standing are made again,
+  // each standing as it was until its new one is made, so none goes missing; Auto may step there by itself)
   onQualityChange(() => {
     const low = quality.level === 'low';
-    if (lowNow !== null && low !== lowNow) for (const kind in KINDS) if (KINDS[kind].steps) { for (const vs of made[kind] || []) if (vs) for (const c of vs.copies) if (c.site) release(c); forgetUnused(kind); dropJobs((key) => key.kind !== kind); lookIn = 0; }
+    if (lowNow !== null && low !== lowNow) for (const kind in KINDS) if (KINDS[kind].steps) {
+      dropJobs((key) => key.kind !== kind);
+      for (const vs of made[kind] || []) if (vs) for (const c of vs.copies) if (c.site) {
+        const s = c.site;
+        buildInFrames(KINDS[kind].steps(s, low), (m) => {
+          if (c.site !== s) { m.group.traverse((o) => o.geometry && o.geometry.dispose()); if (m.outline) m.outline.geometry.dispose(); return; }
+          release(c); forgetUnused(kind); madeFor(kind, s, m);
+        }, { kind, id: s.id });
+      }
+    }
     lowNow = low;
   });
   hooks.frame.push((dt, t, camera) => {

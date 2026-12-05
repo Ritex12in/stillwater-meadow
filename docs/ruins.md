@@ -209,8 +209,10 @@ trail ring stays at 8.5 m, so the paths don't move.
      - **Robbing:** facing taken 0.4 to 3 m up, in patches, dressed stone most. The core stays.
      - **Support pass:** `supportOf(plan, stones, { keep, half: true })`.
        - A stone needs any two of its three foot points (two ends, middle) on something; a lintel
-         or sill needs both ends. So a stack one stone wide, about 2 m tall, can still stand.
-       - An arch's stones may rest on it with a gap up to a course and 0.16 m (the spandrel).
+         or sill needs both ends. So narrow stacks can stand: of 100 ruins of each type, the tallest
+         piece under 0.8 m wide (away from corners) is about 2.5 m in the median ruin and up to
+         6.3 m. Whether to cap them is the owner's call.
+       - A stone may rest on an arch stone up to a course and 0.16 m below it (the spandrel).
        - A face stone also stands where the wall's core under it stands, so facing stays over a
          robbed hole.
        - An arch stands only whole (every wedge stone, both jambs). Otherwise only the springers

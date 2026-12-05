@@ -4,7 +4,7 @@
 // - Weather: each wall keeps a broken top line, lower and more ragged with age, with breaches cut down into it; above
 //   it the stones have gone, and near it many. Gable ends and stair turrets often stand taller than the walls between.
 //   Here and there a face stone has dropped out, showing the core.
-// - Robbing: people took the good facing stone they could reach, 0.5 to 3 m up, the dressed stone most, in patches;
+// - Robbing: people took the good facing stone they could reach, 0.4 to 3 m up, the dressed stone most, in patches;
 //   the core behind is left bare.
 // - Then what is left must be held up (masonry.js supportOf, the ruin's rule): what is not falls, with all on it.
 import { mulberry32 } from '../core/math.js';

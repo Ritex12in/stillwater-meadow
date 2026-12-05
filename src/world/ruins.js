@@ -90,6 +90,21 @@ class Mason {
     return this.base.map((b, ch) => { const q = b * shade * low * (1 + (ch === 0 ? warm : ch === 2 ? -warm : 0)); return q + (mc[ch] - q) * m; });
   }
   /**
+   * A weathered stone's colour at a point (a building's, docs/ruins.md step 4; `this.weather` { age, nx, nz: which way
+   * is north here, sandy }): darker near the ground, more so with age (rain splash, rising damp); moss on its top, on
+   * faces turned north and low down where it is damp; stained under a ledge or a broken top (`w.wet`: [top, foot], how
+   * stained its top and its foot are); lichen on what faces the sky and the sun (`w.lichen`, colour `w.lc`).
+   */
+  tintW(shade, warm, mossy, mc, px, py, pz, nx, ny, nz, y, h, w) {
+    const W = this.weather, A = W.age, above = py - this.ground(px, pz), facing = (nx * W.nx + nz * W.nz) * (1 - Math.abs(ny)), north = Math.max(0, facing), south = Math.max(0, -facing);
+    const damp = Math.max(0, 1 - above / (0.5 + 0.8 * A)), t = h > 0.01 ? Math.min(1, Math.max(0, (py - y) / h)) : 1;
+    const wet = w.wet ? (w.wet[1] + (w.wet[0] - w.wet[1]) * t) * (1 - Math.max(0, ny)) : 0;
+    const dark = (1 - (0.16 + 0.22 * A) * damp) * (1 - 0.6 * wet), v = (warm + 0.07) / 0.14; // (v: the stone's own, 0..1, so the moss is patchy)
+    const m = W.sandy ? 0 : 0.85 * Math.min(1, (ny > 0.5 ? mossy * (0.2 + 0.8 * A) : this.mossiness * A * north * (0.2 + 0.8 * v)) + 0.45 * A * damp * (0.4 + north) + 0.3 * wet);
+    const l = W.sandy || !w.lichen ? 0 : w.lichen * (ny > 0.5 ? 1 : 0.1 + 0.5 * south);
+    return this.base.map((b, ch) => { let q = b * shade * dark * (1 + (ch === 0 ? warm : ch === 2 ? -warm : 0)); q += (mc[ch] - q) * m; return l ? q + (w.lc[ch] - q) * l : q; });
+  }
+  /**
    * One stone: w x h x d, its foot's middle at (x, y, z), turned `ry` about the upright (and `rx`, `rz` if fallen).
    * `moss` 0..1: how mossy its top is. Its corners are pushed a little out of true, and it is set a little smaller than
    * its place, so the joints show.
@@ -102,18 +117,21 @@ class Mason {
     // (its eight corners, each pushed a little out of true, the same on every face that shares it, so the stone stays
     // whole; set a little smaller than its place, so the joints show; written straight out, as so many are laid)
     const gap = look && look.gap !== undefined ? look.gap : 0.05, W = Math.max(0.05, w - gap), Hh = Math.max(0.05, h - gap * 0.8), D = Math.max(0.05, d - (look && look.flat ? 0 : 0.05)), J = Math.min(w, h, d) * (look && look.rough !== undefined ? look.rough : look && look.dressed ? 0.04 : 0.1);
-    const q = _q.setFromEuler(_e.set(rx, ry, rz)), cs = [];
-    for (let i = 0; i < 8; i++) { _v.set((i & 1 ? 0.5 : -0.5) * W + (this.R() - 0.5) * J, (i & 2 ? Hh : 0) + 0.02 + (this.R() - 0.5) * J, (i & 4 ? 0.5 : -0.5) * D + (this.R() - 0.5) * J).applyQuaternion(q); cs.push([_v.x + x, _v.y + y, _v.z + z]); }
+    const q = _q.setFromEuler(_e.set(rx, ry, rz)), cs = [], loc = [];
+    for (let i = 0; i < 8; i++) { _v.set((i & 1 ? 0.5 : -0.5) * W + (this.R() - 0.5) * J, (i & 2 ? Hh : 0) + 0.02 + (this.R() - 0.5) * J, (i & 4 ? 0.5 : -0.5) * D + (this.R() - 0.5) * J); loc.push([_v.x, _v.y, _v.z]); _v.applyQuaternion(q); cs.push([_v.x + x, _v.y + y, _v.z + z]); }
     const tone = look && look.tone ? this.tone2 : this.base, dressed = look && look.dressed;
     const shade = dressed ? this.r(1.02, 1.14) : this.r(0.76, 1.1) * (this.R() < 0.1 ? 0.84 : 1), warm = this.r(-0.07, 0.07), mossy = moss * this.mossiness * this.r(0.5, 1.3), mc = this.pick(MOSS);
     const u0 = this.R(), v0 = this.R(), dims = [[D, Hh], [D, Hh], [W, D], [W, D], [W, Hh], [W, Hh]]; // (the face's size, so the picture keeps its scale)
     const first = this.s.p.length / 3, base = this.base; this.base = tone;
+    const wear = look && look.wear && this.weather ? look.wear : null;
+    const colour = (px, py, pz, nx, ny, nz) => (look && look.flat ? look.flat : wear ? this.tintW(shade, warm, mossy, mc, px, py, pz, nx, ny, nz, y, h, wear) : this.tint(shade, warm, mossy, mc, py, ny, (1 - Math.abs(ny)) * 0.35 * Math.max(0, (py - y) / Math.max(h, 0.1))));
+    if (look && look.bevel > 0) { (this.boxOf ||= new Map()).set(first, [0, 1, 2].map((k) => Math.min(...cs.map((c) => c[k]))).concat([0, 1, 2].map((k) => Math.max(...cs.map((c) => c[k]))))); this.bevelled(loc, q, x, y, z, W, Hh, D, Math.min(look.bevel, 0.3 * Math.min(W, Hh, D)), u0, v0, colour); this.base = base; this.pieces.push([first, this.s.p.length / 3]); if (this.check === 'list') (this.tags ||= []).push(this.tag); return this.s.p.length / 3; }
     BOX_FACES.forEach(([order, normal, uvs], f) => {
       _n.set(normal[0], normal[1], normal[2]).applyQuaternion(q);
       for (const k of order) {
         const [px, py, pz] = cs[BOX_QUADS[f][k]];
         this.s.p.push(px, py, pz); this.s.n.push(_n.x, _n.y, _n.z); this.s.u.push(u0 + uvs[k][0] * dims[f][0] * PER_M, v0 + uvs[k][1] * dims[f][1] * PER_M);
-        const c = look && look.flat ? look.flat : this.tint(shade, warm, mossy, mc, py, _n.y, (1 - Math.abs(_n.y)) * 0.35 * Math.max(0, (py - y) / Math.max(h, 0.1)));
+        const c = colour(px, py, pz, _n.x, _n.y, _n.z);
         this.s.c.push(c[0], c[1], c[2]);
         if (py > this.top) this.top = py;
       }
@@ -121,6 +139,37 @@ class Mason {
     this.base = base;
     this.pieces.push([first, this.s.p.length / 3]); if (this.check === 'list') (this.tags ||= []).push(this.tag);
     return this.s.p.length / 3; // (where its corners end, for one to be turned after)
+  }
+  /**
+   * A stone with its edges worn off: the box's six faces where they were (so it holds and is held as before), each a
+   * little smaller, a slope `b` wide along each edge and a little three-cornered facet at each corner. `loc`: its eight
+   * corners (out of true) before it is turned by `q` and set at (x, y, z).
+   */
+  bevelled(loc, q, x, y, z, W, Hh, D, b, u0, v0, colour) {
+    const S = (i) => [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1];
+    // (each corner's three points: on its x face, its y face and its z face, pulled in along the other two)
+    const P = loc.map((L, i) => { const s = S(i); return [0, 1, 2].map((a) => L.map((v, k) => (k === a ? v : v - s[k] * b))); });
+    const W2 = [W / 2, 0, D / 2], put = (pts, nl, axis) => {
+      _n.set(nl[0], nl[1], nl[2]).normalize().applyQuaternion(q);
+      const w = pts.map((p) => { _v.set(p[0], p[1], p[2]).applyQuaternion(q); return [_v.x + x, _v.y + y, _v.z + z]; });
+      const e1 = [0, 1, 2].map((k) => w[1][k] - w[0][k]), e2 = [0, 1, 2].map((k) => w[2][k] - w[0][k]);
+      const flip = (e1[1] * e2[2] - e1[2] * e2[1]) * _n.x + (e1[2] * e2[0] - e1[0] * e2[2]) * _n.y + (e1[0] * e2[1] - e1[1] * e2[0]) * _n.z < 0;
+      const [ua, va] = axis === 0 ? [2, 1] : axis === 1 ? [0, 2] : [0, 1];
+      for (const k of flip ? [0, 2, 1] : [0, 1, 2]) {
+        const p = w[k], l = pts[k], c = colour(p[0], p[1], p[2], _n.x, _n.y, _n.z);
+        this.s.p.push(p[0], p[1], p[2]); this.s.n.push(_n.x, _n.y, _n.z); this.s.c.push(c[0], c[1], c[2]);
+        this.s.u.push(u0 + (l[ua] + W2[ua]) * PER_M, v0 + (l[va] + W2[va]) * PER_M);
+        if (p[1] > this.top) this.top = p[1];
+      }
+    };
+    const quad = (a, b2, c, d, nl, axis) => { put([a, b2, c], nl, axis); put([a, c, d], nl, axis); };
+    BOX_QUADS.forEach((qd, f) => { const axis = f >> 1, nl = [0, 0, 0]; nl[axis] = f & 1 ? -1 : 1; quad(...qd.map((i) => P[i][axis]), nl, axis); });
+    for (let i = 0; i < 8; i++) for (const bit of [1, 2, 4]) {
+      if (i & bit) continue;
+      const j = i | bit, e = bit === 1 ? 0 : bit === 2 ? 1 : 2, [a1, a2] = [0, 1, 2].filter((k) => k !== e), s = S(i), nl = [0, 0, 0]; nl[a1] = s[a1]; nl[a2] = s[a2];
+      quad(P[i][a1], P[j][a1], P[j][a2], P[i][a2], nl, a1);
+    }
+    for (let i = 0; i < 8; i++) put([P[i][0], P[i][1], P[i][2]], S(i), 1);
   }
   /** Turns the stone points from `first` to `last` by `q` about `pc`. */
   turn(first, last, q, pc) {
@@ -182,7 +231,50 @@ class Mason {
       const col = (t) => [0.14 + 0.5 * t, 0.26 + 0.5 * t, 0.08 + 0.18 * t], cs = [col(0), col(0), col(0.55), col(0.55), col(1)];
       for (const tri of [[0, 1, 2], [1, 3, 2], [2, 3, 4]]) for (const k of tri) { this.gr.p.push(...pts[k]); this.gr.n.push(0, 1, 0); this.gr.c.push(...cs[k]); }
     }
-    this.tuftAt.push([x, y, z, first, this.gr.p.length / 3]);
+    this.tuftAt.push([x, y, z, first, this.gr.p.length / 3, this.tag]);
+  }
+  /** A green box (w x h x d, its foot's middle at (x, y, z), turned `ry`), its top corners a little out of true; `top`
+   * and `side` its colours. Counted as one tuft (it stands on what is under its foot). */
+  greenBox(w, h, d, x, y, z, ry, top, side, rx = 0, rz = 0, jit = h * 0.25) {
+    const q = _q.setFromEuler(_e.set(rx, ry, rz)), cs = [], first = this.gr.p.length / 3;
+    for (let i = 0; i < 8; i++) { const j = i & 2 ? jit : 0; _v.set((i & 1 ? 0.5 : -0.5) * w + (this.R() - 0.5) * j, (i & 2 ? h : 0) + (this.R() - 0.5) * j, (i & 4 ? 0.5 : -0.5) * d + (this.R() - 0.5) * j).applyQuaternion(q); cs.push([_v.x + x, _v.y + y, _v.z + z]); }
+    BOX_FACES.forEach(([order, normal], f) => {
+      _n.set(normal[0], normal[1], normal[2]).applyQuaternion(q); const c = _n.y > 0.5 ? top : side;
+      for (const k of order) { this.gr.p.push(...cs[BOX_QUADS[f][k]]); this.gr.n.push(_n.x, _n.y, _n.z); this.gr.c.push(c[0], c[1], c[2]); }
+    });
+    this.tuftAt.push([x, y + 0.02, z, first, this.gr.p.length / 3, this.tag]);
+  }
+  /** A turf sod on a broken wall top: grass green on top, darker and earthy at its sides. */
+  sod(w, h, d, x, y, z, ry) {
+    const g = this.r(0.75, 1.1), y2 = this.r(-0.03, 0.04), top = [(0.25 + y2) * g, 0.37 * g, (0.12 - y2 * 0.5) * g], side = [0.27 * g, 0.31 * g, 0.15 * g];
+    this.greenBox(w, h, d, x, y, z, ry, top, side);
+  }
+  /** A flower head on the last tuft, at (x, y, z): a little cross of petals facing up, one with the tuft. */
+  flower(x, y, z) {
+    const c = this.pick([[0.95, 0.95, 0.9], [0.98, 0.85, 0.25], [0.65, 0.5, 0.9], [0.95, 0.6, 0.75]]), s = this.r(0.03, 0.05);
+    for (const [ax, az] of [[1, 0], [0, 1]]) for (const t of [[[x - ax * s, y, z - az * s], [x + ax * s, y, z + az * s], [x - az * s * 0.5, y + 0.005, z + ax * s * 0.5]], [[x - ax * s, y, z - az * s], [x + az * s * 0.5, y + 0.005, z - ax * s * 0.5], [x + ax * s, y, z + az * s]]]) for (const p of t) { this.gr.p.push(...p); this.gr.n.push(0, 1, 0); this.gr.c.push(...c); }
+    this.tuftAt[this.tuftAt.length - 1][4] = this.gr.p.length / 3;
+  }
+  /** A young elder or ash rooted in an old wall's top at (x, y, z), `H` m tall: a leaning stem, a few twigs, leaves in
+   * sprays at their ends. Counted as one tuft (it stands on its root). */
+  sapling(x, y, z, H) {
+    const first = this.gr.p.length / 3, tuftsBefore = this.tuftAt.length, bark = [0.36, 0.31, 0.25], lean = this.r(0.05, 0.25), la = this.R() * TAU, ash = this.R() < 0.5;
+    let px = x, py = y - 0.05, pz = z; const tips = [];
+    for (let k = 0; k < 3; k++) { // (the stem, in three pieces, leaning more as it goes)
+      const len = H / 3, th = lean * (k + 1) * 0.5, rx = Math.sin(la) * th, rz = -Math.cos(la) * th, w = 0.07 - k * 0.018;
+      this.greenBox(w, len, w, px, py, pz, 0, bark, bark, rx, rz, 0.01);
+      px += -Math.sin(rz) * len; py += Math.cos(rz) * Math.cos(rx) * len * 0.97; pz += Math.cos(rz) * Math.sin(rx) * len;
+      if (k) for (let b = 0; b < 2; b++) { const a = this.R() * TAU, r = this.r(0.25, 0.5); tips.push([px + Math.cos(a) * r, py - this.r(0, 0.2) + r * 0.4, pz + Math.sin(a) * r]); }
+    }
+    tips.push([px, py + 0.1, pz]);
+    const hue = this.r(0.9, 1.1);
+    for (const [tx, ty, tz] of tips) for (let i = 0; i < (ash ? 26 : 34); i++) {
+      const a = this.R() * TAU, r = this.r(0, 0.32), lx = tx + Math.cos(a) * r, lz = tz + Math.sin(a) * r, ly = ty + this.r(-0.18, 0.18), g = this.r(0.75, 1.15), c = [0.3 * g * hue, 0.5 * g, 0.16 * g], t = this.R() * TAU;
+      const P = (u, v) => [lx + Math.cos(t) * u * 0.12 + Math.sin(t) * 0.3 * v * 0.12, ly + v * 0.12 * 0.4, lz + Math.sin(t) * u * 0.12 - Math.cos(t) * 0.3 * v * 0.12];
+      const s = ash ? 0.7 : 1, A = P(-0.5 * s, 0), B = P(0, 0.4 * s), C = P(0.6 * s, 0), D = P(0, -0.4 * s);
+      for (const p of [A, B, C, A, C, D]) { this.gr.p.push(...p); this.gr.n.push(0, 1, 0); this.gr.c.push(...c); }
+    }
+    this.tuftAt.length = tuftsBefore; this.tuftAt.push([x, y, z, first, this.gr.p.length / 3, this.tag]);
   }
   /** Stones fallen from the ruin, lying about it, sunk a little into the ground, mossy; grass round some. */
   rubble(cx, cz, rIn, rOut, n, size = 0.7) {
@@ -202,6 +294,7 @@ class Mason {
   support() {
     const P = this.s.p, g = this.trueGround || this.ground, C = 1.5, grid = new Map(), cell = (x, z) => `${Math.floor(x / C)},${Math.floor(z / C)}`;
     const boxes = this.pieces.map(([a, b]) => {
+      const bx = this.boxOf && this.boxOf.get(a); if (bx) return { lo: bx.slice(0, 3), hi: bx.slice(3) }; // (a worn stone: judged by the box it was cut from, its corners only worn)
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
       for (let k = a; k < b; k++) for (let c = 0; c < 3; c++) { const v = P[k * 3 + c]; if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; }
       return { lo, hi };
@@ -221,8 +314,8 @@ class Mason {
     return { boxes, held, near };
   }
   /** Is a tuft standing on something (the ground, or a held stone); is a leaf against a held stone. */
-  tuftOk(t, near) { return Math.abs(t[1] - this.ground(t[0], t[2])) < 0.15 || near(t[0], t[1], t[2], 0.12); }
-  leafOk(l, near) { return near(l[0], l[1], l[2], 0.45); }
+  tuftOk(t, near) { return Math.abs(t[1] - (this.trueGround || this.ground)(t[0], t[2])) < 0.15 || near(t[0], t[1], t[2], 0.12); }
+  leafOk(l, near) { return near(l[0], l[1], l[2], this.leafNear || 0.45); }
   /**
    * The last pass: a stone nothing holds up has fallen, and the ivy and grass that were on it with it (the rules that lay
    * the stones should leave few; `dropped` says how many). So no ruin has anything hanging in the air.
@@ -245,7 +338,7 @@ class Mason {
   floatingParts() {
     const { boxes, held, near } = this.support(), out = { stones: 0, tufts: 0, leaves: 0, at: null };
     boxes.forEach((b, i) => { if (!held[i]) { out.stones++; out.at = out.at || b.lo.map((v, c) => +((v + b.hi[c]) / 2).toFixed(1)); if (this.check === 'list') (out.list ||= []).push([this.tags[i], ...[...b.lo, ...b.hi].map((v) => +v.toFixed(2)), +this.ground((b.lo[0] + b.hi[0]) / 2, (b.lo[2] + b.hi[2]) / 2).toFixed(2), boxes.map((q, j) => [q, j]).filter(([q]) => q.lo[0] < b.hi[0] + 0.1 && b.lo[0] < q.hi[0] + 0.1 && q.lo[2] < b.hi[2] + 0.1 && b.lo[2] < q.hi[2] + 0.1 && q.lo[1] < b.hi[1] + 0.3 && b.lo[1] < q.hi[1] + 0.3 && q !== b).map(([q, j]) => `${this.tags[j]} ${held[j] ? 'H' : '-'} y${q.lo[1].toFixed(2)}..${q.hi[1].toFixed(2)}`).join('; ')]); } });
-    out.tufts = this.tuftAt.filter((t) => !this.tuftOk(t, near)).length; out.leaves = this.leafAt.filter((l) => !this.leafOk(l, near)).length;
+    out.tufts = this.tuftAt.filter((t) => !this.tuftOk(t, near)).length; if (this.check === 'list') out.tuftList = this.tuftAt.filter((t) => !this.tuftOk(t, near)).map((t) => [t[5], ...t.slice(0, 3).map((v) => +v.toFixed(2)), +(this.trueGround || this.ground)(t[0], t[2]).toFixed(2)]); out.leaves = this.leafAt.filter((l) => !this.leafOk(l, near)).length;
     return out;
   }
   build(radius, kind) {
@@ -577,19 +670,73 @@ function gridded(ground, reach) {
   };
 }
 
+const LICHEN = [[0.72, 0.78, 0.46], [0.9, 0.9, 0.84], [0.9, 0.56, 0.22]]; // (yellow-green, grey-white and orange crusts)
+/** Intervals [[a, b], ...] less the stretches the stones in `list` cover. */
+const minus = (iv, list) => list.reduce((parts, q) => parts.flatMap(([a, b]) => (q.b <= a || q.a >= b ? [[a, b]] : [[a, Math.min(b, q.a)], [Math.max(a, q.b), b]].filter(([p, r]) => r - p > 0.02))), iv);
+
+/**
+ * What the weather has done to a building's stones (docs/ruins.md step 4), with its own random numbers so the ruin itself
+ * (what stands, what fell and where it lies) is as it was:
+ * - wear(i): how stained stone i is under a sill, a string course or a broken top above it ([top, foot]), and its lichen;
+ * - bevel(s, y): how worn its edges are, more with age and height (none in Low);
+ * - bare(s): where its top is open to the sky though stone was laid on it, a broken top: where turf grows.
+ */
+function weathering(plan, stones, keep, sink, age, low) {
+  const ch = plan.style.courseH, runs = Object.fromEntries(plan.runs.map((r) => [r.id, r])), R = mulberry32((plan.seed ^ 0x9a0e) >>> 0);
+  const all = new Map(), kept = new Map(), put = (m, s) => { const k = s.run * 1000 + s.c; if (!m.has(k)) m.set(k, []); m.get(k).push(s); };
+  stones.forEach((s, i) => { if (s.c >= 0) { put(all, s); if (keep[i]) put(kept, s); } });
+  const band = (s) => (q) => q.n0 < s.n1 - 0.01 && q.n1 > s.n0 + 0.01;
+  const bare = (s) => {
+    if (s.c < 0) return [];
+    const f = band(s), laid = (all.get(s.run * 1000 + s.c + 1) || []).filter(f), still = kept.get(s.run * 1000 + s.c + 1) || []; // (open to the sky: nothing left over it right through the wall, not a robbed hole in a face)
+    const under = minus([[s.a, s.b]], minus([[s.a, s.b]], laid).map(([a, b]) => ({ a, b }))); // (what was under stone)
+    return minus(under, still).filter(([a, b]) => b - a > 0.1);
+  };
+  const sides = (s) => { const t = runs[s.run].t, out = []; if (s.n1 > t / 2 - 0.08) out.push(1); if (s.n0 < -t / 2 + 0.08) out.push(-1); return out; };
+  // (what water runs down from: a sill, a string course, a broken top; per run and face)
+  const src = new Map(), add = (run, side, a, b, y, k) => { const key = run * 2 + (side > 0 ? 1 : 0); if (!src.has(key)) src.set(key, []); src.get(key).push([a, b, y, k]); };
+  stones.forEach((s, i) => {
+    if (!keep[i] || s.c < 0) return;
+    const y = (s.c + 1) * ch - sink, sd = s.kind === 'core' ? [1, -1] : sides(s);
+    if (s.kind === 'sill') for (const d of sd) add(s.run, d, s.a, s.b, y, 1);
+    if (s.band) for (const d of sd) add(s.run, d, s.a, s.b, y, 0.7);
+    for (const [a, b] of bare(s)) for (const d of sd) add(s.run, d, a, b, y, s.kind === 'core' ? 0.55 : 0.8);
+  });
+  const L = 0.5 + 1.5 * age, k = 0.2 + 0.8 * age;
+  const wear = stones.map((s, i) => {
+    const lichen = R() < 0.1 + 0.3 * age ? 0.1 + 0.25 * R() : 0, lc = LICHEN[R() < 0.15 ? 2 : R() < 0.5 ? 0 : 1];
+    if (!keep[i] || s.c < 0) return { lichen, lc, wet: null };
+    const y0 = s.c * ch - sink, y1 = y0 + ch; let top = 0, foot = 0;
+    for (const d of sides(s)) for (const [a, b, y, str] of src.get(s.run * 2 + (d > 0 ? 1 : 0)) || []) {
+      if (y <= y1 + 0.02) continue;
+      const f = Math.max(0, Math.min(b, s.b) - Math.max(a, s.a)) / (s.b - s.a); if (!f) continue;
+      top = Math.max(top, f * str * Math.exp(-(y - y1) / L)); foot = Math.max(foot, f * str * Math.exp(-(y - y0) / L));
+    }
+    return { lichen, lc, wet: top > 0.02 ? [Math.min(1, top * k), Math.min(1, foot * k)] : null };
+  });
+  const bevel = (s, y) => (low ? 0 : (s.dressed || s.band ? 0.008 + 0.03 * age : 0.015 + 0.055 * age) * (0.5 + 0.5 * Math.min(1, Math.max(0, y) / 5)));
+  return { wear: (i) => wear[i], bevel, bare, kept };
+}
+
 /**
  * A building laid from its plan and ruined by its age (docs/ruins.md, steps 2 and 3; not yet set down in the world):
  * world/ruinplan.js plans it, world/masonry.js lays its stones, world/decay.js ruins it, and here each stone left
  * becomes a box. The rubble core shows where nothing hides it (in a whole building, nowhere). What fell lies in heaps at
  * the walls' feet, thrown out by how high it fell from; the ground has risen against the walls, burying the lowest
- * courses. `age`: 0 as it stood, 1 nearly gone (its own, from its number, if not given). `check`: also say what holds
- * each stone up, and what would float.
+ * courses. Weathered (step 4): stained, mossed and lichened by where each face looks and what drips on it, its edges
+ * worn; turf on its broken tops, ivy climbing its shady faces, now and then a sapling, grass about it (none of that in
+ * the desert yet). `age`: 0 as it stood, 1 nearly gone (its own, from its number, if not given). `turn`: how it will be
+ * turned where it stands (so it knows which way is north). `low`: the Low form (no worn edges, half the leaves and
+ * grass; the same ruin). `check`: also say what holds each stone up, and what would float.
  */
-export function buildingFor(variant, sandy = false, { type = null, ground = null, check = false, age = null } = {}) {
+export function buildingFor(variant, sandy = false, { type = null, ground = null, check = false, age = null, turn = 0, low = false } = {}) {
   const T0 = performance.now(), plan = planFor(variant, sandy, type), stones = layMasonry(plan), ch = plan.style.courseH;
   if (age === null) age = ageOf(plan);
   const ruin = decay(plan, stones, age), keep = ruin.keep, sink = ruin.bury;
   const T1 = performance.now(), M = new Mason(plan.seed ^ 0x51ed, sandy, ground && gridded(ground, REACH + 1.5)); M.exact = true; M.check = check; M.trueGround = ground; const T2 = performance.now(); // (what floats is judged on the ground itself, not the grid)
+  // (weathering, step 4: north is -z in the world; the building is turned `turn` about the upright where it stands)
+  M.weather = { age, nx: Math.sin(turn), nz: -Math.cos(turn), sandy }; M.leafNear = 0.2;
+  const wear = weathering(plan, stones, keep, sink, age, low);
   const runOf = Object.fromEntries(plan.runs.map((r) => [r.id, r])), geo = Object.fromEntries(plan.runs.map((r) => [r.id, geometry(r)]));
   const MOSSY = { coping: 1, merlon: 1, skew: 1, sill: 0.8, hood: 0.7, lintel: 0.5, voussoir: 0.5, buttress: 0.4 };
   // (how a face stone sits, by the style: cut stone fills its place, tight; coursed rubble a little short of it; rubble
@@ -603,6 +750,7 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
     const g = geo[run], nm = (n0 + n1) / 2, k = runOf[run].kind === 'arc' ? Math.max(1, Math.ceil(((b - a) * g.wide(nm)) / 0.45)) : 1, step = (b - a) / k;
     const p0 = M.pieces.length;
     const low = (u0, u1) => Math.min(...[[u0, n0], [u1, n0], [u0, n1], [u1, n1]].map(([u, n]) => M.ground(...g.pos(u, n)))); // (the lowest ground under it)
+    if (k > 1 && look && look.bevel) look = { ...look, bevel: 0 }; // (a stone drawn in pieces round a curve: not worn at the pieces' joints)
     for (let i = 0; i < k; i++) { const um = a + (i + 0.5) * step, [x, z] = g.pos(um, nm); if (y + h < low(um - step / 2, um + step / 2) - 0.03) continue; M.stone(step * g.wide(nm) + (k > 1 ? 0.03 : 0), h, n1 - n0, x, y, z, g.ry(um), moss, 0, 0, look); }
     if (M.pieces.length - p0 > 1) { const ps = M.pieces.splice(p0); M.pieces.push([ps[0][0], ps[ps.length - 1][1]]); if (M.tags) M.tags.splice(p0 + 1); } // (one stone, though drawn in pieces round the curve)
   };
@@ -616,13 +764,13 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
     if (under && (cover(under, s.a, s.b, front) < 0.9 || cover(under, s.a, s.b, back) < 0.9)) return true;
     return cover(here, s.a, s.b, front) < 0.9 || cover(here, s.a, s.b, back) < 0.9 || cover(over, s.a, s.b, band) < 0.9 || cover(here, s.a - 0.15, s.a, band) < 0.9 || cover(here, s.b, s.b + 0.15, band) < 0.9;
   };
-  let drawn = 0;
+  let drawn = 0; const tops = [];
   stones.forEach((st, i) => {
     if (!keep[i]) return;
     const g = geo[st.run], moss = MOSSY[st.kind] || 0.15; M.tag = st.kind + ' ' + i;
     if (st.c < 0) { // (set on a slant: an arch's wedge stone, a hood mould, a gable's coping)
       const [x, z] = g.pos(st.cu, (st.n0 + st.n1) / 2);
-      M.stone(st.w, st.h, st.n1 - st.n0, x, st.cy - sink, z, g.ry(st.cu), moss, 0, st.ang - Math.PI / 2, { dressed: true, tone: st.kind === 'hood' && S.band >= 0 });
+      M.stone(st.w, st.h, st.n1 - st.n0, x, st.cy - sink, z, g.ry(st.cu), moss, 0, st.ang - Math.PI / 2, { dressed: true, tone: st.kind === 'hood' && S.band >= 0, wear: wear.wear(i), bevel: wear.bevel(st, st.cy) });
       if (st.kind === 'voussoir') { // (the spandrel over it, straight up from its top to the course above: rubble in mortar, set back from the faces)
         const ca = Math.cos(st.ang), sa = Math.sin(st.ang), cs = [[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([k, q]) => [st.cu + k * sa * st.w / 2 + q * ca * st.h, st.cy - k * ca * st.w / 2 + q * sa * st.h]);
         const u0 = Math.min(...cs.map((p) => p[0])), u1 = Math.max(...cs.map((p) => p[0])), by = Math.max(...cs.map((p) => p[1])), top = (Math.floor(by / ch + 1e-6) + 1) * ch, [sx, sz] = g.pos((u0 + u1) / 2, (st.n0 + st.n1) / 2);
@@ -635,21 +783,22 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
       if (!shows(st)) return;
       lay(st.run, st.a, st.b, st.n0 - 0.03, st.n1 + 0.03, y0 - 0.03, ch + 0.03, 0, { flat: coreMortar, gap: 0, rough: 0 }); // (one with the core under it)
       const w = st.b - st.a, m = (st.a + st.b) / 2 + M.r(-0.1, 0.1) * w;
-      lay(st.run, m - w * 0.36, m + w * 0.36, st.n0 - 0.02, st.n1 + 0.02, y0 + ch * M.r(0.05, 0.25), ch * M.r(0.55, 0.75), 0.3, { gap: 0.04, rough: 0.3, tone: true });
+      lay(st.run, m - w * 0.36, m + w * 0.36, st.n0 - 0.02, st.n1 + 0.02, y0 + ch * M.r(0.05, 0.25), ch * M.r(0.55, 0.75), 0.3, { gap: 0.04, rough: 0.3, tone: true, wear: wear.wear(i) });
+      tops[i] = y0 + ch;
       drawn++; return;
     }
     const rough = !st.dressed && st.kind === 'face' && !st.band;
-    let n0 = st.n0, n1 = st.n1, h = ch, y = y0, look = { dressed: true };
-    if (st.band) { n1 += 0.04; look = { dressed: true, tone: true }; } // (a string course: a second stone, standing a little proud)
+    let n0 = st.n0, n1 = st.n1, h = ch, y = y0, look = { dressed: true, wear: wear.wear(i), bevel: wear.bevel(st, y0) };
+    if (st.band) { n1 += 0.04; look.tone = true; } // (a string course: a second stone, standing a little proud)
     else if (rough) {
       h = ch * M.r(sit.h[0], sit.h[1]); if (st.c > 0) y += M.r(0, ch - h) * 0.5; // (the first course on its bed, so it reaches into the ground)
       const o = (st.n1 > 0 ? 1 : -1) * M.r(-sit.out, sit.out); n0 += o; n1 += o;
-      look = { gap: sit.gap, rough: sit.rough };
+      look = { gap: sit.gap, rough: sit.rough, wear: wear.wear(i), bevel: wear.bevel(st, y0) };
       // (the mortar bed behind it: one slab along each stretch of a face's course, set back so the joints show it)
       const key = `${st.run}|${st.c}|${st.n1 > 0 ? 1 : 0}`; if (!beds.has(key)) beds.set(key, []); beds.get(key).push([st.a, st.b, st.n0, st.n1]);
     }
     lay(st.run, st.a, st.b, n0, n1, y, h, moss, look);
-    drawn++;
+    tops[i] = y + h; drawn++;
   });
   const half = (run) => runOf[run].t / 2; M.tag = 'bed';
   for (const [key, list] of beds) {
@@ -668,7 +817,7 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
   // drawn, the larger stones, half sunk into the heap (inside the walls too, from the inner faces)
   const fell = stones.map((s, i) => i).filter((i) => ruin.fell[i]), take = Math.min(1, 240 / Math.max(1, fell.length)), pile = new Map();
   const inWall = (x, z) => plan.runs.some((r) => { const [u, n] = geo[r.id].un(x, z); return u > -r.t / 2 && u < r.len + r.t / 2 && Math.abs(n) < r.t / 2 + 0.15; });
-  let heaped = 0; M.tag = 'fallen';
+  let heaped = 0; const heap = []; M.tag = 'fallen';
   for (const i of fell) {
     if (M.R() > take) continue;
     const s = stones[i], run = runOf[s.run], g = geo[s.run], nm = (s.n0 + s.n1) / 2, side = nm > 0.05 ? 1 : nm < -0.05 ? -1 : M.R() < 0.6 ? 1 : -1;
@@ -677,7 +826,9 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
     const far = Math.hypot(x, z); if (far > REACH - 0.3) { x *= (REACH - 0.3) / far; z *= (REACH - 0.3) / far; }
     if (inWall(x, z)) continue;
     const w = Math.min(0.9, Math.max(0.25, s.c >= 0 ? s.b - s.a : s.w)) * M.r(0.6, 1), h = ch * M.r(0.6, 1), key = `${Math.floor(x / 0.7)},${Math.floor(z / 0.7)}`, p = pile.get(key) || 0;
-    M.stone(w, h, M.r(0.25, 0.55), x, M.ground(x, z) + p - h * 0.45, z, M.R() * TAU, 0.3, M.r(-0.35, 0.35), M.r(-0.35, 0.35), { gap: 0.03, rough: 0.12 });
+    const bev = low ? 0 : 0.04 + 0.05 * age; // (worn round; set that much deeper, so its worn corners still rest on what is under it)
+    M.stone(w, h, M.r(0.25, 0.55), x, M.ground(x, z) + p - h * 0.45 - bev, z, M.R() * TAU, 0.3, M.r(-0.35, 0.35), M.r(-0.35, 0.35), { gap: 0.03, rough: 0.12, wear: wear.wear(i), bevel: bev });
+    heap.push([x, z, p + h * 0.55]);
     pile.set(key, Math.min(0.8, p + h * 0.3)); heaped++;
   }
   // where it blocks the way: circles along each stretch of wall whose low courses still stand, kept inside the stretch,
@@ -695,7 +846,81 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
       for (let i = 0; i <= k; i++) { const [x, z] = geo[r.id].pos(a + rad + ((b - a - 2 * rad) * i) / Math.max(1, k), 0); M.block(x, z, rad); }
     }
   }
+  // growth (step 4; drawn after all the above, so what stands, what fell and what blocks the way are as they were): turf
+  // on the broken tops, ivy climbing from the ground (more on the shady faces), now and then a sapling on an old wall's
+  // top, grass inside and among the heaps. None on a building as it stood, and none in the desert (step 5).
+  const green = { sods: 0, leaves: 0, tufts: 0, sapling: 0 }, few = low ? 0.5 : 1, caps = [];
+  if (!sandy && age > 0.12) {
+    M.tag = 'turf';
+    const share = Math.min(1, (age - 0.1) * 1.8);
+    stones.forEach((st, i) => {
+      if (!keep[i] || tops[i] === undefined || tops[i] < 0.15) return;
+      const run = runOf[st.run], g = geo[st.run], t = run.t;
+      for (const [a, b] of wear.bare(st)) {
+        if (M.R() > share) continue;
+        const n0 = st.n0 - (st.n0 < -t / 2 + 0.08 ? 0.03 : 0), n1 = st.n1 + (st.n1 > t / 2 - 0.08 ? 0.03 : 0), nm = (n0 + n1) / 2, top = tops[i] + M.r(0.01, 0.06), bot = tops[i] - 0.12;
+        const k = run.kind === 'arc' ? Math.max(1, Math.ceil(((b - a) * g.wide(nm)) / 0.45)) : 1, step = (b - a) / k;
+        for (let j = 0; j < k; j++) { const um = a + (j + 0.5) * step, [x, z] = g.pos(um, nm); M.sod(step * g.wide(nm) + 0.02, top - bot, n1 - n0, x, bot, z, g.ry(um)); green.sods++; }
+        caps.push([st.run, a, b, top, i]);
+        for (let q = 0; q < Math.ceil((b - a) * (n1 - n0) * 16 * few); q++) {
+          const [x, z] = g.pos(M.r(a, b), M.r(n0 + 0.05, n1 - 0.05)), hh = M.r(0.12, 0.3);
+          M.tuft(x, top - 0.02, z, hh, 6); green.tufts++;
+          if (M.R() < 0.15) M.flower(x + M.r(-0.03, 0.03), top - 0.02 + hh * M.r(0.7, 1), z + M.r(-0.03, 0.03));
+        }
+      }
+    });
+  }
+  // ivy: rooted at a wall's foot (not in a doorway), climbing only while there is wall on that face to climb
+  const faceAt = (r, side, u, y) => {
+    const c = Math.floor((y + sink) / ch); if (c < 0) return true;
+    const t = runOf[r].t; return (at.get(r * 1000 + c) || []).some((s) => s.a - 0.02 <= u && u <= s.b + 0.02 && (side > 0 ? s.n1 > t / 2 - 0.12 : s.n0 < -t / 2 + 0.12));
+  };
+  if (!sandy && age > 0.25) {
+    M.tag = 'ivy';
+    const faces = [];
+    for (const r of plan.runs) for (const side of [1, -1]) { const g = geo[r.id], [x0, z0] = g.pos(r.len / 2, 0), [x1, z1] = g.pos(r.len / 2, side); faces.push([r, side, r.len * (0.15 + Math.max(0, (x1 - x0) * M.weather.nx + (z1 - z0) * M.weather.nz))]); }
+    const sum = faces.reduce((m, f) => m + f[2], 0), plants = Math.round(age * M.r(3, 8) + age * age * 6);
+    for (let p = 0; p < plants; p++) {
+      let pick = M.R() * sum; const [r, side] = faces.find((f) => (pick -= f[2]) < 0) || faces[0];
+      const g = geo[r.id], t = r.t, root = M.r(0.3, r.len - 0.3);
+      if (r.openings.some((o) => o.kind === 'door' && root > o.u0 - 0.3 && root < o.u1 + 0.3)) continue;
+      const foot = M.ground(...g.pos(root, side * t / 2)), high = foot + Math.min(5.5, M.r(0.8, 2) + age * M.r(0.5, 3)), hue = M.r(0.85, 1.1);
+      for (let sN = 0, ns = 3 + Math.floor(M.R() * 4); sN < ns; sN++) {
+        let u = root + M.r(-0.3, 0.3), y = foot - 0.05; const drift = M.r(-0.1, 0.1);
+        while (y < high) {
+          y += 0.12; u += drift + M.r(-0.07, 0.07);
+          if (u < 0.05 || u > r.len - 0.05) break;
+          if (!faceAt(r.id, side, u, y)) { const alt = u + (M.R() < 0.5 ? -0.25 : 0.25); if (alt > 0.05 && alt < r.len - 0.05 && faceAt(r.id, side, alt, y)) u = alt; else break; }
+          const per = M.R() < 1 - 0.6 * Math.min(1, (y - foot) / (high - foot)) ? Math.round((y - foot < 1 ? 8 : 5) * few) : 0; // (thickest low down)
+          for (let q = 0; q < per; q++) {
+            const lu = u + M.r(-0.22, 0.22), ly = y + M.r(-0.08, 0.08), off = 0.06 + M.R() * 0.07;
+            if (lu < 0.02 || lu > r.len - 0.02 || !faceAt(r.id, side, lu, ly)) continue;
+            const [lx, lz] = g.pos(lu, side * (t / 2 + off)); if (ly < M.ground(lx, lz) + 0.05) continue;
+            const [ox, oz] = g.pos(lu, 0), [qx, qz] = g.pos(lu, 1), nl = Math.hypot(qx - ox, qz - oz), nx = (side * (qx - ox)) / nl, nz = (side * (qz - oz)) / nl, tx = -nz, tz = nx;
+            const gg = M.r(0.7, 1.15), young = M.R() < 0.15, c = young ? [0.32 * gg, 0.5 * gg, 0.16 * gg] : [0.15 * gg * hue, 0.33 * gg, 0.11 * gg], tilt = M.r(-0.6, 0.6), ax = tx * Math.cos(tilt), az = tz * Math.cos(tilt), ay = Math.sin(tilt);
+            M.leaf(lx, ly, lz, ax + nx * 0.25, ay, az + nz * 0.25, nx * 0.2, 1, nz * 0.2, M.r(0.1, 0.18), c, [nx, 0.3, nz]); green.leaves++;
+          }
+        }
+      }
+    }
+  }
+  // a sapling: only on a wide old wall's top, with wall all round under it (never on a narrow stack)
+  if (!sandy && age > 0.5 && M.R() < 0.4) {
+    const mid = (q) => q.n0 < 0.1 && q.n1 > -0.1;
+    const spots = caps.filter(([r, a, b, top, i]) => top > 1.4 && runOf[r].t >= 0.85 && b - a > 0.4 && stones[i].kind === 'core').filter(([r, a, b, , i]) => {
+      const u = (a + b) / 2, c = stones[i].c, t = runOf[r].t, all3 = [mid, (q) => q.n1 > t / 2 - 0.1, (q) => q.n0 < -t / 2 + 0.1];
+      return u > 1.2 && u < runOf[r].len - 1.2 && cover(at.get(r * 1000 + c) || [], u - 0.8, u + 0.8, mid) > 0.95 && [c - 1, c - 2].every((cc) => all3.every((f) => cover(at.get(r * 1000 + cc) || [], u - 1, u + 1, f) > 0.95)); // (wall whole under it, both faces, a metre each way)
+    });
+    if (spots.length) { const [r, a, b, top] = M.pick(spots), [x, z] = geo[r].pos((a + b) / 2, 0); M.tag = 'sapling'; M.sapling(x, top - 0.02, z, M.r(0.9, 2)); green.sapling++; }
+  }
+  // grass inside the walls and among the fallen stone
+  if (!sandy) {
+    M.tag = 'grass';
+    for (let q = 0, n = Math.round((8 + 40 * age) * few); q < n; q++) { const a = M.R() * TAU, d = Math.sqrt(M.R()) * (REACH - 0.4), x = Math.cos(a) * d, z = Math.sin(a) * d; if (inWall(x, z)) continue; M.tuft(x, 0, z, M.r(0.2, 0.45), 7); green.tufts++; }
+    for (const [x, z] of heap) if (M.R() < 0.35 * age * few) { M.tuft(x + M.r(-0.3, 0.3), 0, z + M.r(-0.3, 0.3), M.r(0.2, 0.4), 7); green.tufts++; }
+  }
   const T3 = performance.now(), out = M.build(REACH + 1, plan.type);
+  out.green = green; green.stained = stones.filter((s, i) => keep[i] && wear.wear(i).wet && wear.wear(i).wet[0] > 0.2).length; green.lichen = stones.filter((s, i) => keep[i] && wear.wear(i).lichen).length;
   out.ms = { plan: +(T1 - T0).toFixed(1), ground: +(T2 - T1).toFixed(1), stones: +(T3 - T2).toFixed(1), mesh: +(performance.now() - T3).toFixed(1) };
   out.plan = plan; out.stones = stones.length; out.drawn = drawn; out.age = age;
   out.ruin = { kept: keep.filter(Boolean).length, fell: fell.length, robbed: ruin.robbed, heaped, bury: +sink.toFixed(2) };

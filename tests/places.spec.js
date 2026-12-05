@@ -293,12 +293,22 @@ test('buildings and their ruins: every stone held up, as built and as fallen, no
       out.types[type] = { bad, reach, looks: looks.size, parts: [...parts].sort(), age: [Math.min(...ages), Math.max(...ages)], kept: [Math.min(...kept), Math.max(...kept)], archesWhole, archesMid };
     }
     // drawn on real ruin sites, turned as world/landmarks.js turns them, on their slopes, as built and as fallen
-    const sites = SH.sitesNear(window.__meadow.home.x, window.__meadow.home.z, 8000, 'ruin'), floating = [], shut = [];
-    let far = 0, blocksFar = 0, heaped = 0;
+    const sites = SH.sitesNear(window.__meadow.home.x, window.__meadow.home.z, 8000, 'ruin'), floating = [], shut = [], wrongGreen = [], low = [];
+    let far = 0, blocksFar = 0, heaped = 0; const grown = { sods: 0, leaves: 0, tufts: 0, sapling: 0, stained: 0, lichen: 0 };
+    const tris = (m) => { let n = 0; m.group.traverse((o) => { if (o.geometry) n += o.geometry.attributes.position.count / 3; }); return n; };
     for (let v = 0; v < 24; v++) {
       const s = sites[v % sites.length], cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05;
-      const m = RU.buildingFor(v, v % 3 === 2, { type: PL.PLAN_TYPES[v % 2], check: 'list', age: v < 4 ? 0 : null, ground: (lx, lz) => SH.groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0 });
-      if (m.floating.stones) floating.push({ v, type: m.kind, age: m.age, ...m.floating });
+      const opts = { type: PL.PLAN_TYPES[v % 2], check: 'list', age: v < 4 ? 0 : null, turn: s.turn, ground: (lx, lz) => SH.groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0 };
+      const m = RU.buildingFor(v, v % 3 === 2, opts);
+      if (m.floating.stones || m.floating.tufts || m.floating.leaves) floating.push({ v, type: m.kind, age: m.age, ...m.floating });
+      // the weathering (step 4): nothing green on a building as it stood, nor in the desert; and the Low form the same ruin
+      const gr = m.green; if ((v < 4 || v % 3 === 2) && (gr.sods || gr.leaves || gr.sapling)) wrongGreen.push({ v, age: m.age, sandy: v % 3 === 2, ...gr });
+      if (v >= 4) for (const k of Object.keys(grown)) grown[k] += gr[k];
+      if (v === 4 || v === 7) {
+        const L = RU.buildingFor(v, v % 3 === 2, { ...opts, low: true, check: false }), full = tris(m), lt = tris(L);
+        low.push({ v, same: JSON.stringify([L.ruin, L.blocks]) === JSON.stringify([m.ruin, m.blocks]), share: +(lt / full).toFixed(2) });
+        L.group.traverse((o) => o.geometry && o.geometry.dispose());
+      }
       m.group.traverse((o) => { if (!o.geometry) return; const p = o.geometry.attributes.position; for (let k = 0; k < p.count; k++) far = Math.max(far, Math.hypot(p.getX(k), p.getZ(k))); o.geometry.dispose(); });
       blocksFar = Math.max(blocksFar, ...m.blocks.map(([x, z, br]) => Math.hypot(x, z) + br));
       // each door a way through for one 0.3 m round (and some room): what the circles leave of it
@@ -311,7 +321,7 @@ test('buildings and their ruins: every stone held up, as built and as fallen, no
       }
       heaped += m.ruin.heaped;
     }
-    Object.assign(out, { floating, far, blocksFar, heaped, shut });
+    Object.assign(out, { floating, far, blocksFar, heaped, shut, wrongGreen, grown, low });
     return out;
   });
   expect(Object.keys(r.types).sort(), 'the building types').toEqual(['chapel', 'towerhouse']);
@@ -326,7 +336,12 @@ test('buildings and their ruins: every stone held up, as built and as fallen, no
   }
   expect(r.types.towerhouse.parts, 'tower house parts').toEqual(['turret', 'wing', 'yard']);
   expect(r.types.chapel.parts, 'chapel parts').toEqual(['apse', 'bell gable', 'buttresses', 'chancel', 'porch']);
-  expect(r.floating, 'drawn on their sites, stones on air').toEqual([]);
+  expect(r.floating, 'drawn on their sites, stones, grass or leaves on air').toEqual([]);
+  expect(r.wrongGreen, 'turf, ivy or a sapling on a building as it stood or in the desert').toEqual([]);
+  expect(r.grown.sods, 'turf on the broken tops').toBeGreaterThan(300);
+  expect(r.grown.leaves, 'ivy on the walls').toBeGreaterThan(2000);
+  expect(r.grown.stained, 'stones stained under ledges and broken tops').toBeGreaterThan(200);
+  for (const l of r.low) { expect(l.same, `building ${l.v}: Low the same ruin (what stands, fell, blocks)`).toBe(true); expect(l.share, `building ${l.v}: Low's share of the triangles`).toBeLessThan(0.6); }
   expect(r.heaped, 'fallen stone lies about them').toBeGreaterThan(1000);
   expect(r.shut, 'doors the circles that block the way leave too narrow').toEqual([]);
   expect(r.far, 'every stone, standing or fallen, inside the trails\' ring').toBeLessThan(8.5);

@@ -257,6 +257,48 @@ trail ring stays at 8.5 m, so the paths don't move.
    - Not done here: turf, plants, streaks (step 4). Robbing is light (2 to 6% of stones) and
      shows mostly as bare core low down.
 4. Weathering and growth: turf crests, climbing ivy, streaks, bevels.
+   **Done, 2026-12-05** (still not in the world).
+   - `buildingFor` takes `turn` (how it will stand, so it knows north: -z in the world) and `low`.
+   - **Stones**, painted by where each face looks (`tintW` in `world/ruins.js`):
+     - darker low down, more with age (splash and damp), and mossy there;
+     - moss on tops and, patchily, on faces turned north;
+     - stained below sills, string courses and broken tops, fading downward, longer with age. Vertex
+       colour gives a broad smear down the stones under the ledge, not thin streaks;
+     - lichen (yellow-green, grey-white, a little orange) on some stones, mostly on tops and sunny
+       faces.
+   - **Edges worn**: face and dressed stones are drawn with bevelled edges, more with age and height;
+     fallen stones most. The six faces stay where they were, so support is judged as before. A
+     tilted fallen stone is judged by the box it was cut from and set deeper by its bevel.
+   - **Turf** grows only where a top is open to the sky right through the wall and stone was laid on
+     it once: not on a robbed hole in a face, not on a whole wall's coping, never at age 0. Grass and
+     a few flowers grow on it.
+   - **Ivy** roots at a wall's foot (not in a doorway), more often on the faces turned north. It
+     climbs only while there is stone on that face, stepping round a gap once. It is thickest low down.
+   - **A sapling** (elder or ash) grows now and then, only on the top of a wide old wall, with whole
+     wall a metre each way under it. That is 3 in 120 buildings.
+   - **Grass** grows inside the walls and among the fallen stone.
+   - **None of this in the desert yet:** sand drifts and the undercut go with step 5's desert
+     versions.
+   - The growth uses its own random numbers after everything else, so the ruin is the same as in
+     step 3: what stands, what fell, where it lies and what blocks the way.
+   - The test "buildings and their ruins" now also checks:
+     - no tuft, sod or leaf on air (leaves within 0.2 m of a standing stone, grass on the true ground);
+     - nothing green on a building as it stood or in the desert;
+     - turf, ivy and stains present in the aged ones;
+     - Low builds the same ruin with under 0.6 of the triangles.
+     - Proved to catch: letting ivy climb where there is no wall fails it (242 leaves on air).
+   - Cost (same buildings, age 0.6, checks off):
+
+     | | step 3 | full | Low |
+     |---|---|---|---|
+     | big rubble tower house | 35k tris, 252 ms | 85k tris, 323 ms | 46k tris, 187 ms |
+     | chapel | 19k tris, 121 ms | 54k tris, 179 ms | 27k tris, 110 ms |
+
+     Most of the added triangles are the worn edges (44 triangles a stone in place of 12).
+   - Not done here:
+     - The stains are faint in full sun.
+     - Up close, turf is a flat-topped sod with grass on it.
+     - Ivy leaves are simple diamonds.
 5. The other types, and the desert versions.
 6. Built a part per frame, the Low tier and the far outline; measured on the owner's machine.
 7. Hilltop placement.

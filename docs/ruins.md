@@ -275,7 +275,7 @@ trail ring stays at 8.5 m, so the paths don't move.
    - **Ivy** roots at a wall's foot (not in a doorway), more often on the faces turned north. It
      climbs only while there is stone on that face, stepping round a gap once. It is thickest low down.
    - **A sapling** (elder or ash) grows now and then, only on the top of a wide old wall, with whole
-     wall a metre each way under it. That is 3 in 120 buildings.
+     wall a metre each way under it. That is 3 in 120 buildings, and small (1 to 2 m).
    - **Grass** grows inside the walls and among the fallen stone.
    - **None of this in the desert yet:** sand drifts and the undercut go with step 5's desert
      versions.
@@ -287,14 +287,18 @@ trail ring stays at 8.5 m, so the paths don't move.
      - turf, ivy and stains present in the aged ones;
      - Low builds the same ruin with under 0.6 of the triangles.
      - Proved to catch: letting ivy climb where there is no wall fails it (242 leaves on air).
-   - Cost (same buildings, age 0.6, checks off):
+   - Cost (same buildings, age 0.6, checks off). Build times are full and Low timed in one page,
+     alternating, median of five:
 
      | | step 3 | full | Low |
      |---|---|---|---|
-     | big rubble tower house | 35k tris, 252 ms | 85k tris, 323 ms | 46k tris, 187 ms |
-     | chapel | 19k tris, 121 ms | 54k tris, 179 ms | 27k tris, 110 ms |
+     | big rubble tower house | 35k tris | 85k tris, 146 ms | 46k tris, 66 ms |
+     | chapel | 19k tris | 53k tris, 55 ms | 26k tris, 27 ms |
 
-     Most of the added triangles are the worn edges (44 triangles a stone in place of 12).
+     Most of the added triangles are the worn edges (44 triangles a stone in place of 12). They show
+     only up close (a few metres); at 15 m full and Low look alike.
+   - Checked: tower house 46 at age 0.45 is the same ruin as in step 3 (kept 1189, fell 662, robbed
+     52, heaped 181, drawn 1039, blocks 61).
    - Not done here:
      - The stains are faint in full sun.
      - Up close, turf is a flat-topped sod with grass on it.

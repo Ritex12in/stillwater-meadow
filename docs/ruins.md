@@ -187,6 +187,16 @@ trail ring stays at 8.5 m, so the paths don't move.
    - The test "buildings as they stood" lays 100 of each type and finds every stone held. All stay
      inside 7.5 m, and over 70 of each 100 look different. Of 400 numbers, 274 tower houses and 337
      chapels differ in parts or style.
+     It also draws 24 on real ruin sites, turned and on their slopes, and finds no stone on air
+     (the drawn check, `floatingParts`, compares boxes round each stone, so it is lenient).
+   - What `supportOf` counts as holding, which step 3 will use to decide what falls:
+     - a stone over an arch rests on the arch's back through the rubble spandrel, up to a course
+       and a bit above it;
+     - a stone cut round the arch's back rests on it.
+   - Owed before they go in the world:
+     - 4 quoins in 100 tower houses and 38 in 100 chapels rest on less than half their foot. Step
+       3's half rule would drop them at age 0; fix the laying or let corner stones count whole.
+     - No footprint for the player to bump into yet (`blocks` is empty).
    - `tools/ruin-view.mjs BUILD=1 TYPE=towerhouse|chapel` shows them; `TURN=deg` turns them.
    - Heavy for now: 11k to 36k triangles and 30 to 150 ms each. Step 6 builds them in parts over
      frames and gives Low a cheaper form.

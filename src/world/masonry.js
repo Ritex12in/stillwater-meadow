@@ -80,7 +80,8 @@ export function layMasonry(plan) {
         }
         if (c === o.c0 - 1 && o.kind !== 'door') put(o.u0 - 0.22, o.u1 + 0.22, 'sill');
         if (o.head === 'flat' && c === o.c1) put(o.u0 - 0.36, o.u1 + 0.36, 'lintel');
-        if (o.head !== 'flat' && c >= o.c1) { const h = archHalf(o.head, r, RING + (o.hood ? 0.16 : 0), (c + 1) * ch - o.c1 * ch); if (h > 0) open.push([mid - h, mid + h]); }
+        // (a hood mould stands proud over the face stones' outer edge, so no slot is cut for it through the wall)
+        if (o.head !== 'flat' && c >= o.c1) { const h = archHalf(o.head, r, RING, (c + 1) * ch - o.c1 * ch); if (h > 0) open.push([mid - h, mid + h]); }
       }
       const kept = [];
       for (const f of fixed) {

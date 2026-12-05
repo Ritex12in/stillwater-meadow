@@ -268,7 +268,7 @@ test('ruins stand on their ground: no stone, tuft or leaf of 300 ruins hangs in 
   noErrors(errors);
 });
 
-test('buildings as they stood: every stone of 200 tower houses and chapels is held up, and they differ', async ({ page }) => {
+test('buildings as they stood: every stone of 200 tower houses and chapels is held up, on their sites too, and they differ', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   const r = await page.evaluate(async () => {
     const url = (name) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(name));
@@ -286,10 +286,22 @@ test('buildings as they stood: every stone of 200 tower houses and chapels is he
       }
       out[type] = { bad, reach, stones, looks: looks.size, parts: [...parts].sort() };
     }
+    // and drawn on real ruin sites, turned as world/landmarks.js turns them, on their slopes: nothing on air
+    const [SH, RU] = await Promise.all([import(url('/src/core/shape.js')), import(url('/src/world/ruins.js'))]);
+    const sites = SH.sitesNear(window.__meadow.home.x, window.__meadow.home.z, 8000, 'ruin'), floating = [];
+    for (let v = 0; v < 24; v++) {
+      const s = sites[v % sites.length], cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05;
+      const m = RU.buildingFor(v, v % 3 === 2, { type: PL.PLAN_TYPES[v % 2], check: true, ground: (lx, lz) => SH.groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0 });
+      if (m.floating.stones) floating.push({ v, type: m.kind, style: m.plan.style.masonry, ...m.floating });
+      m.group.traverse((o) => o.geometry && o.geometry.dispose());
+    }
+    out.floating = floating;
     return out;
   });
-  expect(Object.keys(r).sort(), 'the building types').toEqual(['chapel', 'towerhouse']);
-  for (const [type, t] of Object.entries(r)) {
+  const { floating, ...types } = r;
+  expect(Object.keys(types).sort(), 'the building types').toEqual(['chapel', 'towerhouse']);
+  expect(floating, 'drawn on their sites, stones on air').toEqual([]);
+  for (const [type, t] of Object.entries(types)) {
     expect(t.bad, `${type}s with stones on air`).toEqual([]);
     expect(t.reach, `${type}s stay inside the trails' ring`).toBeLessThanOrEqual(7.5);
     expect(t.looks, `${type}s of 100 numbers that look alike`).toBeGreaterThan(70);

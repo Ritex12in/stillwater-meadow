@@ -571,7 +571,7 @@ export const RUIN_KINDS = Object.keys(MAKERS);
  */
 export function buildingFor(variant, sandy = false, { type = null, ground = null, check = false } = {}) {
   const plan = planFor(variant, sandy, type), stones = layMasonry(plan), ch = plan.style.courseH;
-  const M = new Mason(plan.seed ^ 0x51ed, sandy, ground); M.exact = true;
+  const M = new Mason(plan.seed ^ 0x51ed, sandy, ground); M.exact = true; M.check = check;
   const geo = Object.fromEntries(plan.runs.map((r) => [r.id, geometry(r)])), round = Object.fromEntries(plan.runs.map((r) => [r.id, r.kind === 'arc']));
   const MOSSY = { coping: 1, merlon: 1, skew: 1, sill: 0.8, hood: 0.7, lintel: 0.5, voussoir: 0.5, buttress: 0.4 };
   // (how a face stone sits, by the style: cut stone fills its place, tight; coursed rubble a little short of it; rubble
@@ -596,7 +596,7 @@ export function buildingFor(variant, sandy = false, { type = null, ground = null
     let n0 = st.n0, n1 = st.n1, h = ch, y = st.c * ch, look = { dressed: true };
     if (st.band) { n1 += 0.04; look = { dressed: true, tone: true }; } // (a string course: a second stone, standing a little proud)
     else if (rough) {
-      h = ch * M.r(sit.h[0], sit.h[1]); y += M.r(0, ch - h) * 0.5; const o = (st.n1 > 0 ? 1 : -1) * M.r(-sit.out, sit.out); n0 += o; n1 += o;
+      h = ch * M.r(sit.h[0], sit.h[1]); if (st.c > 0) y += M.r(0, ch - h) * 0.5; // (the first course on its bed, so it reaches into the ground) const o = (st.n1 > 0 ? 1 : -1) * M.r(-sit.out, sit.out); n0 += o; n1 += o;
       look = { gap: sit.gap, rough: sit.rough };
       // (the mortar bed behind it: one slab along each stretch of a face's course, set back so the joints show it)
       const key = `${st.run}|${st.c}|${st.n1 > 0 ? 1 : 0}`; if (!beds.has(key)) beds.set(key, []); beds.get(key).push([st.a, st.b, st.n0, st.n1]);

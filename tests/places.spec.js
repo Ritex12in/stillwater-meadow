@@ -392,3 +392,56 @@ test('buildings and their ruins, the temple, gateway and courtyard (the desert\'
   expect(r.drifts / r.agedSandy, 'sand drifted against the walls, on the average desert ruin').toBeGreaterThan(2);
   expect(r.heaped, 'fallen stone lies about them').toBeGreaterThan(600);
 });
+
+test('ruins in the world: each ruin site has its building, of its biome\'s types, made over frames; near, the building, far off its far form, never both', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=summer', '#12');
+  const r = await page.evaluate(async () => {
+    const url = (name) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(name));
+    const [SH, RU, PL, L, BI, QM] = await Promise.all(['/src/core/shape.js', '/src/world/ruins.js', '/src/world/ruinplan.js', '/src/world/landmarks.js', '/src/core/biome.js', '/src/systems/quality.js'].map((n) => import(url(n))));
+    const m = window.__meadow, H = m.home, out = {};
+    const sites = SH.sitesNear(H.x, H.z, 8000, 'ruin').sort((a, b) => Math.hypot(a.x - H.x, a.z - H.z) - Math.hypot(b.x - H.x, b.z - H.z));
+    const groundOf = (s) => { const cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05; return (lx, lz) => SH.groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0; };
+    // 1. as the world makes them (world/ruins.js siteBuilding, the call world/landmarks.js makes): of the biome's types, nothing on air
+    const bad = [], types = {}, wrongType = [];
+    for (const s of sites.slice(0, 40)) {
+      const sandy = BI.biomesAt(s.x, s.z, s.y).desert > 0.5, it = RU.siteBuilding(s, sandy, groundOf(s), false, 'list'); let q; while (!(q = it.next()).done);
+      const b = q.value, t = b.plan.type; types[t] = (types[t] || 0) + 1;
+      if (!(sandy ? PL.DESERT_TYPES : PL.PLAINS_TYPES).includes(t)) wrongType.push({ id: s.id, t, sandy });
+      if (b.floating.stones || b.floating.tufts || b.floating.leaves) bad.push({ id: s.id, t, ...b.floating, list: undefined, tuftList: undefined });
+      b.group.traverse((o) => o.geometry && o.geometry.dispose()); b.outline.geometry.dispose();
+    }
+    Object.assign(out, { sites: sites.length, types, wrongType, bad });
+    // 2. in the world: the nearest ruin site, come to from 40 m; made over frames, then standing, blocking the way
+    QM.setQuality('high');
+    const s = sites[0], form = () => L.landmarkForms().find((f) => f.id === s.id), go = (x, z) => { m.travelTo(x, z); m.tick(1); };
+    go(s.x + 40, s.z);
+    let ticks = 0; while (!form() && ticks < 900) { m.tick(1 / 30); ticks++; }
+    out.made = { ticks, ...form() };
+    // 3. 250 m off: its far form, not the building
+    go(s.x + 250, s.z); for (let i = 0; i < 3; i++) m.tick(1 / 30); out.far = form();
+    // 4. Low: made again, Low (from 100 m its far form)
+    QM.setQuality('low'); m.tick(1); ticks = 0; while ((!form() || !form().low) && ticks < 900) { m.tick(1 / 30); ticks++; }
+    go(s.x + 40, s.z); for (let i = 0; i < 3; i++) m.tick(1 / 30); out.low = { ticks, ...form() };
+    go(s.x + 120, s.z); for (let i = 0; i < 3; i++) m.tick(1 / 30); out.lowFar = form();
+    QM.setQuality('high'); m.tick(1);
+    // 5. a ruin still being made when you go away: dropped, nothing left standing or queued
+    const s2 = sites.find((q) => Math.hypot(q.x - s.x, q.z - s.z) > 2000), f2 = () => L.landmarkForms().find((f) => f.id === s2.id);
+    go(s2.x + 40, s2.z); out.queued = L.landmarksPending();
+    go(H.x, H.z); for (let i = 0; i < 3; i++) m.tick(1 / 30);
+    out.left = { pending: L.landmarksPending(), standing: !!f2(), first: !!form() };
+    return out;
+  });
+  expect(r.sites, 'ruin sites within 8 km of home').toBeGreaterThan(5);
+  expect(r.wrongType, 'each of its biome\'s types').toEqual([]);
+  expect(Object.keys(r.types).length, 'several types among them').toBeGreaterThan(2);
+  expect(r.bad, 'as the world makes them, nothing on air').toEqual([]);
+  expect(r.made.ticks, 'made over several frames').toBeGreaterThan(3);
+  expect(r.made, 'near: the building shows, all of it, not its far form, and it blocks the way').toMatchObject({ near: true, far: false, mixed: false, low: false });
+  expect(r.made.blocks, 'it blocks the way').toBeGreaterThan(5);
+  expect(r.far, '250 m off: its far form, not the building').toMatchObject({ near: false, far: true });
+  expect(r.low, 'on Low it is made again, Low, and shows near').toMatchObject({ low: true, near: true, far: false });
+  expect(r.lowFar, 'on Low its far form from 100 m').toMatchObject({ near: false, far: true });
+  expect(r.queued, 'one being made').toBeGreaterThan(0);
+  expect(r.left, 'gone away: dropped, nothing standing or queued').toEqual({ pending: 0, standing: false, first: false });
+  noErrors(errors);
+});

@@ -11,7 +11,7 @@ import { hooks, obstacles } from '../core/state.js';
 import { cur } from '../systems/time.js';
 import * as THREE from 'three';
 import { heartPlace, harbour, waystone, pagoda, castle, stiltHut, windmill, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
-import { ruinFor, FAR_AT } from './ruins.js';
+import { ruinFor, siteBuilding, FAR_AT } from './ruins.js';
 import { quality, onQualityChange } from '../systems/quality.js';
 import { seats } from '../core/state.js';
 import { glowTex } from '../core/materials.js';
@@ -23,7 +23,8 @@ import { biomesAt } from '../core/biome.js';
 const KINDS = {
   pagoda: { view: 520, pool: 3, make: [0, 1, 2].map((v) => () => pagoda(v)) },
   castle: { view: 1100, pool: 2, make: [0, 1].map((v) => () => castle(v)) },
-  ruin: { view: 420, pool: 4, unique: (s) => ruinFor(s.variant, biomesAt(s.x, s.z, s.y).desert > 0.5, { ground: siteGround(s) }) }, // (world/ruins.js: each made for its own site, from its number and fitted to its ground, 2026-12-05; sandstone in the desert)
+  ruin: { view: 420, pool: 4, steps: (s, low) => siteBuilding(s, biomesAt(s.x, s.z, s.y).desert > 0.5, siteGround(s), low) }, // (world/ruins.js: a building laid stone by stone and ruined by rule, made for its own site over frames, docs/ruins.md; sandstone in the desert)
+  // (the ruins before them, kept a line away: ruin: { view: 420, pool: 4, unique: (s) => ruinFor(s.variant, biomesAt(s.x, s.z, s.y).desert > 0.5, { ground: siteGround(s) }) })
   hut: { view: 380, pool: 4, make: [0, 1, 2].map((v) => () => stiltHut(v)) },
   windmill: { view: 700, pool: 2, make: [0, 1].map((v) => () => windmill(v)) },
   circle: { view: 600, pool: 2, make: [0, 1, 2].map((v) => () => stoneCircle(v)) },
@@ -123,6 +124,11 @@ function release(c) {
 /** For tests: how many blockers and seats the standing buildings have put down. */
 export const landmarkBlocks = () => Object.values(made).flat().filter(Boolean).flatMap((v) => v.copies).filter((c) => c.site).reduce((a, c) => a + c.blocks.length, 0);
 export const landmarkSeats = () => Object.values(made).flat().filter(Boolean).flatMap((v) => v.copies).filter((c) => c.site).reduce((a, c) => a + c.seats.length, 0);
+/** For tests: each building made over frames that stands, and which of its forms shows (never both, nor neither). */
+export const landmarkForms = () => Object.entries(made).filter(([kind]) => KINDS[kind].steps).flatMap(([kind, vs]) => vs.filter(Boolean).flatMap((v) => v.copies.filter((c) => c.site).map((c) => {
+  const far = c.group.userData.far, near = c.group.children.filter((ch) => ch !== far);
+  return { kind, id: c.site.id, far: !!far && far.visible, near: near.some((ch) => ch.visible), mixed: near.some((ch) => ch.visible) !== near.every((ch) => ch.visible), type: v.proto.plan && v.proto.plan.type, low: !!v.proto.low, blocks: c.blocks.length, x: c.site.x, z: c.site.z };
+})));
 /** For tests: the buildings standing just now. */
 export const landmarksView = () => Object.entries(made).flatMap(([kind, vs]) => vs.filter(Boolean).flatMap((v) => v.copies.filter((c) => c.site).map((c) => ({ kind, id: c.site.id, name: placeName(c.site), x: c.site.x, z: c.site.z }))));
 

@@ -795,6 +795,13 @@ function farForm(plan, stones, keep, sink, geo, M) {
   return m;
 }
 
+/**
+ * The building at a ruin site, as world/landmarks.js makes it (and the tests, the same way): its type picked from its
+ * biome's list by the site's number (world/ruinplan.js planFor), turned as the site turns it, fitted to `ground` (the
+ * ground under a point of it, from its foot). A generator, as buildingSteps.
+ */
+export const siteBuilding = (s, sandy, ground, low = false, check = false) => buildingSteps(s.variant, sandy, { ground, turn: s.turn, low, check });
+
 /** A building made all at once (see buildingSteps). */
 export function buildingFor(variant, sandy = false, opts = {}) {
   const it = buildingSteps(variant, sandy, opts); let r;
@@ -1047,7 +1054,7 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
   const T3 = performance.now(), out = yield* M.buildSteps(REACH + 1, plan.type);
   out.outline = outline; out.green = green; green.stained = stones.filter((s, i) => keep[i] && wear.wear(i).wet && wear.wear(i).wet[0] > 0.2).length; green.lichen = stones.filter((s, i) => keep[i] && wear.wear(i).lichen).length;
   out.ms = { plan: +(T1 - T0).toFixed(1), ground: +(T2 - T1).toFixed(1), stones: +(T3 - T2).toFixed(1), mesh: +(performance.now() - T3).toFixed(1) };
-  out.plan = plan; out.stones = stones.length; out.drawn = drawn; out.age = age;
+  out.plan = plan; out.stones = stones.length; out.drawn = drawn; out.age = age; out.low = low;
   out.ruin = { kept: keep.filter(Boolean).length, fell: fell.length, robbed: ruin.robbed, heaped, bury: +sink.toFixed(2) };
   if (check) { const sp = supportOf(plan, stones, age > 0 ? { keep, half: true } : {}); out.support = { unheld: sp.unheld, weak: sp.share.filter((v, i) => keep[i] && v < 0.5).length }; }
   return out;

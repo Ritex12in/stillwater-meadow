@@ -404,6 +404,28 @@ trail ring stays at 8.5 m, so the paths don't move.
      does not block the way. Walking, it is done long before you reach it (it is begun 420 m off); only arriving
      beside one (travelling to a place) could find it not yet there.
 7. Hilltop placement.
+   **Done, 2026-12-05.** The buildings are in the world.
+   - `KINDS.ruin` in `world/landmarks.js` now makes each site's building over frames: `siteBuilding` in
+     `world/ruins.js`, its type from the biome's list by the site's number, turned as the site is, fitted to its ground,
+     Low when the graphics are. The tests make them with the same call. The ruins before them (`ruinFor`) are kept
+     on the next line, so going back is one line.
+   - **On a rise:** of a ruin square's tries that pass its rule, the plains take the one with the least relief, less
+     0.6 for each metre it stands above the ground 70 m about it (plus 0.6 for each metre below), up to 8 either way.
+     The random tries are the same; only which one wins changes. The relief limit (6 m) still holds, so every site is
+     still buildable. A weight of 1.0 gave the same sites near home: what limits it is which tries pass, not the weight.
+   - Sites within 8 km of home, before and after: 143 and 143, none lost or added, nothing but ruins moved. Two ruins
+     moved:
+     - one from a hollow (2.9 m below the ground about it) to a rise 2.2 m up, 106 m away. That rise is just over the
+       desert's edge, so it is now a sandstone building;
+     - one from level ground to a rise 2.7 m up, 262 m away.
+     Plains ruins on a rise of over 1 m: 2 of 8 before, 3 of 7 after. Two are still in hollows (0.9 and 4.3 m down):
+     none of their tries was higher.
+   - The test "ruins in the world":
+     - the ruin sites near home made with `siteBuilding`: each of its biome's types, nothing on air;
+     - in the game, the nearest made over several frames, then standing and blocking the way;
+     - near it the building, all of it; 250 m off the far form; never both;
+     - on Low made again, Low, its far form from 100 m;
+     - one still being made is dropped when you go away, nothing left standing or queued.
 
 ## Sources
 

@@ -16,7 +16,7 @@ import { freeTravel } from '../core/env.js';
 import { pointFor, travelToPoint } from './waypoints.js';
 
 const POSTCARDS = 30;
-export const KIND_LABEL = { heart: 'Blossom terrace', lake: 'Lake', shrine: 'Shrine', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', beachhut: 'Beach hut', ship: 'Ship', camp: 'Camp' };
+export const KIND_LABEL = { heart: 'Blossom terrace', lake: 'Lake', shrine: 'Shrine', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', tower: 'Lookout', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', beachhut: 'Beach hut', ship: 'Ship', camp: 'Camp' };
 
 /** The places near a spot that can be found: { id, kind, name, x, z, reach }. */
 function placesNear(x, z) {

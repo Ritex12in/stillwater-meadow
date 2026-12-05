@@ -5,7 +5,7 @@ import { test, expect } from './harness.js';
 import { open, step } from './helpers.js';
 
 // seed 1's spots, one in the middle of each country (tools/look-tour.mjs)
-const SPOTS = { meadow: [101, 756], heath: [1147, -88], desert: [2173, 1831], snow: [-1460, 1487], swamp: [-292.6, -270.4], lush: [-779, -930] };
+const SPOTS = { meadow: [-179, 876], heath: [1147, -88], desert: [2173, 1831], snow: [-1460, 1487], swamp: [-292.6, -270.4], lush: [-979, -810] }; // (meadow and lush moved with the rain shadow, WORLD_GEN 6)
 
 test('every country has its own mood: the moods at a spot sum to one, each country takes its own, and the air turns to it as you arrive', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#16');
@@ -115,7 +115,7 @@ test('E. life in every country: rabbits in the open (white in the snow), songbir
     for (const o of c.out) { const k = o.kind + (o.kind === 'rabbit' && o.v ? ':white' : ''); by[k] = (by[k] || 0) + 1; }
     return { by, perched: c.out.filter((o) => o.perched).length, bf: m.butterflies(), tris: c.tris };
   }, [x, z]);
-  const meadow = await at(SPOTS.meadow), desert = await at(SPOTS.desert), snow = await at(SPOTS.snow), lush = await at([-786, -908]);
+  const meadow = await at(SPOTS.meadow), desert = await at(SPOTS.desert), snow = await at(SPOTS.snow), lush = await at([-786, -908]); // (a trail with fences, for the perches)
   expect(meadow.by.rabbit || 0, 'brown rabbits in the meadow').toBeGreaterThan(0);
   expect(meadow.by.lizard || 0, 'no lizards in the meadow').toBe(0);
   expect(desert.by.lizard || 0, 'lizards in the desert').toBeGreaterThan(0);
@@ -216,5 +216,45 @@ test('C. the Ultra tier: soft shade in the creases from the depth buffer and a g
   await set('ultra');
   await page.waitForTimeout(1500);
   expect(errors.filter((e) => /shader|WebGL|feedback/i.test(e)), 'no shader or feedback-loop errors with the soft shade on').toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('6. generation: the ranges cast a rain shadow, rivers run as wide as their rain, rare valleys (golden, misty, autumn) away from home, lookout towers on the overlooks with a Low form; WORLD_GEN 6', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#12');
+  await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('high'); });
+  const r = await page.evaluate(async () => {
+    const m = window.__meadow, u = performance.getEntriesByType('resource').map((e) => e.name), imp = (p) => import(u.find((q) => q.includes(p)));
+    const Sh = await imp('/src/core/shape.js'), Sv = await imp('/src/systems/save.js'), B = await imp('/src/world/buildings.js');
+    let lo = 0, hi = 0;
+    for (let x = -6000; x <= 6000; x += 150) for (let z = -6000; z <= 6000; z += 150) { const s = Sh.rainShadow(x, z); lo = Math.min(lo, s); hi = Math.max(hi, s); }
+    const rare = m.rareNear(0, 0, 14000), kinds = [...new Set(rare.map((q) => q.kind))].sort();
+    const nearHome = rare.filter((q) => Math.hypot(q.x - Sh.HOME.x, q.z - Sh.HOME.z) < Sh.RARE_HOME).length;
+    const towers = Sh.sitesNear(0, 0, 3000, 'tower');
+    const tris = (o) => { let n = 0; o.traverse((c) => { if (c.geometry) n += c.geometry.attributes.position.count; }); return n; };
+    const full = B.lookoutTower(0, false, true), low = B.lookoutTower(0, true, true);
+    const flowWet = Sh.riverFlow(0, 0) <= 1.3 && Sh.riverFlow(0, 0) >= 0.7;
+    return { lo, hi, kinds, nearHome, towers: towers.length, full: tris(full.group), low: tris(low.group), gen: Sv.WORLD_GEN, flowWet, golden: rare.find((q) => q.kind === 'golden'), misty: rare.find((q) => q.kind === 'misty'), autumn: rare.find((q) => q.kind === 'autumn') };
+  });
+  expect(r.gen, 'the land changed: WORLD_GEN raised once').toBe(6);
+  expect(r.lo, 'a lee somewhere, drier').toBeLessThan(-0.03);
+  expect(r.lo, 'the shadow stays gentle').toBeGreaterThanOrEqual(-0.1001);
+  expect(r.hi, 'and windward slopes a little wetter').toBeLessThanOrEqual(0.0501);
+  expect(r.flowWet, 'a river\'s width by its rain, 0.7 to 1.3').toBe(true);
+  expect(r.kinds, 'all three rare kinds within 14 km').toEqual(['autumn', 'golden', 'misty']);
+  expect(r.nearHome, 'none round home').toBe(0);
+  expect(r.towers, 'lookout towers on the overlooks near home').toBeGreaterThan(0);
+  expect(r.low, 'the tower\'s Low form is lighter').toBeLessThan(r.full * 0.8);
+  // in the golden valley the sun stands low at noon; in the autumn valley the leaves are turned; in the misty one the mist lies
+  const visit = async (p) => page.evaluate(async ([x, z]) => {
+    const m = window.__meadow, u = performance.getEntriesByType('resource').map((e) => e.name), T = await import(u.find((q) => q.includes('/src/systems/time.js'))), St = await import(u.find((q) => q.includes('/src/core/state.js')));
+    m.travelTo(x, z); for (let i = 0; i < 30 * 20; i++) m.tick(1 / 30);
+    return { held: m.held(), sun: T.solar.sunElev, leaves: St.seasonState.leavesHere, mist: m.mist().amount };
+  }, [p.x, p.z]);
+  const g = await visit(r.golden), a = await visit(r.autumn), mi = await visit(r.misty);
+  expect(g.held, 'the golden valley holds the sun').toBeGreaterThan(0.9);
+  expect(g.sun, 'low, at noon').toBeLessThan(20);
+  expect(a.leaves, 'the autumn valley keeps its leaves turned').toBe('autumn');
+  expect(mi.mist, 'the misty valley\'s mist lies at noon').toBeGreaterThan(0.5);
+  expect(a.held, 'and the sun is the day\'s elsewhere').toBeLessThan(0.05);
   expect(errors).toEqual([]);
 });

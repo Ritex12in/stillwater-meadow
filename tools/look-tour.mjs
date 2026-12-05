@@ -6,8 +6,8 @@ import { chromium } from 'playwright';
 const E = process.env, OUT = 'e:/Games/_assets/previews/tour/', TAG = E.TAG || 'look';
 // seed 1's spots (from tools/mood-view.mjs): where to stand and what to face
 const SPOTS = {
-  meadow: [101, 756, 51, 756], heath: [1147, -88, 1147, -38], desert: [2173, 1831, 2125, 1818], snow: [-1460, 1487, -1435, 1443],
-  swamp: [-292.6, -270.4, -342.6, -270.4], lush: [-779, -930, -804, -887], hill: [-1868, 4833, -1868, 4883],
+  meadow: [-179, 876, -229, 876], heath: [1147, -88, 1147, -38], desert: [2173, 1831, 2125, 1818], snow: [-1460, 1487, -1435, 1443],
+  swamp: [-292.6, -270.4, -342.6, -270.4], lush: [-979, -810, -1029, -810], hill: [-1868, 4833, -1868, 4883],
 };
 const pick = E.ONLY ? E.ONLY.split(',') : Object.keys(SPOTS);
 const b = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist'] });

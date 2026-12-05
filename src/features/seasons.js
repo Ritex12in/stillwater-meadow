@@ -16,7 +16,7 @@ import { clamp, damp, rnd, mulberry32, hash } from '../core/math.js';
 import { query } from '../core/env.js';
 import { glowTex, neonU } from '../core/materials.js';
 import { hooks, seasonState as st, world } from '../core/state.js';
-import { coldAt, coldBase, northness, ASPECT, HOME, lakeChill, height, groveAt, biomesAt, yearAt, yearOf, latitudeAt, beltOf, wetSeasonAt, moistAt, snowCold, snowOf, dryOf, lushOf, cliffsAt } from '../core/shape.js';
+import { coldAt, coldBase, northness, ASPECT, HOME, lakeChill, height, groveAt, biomesAt, yearAt, yearOf, latitudeAt, beltOf, wetSeasonAt, moistAt, snowCold, snowOf, dryOf, lushOf, cliffsAt, rareAt } from '../core/shape.js';
 import { yearPhase, seasonValue, isCooling, phaseName, dayOfPhase, chillNow, snowFrom, iceFrom, flowersOut, leavesAt, SEASON_PHASE, ICE_LAG, seasonU, yearHereU, seasonHere, phaseHere } from '../core/year.js';
 import { bindKey } from '../systems/actions.js';
 import { store, saveSoon } from '../systems/save.js';
@@ -64,7 +64,9 @@ function palOf(it) {
 /** A tree's chill (its place's cold in summer), kept on it. */
 const chillOf = (it) => (it.chill !== undefined ? it.chill : (it.chill = coldAt(it.x, it.z, it.y !== undefined ? it.y : height(it.x, it.z))));
 /** What a tree's leaves are doing today. */
-const stateOf = (it) => leavesAt(chillOf(it), st.season, st.cooling, yearOf(it));
+// (in a rare autumn valley, step 6, the broadleaf trees keep their leaves turned)
+const rareAutumn = (it, l) => ((l === 'summer' || l === 'spring') && it.x !== undefined && (() => { const r = rareAt(it.x, it.z); return r.kind === 'autumn' && r.k > 0.5; })() ? 'autumn' : l);
+const stateOf = (it) => rareAutumn(it, leavesAt(chillOf(it), st.season, st.cooling, yearOf(it)));
 /** Give a tree the colour it should be showing (called for trees as they come into view). */
 function tintTree(it) {
   if (!ready || it.type === 'pine') return; // (pines, the cloud pine with them, keep their green: the owner's report "why is this white" was a pine in a spring tree's pale blossom)
@@ -122,6 +124,11 @@ function readHere(x, z) {
   st.coverFloor = COVER * snowFrom(c, st.season, y);
   st.flowerFrac = flowersOut(c, st.season, st.cooling, y);
   st.leavesHere = leavesAt(c, st.season, st.cooling, y);
+  // a rare place here (step 6): the golden valley holds the sun low (time.js), the misty one its mist (main.js), the autumn one its leaves turned
+  const rare = rareAt(x, z);
+  st.rareHere = rare.kind; st.rareK = rare.k;
+  st.goldenHere = rare.kind === 'golden' ? rare.k : 0; st.mistyHere = rare.kind === 'misty' ? rare.k : 0;
+  if (rare.kind === 'autumn' && rare.k > 0.5 && (st.leavesHere === 'summer' || st.leavesHere === 'spring')) st.leavesHere = 'autumn';
   st.groveHere = groveAt(x, z);
   st.enchantedHere = biomesAt(x, z, h, base).enchanted;
   // the moods of the country here (each 0..1, summing to 1 with the grove's own air): main.js airOfPlace

@@ -98,6 +98,8 @@ function dirFrom(out, elevDeg, azDeg) {
 }
 
 /** Advance the clock and compute the palette, sun and moon. */
+let heldLow = 0;
+const GOLDEN_SH = 17.9; // (the solar hour the golden valley's sun keeps: about 12 degrees up, in the west)
 export function advanceTime(dt) {
   if (timeCtl.live) timeCtl.target = realHour();
   const k = reduceMotion ? 20 : 2.5;
@@ -108,7 +110,14 @@ export function advanceTime(dt) {
   const season = dayLength(seasonState.dayOfYear || dayOfYear()), { maxElev } = season;
   const { sunrise, sunset } = seasonState.fixed === false && seasonState.dayOfYear ? season : dayLength(EQUINOX);
   solar.sunrise = sunrise; solar.sunset = sunset;
-  const sh = solarHour(timeCtl.hour, sunrise, sunset);
+  const sh0 = solarHour(timeCtl.hour, sunrise, sunset);
+  // the golden valley (docs/beauty-and-discovery.md step 6): by day the sun there stands where it stands at the golden
+  // hour (low in the west, the evening's colours), easing in over the last 150 m as you come in and over a few seconds;
+  // the night is the night's everywhere (the hold fades out by sunset and in after sunrise)
+  heldLow += ((seasonState.goldenHere || 0) - heldLow) * Math.min(1, Math.max(0, dt) * 0.6);
+  const hold = heldLow * smooth(6.6, 7.6, sh0) * (1 - smooth(17.6, 18.6, sh0));
+  const sh = hold > 0.001 ? lerp(sh0, GOLDEN_SH, hold) : sh0;
+  solar.held = hold;
   sampleKeyframes(sh);
 
   const f = (sh - 6) / 13;

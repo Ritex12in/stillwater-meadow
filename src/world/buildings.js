@@ -225,6 +225,73 @@ export function cairn(variant = 0) {
   k.add(m.wood, box(1.8, 0.1, 0.45, 0, 0.45, 2.4)); for (const sx of [-0.75, 0.75]) k.add(m.darkWood, box(0.1, 0.45, 0.4, sx, 0, 2.4));
   return { group: k.build(), radius: 3.2, height: y + 0.5, seats: [{ x: 0, z: 2.4, rot: 0, top: 0.5 }] };
 }
+/** A timber beam from one point to another, \`t\` thick. */
+const UP = new THREE.Vector3(0, 1, 0), BV = new THREE.Vector3(), BQ = new THREE.Quaternion(), BM = new THREE.Matrix4();
+function beam(x0, y0, z0, x1, y1, z1, t) {
+  BV.set(x1 - x0, y1 - y0, z1 - z0); const len = BV.length(); BV.multiplyScalar(1 / len);
+  return new THREE.BoxGeometry(t, len, t).applyMatrix4(BM.makeRotationFromQuaternion(BQ.setFromUnitVectors(UP, BV))).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+}
+/**
+ * A lookout tower on an overlook (docs/beauty-and-discovery.md step 6 and step B, from the owner's "snowy lookout"
+ * picture): four timber legs leaning in, braced crosswise, a railed platform at 6.5 to 8.5 m with a peaked roof on
+ * corner posts, a lantern hung under it (lit at dusk with the windows), a ladder up the back, a flag, and a bench at its
+ * foot. \`low\` (the Low graphics): one tier of braces, no slats in the railing, fewer rungs, no flag. \`snowy\`: snow on the
+ * roof. Variants differ in height and roof (red tiles, slate, thatch).
+ */
+export function lookoutTower(variant = 0, low = false, snowy = false) {
+  const R = mulberry32(9900 + variant * 59), m = buildingMats(), k = new Kit();
+  if (!M.snowCap) M.snowCap = weatherize(std('#f3f6fa', { flatShading: true }), 'std');
+  const H = 6.5 + (variant % 3) * 0.8 + R() * 0.5, foot = 1.9, top = 1.4, P = 1.9, PY = H + 0.22;
+  const leg = (sx, sz, f) => [sx * (foot + (top - foot) * f), f * H, sz * (foot + (top - foot) * f)];
+  const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (const [sx, sz] of C) k.add(m.darkWood, beam(...leg(sx, sz, 0), ...leg(sx, sz, 1), 0.26));
+  // braces crosswise on each face, and a ring beam at each tier's top
+  const tiers = low ? [[0.12, 0.62]] : [[0.04, 0.5], [0.5, 0.96]];
+  for (let i = 0; i < 4; i++) {
+    const [ax, az] = C[i], [bx, bz] = C[(i + 1) % 4];
+    for (const [a, b] of tiers) {
+      k.add(m.wood, beam(...leg(ax, az, a), ...leg(bx, bz, b), 0.13));
+      if (!low) k.add(m.wood, beam(...leg(bx, bz, a), ...leg(ax, az, b), 0.13));
+      k.add(m.wood, beam(...leg(ax, az, b), ...leg(bx, bz, b), 0.15));
+    }
+  }
+  // the platform, its rim, and the railing
+  k.add(m.wood, box(2 * P + 0.3, 0.22, 2 * P + 0.3, 0, H, 0));
+  k.add(m.darkWood, box(2 * P + 0.42, 0.12, 2 * P + 0.42, 0, H - 0.04, 0));
+  const RH = 1.0;
+  for (let i = 0; i < 4; i++) {
+    const [ax, az] = C[i], [bx, bz] = C[(i + 1) % 4];
+    k.add(m.darkWood, box(0.14, RH, 0.14, ax * P, PY, az * P));
+    k.add(m.darkWood, box(0.12, RH, 0.12, (ax + bx) / 2 * P, PY, (az + bz) / 2 * P));
+    k.add(m.wood, beam(ax * P, PY + RH, az * P, bx * P, PY + RH, bz * P, 0.1));
+    if (!low) {
+      k.add(m.wood, beam(ax * P, PY + RH * 0.5, az * P, bx * P, PY + RH * 0.5, bz * P, 0.07));
+      for (let j = 1; j < 8; j++) { if (j === 4) continue; const f = j / 8, x = (ax + (bx - ax) * f) * P, z = (az + (bz - az) * f) * P; k.add(m.wood, box(0.05, RH * 0.5, 0.05, x, PY, z)); }
+    }
+  }
+  // the roof on its corner posts (the cone's four corners turned to the posts), snow on it in the cold
+  const RP = 2.5, RR = P * 1.62, RHt = 1.5 + R() * 0.3, roofMat = [m.redRoof, m.slate, m.thatch][variant % 3];
+  for (const [sx, sz] of C) k.add(m.darkWood, box(0.13, RP, 0.13, sx * (P - 0.08), PY, sz * (P - 0.08)));
+  k.add(roofMat, new THREE.ConeGeometry(RR, RHt, 4).rotateY(Math.PI / 4).translate(0, PY + RP + RHt / 2, 0));
+  k.add(m.darkWood, box(2 * P + 0.1, 0.12, 2 * P + 0.1, 0, PY + RP - 0.06, 0));
+  if (snowy) { const rs = RR * 0.72, hs = RHt * 0.72; k.add(M.snowCap, new THREE.ConeGeometry(rs * 1.04, hs, 4).rotateY(Math.PI / 4).translate(0, PY + RP + RHt - hs / 2 + 0.06, 0)); }
+  // a lantern hung under the roof
+  k.add(m.darkWood, box(0.03, 0.4, 0.03, 0, PY + RP - 0.45, 0), false);
+  k.add(m.glass, box(0.26, 0.32, 0.26, 0, PY + RP - 0.78, 0), false);
+  // the ladder up the back (-z), from the ground to the platform's edge
+  const lz0 = -(foot + 0.95), lz1 = -(P + 0.12), step = low ? 0.8 : 0.36;
+  for (const lx of [-0.34, 0.34]) k.add(m.darkWood, beam(lx, 0, lz0, lx, PY + 0.9, lz1, 0.09));
+  for (let y = 0.35; y < PY; y += step) { const z = lz0 + (lz1 - lz0) * (y / (PY + 0.9)); k.add(m.wood, box(0.68, 0.06, 0.07, 0, y, z)); }
+  // a flag on the roof's peak
+  if (!low) {
+    const ty = PY + RP + RHt;
+    k.add(m.darkWood, box(0.05, 1.3, 0.05, 0, ty - 0.1, 0));
+    k.add(m.cloth, new THREE.CircleGeometry(0.42, 3).scale(1.25, 0.6, 1).translate(0.5, ty + 0.92, 0), false);
+  }
+  // a bench at its foot, looking out
+  k.add(m.wood, box(1.8, 0.1, 0.45, 0, 0.45, 3.0)); for (const sx of [-0.75, 0.75]) k.add(m.darkWood, box(0.1, 0.45, 0.4, sx, 0, 3.0));
+  return { group: k.build(), radius: 3.2, height: PY + RP + RHt + (low ? 0 : 1.2), seats: [{ x: 0, z: 3.0, rot: 0, top: 0.5 }] };
+}
 /** A hot spring in the snow: a round pool of milky blue water ringed by rocks (steam rises from it: world/landmarks.js). */
 export function hotSpring(variant = 0) {
   const R = mulberry32(9300 + variant * 43), m = buildingMats(), k = new Kit();

@@ -6,11 +6,11 @@
 // Each standing building blocks the way with a few circles round its footprint.
 import { TAU } from '../core/math.js';
 import { scene } from '../core/render.js';
-import { sitesNear, harboursNear, VOLCANO, heartLayout, heartSeat, groundAt } from '../core/shape.js';
+import { sitesNear, harboursNear, VOLCANO, heartLayout, heartSeat, groundAt, coldAt, snowOf } from '../core/shape.js';
 import { hooks, obstacles } from '../core/state.js';
 import { cur } from '../systems/time.js';
 import * as THREE from 'three';
-import { heartPlace, harbour, waystone, pagoda, castle, stiltHut, windmill, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
+import { lookoutTower, heartPlace, harbour, waystone, pagoda, castle, stiltHut, windmill, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
 import { ruinFor, siteBuilding, FAR_AT } from './ruins.js';
 import { quality, onQualityChange } from '../systems/quality.js';
 import { seats } from '../core/state.js';
@@ -29,6 +29,7 @@ const KINDS = {
   windmill: { view: 700, pool: 2, make: [0, 1].map((v) => () => windmill(v)) },
   circle: { view: 600, pool: 2, make: [0, 1, 2].map((v) => () => stoneCircle(v)) },
   cairn: { view: 700, pool: 3, make: [0, 1].map((v) => () => cairn(v)) },
+  tower: { view: 900, pool: 2, steps: towerSteps }, // (made for its own site: snow on its roof in the cold; its Low form on Low)
   spring: { view: 360, pool: 3, make: [0, 1].map((v) => () => hotSpring(v)) },
   icecastle: { view: 1100, pool: 1, make: [0, 1].map((v) => () => castle(v, true)) },
   grotto: { view: 500, pool: 2, make: [0, 1].map((v) => () => crystalGrotto(v)) },
@@ -39,8 +40,10 @@ const KINDS = {
   harbour: { view: 900, pool: 3, make: [0, 1, 2].map((v) => () => harbour(v)) },
   heart: { view: 1300, pool: 1, make: [0, 1, 2, 3].map((v) => () => heartPlace(v)) }, // (four kinds: their own pagodas and old cherry)
 };
+/** A lookout tower, made for its site (one step: it is small), its Low form on Low. */
+function* towerSteps(s, low) { yield; return lookoutTower(s.variant % 3, low, snowOf(coldAt(s.x, s.z, s.y)) > 0.4); }
 /** The names the places are found by (world/landmarks.js placeName). */
-const KIND_NAMES = { heart: 'Blossom terrace', harbour: 'Harbour', beachhut: 'Beach hut', ship: 'Ship', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', waystone: 'Waystone' };
+const KIND_NAMES = { heart: 'Blossom terrace', harbour: 'Harbour', beachhut: 'Beach hut', ship: 'Ship', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', tower: 'Lookout', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', waystone: 'Waystone' };
 const NAME_A = ['Old', 'Grey', 'Silver', 'High', 'Quiet', 'Misty', 'Golden', 'Hollow', 'Wind', 'Star', 'Moss', 'Dawn', 'Ember', 'Frost', 'Willow', 'Raven'];
 const WAY_B = ['fell', 'wick', 'holt', 'combe', 'dale', 'stow', 'rise', 'ford', 'haven', 'moor', 'garth', 'mere'];
 /** A place's name, by rule from its site: "the Misty Stone circle"; a waystone has a name of its own ("Ravenmoor waystone"). */

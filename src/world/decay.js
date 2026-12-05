@@ -57,5 +57,45 @@ export function* decaySteps(plan, stones, age) {
   // then what is left must stand: what is not held up falls
   const sp = yield* supportSteps(plan, stones, { keep, half: true });
   stones.forEach((_, i) => { if (keep[i] && !sp.held[i]) { keep[i] = false; fell[i] = true; } });
+  // a narrow stack left standing free is cut down to 3 m (the owner, 2026-12-06), and what it held falls with it
+  yield;
+  if (capStacks(plan, stones, keep, fell)) { const sp2 = yield* supportSteps(plan, stones, { keep, half: true }); stones.forEach((_, i) => { if (keep[i] && !sp2.held[i]) { keep[i] = false; fell[i] = true; } }); }
   return { keep, fell, robbed: robbedBy.filter(Boolean).length, bury: age * r(0.15, 0.6) };
+}
+
+/** How high (m) a narrow stack may stand; how narrow (m) is narrow; how wide (m) the wall must have been laid. */
+const CAP = 3, NARROW = 0.75, WIDE = 1.5;
+/**
+ * Narrow stacks capped (docs/ruins.md): a stone above CAP is taken where what is left of its wall at its course is
+ * under NARROW wide though laid WIDE or wider there, and stays that narrow 1.5 m or more down (a column, not a stone
+ * left on a ragged top), with nothing wider standing on it (not a pier still carrying wall), away from a wall's ends
+ * (a corner is bonded to the next wall) and from a chimney stack (kept standing on purpose). A gable's peak or a
+ * merlon, laid narrow, is never taken. No random numbers: the ruin is otherwise the same. Returns how many it took.
+ */
+function capStacks(plan, stones, keep, fell) {
+  const ch = plan.style.courseH, key = (r, c) => r * 1000 + c, built = new Map(), left = new Map(), topC = {};
+  const merge = (list) => { list.sort((p, q) => p[0] - q[0]); const out = []; for (const [a, b] of list) { const m = out[out.length - 1]; if (m && a < m[1] + 0.05) m[1] = Math.max(m[1], b); else out.push([a, b]); } return out; };
+  stones.forEach((s, i) => {
+    if (s.c < 0) return;
+    const k = key(s.run, s.c); topC[s.run] = Math.max(topC[s.run] ?? -1, s.c);
+    if (!built.has(k)) built.set(k, []); built.get(k).push([s.a, s.b]);
+    if (keep[i]) { if (!left.has(k)) left.set(k, []); left.get(k).push([s.a, s.b]); }
+  });
+  for (const m of [built, left]) for (const [k, l] of m) m.set(k, merge(l));
+  const runs = Object.fromEntries(plan.runs.map((r) => [r.id, r]));
+  const span = (m, r, c, a, b) => (m.get(key(r, c)) || []).find(([p, q]) => p <= a + 1e-6 && q >= b - 1e-6);
+  let cut = 0;
+  stones.forEach((s, i) => {
+    if (!keep[i] || s.c < 0 || (s.c + 1) * ch <= CAP) return;
+    const r = runs[s.run], L = span(left, s.run, s.c, s.a, s.b), B = span(built, s.run, s.c, s.a, s.b);
+    if (!L || !B || L[1] - L[0] >= NARROW || B[1] - B[0] < WIDE) return;
+    if (r.kind !== 'arc' && (L[0] < 0.5 || L[1] > r.len - 0.5)) return;
+    if (r.stack && Math.abs((s.a + s.b) / 2 - r.stack.u) < r.stack.w / 2 + 0.1) return;
+    for (let c = s.c + 1; c <= topC[s.run]; c++) if ((left.get(key(s.run, c)) || []).some(([p, q]) => q > L[0] && p < L[1] && q - p >= NARROW)) return;
+    let d = 1, I = L;
+    for (let c = s.c - 1; c >= 0; c--) { const n = (left.get(key(s.run, c)) || []).find(([p, q]) => q > I[0] + 0.05 && p < I[1] - 0.05); if (!n || n[1] - n[0] >= NARROW) break; d++; I = n; }
+    if (d * ch < 1.5) return;
+    keep[i] = false; fell[i] = true; cut++;
+  });
+  return cut;
 }

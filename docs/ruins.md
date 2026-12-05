@@ -211,7 +211,7 @@ trail ring stays at 8.5 m, so the paths don't move.
        - A stone needs any two of its three foot points (two ends, middle) on something; a lintel
          or sill needs both ends. So narrow stacks can stand: of 100 ruins of each type, the tallest
          piece under 0.8 m wide (away from corners) is about 2.5 m in the median ruin and up to
-         6.3 m. Whether to cap them is the owner's call.
+         6.3 m. Capped at 3 m since (see "After going live").
        - A stone may rest on an arch stone up to a course and 0.16 m below it (the spandrel).
        - A face stone also stands where the wall's core under it stands, so facing stays over a
          robbed hole.
@@ -433,8 +433,33 @@ trail ring stays at 8.5 m, so the paths don't move.
      (a single hitch of 150 to 330 ms, at a moment of travel). Going to or from Low had made every standing ruin
      vanish until rebuilt; now each stays until its new one is ready.
    - Saved places keep where a place was, so a saved place at one of the two moved ruins now points 106 m or 262 m
-     from it (the ruin is in view from there). Raising \`WORLD_GEN\` in \`systems/save.js\` would clear every player's
+     from it (the ruin is in view from there). Raising `WORLD_GEN` in `systems/save.js` would clear every player's
      places, map and waystones for this, so I left it.
+
+### After going live (2026-12-06, the owner: "do it")
+
+- **Narrow stacks capped at 3 m** (`capStacks` in `world/decay.js`, after the support pass). A stone above 3 m is
+  taken when all of the following hold:
+  - what is left of its wall at that course is under 0.75 m wide, where the wall was laid 1.5 m or wider;
+  - it stays that narrow for 1.5 m or more down (a column, not a single stone left on a ragged top);
+  - nothing wider stands on it (so not a pier still carrying wall);
+  - it is not at a wall's end (corners are bonded) nor in a chimney stack.
+
+  What it held falls with it (the support pass again). Gable peaks and merlons, laid narrow, are never taken. It uses
+  no random numbers, so the rest of the ruin is the same; only the fallen stone drawn about it changes.
+  - Of 900 (100 of each type), 56 changed, losing up to 14 stones each. Free narrow columns over 3 m: before, up to
+    13.2 m (tower house), 7.8 (chapel), 7.4 (gateway); after, none over 3 m.
+  - Tower house 46 is unchanged.
+- **Hilltops, more spots:** a plains ruin whose first 10 tries found it a site looks at 10 more (`more` on the
+  ruin kind in `core/shape.js`). The first 10 are the same, so nothing is added or lost, and the desert is untouched.
+  (Plain `tries: 20` had also made 6 new ruin sites from squares where 10 tries found none, and moved a desert ruin
+  493 m, so it was not used.)
+  - Within 8 km of home: 143 sites before and after, none lost or added. Four plains ruins moved: from 4.3 m below
+    the ground about them to 1.1 m above (113 m away), from 2.7 to 9.3 m above (201 m), from 0.8 to 2.1 m above
+    (152 m), and from -0.9 to -0.8 m (53 m, flatter ground).
+  - Plains ruins on a rise of over 1 m: 5 of 7 (3 of 7 before).
+  - Saved places at those four now point 53 to 201 m from them.
+- **Worn edges kept** in the full look (about 1.5 ms a frame on High; Low has none).
 
 ## Sources
 

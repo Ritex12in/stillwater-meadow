@@ -139,6 +139,52 @@ function buildBeds() {
   loop(audio.whiteBuf, 0.93).connect(filter('bandpass', 2400, 0.45)).connect(beds.rain).connect(out);
   beds.gale = gain(0);
   loop(audio.brownBuf, 0.7).connect(filter('lowpass', 650)).connect(beds.gale).connect(out);
+
+  // each country's own bed (docs/beauty-and-discovery.md step 2), faded in by its mood as you cross into it:
+  // the desert's high whistling wind, the sea's slow surf on the coast and the cliffs, lush country's insect hum, the
+  // ember country's low rumble, the heath's open wind, the north's hollow wind
+  beds.whistle = gain(0);
+  const wf = filter('bandpass', 1700, 6); loop(audio.whiteBuf, 0.8).connect(wf).connect(beds.whistle).connect(out);
+  lfo(0.09, 500, wf.frequency); lfo(0.05, 0.4, beds.whistle.gain);
+  beds.surf = gain(0);
+  const sg = gain(0.5); loop(audio.brownBuf, 1.2).connect(filter('bandpass', 480, 0.6)).connect(sg).connect(beds.surf).connect(out);
+  lfo(0.11, 0.5, sg.gain);
+  beds.hum = gain(0);
+  const hum = ctx.createOscillator(); hum.type = 'sawtooth'; hum.frequency.value = 520; hum.start();
+  const humAm = gain(0.4); lfo(0.3, 0.4, humAm.gain); hum.connect(filter('bandpass', 900, 3)).connect(humAm).connect(beds.hum).connect(out);
+  beds.rumble = gain(0);
+  loop(audio.brownBuf, 0.5).connect(filter('lowpass', 110)).connect(beds.rumble).connect(out);
+  beds.moor = gain(0);
+  const mf = filter('lowpass', 900); loop(audio.brownBuf, 1.1).connect(mf).connect(beds.moor).connect(out);
+  lfo(0.04, 0.6, beds.moor.gain); lfo(0.13, 300, mf.frequency);
+  beds.hollow = gain(0);
+  loop(audio.brownBuf, 0.6).connect(filter('bandpass', 260, 2)).connect(beds.hollow).connect(out);
+  lfo(0.06, 0.5, beds.hollow.gain);
+}
+
+/** A short tone at the listener, panned at random: a frog's croak, a bell, a crystal tinkle (the countries' voices). */
+function tone(freq, { type = 'sine', vol = 0.03, attack = 0.01, release = 0.3, bend = 1, pulses = 1, gap = 0.09 } = {}) {
+  const ctx = audio.ctx, now = ctx.currentTime;
+  const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+  if (pan.pan) pan.pan.value = rnd(-0.85, 0.85);
+  pan.connect(audio.buses.ambience);
+  for (let k = 0; k < pulses; k++) {
+    const t0 = now + k * gap, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0); if (bend !== 1) o.frequency.exponentialRampToValueAtTime(freq * bend, t0 + attack + release);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0001, t0 + attack + release);
+    o.connect(g).connect(pan); o.start(t0); o.stop(t0 + attack + release + 0.05);
+  }
+}
+const PENTA = [523.3, 587.3, 659.3, 784, 880, 1046.5];
+/** The countries' voices, each on its own clock: frogs in the swamp, crackle in the ember country, chimes in the enchanted wood, tinkling frost in the snow. */
+const voices = { frog: 3, crackle: 2, chime: 4, frost: 5 };
+function countryVoices(dt, m, s) {
+  const g = (k) => (m && m[k]) || 0;
+  for (const k in voices) voices[k] -= dt;
+  if (voices.frog <= 0) { const w = g('swamp') + g('lush') * 0.15; if (w > 0.15 && s.rain < 0.6) tone(140 + rnd() * 90, { type: 'square', vol: 0.02 * w * (0.4 + s.eve), attack: 0.005, release: 0.05, pulses: 2 + Math.floor(rnd() * 4), gap: 0.07 }); voices.frog = rnd(0.8, 3) / Math.max(0.3, w); }
+  if (voices.crackle <= 0) { const w = g('volcanic'); if (w > 0.15) burst(audio.listener.x + rnd(-6, 6), audio.listener.z + rnd(-6, 6), { vol: 0.05 * w, freq: 2500 + rnd() * 2500, q: 1.5, attack: 0.003, release: 0.06 }); voices.crackle = rnd(0.1, 0.9) / Math.max(0.3, w); }
+  if (voices.chime <= 0) { const w = g('enchanted'); if (w > 0.15) tone(PENTA[Math.floor(rnd() * PENTA.length)] * 2, { vol: 0.014 * w, attack: 0.005, release: 1.6 }); voices.chime = rnd(1.5, 5) / Math.max(0.3, w); }
+  if (voices.frost <= 0) { const w = g('snow'); if (w > 0.3 && s.storm < 0.2) tone(3800 + rnd() * 2400, { vol: 0.006 * w, attack: 0.002, release: 0.25, pulses: 1 + Math.floor(rnd() * 3), gap: 0.05 }); voices.frost = rnd(2, 7) / Math.max(0.3, w); }
 }
 
 let nextChirp = 2;
@@ -161,7 +207,7 @@ function chirp(day) {
   }
 }
 
-/** Steer the ambient beds from the world state. `s` = { nearWater, day, eve, rain, storm, snow, wind, bugs }. */
+/** Steer the ambient beds from the world state. `s` = { nearWater, day, eve, rain, storm, snow, wind, bugs, moods }. */
 export function updateBeds(dt, s) {
   if (!playing()) return;
   const k = 1 - Math.exp(-2 * dt);
@@ -170,10 +216,23 @@ export function updateBeds(dt, s) {
   to(beds.crickets, s.eve * 0.012 * (1 - s.rain) * (1 - s.snow) * s.bugs);
   to(beds.rain, s.rain * 0.2 + s.storm * 0.08);
   to(beds.gale, s.storm * 0.28 + s.wind * 0.04);
-  beds.wind.gain.value = 0.22 * (1 - s.snow * 0.6) + s.wind * 0.08;
+  const m = s.moods || {}, g = (k) => m[k] || 0, calm = (1 - s.storm) * (1 - s.rain * 0.6);
+  // (the general wind gives way where a country has a wind of its own)
+  beds.wind.gain.value = (0.22 * (1 - s.snow * 0.6) + s.wind * 0.08) * (1 - 0.5 * Math.min(1, g('desert') + g('heath') + g('tundra') + g('snow')));
+  to(beds.whistle, g('desert') * 0.05 * (0.6 + s.wind) + g('volcanic') * 0.015);
+  to(beds.surf, (g('coast') * 0.16 + g('cliffs') * 0.09) * calm);
+  to(beds.hum, (g('lush') * 0.006 + g('swamp') * 0.008 + g('plains') * 0.003) * s.day * s.bugs * calm);
+  to(beds.rumble, g('volcanic') * 0.2);
+  to(beds.moor, g('heath') * 0.18 * (0.7 + s.wind * 0.6));
+  to(beds.hollow, (g('tundra') + g('snow') * 0.7) * 0.12 * (0.6 + s.wind * 0.8));
+  countryVoices(dt, m, s);
+  // birdsong: most in lush country and the meadow, little on the heath, none in the desert, the ember country or the snow
+  const song = s.moods ? Math.max(0, g('meadow') + g('lush') * 1.4 + g('plains') + g('heath') * 0.5 + g('enchanted') * 0.8 + g('cliffs') * 0.4 + g('coast') * 0.4 + g('swamp') * 0.5 + g('tundra') * 0.2 + Math.max(0, 1 - Object.values(m).reduce((a, b) => a + b, 0))) : 1;
   nextChirp -= dt;
   if (nextChirp <= 0) {
-    if (s.day > 0.3 && s.rain < 0.2 && s.snow < 0.4 && s.storm < 0.1) chirp(s.day);
-    nextChirp = 1.5 + (rnd() * 5) / Math.max(s.day, 0.2);
+    if (s.day > 0.3 && s.rain < 0.2 && s.snow < 0.4 && s.storm < 0.1 && song > 0.1) chirp(s.day);
+    nextChirp = 1.5 + (rnd() * 5) / Math.max(s.day, 0.2) / Math.max(0.15, Math.min(1.6, song));
   }
 }
+/** For tests: each bed's level just now (0 when sound is off). */
+export const bedView = () => Object.fromEntries(Object.entries(beds).map(([k, b]) => [k, b.gain.value]));

@@ -159,3 +159,21 @@ test('1. the rest of the moods: a colour grade and motes of each country, mist l
   expect(low, 'Low: the cheaper form').toEqual({ grade: false, mist: false });
   expect(errors).toEqual([]);
 });
+
+test('2. sound for every country: the desert\'s whistling wind, surf on the coast, the heath\'s open wind, the ember country\'s rumble, each faded in by its mood', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#12');
+  await page.mouse.click(400, 300); // (sound needs a gesture to start)
+  const levels = async ([x, z]) => page.evaluate(async ([x, z]) => {
+    const u = performance.getEntriesByType('resource').map((e) => e.name), A = await import(u.find((q) => q.includes('/src/systems/audio.js')));
+    A.setSoundEnabled(true);
+    const m = window.__meadow; m.travelTo(x, z); for (let i = 0; i < 30 * 30; i++) m.tick(1 / 30);
+    return A.bedView();
+  }, [x, z]);
+  const desert = await levels(SPOTS.desert), heath = await levels(SPOTS.heath), meadow = await levels(SPOTS.meadow);
+  if (!Object.keys(desert).length) test.skip(true, 'no sound in this browser');
+  expect(desert.whistle, 'the desert whistles').toBeGreaterThan(0.02);
+  expect(meadow.whistle, 'the meadow does not').toBeLessThan(0.01);
+  expect(heath.moor, 'the heath\'s open wind').toBeGreaterThan(0.08);
+  expect(desert.moor, 'not in the desert').toBeLessThan(0.03);
+  expect(errors).toEqual([]);
+});

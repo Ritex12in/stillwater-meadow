@@ -47,6 +47,8 @@ The old `castle()`, `windmill()`, `oasisPalace()` and `castleHeart()` in world/b
     - a hall (60%) or none;
     - the keep hipped (70%) or flat;
     - the masonry cut stone or coursed.
+  - The gate faces the site's front, where the way comes in. The plan has its gate on its -z wall, so `castleSteps`
+    turns the body half round in the site.
   - Half the castles are rendered (30% of ice castles). A rendered castle lays only its dressed stones and bands, with
     the render as inset slabs over the rest.
   - It stands whole: decay is 0, and weathering is 0.2 to 0.5 (moss, stains, lichen, ivy).
@@ -79,7 +81,7 @@ measures each part from where it stands:
 | near | stone by stone (High and Ultra) | within 60 m (90 m on Ultra) |
 | mid | slabs with the ashlar or render texture, battlements cut | 60 m to the far distance; always on Low |
 | notfar | the roofs, doors, glass, flag, tents, mills' sails | near and mid |
-| far | plain coloured shapes | beyond 150 m (100 m on Low) |
+| far | plain coloured shapes, lit by the same material as the near walls | beyond 150 m (100 m on Low) |
 
 Measured 2026-12-06 in the viewer:
 

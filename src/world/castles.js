@@ -70,7 +70,7 @@ function mats() {
     roof: vc({ flatShading: true, roughness: 0.85 }),
     plain: vc({ roughness: 0.9 }), // (wood, iron, the dark of a slit: coloured at their corners)
     banner: vc({ side: THREE.DoubleSide, roughness: 0.9 }),
-    far: weatherize(new THREE.MeshLambertMaterial({ vertexColors: true }), 'lam'),
+    far: vc({ roughness: 0.97 }), // (lit as the near forms are, so nothing changes shade when it turns far)
   };
   return MAT;
 }
@@ -340,30 +340,33 @@ export function* castleSteps(variant, { ground, turn = 0, low = false, ice = fal
   const render = R() < (ice ? 0.3 : 0.5), wallCol = render ? RENDER[Math.floor(R() * RENDER.length)] : null;
   const stoneCol = ice ? ICE : render ? DRESS[Math.floor(R() * DRESS.length)] : GREY[Math.floor(R() * GREY.length)];
   const roof = ice ? [0.3, 0.5, 0.52] : ROOFS[Math.floor(R() * ROOFS.length)], banner = BANNERS[Math.floor(R() * BANNERS.length)], wear = 0.2 + 0.3 * R();
-  const m = mats(), group = new THREE.Group(), lods = [], blocks = blocksOfPlan(plan), spin = [];
+  // (the plan's gate is on its -z wall; the site's front, where the way comes in, is +z: the body turned half round)
+  const site = ground; ground = (lx, lz) => site(-lx, -lz);
+  const m = mats(), group = new THREE.Group(), body = new THREE.Group(), lods = [], blocks = blocksOfPlan(plan).map(([x, z, r]) => [-x, -z, r]), spin = [];
+  body.rotation.y = Math.PI; group.add(body);
   // near: stone by stone (High)
   if (!low) {
-    const b = yield* buildingSteps(variant, false, { type: 'castle', reach: 20, age: 0, weather: wear, ground, turn, render, palette: stoneCol, snow: ice, far: false });
+    const b = yield* buildingSteps(variant, false, { type: 'castle', reach: 20, age: 0, weather: wear, ground, turn: turn + Math.PI, render, palette: stoneCol, snow: ice, far: false });
     if (b.outline) b.outline.geometry.dispose();
     const near = b.group;
     yield;
     if (render) { const bag = new Bag(); slabForm(bag, m.render, plan, { ground, colour: wallCol, inset: 0.045, merlons: false, snow: ice, texU: 4, texV: 4, R: mulberry32(plan.seed) }); near.add(bag.build()); }
-    group.add(near); lods.push({ obj: near, form: 'near', x: 0, z: 0 });
+    body.add(near); lods.push({ obj: near, form: 'near', x: 0, z: 0 });
   }
   yield;
   // mid: slabs (Low: always, but far)
   const midBag = new Bag();
   slabForm(midBag, render ? m.render : m.stone, plan, render ? { ground, colour: wallCol, snow: ice, texU: 4, texV: 4, R: mulberry32(plan.seed) } : { ground, colour: mul(stoneCol, 0.92), snow: ice, R: mulberry32(plan.seed) });
-  const mid = midBag.build(); group.add(mid); lods.push({ obj: mid, form: 'mid', x: 0, z: 0, hasNear: !low });
+  const mid = midBag.build(); body.add(mid); lods.push({ obj: mid, form: 'mid', x: 0, z: 0, hasNear: !low });
   if (!low) lods[0].hasNear = true;
   yield;
   // the parts, near and mid
   const pb = new Bag(); castlePartsInto(pb, plan, { low, far: false, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
-  const parts = pb.build(); group.add(parts); lods.push({ obj: parts, form: 'notfar', x: 0, z: 0 });
+  const parts = pb.build(); body.add(parts); lods.push({ obj: parts, form: 'notfar', x: 0, z: 0 });
   yield;
   // far: plain
-  const fb = new Bag(); slabForm(fb, m.far, plan, { ground, colour: render ? wallCol : mul(stoneCol, 0.9), far: true, snow: ice, R: mulberry32(plan.seed) }); castlePartsInto(fb, plan, { low: true, far: true, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
-  const far = fb.build(false); far.visible = false; group.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
+  const fb = new Bag(); slabForm(fb, m.far, plan, { ground, colour: render ? mul(wallCol, 0.88) : mul(stoneCol, 0.9), far: true, snow: ice, R: mulberry32(plan.seed) }); castlePartsInto(fb, plan, { low: true, far: true, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
+  const far = fb.build(false); far.visible = false; body.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
   yield;
   // what stands round it: windmills and a ruined arch round a meadow castle, cottages below a snow fortress
   if (ice) {
@@ -373,7 +376,7 @@ export function* castleSteps(variant, { ground, turn = 0, low = false, ice = fal
   } else {
     const mills = spots.filter((p) => p.mill).slice(0, low ? 1 : 2);
     for (const p of mills) {
-      const cs = Math.cos(p.turn), sn = Math.sin(p.turn), mg = (lx, lz) => ground(p.x + lx * cs + lz * sn, p.z - lx * sn + lz * cs) - (p.y - 0.15);
+      const cs = Math.cos(p.turn), sn = Math.sin(p.turn), mg = (lx, lz) => site(p.x + lx * cs + lz * sn, p.z - lx * sn + lz * cs) - (p.y - 0.15);
       const w = yield* millSteps(Math.floor(R() * 1e6), { ground: mg, low, turn: turn + p.turn });
       w.group.position.set(p.x, p.y - 0.15, p.z); w.group.rotation.y = p.turn; group.add(w.group); spin.push(w.sails);
       for (const e of w.lods) lods.push({ ...e, x: p.x, z: p.z });
@@ -381,7 +384,7 @@ export function* castleSteps(variant, { ground, turn = 0, low = false, ice = fal
     }
     const a = spots.find((p) => p.arch);
     if (a) {
-      const cs = Math.cos(a.turn), sn = Math.sin(a.turn), ag = (lx, lz) => ground(a.x + lx * cs + lz * sn, a.z - lx * sn + lz * cs) - (a.y - 0.05), ru = ruinFor(variant * 7 + 3, false, { kind: 'arcade', ground: ag });
+      const cs = Math.cos(a.turn), sn = Math.sin(a.turn), ag = (lx, lz) => site(a.x + lx * cs + lz * sn, a.z - lx * sn + lz * cs) - (a.y - 0.05), ru = ruinFor(variant * 7 + 3, false, { kind: 'arcade', ground: ag });
       ru.group.position.set(a.x, a.y - 0.05, a.z); ru.group.rotation.y = a.turn; group.add(ru.group); lods.push({ obj: ru.group, form: 'notfar', x: a.x, z: a.z });
       for (const [bx, bz, br] of ru.blocks) blocks.push([a.x + bx * cs + bz * sn, a.z - bx * sn + bz * cs, br]);
     }
@@ -468,7 +471,7 @@ export function* millSteps(variant, { ground = () => 0, low = false, turn = 0 } 
   const far = fb.build(false); far.visible = false; group.add(far); lods.push({ obj: far, form: 'far' });
   for (const e of lods) { e.x = e.x || 0; e.z = e.z || 0; }
   group.userData.lods = lods;
-  return { group, sails, spin: [sails], radius: r0 + 0.3, height: H + 1 + L, blocks: [[0, 0, r0 + 0.2], [0, -(r0 + 3.4), 0.6]], lods, white };
+  return { group, sails, spin: [sails], radius: r0 + 0.3, height: H + 1 + L, blocks: [[0, 0, r0 + 0.2], [0, -(r0 + 3.4), 0.6]], lods, white, low };
 }
 /** A tower narrowing from radius r0 at its foot to r1 at H, open at its ends, with the stone's or the render's texture
  * (uv in metres: three metres across, four courses up), darker toward the ground; `holes(a, y)` leaves its openings. */
@@ -563,9 +566,10 @@ export function* kasbahSteps(variant, { ground = () => 0, low = false } = {}) {
   yield;
   // far
   const fb = new Bag();
-  battered(fb, m.far, 0, foot, PZ, W, D, H - foot, bat, earth);
-  for (const [x, z] of towers) battered(fb, m.far, x, foot, z, T, T, TH - foot, tin, earth);
-  fb.box8(m.far, boxAt(AW, 4.5, AD, 0, 0, front + AD / 2), earth);
+  const fe = mul(earth, 0.88); // (the render's texture darkens the near walls a little)
+  battered(fb, m.far, 0, foot, PZ, W, D, H - foot, bat, fe);
+  for (const [x, z] of towers) battered(fb, m.far, x, foot, z, T, T, TH - foot, tin, fe);
+  fb.box8(m.far, boxAt(AW, 4.5, AD, 0, 0, front + AD / 2), fe);
   fb.geo(m.far, new THREE.CircleGeometry(PR, 10).rotateX(-Math.PI / 2).translate(0, ground(0, PZc) + 0.1, PZc), [0.18, 0.62, 0.68]);
   const far = fb.build(false); far.visible = false; group.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
   group.userData.lods = lods;
@@ -577,7 +581,7 @@ export function* kasbahSteps(variant, { ground = () => 0, low = false } = {}) {
   for (let i = 0; i <= nA; i++) { const x = -AW / 2 + (AW / nA) * i; if (Math.abs(x) > GW / 2 + 0.3) blocks.push([x, az - 0.25, 0.45]); }
   blocks.push([0, PZc, PR - 0.5]);
   for (const [x, z] of tents) blocks.push([x, z, 2.2]);
-  return { group, blocks, radius: Math.max(W, D) / 2 + 6, height: TH + 1.5, lods };
+  return { group, blocks, radius: Math.max(W, D) / 2 + 6, height: TH + 1.5, lods, low };
 }
 const M2 = {};
 /** A desert tent of dark woven goat hair: a long low cloth pitched over poles, sagging between them, open at the front,

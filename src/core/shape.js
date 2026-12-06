@@ -2257,6 +2257,8 @@ function fillTarn(cx, cz, b) {
     for (const p of [o - 1, o + 1, o - TARN_N, o + TARN_N]) if (!wet[p] && H[p] < level) { wet[p] = 1; q.push(p); }
   }
   if (n * TARN_GRID * TARN_GRID < 60) return null;
+  // (none whose water would lie over a trail, a building's ground or a river: looked at over all of it, not its floor alone)
+  for (let o = 0; o < TARN_N * TARN_N; o += 2) if (wet[o]) { const x = x0 + ((o % TARN_N) + 0.5) * TARN_GRID, z = z0 + (Math.floor(o / TARN_N) + 0.5) * TARN_GRID; if (trailDist(x, z) < 4 || siteAt(x, z, -1)) return null; const rv = riverNear(x, z); if (rv && rv.d < rv.w / 2 + 3) return null; }
   let sx = 0, sz = 0; for (let o = 0; o < TARN_N * TARN_N; o++) if (wet[o]) { sx += o % TARN_N; sz += Math.floor(o / TARN_N); }
   return { id: `tarn:${cx},${cz}`, x: b.x, z: b.z, floor: b.h, level, x0, z0, wet, H, area: n * TARN_GRID * TARN_GRID, mid: { x: x0 + (sx / n + 0.5) * TARN_GRID, z: z0 + (sz / n + 0.5) * TARN_GRID }, pass: { x: b.x + Math.cos(pa) * pr, z: b.z + Math.sin(pa) * pr, a: pa } };
 }

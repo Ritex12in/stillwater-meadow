@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, hash } from '../core/math.js';
 import { hooks, seasonState } from '../core/state.js';
-import { heightAt, walkable, lakeT, seaAt, rareAt, rarePlacesNear, sitesNear } from '../core/shape.js';
+import { heightAt, walkable, lakeT, seaAt, rareAt, rarePlacesNear, sitesNear, tarnDepth } from '../core/shape.js';
 import { glowTex } from '../core/materials.js';
 import { store, saveSoon } from '../systems/save.js';
 import { onQualityChange } from '../systems/quality.js';
@@ -126,7 +126,7 @@ function findOfCell(cx, cz) {
   let f = null;
   if (hash(cx * 13 + 5, cz * 29 - 3) < 0.34) for (let t = 0; t < 6 && !f; t++) {
     const x = (cx + 0.1 + 0.8 * hash(cx * 7 + t * 31, cz * 3 - t)) * FIND_CELL, z = (cz + 0.1 + 0.8 * hash(cx * 5 - t, cz * 11 + t * 17)) * FIND_CELL;
-    if (lakeT(x, z) < 1.3 || seaAt(x, z) > 0.01 || !walkable(x, z)) continue;
+    if (lakeT(x, z) < 1.3 || seaAt(x, z) > 0.01 || !walkable(x, z) || tarnDepth(x, z) > 0) continue; // (and not under an upland lake)
     const h = heightAt(x, z);
     if (h < 0.6) continue;
     let ring = 0, rise = 0;

@@ -852,6 +852,7 @@ export function clearingAt(x, z, strand = true) {
   if (sitesReady && siteAt(x, z, -1)) return true; // (and a building's ground)
   if (sitesReady) { const ht = heartAt(x, z); if (ht) { const L = heartLayout(ht); if ((x - L.big.x) ** 2 + (z - L.big.z) ** 2 < 90 || (x - L.small.x) ** 2 + (z - L.small.z) ** 2 < 64 || L.more.some((q, i) => L.show[i + 2] && (x - q.x) ** 2 + (z - q.z) ** 2 < 50)) return true; } } // (and a heart's pagodas)
   if (sitesReady && trailAt(x, z) > 0.25) return true; // (and the trails)
+  if (sitesReady && tarnDepth(x, z) > 0) return true; // (and the upland lakes' water: step 9)
   if (sitesReady) { const r = riverNear(x, z); if (r && r.d < r.w / 2 + 2.5) return true; } // (and the rivers and their banks)
   if (seaAt(x, z) > 0) { const h = height(x, z); if (h < 1 || (strand && beachAt(x, z, h) > 0.4)) return true; } // (and the sea, and its sand but for the palms: `strand` false)
   const L = lakeAt(x, z);
@@ -2201,6 +2202,82 @@ export function rarePlacesNear(x, z, reach) {
   for (let dz = -n; dz <= n; dz++) for (let dx = -n; dx <= n; dx++) { const r = rareOfCell(cx + dx, cz + dz); if (r && Math.hypot(r.x - x, r.z - z) <= reach) out.push(r); }
   return out.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
 }
+// ── Lakes in the uplands (docs/beauty-and-discovery.md step 9) ──
+// Tarns: hollows in the high ground filled to the lowest pass in their rim (world/tarns.js draws them). Each at its own
+// level, apart from the lowland lakes (which all lie at level 0): nothing that reads those lakes changes.
+export const TARN_GRID = 2.5, TARN_R = 70, TARN_N = Math.round((2 * TARN_R) / TARN_GRID);
+const TARN_CELL = 420, TARN_UPLAND = 22, tarnCells = new Map();
+/**
+ * The tarn in a cell of TARN_CELL metres, or null. About half the tarnCells are looked at: of 7 x 7 points over the cell's
+ * middle, the one lying deepest below every point 30 m round it (2 m or more), in the uplands (above TARN_UPLAND), clear of
+ * the lowland lakes, the sea, rivers, trails and buildings. Its level: the lowest of the highest points along sixteen
+ * lines out from it (the lowest pass in its rim), a little below, no more than 5 m over its floor. Its water: the
+ * ground below that level reached from its floor on a 2.5 m grid; if that reaches the grid's edge the hollow leaks,
+ * and there is no tarn.
+ */
+function tarnOfCell(cx, cz) {
+  const key = cx * 100003 + cz;
+  if (tarnCells.has(key)) return tarnCells.get(key);
+  tarnCells.set(key, null); // (while it is worked out: a look at the trails or the rivers that asks after the clearings again finds none here)
+  let t = null;
+  if (hash(cx * 19 + 3, cz * 7 - 5) < 0.5) {
+    let best = null;
+    for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) {
+      const x = (cx + 0.2 + 0.6 * (i / 6)) * TARN_CELL, z = (cz + 0.2 + 0.6 * (j / 6)) * TARN_CELL, h = heightAt(x, z);
+      if (h < TARN_UPLAND) continue;
+      let ring = Infinity; for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; ring = Math.min(ring, heightAt(x + Math.cos(a) * 30, z + Math.sin(a) * 30)); }
+      if (ring - h > 2 && (!best || ring - h > best.deep)) best = { x, z, h, deep: ring - h };
+    }
+    if (best && lakeT(best.x, best.z) > 3 && seaAt(best.x, best.z) < 0.01 && trailDist(best.x, best.z) > 12 && !siteAt(best.x, best.z, 40) && !riverNear(best.x, best.z)) t = fillTarn(cx, cz, best);
+  }
+  if (tarnCells.size > 2000) tarnCells.clear();
+  tarnCells.set(key, t);
+  return t;
+}
+function fillTarn(cx, cz, b) {
+  // the lowest pass in the rim, and which way it lies
+  let pass = Infinity, pa = 0, pr = 0;
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * TAU, ca = Math.cos(a), sa = Math.sin(a);
+    let top = -Infinity, at = 0;
+    for (let r = 4; r <= TARN_R - 4; r += 3) { const h = heightAt(b.x + ca * r, b.z + sa * r); if (h > top) { top = h; at = r; } }
+    if (top < pass) { pass = top; pa = a; pr = at; }
+  }
+  const level = Math.min(pass - 0.12, b.h + 5);
+  if (level - b.h < 0.6) return null;
+  // flood the ground below the level from the floor
+  const x0 = b.x - TARN_R, z0 = b.z - TARN_R, H = new Float32Array(TARN_N * TARN_N), wet = new Uint8Array(TARN_N * TARN_N);
+  for (let j = 0; j < TARN_N; j++) for (let i = 0; i < TARN_N; i++) H[j * TARN_N + i] = heightAt(x0 + (i + 0.5) * TARN_GRID, z0 + (j + 0.5) * TARN_GRID);
+  const c0 = Math.floor(TARN_N / 2), q = [c0 * TARN_N + c0];
+  wet[q[0]] = 1;
+  let n = 0;
+  while (q.length) {
+    const o = q.pop(), i = o % TARN_N, j = (o - i) / TARN_N; n++;
+    if (i === 0 || j === 0 || i === TARN_N - 1 || j === TARN_N - 1) return null; // (it leaks)
+    for (const p of [o - 1, o + 1, o - TARN_N, o + TARN_N]) if (!wet[p] && H[p] < level) { wet[p] = 1; q.push(p); }
+  }
+  if (n * TARN_GRID * TARN_GRID < 60) return null;
+  let sx = 0, sz = 0; for (let o = 0; o < TARN_N * TARN_N; o++) if (wet[o]) { sx += o % TARN_N; sz += Math.floor(o / TARN_N); }
+  return { id: `tarn:${cx},${cz}`, x: b.x, z: b.z, floor: b.h, level, x0, z0, wet, H, area: n * TARN_GRID * TARN_GRID, mid: { x: x0 + (sx / n + 0.5) * TARN_GRID, z: z0 + (sz / n + 0.5) * TARN_GRID }, pass: { x: b.x + Math.cos(pa) * pr, z: b.z + Math.sin(pa) * pr, a: pa } };
+}
+/** The tarns within `r` of a spot, nearest first. */
+export function tarnsNear(x, z, r) {
+  const out = [];
+  for (let cz = Math.floor((z - r) / TARN_CELL); cz <= Math.floor((z + r) / TARN_CELL); cz++) for (let cx = Math.floor((x - r) / TARN_CELL); cx <= Math.floor((x + r) / TARN_CELL); cx++) {
+    const t = tarnOfCell(cx, cz);
+    if (t && Math.hypot(t.x - x, t.z - z) < r) out.push(t);
+  }
+  return out.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+}
+/** Is a spot under a tarn's water (and how deep)? 0 if not. */
+export function tarnDepth(x, z) {
+  for (const t of tarnsNear(x, z, TARN_R + 10)) {
+    const i = Math.floor((x - t.x0) / TARN_GRID), j = Math.floor((z - t.z0) / TARN_GRID);
+    if (i >= 0 && j >= 0 && i < TARN_N && j < TARN_N && t.wet[j * TARN_N + i]) return Math.max(0, t.level - heightAt(x, z));
+  }
+  return 0;
+}
+
 export const riverFlow = (x, z) => 0.7 + 0.6 * smooth(0.36, 0.64, rainAt(x, z));
 /** How deep the water is in its middle, by its width: a rill ankle-deep, a wide river waist-deep (you can still wade it). */
 const riverDepth = (w) => RIVER_DEPTH + 0.022 * Math.max(0, w - 2.4);

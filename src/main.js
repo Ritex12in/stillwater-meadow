@@ -65,6 +65,7 @@ import { initConsole, runCommand, problems, typed } from './ui/console.js';
 import { initCommands } from './features/commands.js';
 import { initBackpack, backpackView } from './ui/backpack.js';
 import { initFoundPlaces, foundView } from './features/places.js';
+import { updateTarns, setTarnsLow, tarnsView, tarnsNear, tarnDepth } from './world/tarns.js';
 import { initDiscovery, discoveryView, heardOf, findsNear, showCard } from './features/discovery.js';
 import { initMap, mapView } from './ui/map.js';
 import { initWaypoints, waypointsView, travelToPoint, track } from './features/waypoints.js';
@@ -231,7 +232,7 @@ initQuality(renderer, resize, store.settings.quality || 'auto', store.settings.g
 const SOFTWARE = quality.software; // (drawn by the processor: systems/quality.js)
 onQualityChange((o) => {
   grassU.density.value = o.grass;
-  setMiddleLayerLow(o.grass < 0.65); setPathsideLow(o.grass < 0.65); hazeOn = o.grass >= 0.65; // (the height haze from Medium up) // (and the fences and lantern posts: boxes on Low) // (the middle layer: cheaper shapes and half as many on Low)
+  setMiddleLayerLow(o.grass < 0.65); setPathsideLow(o.grass < 0.65); setTarnsLow(o.grass < 0.65); hazeOn = o.grass >= 0.65; // (the height haze from Medium up) // (and the fences and lantern posts: boxes on Low) // (the middle layer: cheaper shapes and half as many on Low)
   setGrassTier(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0); // (the grass's blades: fewer on lower settings, and drawn by the processor)
   setMeadowReach(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings; none drawn by the processor, below)
   plantU.flowers.value = o.flowers ? 1 : 0;
@@ -457,6 +458,7 @@ export function tick(dt) {
   safe('butterflies', () => updateButterflies(dt, clock.elapsed, camTarget, butterfliesOut));
   safe('critters', () => updateCritters(dt, player, moodW, cur.day * (1 - wx.rain * 0.7) * (1 - wx.storm)));
   // mist in the hollows: on the heath and over the swamp, a little in the north and lush country; thickest at dawn and dusk
+  safe('tarns', () => updateTarns(player.x, player.z)); // (the upland lakes round you: step 9)
   safe('mist', () => updateMist(dt, clock.elapsed, player.x, player.z, ((moodW.heath || 0) * 0.85 + (moodW.swamp || 0) + (moodW.tundra || 0) * 0.3 + (moodW.lush || 0) * 0.15 + (moodW.enchanted || 0) * 0.4) * (0.45 + 0.55 * (1 - smooth(4, 30, solar.sunElev))) * (1 - wx.rain * 0.5) + (seasonState.mistyHere || 0) * 0.6, scene.fog.color, wx.wind, seasonState.mistyHere || 0));
   safe('footprints', () => updateFootprints(dt, player, (seasonState.moodHere && seasonState.moodHere.snow > 0.45) || seasonState.coverFloor > 0.5, !player.seat && Math.abs(player.y - heightAt(player.x, player.z)) < 0.4)); // (on foot on the ground; footprints.js lays one each stride you cover)
   safe('effects', () => updateEffects(dt, cur.day));
@@ -613,7 +615,7 @@ window.__meadow = {
   /** The moods of the country at a spot (each 0..1; with the grove's air they sum to 1), and the air as it is now (docs/beauty-and-discovery.md step 1). */
   moods: (x = player.x, z = player.z) => moodsAtSpot(x, z), air: () => ({ horizon: '#' + scene.fog.color.getHexString(), near: scene.fog.near, far: scene.fog.far, weights: Object.assign({}, moodW) }),
   camView, // (step D: how far the camera has come to rest)
-  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, critters: critterView, mist: mistView, footprints: footprintsView, heightHaze: heightHazeView, discovery: { view: discoveryView, heard: heardOf, findsNear, card: showCard }, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), rainShadow: (x, z) => rainShadow(x, z), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
+  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, critters: critterView, mist: mistView, footprints: footprintsView, heightHaze: heightHazeView, tarns: { view: tarnsView, near: tarnsNear, depth: tarnDepth }, discovery: { view: discoveryView, heard: heardOf, findsNear, card: showCard }, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), rainShadow: (x, z) => rainShadow(x, z), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
   wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),

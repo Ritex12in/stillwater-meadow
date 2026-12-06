@@ -331,3 +331,35 @@ test('8. a heart for every region: a palace over an oasis in the desert, a bridg
   expect(got && got.rarity, 'found, and rare').toBe('rare');
   expect(errors).toEqual([]);
 });
+
+test('9. lakes in the uplands: hollows in the high ground filled to the lowest pass in their rim, each at its own level, trees and rocks kept out of the water, an outlet stream (not on Low), frozen in snow country', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#12');
+  await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('high'); });
+  const r = await page.evaluate(async () => {
+    const m = window.__meadow, u = performance.getEntriesByType('resource').map((e) => e.name), Sh = await import(u.find((q) => q.includes('/src/core/shape.js')));
+    const all = m.tarns.near(0, 0, 4000), levels = [...new Set(all.map((t) => Math.round(t.level)))];
+    const t = all.find((q) => !Sh.snowOf(Sh.coldAt(q.x, q.z, q.level)) || Sh.snowOf(Sh.coldAt(q.x, q.z, q.level)) < 0.5) || all[0];
+    m.travelTo(t.x + 45, t.z + 45); for (let i = 0; i < 60; i++) m.tick(1 / 30);
+    const shown = m.tarns.view().find((q) => q.id === t.id);
+    let inWater = 0; const S = 57.6;
+    for (let ix = Math.floor((t.x - 80) / S); ix <= Math.floor((t.x + 80) / S); ix++) for (let iz = Math.floor((t.z - 80) / S); iz <= Math.floor((t.z + 80) / S); iz++) { for (const q of m.wilds.square(ix, iz)) if (m.tarns.depth(q.x, q.z) > 0) inWater++; for (const q of m.wilds.rocks(ix, iz)) if (m.tarns.depth(q.x, q.z) > 0) inWater++; }
+    const depth = m.tarns.depth(t.x, t.z), lowland = Sh.lakeT(t.x, t.z);
+    // the pass: the ground there is at or above the water's level
+    const passH = Sh.heightAt(t.pass.x, t.pass.z);
+    return { n: all.length, levels: levels.length, high: all.every((q) => q.floor > 20), shown, inWater, depth, rise: t.level - t.floor, passOver: passH - t.level, lowland };
+  });
+  expect(r.n, 'tarns in the uplands within 4 km').toBeGreaterThan(2);
+  expect(r.levels, 'each at its own level, not level 0').toBeGreaterThan(1);
+  expect(r.high, 'all in the high ground').toBe(true);
+  expect(r.shown, 'drawn as you come near').toBeTruthy();
+  expect(r.depth, 'water over its floor').toBeGreaterThan(0.5);
+  expect(r.rise, 'no deeper than 5 m').toBeLessThanOrEqual(5.001);
+  expect(r.passOver, 'filled to just below its lowest pass').toBeGreaterThan(-0.5);
+  expect(r.inWater, 'no tree or rock stands in the water').toBe(0);
+  expect(r.lowland, 'apart from the lowland lakes').toBeGreaterThan(3);
+  if (!r.shown.frozen) expect(r.shown.outlet, 'spilling in a stream over the pass').toBe(true);
+  const low = await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('low'); await new Promise((res) => setTimeout(res, 300)); return window.__meadow.tarns.view(); });
+  expect(low.every((q) => !q.outlet), 'no outlet streams on Low').toBe(true);
+  expect(low.length, 'fewer on Low').toBeLessThanOrEqual(3);
+  expect(errors).toEqual([]);
+});

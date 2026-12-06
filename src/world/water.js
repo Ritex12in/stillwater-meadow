@@ -244,3 +244,12 @@ export function seaDrawnAt(x, z) {
   return i >= 0 && j >= 0 && i < MASK_N && j < MASK_N ? maskData[(j * MASK_N + i) * 4] : 0;
 }
 export const waterLakes = () => sheets.filter((s) => s.lake).map((s) => s.lake.id);
+/**
+ * A water material for the upland lakes (world/tarns.js, docs/beauty-and-discovery.md step 9): the lakes' and the sea's
+ * own shader, sharing the water's light, sky, wind and rain, with no shore of its own (the land makes its shore, as the
+ * sea's does) and its own ice (`frozen` 0..1: a tarn in snow country is frozen, as a lake there is).
+ */
+export function tarnMaterial(frozen = 0) {
+  const m = sea.material;
+  return new THREE.ShaderMaterial({ uniforms: Object.assign({}, m.uniforms, { isSea: { value: 0 }, uIce: { value: frozen }, lakeTint: { value: new THREE.Vector3(0.86, 1.0, 1.05) } }), vertexShader: m.vertexShader, fragmentShader: m.fragmentShader });
+}

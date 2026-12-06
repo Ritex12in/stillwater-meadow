@@ -40,7 +40,7 @@ const r = await p.evaluate(async (o) => {
   }
   const out = [];
   for (let j = 0; j < N; j++) {
-    const v = o.ONE >= 0 ? o.ONE : o.FIRST + j, t0 = performance.now(), x = cx + (j - (N - 1) / 2) * 26, y0 = SH.groundAt(x, cz) - 0.05, cs = Math.cos(o.TURN * Math.PI / 180), sn = Math.sin(o.TURN * Math.PI / 180), gr = (lx, lz) => SH.groundAt(x + lx * cs + lz * sn, cz - lx * sn + lz * cs) - y0, m = o.BUILD ? B.buildingFor(v, o.SANDY, { type: o.TYPE || null, check: o.PAINT ? 'paint' : o.LIST ? 'list' : !o.FAST, ground: gr, age: o.AGES ? o.AGES[j] : o.AGE, turn: o.TURN * Math.PI / 180, low: o.LOW }) : B.ruinFor(v, o.SANDY, { kind: o.KIND || null, check: o.PAINT ? 'paint' : true, ground: gr }), ms = performance.now() - t0;
+    const v = o.ONE >= 0 ? o.ONE : o.FIRST + j, t0 = performance.now(), x = cx + (j - (N - 1) / 2) * 26, y0 = SH.groundAt(x, cz) - 0.05, cs = Math.cos(o.TURN * Math.PI / 180), sn = Math.sin(o.TURN * Math.PI / 180), gr = (lx, lz) => SH.groundAt(x + lx * cs + lz * sn, cz - lx * sn + lz * cs) - y0, m = o.BUILD ? B.buildingFor(v, o.SANDY, { type: o.TYPE || null, check: o.PAINT ? 'paint' : o.LIST ? 'list' : !o.FAST, ground: gr, age: o.AGES ? o.AGES[j] : o.AGE, turn: o.TURN * Math.PI / 180, low: o.LOW, reach: o.REACH }) : B.ruinFor(v, o.SANDY, { kind: o.KIND || null, check: o.PAINT ? 'paint' : true, ground: gr }), ms = performance.now() - t0;
     const shown = o.FAR && m.outline ? m.outline : m.group; // (FAR=1: a building's far form in its place)
     shown.position.set(x, y0, cz); shown.rotation.y = o.TURN * Math.PI / 180; R.scene.add(shown);
     let tris = 0; shown.traverse((q) => { if (q.geometry) tris += q.geometry.attributes.position.count / 3; });
@@ -50,7 +50,7 @@ const r = await p.evaluate(async (o) => {
   ST.hooks.camera.unshift(() => { if (PL.hero) PL.hero.root.visible = false; if (o.CLEAR) R.scene.traverse((q) => { if (q.isInstancedMesh && q.castShadow) q.visible = false; }); // (CLEAR: the trees and boulders hidden, so the ruins are seen)
     const ex = cx + D * 0.25, ez = cz + (o.NORTH ? -D : D); R.camera.position.set(ex, SH.groundAt(ex, ez) + 3 + D * 0.08, ez); R.camera.lookAt(cx, SH.groundAt(cx, cz) + 3.5, cz); return true; });
   return out;
-}, { Q, X: num('X', 26), Z: num('Z', -521), D: num('D', 0), ONE: num('ONE', -1), FIRST: num('FIRST', 0), COUNT: num('COUNT', 5), SANDY: E.SANDY === '1', KIND: E.KIND || '', CLEAR: E.CLEAR !== '0', PAINT: E.PAINT === '1', BUILD: E.BUILD === '1', TYPE: E.TYPE || '', TURN: num('TURN', 0), AGE: E.AGE !== undefined ? Number(E.AGE) : null, LIST: E.LIST === '1', AGES: E.AGES ? E.AGES.split(',').map(Number) : null, FAST: E.FAST === '1', LOW: E.LOW === '1', NORTH: E.NORTH === '1', FAR: E.FAR === '1' });
+}, { Q, X: num('X', 26), Z: num('Z', -521), D: num('D', 0), ONE: num('ONE', -1), FIRST: num('FIRST', 0), COUNT: num('COUNT', 5), SANDY: E.SANDY === '1', KIND: E.KIND || '', CLEAR: E.CLEAR !== '0', PAINT: E.PAINT === '1', BUILD: E.BUILD === '1', TYPE: E.TYPE || '', TURN: num('TURN', 0), AGE: E.AGE !== undefined ? Number(E.AGE) : null, LIST: E.LIST === '1', AGES: E.AGES ? E.AGES.split(',').map(Number) : null, FAST: E.FAST === '1', LOW: E.LOW === '1', NORTH: E.NORTH === '1', FAR: E.FAR === '1', REACH: num('REACH', 7.5) });
 await p.waitForTimeout(5000);
 await p.screenshot({ path: OUT });
 console.log(OUT, JSON.stringify(r));

@@ -409,23 +409,64 @@ function courtyard(R, S, k) {
   return { runs, parts: Object.keys(parts).filter((p) => parts[p]) };
 }
 
-const TYPES = { towerhouse: towerHouse, chapel, farmhouse, curtain, gatehouse, aqueduct, temple, gateway, courtyard };
+/**
+ * A castle as it stands (docs/castles.md): a square of curtain walls with a round tower at each corner, a gate in the
+ * south wall between two drum towers, a tall keep against the north wall inside, battlements all round. Its size within
+ * `reach` (some 20 m, not the ruins' 7.5).
+ */
+function castle(R, S, k) {
+  const ch = S.courseH, half = (12.5 + R() * 2.5) * k, t = 1.7 + R() * 0.3, wc = Math.round((6.2 + R() * 1.4) / ch);
+  const tr = 2.5 + R() * 0.4, tt = 1.15, tc = wc + Math.round((2.8 + R() * 1.6) / ch), outer = tr + tt / 2, endIn = Math.sqrt(outer * outer - (t / 2) ** 2) - 0.02;
+  const parapet = { courses: 2, t: 0.55, merlon: 0.95 + R() * 0.25, crenel: 0.6 + R() * 0.15 }, runs = [], ids = { n: 40 };
+  // the corner towers, each closed where it faces out (so no opening lies across a join), a door from the yard, slits out
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const cx = sx * half, cz = sz * half, a0 = Math.atan2(sz, sx), tw = arc(ids.n++, cx, cz, tr, a0, a0 + 2 * Math.PI, tt, tc, ['wrap', 'wrap']);
+    const at = (th) => ((((th - a0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) * tr, ud = at(Math.atan2(-sz, -sx));
+    tw.parapet = { ...parapet, t: 0.5 };
+    push(tw, [{ u0: ud - 0.5, u1: ud + 0.5, c0: 0, c1: Math.round(2.1 / ch), head: S.arch, kind: 'door' }, ...[-0.5, 0.5].flatMap((d) => [1, 2].map((f) => { const u = at(a0 + d * 1.2); return { u0: u - 0.14, u1: u + 0.14, c0: Math.round((f * 3.2 - 0.6) / ch), c1: Math.round((f * 3.2 + 0.4) / ch), head: 'flat', kind: 'slit' }; }))]);
+    runs.push(tw);
+  }
+  // the curtain walls between them, outer faces out (south, east, north, west), slits here and there
+  const walls = [[-half + endIn, -half, half - endIn, -half], [half, -half + endIn, half, half - endIn], [half - endIn, half, -half + endIn, half], [-half, half - endIn, -half, -half + endIn]].map(([x0, z0, x1, z1]) => { const w = line(ids.n++, x0, z0, x1, z1, t, wc, 0, ['butt', 'butt']); w.parapet = parapet; runs.push(w); return w; });
+  const [south, east, north, west] = walls, gw = 2.8 + R() * 0.4;
+  // the gate: an arched way through the south wall, a drum tower either side of it
+  push(south, [{ u0: south.len / 2 - gw / 2, u1: south.len / 2 + gw / 2, c0: 0, c1: Math.round(3.0 / ch), head: 'round', kind: 'door', hood: S.framed }]);
+  for (const s of [-1, 1]) {
+    const rd = 1.7 + R() * 0.2, cx = s * (gw / 2 + 0.9 + rd), cz = -half - t / 2, dr = arc(ids.n++, cx, cz, rd, Math.PI, 2 * Math.PI, 1.0, wc + Math.round(1.6 / ch), ['butt', 'butt']);
+    dr.parapet = { ...parapet, t: 0.45 };
+    push(dr, [0.3, 0.7].map((f) => ({ u0: dr.len * f - 0.14, u1: dr.len * f + 0.14, c0: Math.round(2.0 / ch), c1: Math.round(3.0 / ch), head: 'flat', kind: 'slit' })));
+    runs.push(dr);
+  }
+  for (const w of [east, west, north]) for (const f of [0.3, 0.7]) place(R, w, 0.3, Math.round(3.4 / ch), Math.round(1.0 / ch), 'flat', 'slit', {}, f);
+  // the keep: a tall square tower inside against the north wall, its door to the yard, windows up its storeys
+  const storeys = 4 + Math.floor(R() * 2), storeyC = Math.round(3.2 / ch), kt = 1.5, W = (8 + R() * 2) * k, D = (7.5 + R() * 1.5) * k, kz = half - t / 2 - 1.2 - D / 2, kx = (R() - 0.5) * 4 * k;
+  const keep = rect(kx - W / 2, kz - D / 2, kx + W / 2, kz + D / 2, kt, storeys * storeyC, 10);
+  const kp = { courses: 2 + Math.floor(R() * 2), t: 0.55, merlon: 0.9, crenel: 0.55 };
+  for (const r of keep) r.parapet = kp;
+  place(R, keep[0], 1.3, 1, Math.round(2.4 / ch), S.arch, 'door', { hood: S.framed }, 0.5);
+  for (let s = 1; s < storeys; s++) for (const r of keep) { if (R() < 0.25) continue; const big = s === 2; place(R, r, big ? 1.1 : 0.7, s * storeyC + Math.round(0.9 / ch), Math.round((big ? 1.9 : 1.3) / ch), big ? S.arch : 'flat', 'window', { mullion: S.framed && big, hood: S.framed && big }); }
+  runs.push(...keep);
+  if (S.band === 0) S.band = storeyC;
+  return { runs, parts: ['corner towers', 'gate', 'keep'] };
+}
+
+const TYPES = { towerhouse: towerHouse, chapel, farmhouse, curtain, gatehouse, aqueduct, temple, gateway, courtyard, castle };
 /** Which types stand where: the plains' and the desert's. */
 export const PLAINS_TYPES = ['towerhouse', 'chapel', 'farmhouse', 'curtain', 'gatehouse', 'aqueduct', 'temple'], DESERT_TYPES = ['temple', 'gateway', 'courtyard'];
 
 /** The plan for the building of a site's number, of a type (any of its country's, if not given). */
-export function planFor(variant, sandy = false, type = null) {
+export function planFor(variant, sandy = false, type = null, reach = REACH) {
   const seed = (Math.imul(variant + 7, 0x9E3779B1) ^ (sandy ? 0x51ab : 0x2c1)) >>> 0;
   let R = mulberry32(seed);
   const style = styleFor(R), list = sandy ? DESERT_TYPES : PLAINS_TYPES;
   type = type || list[Math.floor(R() * list.length)];
-  // (made smaller until it fits within REACH of the middle)
+  // (made smaller until it fits within `reach` of the middle: REACH for a ruin)
   const s0 = R() * 2 ** 31;
   for (let k = 1; ; k *= 0.93) {
     R = mulberry32(s0 >>> 0);
     CH = style.courseH;
-    const S = { ...style }, plan = TYPES[type](R, S, k, sandy), reach = reachOf(plan.runs);
-    if (reach <= REACH || k < 0.6) return { type, style: S, sandy, seed: Math.floor(R() * 2 ** 31), ...plan, reach };
+    const S = { ...style }, plan = TYPES[type](R, S, k, sandy), got = reachOf(plan.runs);
+    if (got <= reach || k < 0.6) return { type, style: S, sandy, seed: Math.floor(R() * 2 ** 31), ...plan, reach: got };
   }
 }
 export const PLAN_TYPES = Object.keys(TYPES);

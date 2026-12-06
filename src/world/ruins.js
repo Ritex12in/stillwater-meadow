@@ -814,8 +814,8 @@ export function buildingFor(variant, sandy = false, opts = {}) {
  * it makes is the same however it is spread. Its result: { group, outline (the far form, a mesh of plain boxes, not in
  * the group), blocks, plan, age, ruin, green, ... }.
  */
-export function* buildingSteps(variant, sandy = false, { type = null, ground = null, check = false, age = null, turn = 0, low = false } = {}) {
-  const T0 = performance.now(), plan = planFor(variant, sandy, type); yield;
+export function* buildingSteps(variant, sandy = false, { type = null, ground = null, check = false, age = null, turn = 0, low = false, reach = REACH } = {}) {
+  const T0 = performance.now(), plan = planFor(variant, sandy, type, reach), REACH = reach; yield; // (a castle's reach is wider than a ruin's: docs/castles.md)
   const stones = layMasonry(plan), ch = plan.style.courseH; yield;
   if (age === null) age = ageOf(plan);
   const ruin = yield* decaySteps(plan, stones, age), keep = ruin.keep, sink = ruin.bury; yield;

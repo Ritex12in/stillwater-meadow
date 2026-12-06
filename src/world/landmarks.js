@@ -10,8 +10,9 @@ import { sitesNear, harboursNear, VOLCANO, heartLayout, heartSeat, groundAt, col
 import { hooks, obstacles } from '../core/state.js';
 import { cur } from '../systems/time.js';
 import * as THREE from 'three';
-import { lookoutTower, oasisPalace, lavaBridge, castleHeart, heartPlace, harbour, waystone, pagoda, castle, stiltHut, windmill, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
+import { lookoutTower, lavaBridge, heartPlace, harbour, waystone, pagoda, stiltHut, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
 import { ruinFor, siteBuilding, FAR_AT } from './ruins.js';
+import { castleSteps, millSteps, kasbahSteps, NEAR_AT } from './castles.js';
 import { quality, onQualityChange } from '../systems/quality.js';
 import { seats } from '../core/state.js';
 import { glowTex } from '../core/materials.js';
@@ -22,17 +23,17 @@ import { biomesAt } from '../core/biome.js';
  * (a generator, as world/ruins.js buildingSteps; it stands once made). */
 const KINDS = {
   pagoda: { view: 520, pool: 3, make: [0, 1, 2].map((v) => () => pagoda(v)) },
-  castle: { view: 1100, pool: 2, steps: (s, low) => heartSteps(s, low, false) }, // (the meadow's heart: the castle and the windmills and the ruined arch round it, made for its site: step 8)
+  castle: { view: 1100, pool: 2, steps: (s, low) => castleSteps(s.variant, { ground: siteGround(s), turn: s.turn, low, ice: false, spots: heartSpots(s, false) }) }, // (the meadow's heart: the castle and the windmills and the ruined arch round it, made for its site: step 8)
   ruin: { view: 420, pool: 4, steps: (s, low) => siteBuilding(s, biomesAt(s.x, s.z, s.y).desert > 0.5, siteGround(s), low) }, // (world/ruins.js: a building laid stone by stone and ruined by rule, made for its own site over frames, docs/ruins.md; sandstone in the desert)
   // (the ruins before them, kept a line away: ruin: { view: 420, pool: 4, unique: (s) => ruinFor(s.variant, biomesAt(s.x, s.z, s.y).desert > 0.5, { ground: siteGround(s) }) })
   hut: { view: 380, pool: 4, make: [0, 1, 2].map((v) => () => stiltHut(v)) },
-  windmill: { view: 700, pool: 2, make: [0, 1].map((v) => () => windmill(v)) },
+  windmill: { view: 700, pool: 2, steps: (s, low) => millSteps(s.variant, { ground: siteGround(s), low, turn: s.turn }) }, // (a stone tower mill made for its site: world/castles.js)
   circle: { view: 600, pool: 2, make: [0, 1, 2].map((v) => () => stoneCircle(v)) },
   cairn: { view: 700, pool: 3, make: [0, 1].map((v) => () => cairn(v)) },
   tower: { view: 900, pool: 2, steps: towerSteps }, // (made for its own site: snow on its roof in the cold; its Low form on Low)
   spring: { view: 360, pool: 3, make: [0, 1].map((v) => () => hotSpring(v)) },
-  icecastle: { view: 1100, pool: 1, steps: (s, low) => heartSteps(s, low, true) }, // (the snow's heart: the fortress and the cottages below it)
-  palace: { view: 1200, pool: 1, steps: (s, low) => groundSteps(oasisPalace, s, low) }, // (the desert's heart: the palace over its oasis)
+  icecastle: { view: 1100, pool: 1, steps: (s, low) => castleSteps(s.variant, { ground: siteGround(s), turn: s.turn, low, ice: true, spots: heartSpots(s, true) }) }, // (the snow's heart: the fortress and the cottages below it)
+  palace: { view: 1200, pool: 1, steps: (s, low) => kasbahSteps(s.variant, { ground: siteGround(s), low }) }, // (the desert's heart: a kasbah over its oasis, world/castles.js)
   lavabridge: { view: 900, pool: 1, steps: (s, low) => groundSteps(lavaBridge, s, low) }, // (the volcanic country's heart: the bridge over the river of fire)
   grotto: { view: 500, pool: 2, make: [0, 1].map((v) => () => crystalGrotto(v)) },
   volcano: { view: 2600, pool: 1, make: [() => volcanoTop()] },
@@ -77,10 +78,8 @@ function heartSpots(s, ice) {
   if (arch) arch.arch = true;
   return [...mills, arch].filter(Boolean);
 }
-/** A castle heart, made for its site (it stands at once: one step). */
-function* heartSteps(s, low, ice) { yield; return castleHeart(s.variant % 2, ice, low, heartSpots(s, ice)); }
 /** The names the places are found by (world/landmarks.js placeName). */
-const KIND_NAMES = { heart: 'Blossom terrace', harbour: 'Harbour', beachhut: 'Beach hut', ship: 'Ship', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', tower: 'Lookout', palace: 'Oasis palace', lavabridge: 'Ember bridge', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', waystone: 'Waystone' };
+const KIND_NAMES = { heart: 'Blossom terrace', harbour: 'Harbour', beachhut: 'Beach hut', ship: 'Ship', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', tower: 'Lookout', palace: 'Oasis kasbah', lavabridge: 'Ember bridge', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', waystone: 'Waystone' };
 const NAME_A = ['Old', 'Grey', 'Silver', 'High', 'Quiet', 'Misty', 'Golden', 'Hollow', 'Wind', 'Star', 'Moss', 'Dawn', 'Ember', 'Frost', 'Willow', 'Raven'];
 const WAY_B = ['fell', 'wick', 'holt', 'combe', 'dale', 'stow', 'rise', 'ford', 'haven', 'moor', 'garth', 'mere'];
 /** A place's name, by rule from its site: "the Misty Stone circle"; a waystone has a name of its own ("Ravenmoor waystone"). */
@@ -166,6 +165,8 @@ export const landmarkBlocks = () => Object.values(made).flat().filter(Boolean).f
 export const landmarkSeats = () => Object.values(made).flat().filter(Boolean).flatMap((v) => v.copies).filter((c) => c.site).reduce((a, c) => a + c.seats.length, 0);
 /** For tests: each building made over frames that stands, and which of its forms shows (never both, nor neither). */
 export const landmarkForms = () => Object.entries(made).filter(([kind]) => KINDS[kind].steps).flatMap(([kind, vs]) => vs.filter(Boolean).flatMap((v) => v.copies.filter((c) => c.site).map((c) => {
+  const L = c.group.userData.lods;
+  if (L) { const f = L.filter((e) => e.form === 'far'), n = L.filter((e) => e.form !== 'far'), fv = f.some((e) => e.obj.visible), nv = n.some((e) => e.obj.visible); return { kind, id: c.site.id, far: fv, near: nv, mixed: fv === nv, stones: L.some((e) => e.form === 'near' && e.obj.visible), type: v.proto.plan && v.proto.plan.type, low: !!v.proto.low, blocks: c.blocks.length, x: c.site.x, z: c.site.z }; }
   const far = c.group.userData.far, near = c.group.children.filter((ch) => ch !== far);
   return { kind, id: c.site.id, far: !!far && far.visible, near: near.some((ch) => ch.visible), mixed: near.some((ch) => ch.visible) !== near.every((ch) => ch.visible), type: v.proto.plan && v.proto.plan.type, low: !!v.proto.low, blocks: c.blocks.length, x: c.site.x, z: c.site.z };
 })));
@@ -215,8 +216,18 @@ function madeFor(kind, s, model) {
 }
 /** Near, a building made over frames shows itself; from FAR_AT its far form instead, never both. */
 function nearOrFar(camera) {
-  const at = quality.level === 'low' ? FAR_AT.low : FAR_AT.full;
+  const at = quality.level === 'low' ? FAR_AT.low : FAR_AT.full, nearAt = quality.level === 'ultra' ? NEAR_AT.ultra : NEAR_AT.high;
   for (const kind in KINDS) if (KINDS[kind].steps) for (const vs of made[kind] || []) if (vs) for (const c of vs.copies) {
+    const L = c.group.userData.lods;
+    if (c.site && L) { // (world/castles.js: near stone by stone, mid as slabs, far plain; each part measured from where it stands)
+      const cs = Math.cos(c.site.turn), sn = Math.sin(c.site.turn);
+      for (const e of L) {
+        const wx = c.site.x + e.x * cs + e.z * sn, wz = c.site.z - e.x * sn + e.z * cs, d = Math.hypot(camera.position.x - wx, camera.position.z - wz), isFar = d > at, isNear = !isFar && !!e.hasNear && d < nearAt;
+        const vis = e.form === 'far' ? isFar : e.form === 'notfar' ? !isFar : e.form === 'near' ? isNear : !isFar && !isNear;
+        if (e.obj.visible !== vis) e.obj.visible = vis;
+      }
+      continue;
+    }
     const far = c.group.userData.far; if (!c.site || !far) continue;
     const isFar = Math.hypot(camera.position.x - c.site.x, camera.position.z - c.site.z) > at;
     if (far.visible !== isFar) for (const ch of c.group.children) ch.visible = ch === far ? isFar : !isFar;
@@ -286,7 +297,7 @@ export function initLandmarks() {
     mats.paper.emissiveIntensity = Math.max(0.9, cur.eve * 1.6);
     if (mats.rune) mats.rune.emissiveIntensity = cur.eve * 2.4; // (the stones' runes glow at night)
     for (const vs of made.windmill || []) if (vs) for (const c of vs.copies) if (c.site && c.sails) c.sails.rotation.z += dt * 0.5;
-    for (const vs of made.castle || []) if (vs && vs.proto.spin) for (const c of vs.copies) if (c.site) for (const sl of vs.proto.spin) sl.rotation.z += dt * 0.5; // (the windmills round a meadow castle)
+    for (const k of ['castle']) for (const vs of made[k] || []) if (vs && vs.proto.spin) for (const c of vs.copies) if (c.site) for (const sl of vs.proto.spin) sl.rotation.z += dt * 0.5; // (the windmills round a meadow castle)
     for (const vs of made.ship || []) if (vs) for (const c of vs.copies) if (c.site) { c.group.rotation.z = Math.sin(t * 0.6 + c.site.x) * 0.03; c.group.position.y = -0.05 + Math.sin(t * 0.8 + c.site.z) * 0.08; } // (riding the swell)
     for (const k of ['spring', 'volcano', 'lavabridge']) for (const vs of made[k] || []) if (vs) for (const c of vs.copies) if (c.site && c.steam) for (const sp of c.steam) {
       sp.userData.t = (sp.userData.t + dt * 0.12) % 1;

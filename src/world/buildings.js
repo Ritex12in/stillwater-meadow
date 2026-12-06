@@ -36,7 +36,7 @@ function sweptRoof(reach, rise, sx = 1, sz = 1) {
 }
 
 /** Collects geometry by material, then fuses it into one mesh each. */
-class Kit {
+export class Kit {
   constructor() { this.parts = new Map(); }
   add(mat, geo, cast = true) { const k = mat.uuid + (cast ? 'c' : 'n'); if (!this.parts.has(k)) this.parts.set(k, { mat, cast, geos: [] }); this.parts.get(k).geos.push(geo.index ? geo.toNonIndexed() : geo); return this; }
   build() {
@@ -123,7 +123,7 @@ function farOf(add) {
   return m; // (one mesh, each part in its own colour: landmarks.js disposes of its geometry)
 }
 /** A palm for the hearts (makers.js palm's shape), in plain colours. */
-function palmInto(k, v, x, y, z, s = 1) {
+export function palmInto(k, v, x, y, z, s = 1) {
   if (!M.palmT) { M.palmT = weatherize(std('#8a6a4a', { flatShading: true }), 'std'); M.palmC = weatherize(new THREE.MeshLambertMaterial({ color: '#5f8f3a', side: THREE.DoubleSide }), 'lam'); }
   const p = palm(v);
   const strip = (g) => { Object.keys(g.attributes).forEach((a) => { if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); }); return g.scale(s, s, s).translate(x, y, z); };
@@ -227,7 +227,7 @@ export function lavaBridge(variant = 0, low = false, ground = () => 0) {
   return { group: g, radius: 22, height: 9, blocks, steam: { r: 14 } }; // (no far form: it is low and small, drawn whole as the castles are)
 }
 /** A snowy cottage: stone walls, a steep roof under snow, a chimney, warm lit windows (round the snow fortress). */
-function cottageInto(k, R, x, y, z, turn, low) {
+export function cottageInto(k, R, x, y, z, turn, low) {
   const m = buildingMats(); if (!M.snowCap) M.snowCap = weatherize(std('#f3f6fa', { flatShading: true }), 'std');
   const W = 4 + R() * 1.2, D = 3.4 + R(), H = 2.4, rh = 2.1, put = (g) => g.rotateY(turn).translate(x, y, z);
   k.add(m.stone, put(box(W, H, D, 0, -0.3, 0)));

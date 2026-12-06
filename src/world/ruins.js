@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { TAU, mulberry32 } from '../core/math.js';
 import { std, weatherize, bothSides } from '../core/materials.js';
 import { planFor, REACH } from './ruinplan.js';
+const REACH0 = REACH;
 import { decaySteps, ageOf } from './decay.js';
 import { layMasonry, supportOf, geometry } from './masonry.js';
 
@@ -43,7 +44,7 @@ function stoneFace() {
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   return t;
 }
-function mats() {
+export function mats() {
   if (MATS) return MATS;
   const face = stoneFace();
   MATS = {
@@ -73,7 +74,7 @@ const BOX_FACES = BOX_QUADS.map((quad, f) => {
 });
 
 /** Collects a ruin's stones and its greenery, each as plain triangles with a colour at every corner. */
-class Mason {
+export class Mason {
   constructor(seed, sandy, ground) {
     this.R = mulberry32(seed); this.sandy = sandy; this.ground = ground || (() => 0); // (ground(x, z): the ground's height under a point of the ruin, from its foot)
     const pal = sandy ? STONE.sand : STONE.grey; this.base = pal[Math.floor(this.R() * pal.length)]; // (each ruin quarried its own stone)
@@ -103,7 +104,8 @@ class Mason {
     const dark = (1 - (0.16 + 0.22 * A) * damp) * (1 - 0.6 * wet), v = (warm + 0.07) / 0.14; // (v: the stone's own, 0..1, so the moss is patchy)
     const m = W.sandy ? 0 : 0.85 * Math.min(1, (ny > 0.5 ? mossy * (0.2 + 0.8 * A) : this.mossiness * A * north * (0.2 + 0.8 * v)) + 0.45 * A * damp * (0.4 + north) + 0.3 * wet);
     const l = W.sandy || !w.lichen ? 0 : w.lichen * (ny > 0.5 ? 1 : 0.1 + 0.5 * south);
-    return this.base.map((b, ch) => { let q = b * shade * dark * (1 + (ch === 0 ? warm : ch === 2 ? -warm : 0)); q += (mc[ch] - q) * m; return l ? q + (w.lc[ch] - q) * l : q; });
+    const snow = this.snow && ny > 0.55 ? Math.min(1, (ny - 0.55) / 0.3) : 0; // (snow lying on what faces the sky: the ice castle's)
+    return this.base.map((b, ch) => { let q = b * shade * dark * (1 + (ch === 0 ? warm : ch === 2 ? -warm : 0)); q += (mc[ch] - q) * m; if (l) q += (w.lc[ch] - q) * l; return snow ? q + ([0.93, 0.95, 0.98][ch] - q) * snow : q; });
   }
   /**
    * One stone: w x h x d, its foot's middle at (x, y, z), turned `ry` about the upright (and `rx`, `rz` if fallen).
@@ -363,7 +365,11 @@ class Mason {
       const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; return m;
     };
     yield;
-    g.add(mk(this.s, M.stone, true)); yield;
+    const VMAX = 60000, nv = this.s.p.length / 3; // (a castle's tens of thousands of stones: in pieces of 20,000 triangles, one a step)
+    if (nv <= VMAX) g.add(mk(this.s, M.stone, true));
+    else for (let a = 0; a < nv; a += VMAX) { const b = Math.min(nv, a + VMAX), S = this.s; g.add(mk({ p: S.p.slice(a * 3, b * 3), n: S.n.slice(a * 3, b * 3), c: S.c.slice(a * 3, b * 3), u: S.u.slice(a * 2, b * 2) }, M.stone, true)); yield; }
+    yield;
+    yield;
     if (this.gr.p.length) { const m = mk(this.gr, M.green, false); m.castShadow = false; g.add(m); }
     const floating = this.check ? (yield, this.floatingParts()) : undefined;
     return { group: g, radius, height: this.top, blocks: this.blocks, kind, floating, unheld: before || undefined, dropped: this.dropped };
@@ -814,15 +820,19 @@ export function buildingFor(variant, sandy = false, opts = {}) {
  * it makes is the same however it is spread. Its result: { group, outline (the far form, a mesh of plain boxes, not in
  * the group), blocks, plan, age, ruin, green, ... }.
  */
-export function* buildingSteps(variant, sandy = false, { type = null, ground = null, check = false, age = null, turn = 0, low = false, reach = REACH } = {}) {
+export function* buildingSteps(variant, sandy = false, { type = null, ground = null, check = false, age = null, turn = 0, low = false, reach = REACH, weather: wearAge = null, render = false, palette = null, snow = false, far = true } = {}) {
   const T0 = performance.now(), plan = planFor(variant, sandy, type, reach), REACH = reach; yield; // (a castle's reach is wider than a ruin's: docs/castles.md)
   const stones = layMasonry(plan), ch = plan.style.courseH; yield;
   if (age === null) age = ageOf(plan);
+  // (a castle stands whole but is old: no decay, its weathering its own; docs/castles.md)
+  const wAge = wearAge === null ? age : wearAge;
   const ruin = yield* decaySteps(plan, stones, age), keep = ruin.keep, sink = ruin.bury; yield;
-  const T1 = performance.now(), M = new Mason(plan.seed ^ 0x51ed, sandy, ground && gridded(ground, REACH + 1.5)); M.exact = true; M.check = check; M.trueGround = ground; const T2 = performance.now(); yield; // (what floats is judged on the ground itself, not the grid)
+  const T1 = performance.now(), M = new Mason(plan.seed ^ 0x51ed, sandy, ground && gridded(ground, REACH + 1.5)); M.exact = true; M.check = check; M.trueGround = ground; const T2 = performance.now();
+  if (palette) { M.base = palette; M.tone2 = palette.map((v, i) => v * [0.92, 0.86, 0.8][i]); } // (a stone of its own: the ice castle's pale one)
+  M.snow = snow; yield; // (what floats is judged on the ground itself, not the grid)
   // (weathering, step 4: north is -z in the world; the building is turned `turn` about the upright where it stands)
-  M.weather = { age, nx: Math.sin(turn), nz: -Math.cos(turn), sandy }; M.leafNear = 0.2;
-  const wear = yield* weathering(plan, stones, keep, sink, age, low);
+  M.weather = { age: wAge, nx: Math.sin(turn), nz: -Math.cos(turn), sandy }; M.leafNear = 0.2;
+  const wear = yield* weathering(plan, stones, keep, sink, wAge, low);
   const runOf = Object.fromEntries(plan.runs.map((r) => [r.id, r])), geo = Object.fromEntries(plan.runs.map((r) => [r.id, geometry(r)]));
   const MOSSY = { coping: 1, merlon: 1, skew: 1, sill: 0.8, hood: 0.7, lintel: 0.5, voussoir: 0.5, buttress: 0.4 };
   // (how a face stone sits, by the style: cut stone fills its place, tight; coursed rubble a little short of it; rubble
@@ -853,11 +863,12 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
   let drawn = 0; const tops = [];
   const drawStone = (st, i) => {
     if (!keep[i]) return;
+    if (render && st.c >= 0 && !st.dressed && !st.band) { tops[i] = (st.c + 1) * ch - sink; return; } // (a rendered wall: only its dressed stones show, the render over the rest: world/castles.js)
     const g = geo[st.run], moss = MOSSY[st.kind] || 0.15; M.tag = st.kind + ' ' + i;
     if (st.c < 0) { // (set on a slant: an arch's wedge stone, a hood mould, a gable's coping)
       const [x, z] = g.pos(st.cu, (st.n0 + st.n1) / 2);
       M.stone(st.w, st.h, st.n1 - st.n0, x, st.cy - sink, z, g.ry(st.cu), moss, 0, st.ang - Math.PI / 2, { dressed: true, tone: st.kind === 'hood' && S.band >= 0, wear: wear.wear(i), bevel: wear.bevel(st, st.cy) });
-      if (st.kind === 'voussoir') { // (the spandrel over it, straight up from its top to the course above: rubble in mortar, set back from the faces)
+      if (st.kind === 'voussoir' && !render) { // (the spandrel over it, straight up from its top to the course above: rubble in mortar, set back from the faces)
         const ca = Math.cos(st.ang), sa = Math.sin(st.ang), cs = [[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([k, q]) => [st.cu + k * sa * st.w / 2 + q * ca * st.h, st.cy - k * ca * st.w / 2 + q * sa * st.h]);
         const u0 = Math.min(...cs.map((p) => p[0])), u1 = Math.max(...cs.map((p) => p[0])), by = Math.max(...cs.map((p) => p[1])), top = (Math.floor(by / ch + 1e-6) + 1) * ch, [sx, sz] = g.pos((u0 + u1) / 2, (st.n0 + st.n1) / 2);
         M.stone((u1 - u0) * 0.9, top - by + 0.18, st.n1 - st.n0 - 0.12, sx, by - sink - 0.14, sz, g.ry((u0 + u1) / 2), 0, 0, 0, { flat: coreMortar, gap: 0, rough: 0 });
@@ -942,7 +953,7 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
     }
   }
   yield;
-  const outline = farForm(plan, stones, keep, sink, geo, M); yield;
+  const outline = far ? farForm(plan, stones, keep, sink, geo, M) : null; yield; // (a castle makes its own far form: world/castles.js)
   // growth (step 4; drawn after all the above, so what stands, what fell and what blocks the way are as they were): turf
   // on the broken tops, ivy climbing from the ground (more on the shady faces), now and then a sapling on an old wall's
   // top, grass inside and among the heaps. None on a building as it stood, and none in the desert (step 5).
@@ -975,17 +986,17 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
     const c = Math.floor((y + sink) / ch); if (c < 0) return true;
     const t = runOf[r].t; return (at.get(r * 1000 + c) || []).some((s) => s.a - 0.02 <= u && u <= s.b + 0.02 && (side > 0 ? s.n1 > t / 2 - 0.12 : s.n0 < -t / 2 + 0.12));
   };
-  if (!sandy && age > 0.25) {
+  if (!sandy && wAge > 0.25) {
     M.tag = 'ivy';
     const faces = [];
     for (const r of plan.runs) for (const side of [1, -1]) { const g = geo[r.id], [x0, z0] = g.pos(r.len / 2, 0), [x1, z1] = g.pos(r.len / 2, side); faces.push([r, side, r.len * (0.15 + Math.max(0, (x1 - x0) * M.weather.nx + (z1 - z0) * M.weather.nz))]); }
-    const sum = faces.reduce((m, f) => m + f[2], 0), plants = Math.round(age * M.r(3, 8) + age * age * 6);
+    const sum = faces.reduce((m, f) => m + f[2], 0), plants = Math.round(wAge * M.r(3, 8) + wAge * wAge * 6) * (reach > REACH0 ? 3 : 1); // (a castle's walls are long: more of it)
     for (let p = 0; p < plants; p++) {
       yield;
       let pick = M.R() * sum; const [r, side] = faces.find((f) => (pick -= f[2]) < 0) || faces[0];
       const g = geo[r.id], t = r.t, root = M.r(0.3, r.len - 0.3);
       if (r.openings.some((o) => o.kind === 'door' && root > o.u0 - 0.3 && root < o.u1 + 0.3)) continue;
-      const foot = M.ground(...g.pos(root, side * t / 2)), high = foot + Math.min(5.5, M.r(0.8, 2) + age * M.r(0.5, 3)), hue = M.r(0.85, 1.1);
+      const foot = M.ground(...g.pos(root, side * t / 2)), high = foot + Math.min(5.5, M.r(0.8, 2) + wAge * M.r(0.5, 3)), hue = M.r(0.85, 1.1);
       for (let sN = 0, ns = 3 + Math.floor(M.R() * 4); sN < ns; sN++) {
         let u = root + M.r(-0.3, 0.3), y = foot - 0.05; const drift = M.r(-0.1, 0.1);
         while (y < high) {
@@ -1054,7 +1065,7 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
   const T3 = performance.now(), out = yield* M.buildSteps(REACH + 1, plan.type);
   out.outline = outline; out.green = green; green.stained = stones.filter((s, i) => keep[i] && wear.wear(i).wet && wear.wear(i).wet[0] > 0.2).length; green.lichen = stones.filter((s, i) => keep[i] && wear.wear(i).lichen).length;
   out.ms = { plan: +(T1 - T0).toFixed(1), ground: +(T2 - T1).toFixed(1), stones: +(T3 - T2).toFixed(1), mesh: +(performance.now() - T3).toFixed(1) };
-  out.plan = plan; out.stones = stones.length; out.drawn = drawn; out.age = age; out.low = low;
+  out.plan = plan; out.stones = stones.length; out.drawn = drawn; out.age = age; out.wear = wAge; out.low = low;
   out.ruin = { kept: keep.filter(Boolean).length, fell: fell.length, robbed: ruin.robbed, heaped, bury: +sink.toFixed(2) };
   if (check) { const sp = supportOf(plan, stones, age > 0 ? { keep, half: true } : {}); out.support = { unheld: sp.unheld, weak: sp.share.filter((v, i) => keep[i] && v < 0.5).length }; }
   return out;

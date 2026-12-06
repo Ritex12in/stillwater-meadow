@@ -410,32 +410,53 @@ function courtyard(R, S, k) {
 }
 
 /**
- * A castle as it stands (docs/castles.md): a square of curtain walls with a round tower at each corner, a gate in the
- * south wall between two drum towers, a tall keep against the north wall inside, battlements all round. Its size within
- * `reach` (some 20 m, not the ruins' 7.5).
+ * A castle as it stands (docs/castles.md): a square of curtain walls with a tower at each corner, round or square, a gate
+ * in the south wall between two drum towers, a tall keep inside against the north wall, battlements on the walls. The
+ * corner towers either carry battlements or stand under pointed roofs (then their walls stop under the eaves, as a
+ * pepperpot turret's do); the keep a hipped roof inside its parapet or a flat lead roof. Maybe a hall in the yard along
+ * the west wall, gabled at its ends. Larger stones than a ruin's, cut or coursed (a castle was built by a lord's masons).
+ * Its size within `reach` (some 20 m, not the ruins' 7.5). What the coded parts need (roofs, doors, a flag) is in
+ * `castle`: towers, keep, hall and gate, heights in metres.
  */
 function castle(R, S, k) {
+  if (S.masonry === 'rubble') { S.masonry = 'coursed'; S.stoneLen = [0.5, 1.2]; }
+  S.courseH = Math.max(0.48, Math.min(0.72, S.courseH * 1.3)); S.stoneLen = S.stoneLen.map((v) => v * 1.35); CH = S.courseH;
   const ch = S.courseH, half = (12.5 + R() * 2.5) * k, t = 1.7 + R() * 0.3, wc = Math.round((6.2 + R() * 1.4) / ch);
-  const tr = 2.5 + R() * 0.4, tt = 1.15, tc = wc + Math.round((2.8 + R() * 1.6) / ch), outer = tr + tt / 2, endIn = Math.sqrt(outer * outer - (t / 2) ** 2) - 0.02;
-  const parapet = { courses: 2, t: 0.55, merlon: 0.95 + R() * 0.25, crenel: 0.6 + R() * 0.15 }, runs = [], ids = { n: 40 };
-  // the corner towers, each closed where it faces out (so no opening lies across a join), a door from the yard, slits out
+  const round = R() < 0.7, coned = R() < 0.65, hall = R() < 0.6, keepRoof = R() < 0.7 ? 'hip' : 'flat';
+  const tr = (round ? 2.5 + R() * 0.4 : 2.3 + R() * 0.3), tt = 1.15, tc = wc + Math.round((2.8 + R() * 1.6) / ch), outer = tr + tt / 2;
+  const endIn = round ? Math.sqrt(outer * outer - (t / 2) ** 2) - 0.02 : outer;
+  const parapet = { courses: 2, t: 0.55, merlon: 0.95 + R() * 0.25, crenel: 0.6 + R() * 0.15 }, runs = [], ids = { n: 40 }, towers = [];
+  // the corner towers: a door from the yard, slits looking out; round ones closed where they face out (so no opening
+  // lies across a join)
   for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const cx = sx * half, cz = sz * half, a0 = Math.atan2(sz, sx), tw = arc(ids.n++, cx, cz, tr, a0, a0 + 2 * Math.PI, tt, tc, ['wrap', 'wrap']);
-    const at = (th) => ((((th - a0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) * tr, ud = at(Math.atan2(-sz, -sx));
-    tw.parapet = { ...parapet, t: 0.5 };
-    push(tw, [{ u0: ud - 0.5, u1: ud + 0.5, c0: 0, c1: Math.round(2.1 / ch), head: S.arch, kind: 'door' }, ...[-0.5, 0.5].flatMap((d) => [1, 2].map((f) => { const u = at(a0 + d * 1.2); return { u0: u - 0.14, u1: u + 0.14, c0: Math.round((f * 3.2 - 0.6) / ch), c1: Math.round((f * 3.2 + 0.4) / ch), head: 'flat', kind: 'slit' }; }))]);
-    runs.push(tw);
+    const cx = sx * half, cz = sz * half;
+    if (round) {
+      const a0 = Math.atan2(sz, sx), tw = arc(ids.n++, cx, cz, tr, a0, a0 + 2 * Math.PI, tt, tc, ['wrap', 'wrap']);
+      const at = (th) => ((((th - a0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) * tr, ud = at(Math.atan2(-sz, -sx));
+      if (!coned) tw.parapet = { ...parapet, t: 0.5 };
+      push(tw, [{ u0: ud - 0.5, u1: ud + 0.5, c0: 0, c1: Math.round(2.1 / ch), head: S.arch, kind: 'door' }, ...[-0.5, 0.5].flatMap((d) => [1, 2].map((f) => { const u = at(a0 + d * 1.2); return { u0: u - 0.14, u1: u + 0.14, c0: Math.round((f * 3.2 - 0.6) / ch), c1: Math.round((f * 3.2 + 0.4) / ch), head: 'flat', kind: 'slit' }; }))]);
+      runs.push(tw);
+    } else {
+      const sq = rect(cx - tr, cz - tr, cx + tr, cz + tr, tt, tc, ids.n); ids.n += 4;
+      if (!coned) for (const r of sq) r.parapet = { ...parapet, t: 0.5 };
+      const inner = sq[sz < 0 ? 2 : 0], outerX = sq[sx < 0 ? 3 : 1], outerZ = sq[sz < 0 ? 0 : 2];
+      place(R, inner, 1.0, 0, Math.round(2.1 / ch), S.arch, 'door', {}, sx < 0 ? 0.85 : 0.15); // (in its yard face, away from the wall that meets it)
+      for (const r of [outerX, outerZ]) place(R, r, 0.28, Math.round(2.6 / ch), Math.round(1.0 / ch), 'flat', 'slit', {}, 0.5);
+      runs.push(...sq);
+    }
+    towers.push({ cx, cz, outer, round, top: tc * ch + (coned ? 0 : parapet.courses * ch) });
   }
   // the curtain walls between them, outer faces out (south, east, north, west), slits here and there
   const walls = [[-half + endIn, -half, half - endIn, -half], [half, -half + endIn, half, half - endIn], [half - endIn, half, -half + endIn, half], [-half, half - endIn, -half, -half + endIn]].map(([x0, z0, x1, z1]) => { const w = line(ids.n++, x0, z0, x1, z1, t, wc, 0, ['butt', 'butt']); w.parapet = parapet; runs.push(w); return w; });
-  const [south, east, north, west] = walls, gw = 2.8 + R() * 0.4;
+  const [south, east, north, west] = walls, gw = 2.8 + R() * 0.4, gc = Math.round(3.0 / ch);
   // the gate: an arched way through the south wall, a drum tower either side of it
-  push(south, [{ u0: south.len / 2 - gw / 2, u1: south.len / 2 + gw / 2, c0: 0, c1: Math.round(3.0 / ch), head: 'round', kind: 'door', hood: S.framed }]);
+  push(south, [{ u0: south.len / 2 - gw / 2, u1: south.len / 2 + gw / 2, c0: 0, c1: gc, head: 'round', kind: 'door', hood: S.framed, gate: true }]);
+  const drums = [];
   for (const s of [-1, 1]) {
     const rd = 1.7 + R() * 0.2, cx = s * (gw / 2 + 0.9 + rd), cz = -half - t / 2, dr = arc(ids.n++, cx, cz, rd, Math.PI, 2 * Math.PI, 1.0, wc + Math.round(1.6 / ch), ['butt', 'butt']);
     dr.parapet = { ...parapet, t: 0.45 };
     push(dr, [0.3, 0.7].map((f) => ({ u0: dr.len * f - 0.14, u1: dr.len * f + 0.14, c0: Math.round(2.0 / ch), c1: Math.round(3.0 / ch), head: 'flat', kind: 'slit' })));
-    runs.push(dr);
+    runs.push(dr); drums.push({ cx, cz, r: rd });
   }
   for (const w of [east, west, north]) for (const f of [0.3, 0.7]) place(R, w, 0.3, Math.round(3.4 / ch), Math.round(1.0 / ch), 'flat', 'slit', {}, f);
   // the keep: a tall square tower inside against the north wall, its door to the yard, windows up its storeys
@@ -446,8 +467,27 @@ function castle(R, S, k) {
   place(R, keep[0], 1.3, 1, Math.round(2.4 / ch), S.arch, 'door', { hood: S.framed }, 0.5);
   for (let s = 1; s < storeys; s++) for (const r of keep) { if (R() < 0.25) continue; const big = s === 2; place(R, r, big ? 1.1 : 0.7, s * storeyC + Math.round(0.9 / ch), Math.round((big ? 1.9 : 1.3) / ch), big ? S.arch : 'flat', 'window', { mullion: S.framed && big, hood: S.framed && big }); }
   runs.push(...keep);
+  // a hall in the yard along the west wall, gabled at its ends, a door and windows to the yard
+  let hallOf = null;
+  if (hall) {
+    const ht = 0.8, hc = Math.round((5.4 + R() * 1.2) / ch), slope = 0.8 + R() * 0.15, x0 = -half + t / 2 + 0.5 + ht / 2, x1 = x0 + (5.6 + R() * 1.0) * k;
+    const z0 = -half + Math.max(outer + 1.2, 3.2), z1 = Math.min(kz - D / 2 - kt / 2 - 1.6, z0 + (11 + R() * 3) * k);
+    if (z1 - z0 > 6 && (x1 + ht / 2 < kx - W / 2 - kt / 2 - 1 || z1 + ht / 2 < kz - D / 2 - kt / 2 - 1)) {
+      const hr = rect(x0, z0, x1, z1, ht, hc, ids.n); ids.n += 4;
+      const [hs, he, hn] = hr;
+      gable(hs, hc, slope, ch); gable(hn, hc, slope, ch); stackOn(hn, ch); // (its chimney on the north gable)
+      place(R, he, 1.2, 0, Math.round(2.2 / ch), S.arch, 'door', {}, 0.35);
+      for (const f of [0.12, 0.65, 0.88]) place(R, he, 0.9, Math.round(1.2 / ch), Math.round(1.8 / ch), S.arch, 'window', {}, f);
+      place(R, hs, 0.7, hc - Math.round(1.6 / ch), Math.round(1.1 / ch), 'flat', 'window', {}, 0.5);
+      runs.push(...hr);
+      hallOf = { x0, z0, x1, z1, t: ht, eave: hc * ch, slope };
+    }
+  }
   if (S.band === 0) S.band = storeyC;
-  return { runs, parts: ['corner towers', 'gate', 'keep'] };
+  const castleOf = { round, coned, half, t, wall: wc * ch, parapetH: parapet.courses * ch, towers, drums,
+    keep: { x0: kx - W / 2, z0: kz - D / 2, x1: kx + W / 2, z1: kz + D / 2, t: kt, top: storeys * storeyC * ch, parapet: kp.courses * ch, roof: keepRoof },
+    hall: hallOf, gate: { u0: south.len / 2 - gw / 2, u1: south.len / 2 + gw / 2, x0: -gw / 2, x1: gw / 2, z: -half, top: gc * ch, w: gw } };
+  return { runs, parts: [round ? 'round towers' : 'square towers', coned ? 'roofed towers' : 'battlements', keepRoof === 'hip' ? 'keep roofed' : 'keep flat', hallOf && 'hall'].filter(Boolean), castle: castleOf };
 }
 
 const TYPES = { towerhouse: towerHouse, chapel, farmhouse, curtain, gatehouse, aqueduct, temple, gateway, courtyard, castle };

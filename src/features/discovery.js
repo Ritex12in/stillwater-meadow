@@ -73,7 +73,7 @@ const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-wes
 /** "to the north-east" from a spot toward another (north is -z, east +x: ui/compass.js). */
 export const wayTo = (fx, fz, tx, tz) => POINTS[Math.round(((Math.atan2(tx - fx, -(tz - fz)) / TAU) * 8 + 8)) % 8];
 const howFar = (d) => (d < 900 ? 'over the next rise' : d < 1800 ? 'past the next ridge' : d < 3000 ? 'a long walk off' : 'far off');
-const HEARD_LABEL = { golden: 'a valley where the sun stays low', misty: 'a valley where the mist never lifts', autumn: 'a valley where the leaves stay turned', castle: 'a castle on a hill', circle: 'a ring of standing stones', cairn: 'a cairn on a summit', spring: 'a hot spring in the snow', ship: 'a ship at anchor', icecastle: 'a castle of ice', palace: 'a domed palace over an oasis', lavabridge: 'a stone bridge over a river of fire', grotto: 'a grotto of glowing crystals', heart: 'a terrace at the heart of a blossom grove', volcano: 'a fire mountain' };
+const HEARD_LABEL = { golden: 'a valley where the sun stays low', misty: 'a valley where the mist never lifts', autumn: 'a valley where the leaves stay turned', castle: 'a castle on a hill', circle: 'a ring of standing stones', cairn: 'a cairn on a summit', spring: 'a hot spring in the snow', ship: 'a ship at anchor', icecastle: 'a castle of ice', palace: 'a walled kasbah over an oasis', lavabridge: 'a stone bridge over a river of fire', grotto: 'a grotto of glowing crystals', heart: 'a terrace at the heart of a blossom grove', volcano: 'a fire mountain' };
 const HEARD_KINDS = new Set(Object.keys(HEARD_LABEL));
 /**
  * What the journal has heard of, from where you stand: up to three places not yet found (the rare valleys within 4 km,

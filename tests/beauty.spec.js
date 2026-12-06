@@ -301,34 +301,80 @@ test('5. arriving and finding: the country\'s name as you come into it, the rare
   expect(errors).toEqual([]);
 });
 
-test('8. a heart for every region: a palace over an oasis in the desert, a bridge over lava by a volcano, windmills round a meadow castle, cottages below a snow fortress; each with a Low form, the palace with a far form', async ({ page }) => {
+test('8. a heart for every region: a kasbah over an oasis in the desert, a bridge over lava by a volcano, stone windmills round a meadow castle, cottages below a snow fortress; each with a Low form and a far form', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#12');
   const r = await page.evaluate(async () => {
     const u = performance.getEntriesByType('resource').map((e) => e.name), imp = (p) => import(u.find((q) => q.includes(p)));
-    const Sh = await imp('/src/core/shape.js'), B = await imp('/src/world/buildings.js');
-    const verts = (o) => { let n = 0; o.traverse((c) => { if (c.geometry && c.visible !== false) n += c.geometry.attributes.position.count; }); return n; };
-    const pf = B.oasisPalace(0, false), pl = B.oasisPalace(0, true), lf = B.lavaBridge(0, false), ll = B.lavaBridge(0, true);
+    const Sh = await imp('/src/core/shape.js'), B = await imp('/src/world/buildings.js'), CA = await import(u.find((q) => q.includes('/src/world/landmarks.js')).replace('landmarks.js', 'castles.js'));
+    const run = (it) => { let q; while (!(q = it.next()).done); return q.value; };
+    const verts = (o) => { let n = 0; o.traverse((c) => { if (c.geometry) n += c.geometry.attributes.position.count; }); return n; };
+    const notFar = (m) => m.lods.filter((e) => e.form !== 'far').reduce((n, e) => n + verts(e.obj), 0);
+    const kf = run(CA.kasbahSteps(0, {})), kl = run(CA.kasbahSteps(0, { low: true })), lf = B.lavaBridge(0, false), ll = B.lavaBridge(0, true);
     const spots = [{ x: 50, z: 0, y: 0, turn: 0, mill: true }, { x: -50, z: 10, y: 0, turn: 1, mill: true }, { x: 0, z: 44, y: 0, turn: 2, arch: true }];
-    const cf = B.castleHeart(0, false, false, spots), cl = B.castleHeart(0, false, true, spots), ice = B.castleHeart(0, true, false, spots);
+    const ground = () => 0, cl = run(CA.castleSteps(0, { ground, low: true, spots }));
+    const ice = run(CA.castleSteps(0, { ground, ice: true, low: true, spots })), bare = run(CA.castleSteps(0, { ground, ice: true, low: true, spots: [] }));
+    const full = run(CA.castleSteps(2, { ground, spots }));
     return {
       palace: Sh.sitesNear(0, 0, 9000, 'palace').length, lava: Sh.sitesNear(0, 0, 9000, 'lavabridge').length,
-      pf: verts(pf.group), pl: verts(pl.group), lf: verts(lf.group), ll: verts(ll.group), pOutline: !!pf.outline, lOutline: !!lf.outline,
-      millsFull: cf.spin.length, millsLow: cl.spin.length, iceBlocks: ice.blocks.length - 25, pBlocks: pf.blocks.length,
+      kf: notFar(kf), kl: notFar(kl), lf: verts(lf.group), ll: verts(ll.group), kFar: kf.lods.some((e) => e.form === 'far'),
+      millsFull: full.spin.length, millsLow: cl.spin.length, iceBlocks: ice.blocks.length - bare.blocks.length, kBlocks: kf.blocks.length,
     };
   });
-  expect(r.palace, 'palaces over oases in the desert within 9 km').toBeGreaterThan(0);
+  expect(r.palace, 'kasbahs over oases in the desert within 9 km').toBeGreaterThan(0);
   expect(r.lava, 'and a bridge over lava by a volcano').toBeGreaterThan(0);
-  expect(r.pl, 'the palace\'s Low form is lighter').toBeLessThan(r.pf * 0.85);
+  expect(r.kl, 'the kasbah\'s Low form is lighter').toBeLessThan(r.kf * 0.85);
   expect(r.ll, 'the bridge\'s too').toBeLessThan(r.lf * 0.85);
-  expect(r.pOutline, 'the palace with a far form').toBe(true);
+  expect(r.kFar, 'the kasbah with a far form').toBe(true);
   expect(r.millsFull, 'two windmills round a meadow castle').toBe(2);
   expect(r.millsLow, 'one on Low').toBe(1);
-  expect(r.iceBlocks, 'three cottages below a snow fortress, each standing in the way').toBe(3);
-  expect(r.pBlocks, 'the palace, its towers, its pool and its tents stand in the way').toBeGreaterThan(6);
-  // travelling to a palace: it is made, and found as rare
+  expect(r.iceBlocks, 'two cottages below a snow fortress on Low, each standing in the way').toBe(2);
+  expect(r.kBlocks, 'the kasbah, its towers, its pool and its tents stand in the way').toBeGreaterThan(6);
+  // travelling to a kasbah: it is made, and found as rare
   const site = await page.evaluate(async () => { const u = performance.getEntriesByType('resource').map((e) => e.name), Sh = await import(u.find((q) => q.includes('/src/core/shape.js'))); const s = Sh.sitesNear(0, 0, 9000, 'palace')[0]; return { x: s.x, z: s.z }; });
   const got = await page.evaluate(([x, z]) => { const m = window.__meadow; m.travelTo(x + 30, z + 30); for (let i = 0; i < 90; i++) m.tick(1 / 30); return (m.store.found || []).find((f) => f.kind === 'palace'); }, [site.x, site.z]);
   expect(got && got.rarity, 'found, and rare').toBe('rare');
+  expect(errors).toEqual([]);
+});
+
+test('castles (docs/castles.md): whole and lived in, not ruined; within their reach, no stone in the air; not all alike; three forms by distance, Low without the stones; tower mills of stone or whitewashed', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#12');
+  const r = await page.evaluate(async () => {
+    const u = performance.getEntriesByType('resource').map((e) => e.name), base = u.find((q) => q.includes('/src/world/landmarks.js')), imp = (n) => import(base.replace('landmarks.js', n));
+    const [CA, PL, RU] = await Promise.all([imp('castles.js'), imp('ruinplan.js'), imp('ruins.js')]);
+    const run = (it) => { let q; while (!(q = it.next()).done); return q.value; };
+    const verts = (o) => { let n = 0; o.traverse((c) => { if (c.geometry) n += c.geometry.attributes.position.count; }); return n; };
+    const plans = [0, 1, 2, 3, 4, 5].map((v) => PL.planFor(v, false, 'castle', 20));
+    const looks = new Set(plans.map((p) => [p.castle.round, p.castle.coned, !!p.castle.hall, p.castle.keep.roof].join()));
+    const near = run(RU.buildingSteps(0, false, { type: 'castle', reach: 20, age: 0, check: true, far: false }));
+    const c = [0, 1].map((v) => run(CA.castleSteps(v, { ground: () => 0, spots: [] }))), lo = [0, 1].map((v) => run(CA.castleSteps(v, { ground: () => 0, low: true, spots: [] })));
+    const form = (m, f) => m.lods.filter((e) => e.form === f).reduce((n, e) => n + verts(e.obj), 0);
+    const mills = [0, 1, 2, 3, 4, 5, 6, 7].map((v) => run(CA.millSteps(v, {}))), ml = run(CA.millSteps(0, { low: true }));
+    return {
+      reach: plans.map((p) => p.reach), looks: looks.size, gate: plans.every((p) => p.castle.gate && p.castle.towers.length >= 4), age: near.age, floating: near.floating,
+      forms: c.map((m) => ['near', 'mid', 'notfar', 'far'].map((f) => form(m, f))), lowNear: lo.map((m) => form(m, 'near')), lowMid: lo.map((m) => form(m, 'mid')),
+      tall: c.map((m) => m.height), farHidden: c.every((m) => m.lods.filter((e) => e.form === 'far').every((e) => !e.obj.visible)),
+      sails: mills.every((m) => m.sails && m.sails.children.length > 0), white: mills.filter((m) => m.white).length, millNear: verts(mills.find((m) => !m.white).group), millLow: verts(ml.group),
+    };
+  });
+  for (const d of r.reach) expect(d, 'a castle laid within its reach').toBeLessThanOrEqual(20);
+  expect(r.looks, 'castles not all alike: round or square towers, coned or battlemented, a hall or none, the keep roofed or flat').toBeGreaterThan(2);
+  expect(r.gate, 'each with a gate and four towers').toBe(true);
+  expect(r.age, 'not a ruin: nothing decayed').toBe(0);
+  expect(r.floating.stones, 'no stone left in the air').toBe(0);
+  for (const [n, mid, parts, far] of r.forms) {
+    expect(n, 'near: stone by stone').toBeGreaterThan(mid * 2);
+    expect(mid, 'mid: slabs').toBeGreaterThan(far);
+    expect(parts, 'its roofs, doors, glass and flag').toBeGreaterThan(0);
+    expect(far, 'far: plain').toBeGreaterThan(0);
+  }
+  expect(r.lowNear, 'Low: no stones').toEqual([0, 0]);
+  for (const v of r.lowMid) expect(v, 'Low: the slabs').toBeGreaterThan(0);
+  for (const h of r.tall) expect(h, 'castles stand tall').toBeGreaterThan(15);
+  expect(r.farHidden, 'the far form hidden until far').toBe(true);
+  expect(r.sails, 'every mill with its sails').toBe(true);
+  expect(r.white, 'some mills whitewashed').toBeGreaterThan(0);
+  expect(r.white, 'most bare stone').toBeLessThan(6);
+  expect(r.millLow, 'the mill\'s Low form lighter').toBeLessThan(r.millNear * 0.5);
   expect(errors).toEqual([]);
 });
 

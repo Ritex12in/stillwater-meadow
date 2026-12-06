@@ -9,7 +9,10 @@ The old castle, ice castle, windmill and palace were plain boxes, cylinders and 
 built in world/castles.js. The castle and mill walls are laid stone by stone by the ruins' mason (world/ruins.js).
 The old `castle()`, `windmill()`, `oasisPalace()` and `castleHeart()` in world/buildings.js are no longer used.
 
-## What the pictures of real castles showed
+## What the research found
+
+The research was four web searches on 2026-12-06: conical roofs, harling, tower mills, and desert fortresses. The
+sources named below appeared in those search results. The pages were not read in full.
 
 - **Castles that are still lived in are roofed.**
   - Round towers carry cones: slate, or red tile in the south. Each cone overhangs its tower a little.
@@ -94,7 +97,8 @@ Measured 2026-12-06 in the viewer:
 
 - Building runs over frames. After warm-up, each step of a rendered castle, a mill or the kasbah takes under 10 ms,
   and so does each step on Low.
-- **Known: a bare-stone castle on High has steps of 15–30 ms.** The mason keeps all its stones in one array, which is
+- **Known: a bare-stone castle is over budget on High.** It has about 400k triangles near, against the plan's target
+  of 250k. About half the meadow castles and 70% of the ice castles are bare stone. Its steps take 15–30 ms. The mason keeps all its stones in one array, which is
   copied as it grows. Fixing this means making the mason store its stones in pieces. That is left for later.
 - **Not yet timed on the owner's Iris Xe.**
 

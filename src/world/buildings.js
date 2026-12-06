@@ -112,10 +112,16 @@ export function castle(variant = 0, ice = false) {
 
 // ───────────── the hearts of the regions (docs/beauty-and-discovery.md step 8) ─────────────
 // Each heart is made for its own site (world/landmarks.js, as the ruins are): a landmark and the things round it,
-// each set on the ground where it stands (\`ground(lx, lz)\`: the ground's height there, less the site's, in the site's
-// own turned frame). \`low\`: the Low graphics' lighter form. \`far\`: a plain silhouette shown from far off.
-/** A far form: a few plain shapes in one colour (world/landmarks.js shows it beyond the near reach). */
-function farOf(add) { if (!M.far) M.far = std('#8e877b', { flatShading: true }); const k = new Kit(); add((geo) => k.add(M.far, geo, false)); return k.build(); }
+// each set on the ground where it stands (`ground(lx, lz)`: the ground's height there, less the site's, in the site's
+// own turned frame). `low`: the Low graphics' lighter form. The palace has a far form: a few plain shapes in their own colours.
+/** A far form: a few plain shapes, each in its colour, as one mesh (world/landmarks.js shows it beyond the near reach). */
+function farOf(add) {
+  if (!M.far) M.far = std('#ffffff', { flatShading: true, vertexColors: true });
+  const geos = [], C = new THREE.Color();
+  add((geo, color = '#8e877b') => { const g = geo.index ? geo.toNonIndexed() : geo; Object.keys(g.attributes).forEach((a) => { if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); }); C.set(color); const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([C.r, C.g, C.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); geos.push(g); });
+  const m = new THREE.Mesh(BufferGeometryUtils.mergeBufferGeometries(geos), M.far); m.castShadow = false; m.receiveShadow = true;
+  return m; // (one mesh, each part in its own colour: landmarks.js disposes of its geometry)
+}
 /** A palm for the hearts (makers.js palm's shape), in plain colours. */
 function palmInto(k, v, x, y, z, s = 1) {
   if (!M.palmT) { M.palmT = weatherize(std('#8a6a4a', { flatShading: true }), 'std'); M.palmC = weatherize(new THREE.MeshLambertMaterial({ color: '#5f8f3a', side: THREE.DoubleSide }), 'lam'); }
@@ -165,7 +171,7 @@ export function oasisPalace(variant = 0, low = false, ground = () => 0) {
   const tents = low ? [[PR + 6, PZc + 2]] : [[PR + 6, PZc + 2], [-(PR + 6.5), PZc - 1], [-(PR + 4), PZc + PR + 2]];
   tents.forEach(([x, z], i) => { const y = ground(x, z); k.add(i % 2 ? M.tentB : M.tent, new THREE.ConeGeometry(2.4, 2.6, 4).rotateY(Math.PI / 4 + i).translate(x, y + 1.3, z)); k.add(m.darkWood, box(0.08, 3.1, 0.08, x, y, z)); });
   const g = k.build();
-  const outline = farOf((add) => { add(box(W + 6, 1.1, D + 6, 0, 0, PZ)); add(box(W, H, D, 0, 1.1, PZ)); add(new THREE.SphereGeometry(DR, 8, 5, 0, TAU, 0, Math.PI / 2).scale(1, 1.25, 1).translate(0, top + drumH, PZ)); add(cyl(DR, DR, drumH, 8, 0, top, PZ)); for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(cyl(1, 1, H + 8, 6, sx * (W / 2 + 1.2), 1.1, PZ + sz * (D / 2 + 1.2))); });
+  const outline = farOf((add) => { add(box(W + 6, 1.1, D + 6, 0, 0, PZ), '#d9b47c'); add(box(W, H, D, 0, 1.1, PZ), '#efe6d4'); add(new THREE.SphereGeometry(DR, 8, 5, 0, TAU, 0, Math.PI / 2).scale(1, 1.25, 1).translate(0, top + drumH, PZ), '#d9ae5a'); add(cyl(DR, DR, drumH, 8, 0, top, PZ), '#efe6d4'); for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const x = sx * (W / 2 + 1.2), z = PZ + sz * (D / 2 + 1.2), th = H + 8; add(cyl(1, 0.85, th, 6, x, 1.1, z), '#efe6d4'); add(cone(1.05, 1.6, 6, x, 1.1 + th, z), '#d9ae5a'); } add(new THREE.CircleGeometry(PR, 12).rotateX(-Math.PI / 2).translate(0, ground(0, PZc) + 0.1, PZc), '#2f9fae'); });
   const blocks = [[0, PZ, Math.min(W, D) / 2 + 1], [-W / 3, PZ, D / 2 + 0.5], [W / 3, PZ, D / 2 + 0.5], [0, PZc, PR - 0.5]];
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) blocks.push([sx * (W / 2 + 1.2), PZ + sz * (D / 2 + 1.2), 1.3]);
   tents.forEach(([x, z]) => blocks.push([x, z, 1.8]));
@@ -215,11 +221,10 @@ export function lavaBridge(variant = 0, low = false, ground = () => 0) {
   const trees = low ? 3 : 6;
   for (let i = 0; i < trees; i++) { const a = R() * TAU, rr = 9 + R() * 9, x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (Math.abs(z) < CW / 2 + 2) continue; burntTreeInto(k, R, x, ground(x, z), z, low); }
   const g = k.build();
-  const outline = farOf((add) => { add(new THREE.PlaneGeometry(L, CW).rotateX(-Math.PI / 2).translate(0, 0.08, 0)); add(box(BW, rise + 1, span, 0, 0, 0)); for (const [x, z] of arches) add(box(5, 5, 1.1, x, ground(x, z) - 0.3, z)); });
   const blocks = [];
   for (let x = -L / 2 + 2; x <= L / 2 - 2; x += 4) blocks.push([x, 0, CW / 2 + 0.6]);
   for (const [x, z] of arches) blocks.push([x - 2.2, z, 1], [x + 2.2, z, 1]);
-  return { group: g, outline, radius: 22, height: 9, blocks, steam: { r: 14 } };
+  return { group: g, radius: 22, height: 9, blocks, steam: { r: 14 } }; // (no far form: it is low and small, drawn whole as the castles are)
 }
 /** A snowy cottage: stone walls, a steep roof under snow, a chimney, warm lit windows (round the snow fortress). */
 function cottageInto(k, R, x, y, z, turn, low) {
@@ -236,7 +241,7 @@ function cottageInto(k, R, x, y, z, turn, low) {
 /**
  * The meadow's and the snow's hearts: the castle (or the ice castle) with what stands round it: two windmills and a
  * ruined arch on the slopes about a meadow castle; three snowy cottages with lit windows below a snow fortress.
- * \`spots\`: the places round it the site chose (world/landmarks.js, on gentle ground), in its own turned frame with
+ * `spots`: the places round it the site chose (world/landmarks.js, on gentle ground), in its own turned frame with
  * their ground's height. Low: one windmill, two cottages.
  */
 export function castleHeart(variant = 0, ice = false, low = false, spots = []) {
@@ -367,7 +372,7 @@ export function cairn(variant = 0) {
   k.add(m.wood, box(1.8, 0.1, 0.45, 0, 0.45, 2.4)); for (const sx of [-0.75, 0.75]) k.add(m.darkWood, box(0.1, 0.45, 0.4, sx, 0, 2.4));
   return { group: k.build(), radius: 3.2, height: y + 0.5, seats: [{ x: 0, z: 2.4, rot: 0, top: 0.5 }] };
 }
-/** A timber beam from one point to another, \`t\` thick. */
+/** A timber beam from one point to another, `t` thick. */
 const UP = new THREE.Vector3(0, 1, 0), BV = new THREE.Vector3(), BQ = new THREE.Quaternion(), BM = new THREE.Matrix4();
 function beam(x0, y0, z0, x1, y1, z1, t) {
   BV.set(x1 - x0, y1 - y0, z1 - z0); const len = BV.length(); BV.multiplyScalar(1 / len);
@@ -377,7 +382,7 @@ function beam(x0, y0, z0, x1, y1, z1, t) {
  * A lookout tower on an overlook (docs/beauty-and-discovery.md step 6 and step B, from the owner's "snowy lookout"
  * picture): four timber legs leaning in, braced crosswise, a railed platform at 6.5 to 8.5 m with a peaked roof on
  * corner posts, a lantern hung under it (lit at dusk with the windows), a ladder up the back, a flag, and a bench at its
- * foot. \`low\` (the Low graphics): one tier of braces, no slats in the railing, fewer rungs, no flag. \`snowy\`: snow on the
+ * foot. `low` (the Low graphics): one tier of braces, no slats in the railing, fewer rungs, no flag. `snowy`: snow on the
  * roof. Variants differ in height and roof (red tiles, slate, thatch).
  */
 export function lookoutTower(variant = 0, low = false, snowy = false) {

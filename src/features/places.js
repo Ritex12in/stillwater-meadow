@@ -30,7 +30,7 @@ function placesNear(x, z) {
   const out = [];
   for (const L of lakesNear(x, z, 300)) out.push({ id: 'lake:' + L.id, kind: 'lake', name: L.name, x: L.x, z: L.z, reach: L.rmax * 1.6 });
   for (const s of shrineSitesNear(x, z, 120)) out.push({ id: 'shrine:' + s.id, kind: 'shrine', name: s.name, x: s.x, z: s.z, reach: 35 });
-  for (const s of sitesNear(x, z, 200)) if (s.kind !== 'waystone') out.push({ id: 'site:' + s.id, kind: s.kind, name: placeName(s), x: s.x, z: s.z, reach: s.kind === 'castle' ? 60 : 30 });
+  for (const s of sitesNear(x, z, 200)) if (s.kind !== 'waystone') out.push({ id: 'site:' + s.id, kind: s.kind, name: placeName(s), x: s.x, z: s.z, reach: s.kind === 'castle' || s.kind === 'palace' || s.kind === 'lavabridge' ? 60 : 30 }); // (the big hearts found from their edges)
   for (const r of rarePlacesNear(x, z, RARE_R + 200)) out.push({ id: 'rare:' + Math.round(r.x) + ',' + Math.round(r.z), kind: r.kind, name: r.name, x: r.x, z: r.z, reach: RARE_R - 120 });
   if (store.camp) out.push({ id: 'camp', kind: 'camp', name: 'Your camp', x: store.camp.x, z: store.camp.z, reach: 25 });
   return out;

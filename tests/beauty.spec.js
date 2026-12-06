@@ -301,7 +301,7 @@ test('5. arriving and finding: the country\'s name as you come into it, the rare
   expect(errors).toEqual([]);
 });
 
-test('8. a heart for every region: a palace over an oasis in the desert, a bridge over lava by a volcano, windmills round a meadow castle, cottages below a snow fortress; each with a Low form, the new ones with a far form', async ({ page }) => {
+test('8. a heart for every region: a palace over an oasis in the desert, a bridge over lava by a volcano, windmills round a meadow castle, cottages below a snow fortress; each with a Low form, the palace with a far form', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#12');
   const r = await page.evaluate(async () => {
     const u = performance.getEntriesByType('resource').map((e) => e.name), imp = (p) => import(u.find((q) => q.includes(p)));
@@ -320,7 +320,7 @@ test('8. a heart for every region: a palace over an oasis in the desert, a bridg
   expect(r.lava, 'and a bridge over lava by a volcano').toBeGreaterThan(0);
   expect(r.pl, 'the palace\'s Low form is lighter').toBeLessThan(r.pf * 0.85);
   expect(r.ll, 'the bridge\'s too').toBeLessThan(r.lf * 0.85);
-  expect(r.pOutline && r.lOutline, 'each with a far form').toBe(true);
+  expect(r.pOutline, 'the palace with a far form').toBe(true);
   expect(r.millsFull, 'two windmills round a meadow castle').toBe(2);
   expect(r.millsLow, 'one on Low').toBe(1);
   expect(r.iceBlocks, 'three cottages below a snow fortress, each standing in the way').toBe(3);

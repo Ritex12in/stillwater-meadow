@@ -1036,6 +1036,10 @@ const SITE_KINDS = {
   // less the ground's relief
   tower: { cell: 1200, flat: 4, out: 8, relief: 14, salt: 0x70E3, tries: 22, chance: 0.7, rule: (x, z, h) => h > 12 && h < 170 && rangeAt(x, z) < 0.55 && hilltop(x, z, h) > 4,
     score: (x, z, h, relief) => relief - 0.4 * Math.min(20, hilltop(x, z, h)) },
+  // the hearts of the desert and the volcanic country (docs/beauty-and-discovery.md step 8): a domed palace over an oasis
+  // on level sand deep in the desert; a stone bridge over a river of fire in the ember country round a volcano
+  palace: { cell: 2400, flat: 24, out: 40, relief: 8, salt: 0x9A1ACE, tries: 16, chance: 0.85, rule: (x, z, h) => h > 3 && h < 90 && biomesAt(x, z, h).desert > 0.65 && groveAt(x, z) < 0.15 },
+  lavabridge: { cell: 1100, flat: 18, out: 30, relief: 22, salt: 0x1A7AB, tries: 30, chance: 0.6, rule: (x, z, h) => h > 3 && h < 420 && wonderAt(x, z).b > 0.25 && volcanoNear(x, z, 520) }, // (in the ember country round a volcano, below its cone)
   // an ice castle on a snowy height
   icecastle: { cell: 1700, flat: 20, out: 34, relief: 20, salt: 0x1CE, tries: 24, chance: 0.8, rule: (x, z, h) => h > 6 && h < 170 && snowOf(coldAt(x, z, h)) > 0.55 && hilltop(x, z, h) > 2 },
   // a crystal grotto: a basin sunk into the ground and ringed with great glowing crystals (in a wonder)
@@ -1503,7 +1507,7 @@ export const nearReserved = (x, z, r) => chairSpots.some((c) => Math.hypot(x - c
 // (cut and fill as deep as a mountain path's: the owner, 2026-12-04, "shape the environment also, not only trail ... find how paths look on mountains": a path climbs a mountain in a shelf cut into its side, built up on the downhill edge)
 const TRAIL_CELL = 800, TRAIL_W = 2.2, PATH_MAX = 2600, PATH_GRADE = 0.16, PATH_CUT = 16, PATH_FILL = 10, NODE_TILE = 1000;
 const GRID = 4, GN = TRAIL_CELL / GRID + 1, GR = 24, GRID_KEEP = 64, ROUTE = 20, ROUTE_M = ROUTE;
-const TRAIL_KINDS = new Set(['heart', 'beachhut', 'pagoda', 'castle', 'ruin', 'hut', 'windmill', 'circle', 'cairn', 'spring', 'icecastle', 'grotto', 'waystone', 'tower']);
+const TRAIL_KINDS = new Set(['heart', 'beachhut', 'pagoda', 'castle', 'ruin', 'hut', 'windmill', 'circle', 'cairn', 'spring', 'icecastle', 'grotto', 'waystone', 'tower', 'palace', 'lavabridge']);
 function placesAbout(x, z, r) {
   const out = [];
   if (Math.hypot(HOME.x - x, HOME.z - z) < r) { const d = Math.max(1, Math.hypot(SPAWN.x - HOME.x, SPAWN.z - HOME.z)); out.push({ id: 'home', name: HOME.name, x: SPAWN.x + (SPAWN.x - HOME.x) / d * 6, z: SPAWN.z + (SPAWN.z - HOME.z) / d * 6 }); }
@@ -1516,7 +1520,7 @@ function placesAbout(x, z, r) {
  * between trail": every trail ran to the middle of the place it joins, so a waystone, a hut, a ruin stood in the path).
  * Outside what stands there: a waystone in a small round clearing, a building with a path round its yard.
  */
-const RING_MORE = { grotto: 6, circle: 4.5, cairn: 0.5, tower: 1.5 }; // (outside a grotto's ring of crystals, a circle's stones; a summit's cairn's on its own levelled top, not down the steep below it)
+const RING_MORE = { grotto: 6, circle: 4.5, cairn: 0.5, tower: 1.5, palace: 12, lavabridge: 6 }; // (outside a grotto's ring of crystals, a circle's stones; a summit's cairn's on its own levelled top, not down the steep below it)
 const ringOf = (s) => (s.kind === 'waystone' ? 3.2 : (SITE_KINDS[s.kind] ? SITE_KINDS[s.kind].flat || 3 : 3) + (RING_MORE[s.kind] || 1.5));
 /** Where a trail to a place ends: on its ring, on the side the other end lies; at a heart, at its front door (the view) or its back one, whichever the other end is on the side of. */
 function doorOf(p, q) {

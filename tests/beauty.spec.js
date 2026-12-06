@@ -300,3 +300,34 @@ test('5. arriving and finding: the country\'s name as you come into it, the rare
   expect(pages.finds, 'the find listed').toBe(1);
   expect(errors).toEqual([]);
 });
+
+test('8. a heart for every region: a palace over an oasis in the desert, a bridge over lava by a volcano, windmills round a meadow castle, cottages below a snow fortress; each with a Low form, the new ones with a far form', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#12');
+  const r = await page.evaluate(async () => {
+    const u = performance.getEntriesByType('resource').map((e) => e.name), imp = (p) => import(u.find((q) => q.includes(p)));
+    const Sh = await imp('/src/core/shape.js'), B = await imp('/src/world/buildings.js');
+    const verts = (o) => { let n = 0; o.traverse((c) => { if (c.geometry && c.visible !== false) n += c.geometry.attributes.position.count; }); return n; };
+    const pf = B.oasisPalace(0, false), pl = B.oasisPalace(0, true), lf = B.lavaBridge(0, false), ll = B.lavaBridge(0, true);
+    const spots = [{ x: 50, z: 0, y: 0, turn: 0, mill: true }, { x: -50, z: 10, y: 0, turn: 1, mill: true }, { x: 0, z: 44, y: 0, turn: 2, arch: true }];
+    const cf = B.castleHeart(0, false, false, spots), cl = B.castleHeart(0, false, true, spots), ice = B.castleHeart(0, true, false, spots);
+    return {
+      palace: Sh.sitesNear(0, 0, 9000, 'palace').length, lava: Sh.sitesNear(0, 0, 9000, 'lavabridge').length,
+      pf: verts(pf.group), pl: verts(pl.group), lf: verts(lf.group), ll: verts(ll.group), pOutline: !!pf.outline, lOutline: !!lf.outline,
+      millsFull: cf.spin.length, millsLow: cl.spin.length, iceBlocks: ice.blocks.length - 25, pBlocks: pf.blocks.length,
+    };
+  });
+  expect(r.palace, 'palaces over oases in the desert within 9 km').toBeGreaterThan(0);
+  expect(r.lava, 'and a bridge over lava by a volcano').toBeGreaterThan(0);
+  expect(r.pl, 'the palace\'s Low form is lighter').toBeLessThan(r.pf * 0.85);
+  expect(r.ll, 'the bridge\'s too').toBeLessThan(r.lf * 0.85);
+  expect(r.pOutline && r.lOutline, 'each with a far form').toBe(true);
+  expect(r.millsFull, 'two windmills round a meadow castle').toBe(2);
+  expect(r.millsLow, 'one on Low').toBe(1);
+  expect(r.iceBlocks, 'three cottages below a snow fortress, each standing in the way').toBe(3);
+  expect(r.pBlocks, 'the palace, its towers, its pool and its tents stand in the way').toBeGreaterThan(6);
+  // travelling to a palace: it is made, and found as rare
+  const site = await page.evaluate(async () => { const u = performance.getEntriesByType('resource').map((e) => e.name), Sh = await import(u.find((q) => q.includes('/src/core/shape.js'))); const s = Sh.sitesNear(0, 0, 9000, 'palace')[0]; return { x: s.x, z: s.z }; });
+  const got = await page.evaluate(([x, z]) => { const m = window.__meadow; m.travelTo(x + 30, z + 30); for (let i = 0; i < 90; i++) m.tick(1 / 30); return (m.store.found || []).find((f) => f.kind === 'palace'); }, [site.x, site.z]);
+  expect(got && got.rarity, 'found, and rare').toBe('rare');
+  expect(errors).toEqual([]);
+});

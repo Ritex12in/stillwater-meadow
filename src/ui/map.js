@@ -137,6 +137,7 @@ const GLYPH = {
   hut: { d: 'M2 8l6-5 6 5h-2v6H4V8z' }, beachhut: { d: 'M2 8l6-5 6 5h-2v6H4V8z' },
   windmill: { d: 'M8 8L3 3M8 8l5-5M8 8l-5 5M8 8l5 5', line: true },
   circle: { d: 'M8 3a5 5 0 1 0 0.010 0z', line: true },
+  palace: { d: 'M3 14V9h10v5zM5 9a3 3 0 0 1 6 0M8 3v3', line: true }, lavabridge: { d: 'M2 12q6-7 12 0M2 12h12', line: true },
   cairn: { d: 'M8 3l5 11H3z' }, tower: { d: 'M4 6l4-4 4 4M5 6v3h6V6M6 9l-1 5M10 9l1 5', line: true }, volcano: { d: 'M2 14l4-9h4l4 9z' },
   spring: { d: 'M8 2c3 4 4.500 6 4.500 8a4.500 4.500 0 0 1-9 0c0-2 1.500-4 4.500-8z' },
   grotto: { d: 'M8 2l5 6-5 6-5-6z' },

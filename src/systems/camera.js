@@ -12,6 +12,17 @@ import { boat } from '../characters/boat.js';
 export const camTarget = new THREE.Vector3();
 const want = new THREE.Vector3();
 let init = false, dist = camState.dist;
+/**
+ * The camera frames the world (docs/beauty-and-discovery.md step D, after the owner's pictures, where the land fills the
+ * frame and the child is small in it): it looks over the head rather than at it, so the child sits low in the picture,
+ * by AIM_UP of the distance. And when you have stood still a while and left the camera alone, it rests: it draws back,
+ * lowers toward the horizon and drifts slowly round, a composed view, until you move or touch it.
+ */
+const AIM_UP = 0.11, REST_AFTER = 25, REST_BACK = 0.35, REST_PITCH = 0.22, REST_TURN = 0.018;
+let rest = 0, still = 0, restYaw = 0, lastKey = '';
+const lastFocus = new THREE.Vector3(), aim = new THREE.Vector3();
+/** For tests: how far the camera has come to rest (0..1), and how far it stands. */
+export const camView = () => ({ rest, still, dist });
 
 // Rough solid shapes the camera should stay out of: tree crowns as vertical capsules.
 function blocked(x, y, z, near) {
@@ -32,13 +43,21 @@ export function updateCamera(dt, focus) {
   for (const h of hooks.camera) if (h(dt, camTarget)) { handled = true; break; }
   if (handled) return;
   camTarget.set(focus.x, focus.y + 1.3, focus.z);
-  const cp = Math.cos(camState.pitch), sx = Math.sin(camState.yaw) * cp, sy = Math.sin(camState.pitch), sz = Math.cos(camState.yaw) * cp;
+  // resting: still, and the camera left alone, for a while
+  const key = camState.yaw.toFixed(4) + ',' + camState.pitch.toFixed(4) + ',' + camState.dist.toFixed(3);
+  if (lastFocus.distanceToSquared(focus) > 0.0004 || key !== lastKey) { still = 0; if (restYaw) { camState.yaw += restYaw; restYaw = 0; } } else still += dt;
+  lastFocus.copy(focus);
+  rest = damp(rest, still > REST_AFTER ? 1 : 0, still > REST_AFTER ? 0.35 : 6, dt);
+  if (rest > 0.001) restYaw += REST_TURN * rest * dt;
+  const yaw = camState.yaw + restYaw, pitch = camState.pitch + (REST_PITCH - camState.pitch) * 0.6 * rest, wantDist = camState.dist * (1 + REST_BACK * rest);
+  lastKey = camState.yaw.toFixed(4) + ',' + camState.pitch.toFixed(4) + ',' + camState.dist.toFixed(3);
+  const cp = Math.cos(pitch), sx = Math.sin(yaw) * cp, sy = Math.sin(pitch), sz = Math.cos(yaw) * cp;
   // walk out from the target toward the wanted distance and stop just before anything solid
-  const near = treeSpots.filter((t) => Math.abs(t.x - focus.x) < camState.dist + 3 && Math.abs(t.z - focus.z) < camState.dist + 3);
-  let free = camState.dist;
+  const near = treeSpots.filter((t) => Math.abs(t.x - focus.x) < wantDist + 3 && Math.abs(t.z - focus.z) < wantDist + 3);
+  let free = wantDist;
   const steps = 14;
   for (let i = 1; i <= steps; i++) {
-    const d = (camState.dist * i) / steps;
+    const d = (wantDist * i) / steps;
     if (blocked(camTarget.x + sx * d, camTarget.y + sy * d, camTarget.z + sz * d, near)) { free = Math.max(1.2, d - 0.5); break; }
   }
   // snap in quickly when something is in the way, ease back out slowly
@@ -48,5 +67,6 @@ export function updateCamera(dt, focus) {
   if (want.y < floor) want.y = floor;
   if (!init) { camera.position.copy(want); init = true; dist = free; }
   else camera.position.lerp(want, 1 - Math.exp(-dt * 9));
-  camera.lookAt(camTarget);
+  // (looking over the head, by a share of the distance: the child low in the frame, the land above it)
+  camera.lookAt(aim.set(camTarget.x, camTarget.y + dist * AIM_UP, camTarget.z));
 }

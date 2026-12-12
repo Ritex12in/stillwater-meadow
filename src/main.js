@@ -1,12 +1,12 @@
 // Stillwater Meadow: boot, build the world in a fixed order, and run the frame loop.
 import './style.css';
-import { updateAtmosphere, setCoolHaze } from './core/atmosphere.js'; // patches the fog shader; keep first
+import { updateAtmosphere, setCoolHaze, setHeightHaze, heightHazeView } from './core/atmosphere.js'; // patches the fog shader; keep first
 import * as THREE from 'three';
 import { clamp, smooth, rng } from './core/math.js';
 import { reduceMotion, debug, query } from './core/env.js';
 import { scene, camera, canvas, createRenderer } from './core/render.js';
-import { timeU, updateDetail, neonU } from './core/materials.js';
-import { lakeT, lakePoint, walkable, dockAt, dockDir, onDock, FIRE_SPOT, SPAWN, WORLD, height, rawHeight, heightAt, shrineSitesNear, coldAt, moistAt, snowCold, dryOf, lushOf, snowOf, groveAt, lakesNear, groundAt, kitOf, KIT, BENCH_SPOT, HOME, landNear, riverNear, harbourById, slopeAt, continentAt, latitudeAt, beltOf, seaAt } from './core/shape.js';
+import { timeU, updateDetail, neonU, gustU } from './core/materials.js';
+import { rareAt, rarePlacesNear, rainShadow, lakeT, lakePoint, walkable, dockAt, dockDir, onDock, FIRE_SPOT, SPAWN, WORLD, height, rawHeight, heightAt, shrineSitesNear, coldAt, moistAt, snowCold, dryOf, lushOf, snowOf, groveAt, lakesNear, groundAt, kitOf, KIT, BENCH_SPOT, HOME, landNear, riverNear, harbourById, slopeAt, continentAt, latitudeAt, beltOf, seaAt } from './core/shape.js';
 import { hooks, seasonState, seats, world, obstacles } from './core/state.js';
 import { clock } from './core/clock.js';
 import { buildSky, sky, skyU, setSkyClouds } from './world/sky.js';
@@ -18,6 +18,7 @@ import { buildWater, updateWater, waterLakes, waterU, seaShown, seaDrawnAt } fro
 import { updateRivers, riversShown, resizeRivers, riversView } from './world/rivers.js';
 import { updateCrossings, crossingsShown } from './world/crossings.js';
 import { updateTrailside, lightTrailside, trailsideShown, lanternSpots } from './world/trailside.js';
+import { updatePathside, lightPathside, setPathsideLow, pathsideView } from './world/pathside.js';
 import { updateTrailStones, trailStonesShown } from './world/trailstones.js';
 import { buildTrees, buildRocks, buildGrass, buildFlowers, buildReedsAndPads, buildUndergrowth, treeSpots, TREE_REACH, MODEL_FAR } from './world/vegetation.js';
 import { loadKit, kit } from './core/assets.js';
@@ -28,7 +29,11 @@ import { buildWildflowers } from './world/wildflowers.js';
 import { buildFarForest } from './world/farforest.js';
 import { chooseShrineSite, buildShrine, shrineNear } from './world/shrine.js';
 import { buildClouds, showPuffs, buildFireflies, buildPollen, buildBirds, birds, birdMat, updateAmbientLife, tintClouds, ffMat, fireflies, pollen, pollenMat } from './world/ambient.js';
-import { buildButterflies, updateButterflies, setButterflyCount, butterflyView } from './world/butterflies.js';
+import { buildButterflies, updateButterflies, setButterflyCount, setButterflyCountry, butterflyView } from './world/butterflies.js';
+import { buildCritters, updateCritters, setCritterTier, critterView } from './world/critters.js';
+import { buildMist, updateMist, setMistOn, mistView } from './world/mist.js';
+import { buildFootprints, updateFootprints, setFootprintsLow, footprintsView } from './world/footprints.js';
+import { fencePostsNear } from './world/pathside.js';
 import { buildHerd, setHerdSize, herdView, herdAt } from './features/herd.js';
 import { buildEffects, updateEffects, rippleView } from './world/effects.js';
 import { player, hero, buildPlayer, updatePlayer } from './characters/player.js';
@@ -40,13 +45,15 @@ import { activity } from './systems/activity.js';
 import { evaluateActions, bindKey } from './systems/actions.js';
 import { audio, updateBeds } from './systems/audio.js';
 import { camState, initPointer } from './systems/input.js';
-import { updateCamera, camTarget } from './systems/camera.js';
+import { updateCamera, camView, camTarget } from './systems/camera.js';
 import { cur, sunDir, moonDir, lightDir, solar, timeCtl, advanceTime, periodName, formatHour, goLive, setManual, wrap24 } from './systems/time.js';
 import { wx, WX_LABEL, buildWeather, updateWeather, updatePrecip, weatherModify, cycleWeather, onRainStopped, restoreWeather, resizeWeather } from './systems/weather.js';
 import { quality, initQuality, tickQuality, onQualityChange, loadingStarted, loadingFinished } from './systems/quality.js';
 import { grassU, updateGrassMap, resetGrassMap, plantU, setMeadowReach, setGrassTier, grassView } from './world/grassfield.js';
 import { farForest } from './world/farforest.js';
-import { updateWilds, settleWilds, wildStats, growSquare, growRocks, growLogs, growSmall, growPicks, picksNear, growBiome } from './world/wilds.js';
+import { updateWilds, settleWilds, wildStats, growSquare, growRocks, growLogs, growSmall, growMiddle, growPicks, picksNear, growBiome } from './world/wilds.js';
+import { buildMiddleLayer, setMiddleLayerLow, middleLayerView } from './world/undergrowth.js';
+import { mossU } from './world/kitplants.js';
 import { buildBiomeThings } from './world/biomethings.js';
 import { biomesAt, biomeAt } from './core/biome.js';
 import { initPost, resizePost, renderFrame, post } from './systems/post.js';
@@ -58,6 +65,8 @@ import { initConsole, runCommand, problems, typed } from './ui/console.js';
 import { initCommands } from './features/commands.js';
 import { initBackpack, backpackView } from './ui/backpack.js';
 import { initFoundPlaces, foundView } from './features/places.js';
+import { updateTarns, setTarnsLow, tarnsView, tarnsNear, tarnDepth } from './world/tarns.js';
+import { initDiscovery, discoveryView, heardOf, findsNear, showCard } from './features/discovery.js';
 import { initMap, mapView } from './ui/map.js';
 import { initWaypoints, waypointsView, travelToPoint, track } from './features/waypoints.js';
 import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, skipJourney, journeyMoment } from './features/journey.js';
@@ -91,7 +100,7 @@ import { initDanceMusic } from './features/dancemusic.js';
 import { initFoley } from './features/foley.js';
 import { ferry, boatSeat, BOARD_POINT, boat } from './characters/boat.js';
 import { updateLakeLife, updateLifeLake, lifeLake, lifeStats, lifeOf } from './world/lakelife.js';
-import { seasonNow, holdPhase, settleSeason } from './features/seasons.js';
+import { seasonNow, holdPhase, settleSeason, moodsAtSpot } from './features/seasons.js';
 
 let renderer;
 try {
@@ -125,6 +134,7 @@ buildFlowers();
 buildBiomeThings();
 buildReedsAndPads();
 if (kit) buildUndergrowth();
+buildMiddleLayer(); // (the middle layer of plants, made in code: heather, berries, dry shrubs, straw in the snow, reeds)
 if (kit) buildWildflowers();
 if (kit) buildFarForest(renderer);
 loadingStep(0.8, 'Setting out the jetty…'); await paint();
@@ -136,6 +146,8 @@ waterU.lampW.value = Array.from({ length: 12 }, (_, i) => lampSpots[i] || new TH
 buildClouds();
 buildFireflies();
 buildButterflies();
+buildCritters(fencePostsNear); // (rabbits, songbirds on the fence posts, lizards: step E)
+buildMist(); buildFootprints(); // (mist in the hollows, prints in the snow: step 1)
 let butterfliesOut = false;
 buildPollen();
 buildBirds();
@@ -175,7 +187,7 @@ function travelTo(x, z, faceX, faceZ) {
   updateLifeLake(0, x, z, true);
   shrineNear(x, z, true); // (and the shrine, if a site of its own is nearer here)
   settleSeason(x, z); // (and the season is the one here)
-  settleGround(x, z); settleWilds(x, z); updateWater(x, z, true); updateRivers(x, z, true); updateCrossings(x, z, true); updateTrailside(x, z, true); updateTrailStones(x, z, true); updateLakeLife(x, z);
+  settleGround(x, z); settleWilds(x, z); updateWater(x, z, true); updateRivers(x, z, true); updateCrossings(x, z, true); updateTrailside(x, z, true); updatePathside(x, z, true); updateTrailStones(x, z, true); updateLakeLife(x, z);
   bringCompanions(x, z);
   flush();
 }
@@ -220,10 +232,13 @@ initQuality(renderer, resize, store.settings.quality || 'auto', store.settings.g
 const SOFTWARE = quality.software; // (drawn by the processor: systems/quality.js)
 onQualityChange((o) => {
   grassU.density.value = o.grass;
+  setMiddleLayerLow(o.grass < 0.65); setPathsideLow(o.grass < 0.65); setTarnsLow(o.grass < 0.65); hazeOn = o.grass >= 0.65; // (the height haze from Medium up) // (and the fences and lantern posts: boxes on Low) // (the middle layer: cheaper shapes and half as many on Low)
   setGrassTier(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0); // (the grass's blades: fewer on lower settings, and drawn by the processor)
   setMeadowReach(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings; none drawn by the processor, below)
   plantU.flowers.value = o.flowers ? 1 : 0;
-  { const tier = o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0; setButterflyCount([8, 14, 20, 24][tier]); setHerdSize([2, 3, 4, 4][tier]); } // (the meadow's life: butterflies, and a herd of deer, fewer on lower settings)
+  { const tier = o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0; setButterflyCount([8, 14, 20, 24][tier]); setHerdSize([2, 3, 4, 4][tier]); setCritterTier(tier); }
+  { const full = !(SOFTWARE && quality.setting === 'auto') && o.grass >= 1; post.grade = full; post.ao = !!o.ao; post.dayGlow = o.ao ? 0.28 : 0; setMistOn(full); gustU.value = o.grass >= 0.65 ? 1 : 0; // (one wind: rolling gusts from Medium up, a plain sway on Low)
+    setFootprintsLow(o.grass < 0.65); post.moteShare = [0.4, 0.65, 1, 1][o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0]; } // (the grade and the mist banks are the full form, High and up; fewer motes on Low) // (the meadow's life: butterflies, and a herd of deer, fewer on lower settings)
   setCherryPetals(o.grass >= 1 ? (o.view >= 2 ? 40 : 28) : o.grass >= 0.65 ? 18 : 10); // (petals falling from the wild cherries, a tree's at once)
   farForest.forEach((m) => { m.visible = o.forest; });
   TREE_REACH.value = o.forest && farForest.length ? MODEL_FAR : Infinity; // (no cards to take over: keep the tree models at any distance)
@@ -234,7 +249,7 @@ onQualityChange((o) => {
 window.addEventListener('resize', resize);
 
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initJourney: () => initJourney(bringCompanions), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
+const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initDiscovery, initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initJourney: () => initJourney(bringCompanions), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();
@@ -267,11 +282,76 @@ const sunScreen = new THREE.Vector3();
 // it bright, almost none of it green). Eased in as you walk into one; less at night, and under snow.
 let groveAir = 0;
 const airC = new THREE.Color(), coolC = new THREE.Color(), lumOf = (c) => 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
+// each country's mood (docs/beauty-and-discovery.md, step 1; the owner kept all of them, 2026-12-06): sky top and horizon (the
+// haze takes the horizon's colour), the sun's colour and glow, the fill light from the sky and the ground, how near the haze
+// closes in, the sun's strength, and how far toward them (k)
+const MOODS = {
+  meadow: { k: 0.8, top: '#3f84de', horizon: '#c2e0ff', sun: '#fffaf0', hemiSky: '#dcecff', hemiGround: '#6f8a4a', near: 1.3, far: 1.45, sunI: 1.08 }, // clear bright
+  heath: { k: 0.85, top: '#aab8ca', horizon: '#e8ded2', sun: '#fff0dc', hemiSky: '#ebe4dc', hemiGround: '#7e6c5c', near: 0.35, far: 0.55, sunI: 0.85 }, // moorland mist
+  desert: { k: 0.8, top: '#93a8dc', horizon: '#ffc19c', sun: '#ffbb80', hemiSky: '#ffd6b6', hemiGround: '#c27a50', near: 0.85, far: 0.8, sunI: 1.1 }, // rose heat
+  snow: { k: 0.85, top: '#4a82d6', horizon: '#cfe3ff', sun: '#fff3de', hemiSky: '#d6e6ff', hemiGround: '#7f8fb0', near: 1.4, far: 1.5, sunI: 1.04 }, // crystal cold
+  swamp: { k: 0.85, top: '#7c9a98', horizon: '#a6c2ae', sun: '#e6efc6', hemiSky: '#b6cfbf', hemiGround: '#3c503e', near: 0.32, far: 0.5, sunI: 0.7 }, // green gloom
+  lush: { k: 0.8, top: '#6fb0dc', horizon: '#dff0b8', sun: '#ffe8a0', hemiSky: '#def0c6', hemiGround: '#46682e', near: 0.5, far: 0.62, sunI: 1.08 }, // emerald light
+  plains: { k: 0.75, top: '#5a94e0', horizon: '#e2eed2', sun: '#fff4d6', hemiSky: '#e6f0dc', hemiGround: '#7d9a4a', near: 1.2, far: 1.4, sunI: 1.06 }, // wide summer
+  tundra: { k: 0.8, top: '#7f9cc8', horizon: '#dfe6ee', sun: '#fdf2e2', hemiSky: '#e2e8ee', hemiGround: '#8a8a78', near: 1.1, far: 1.3, sunI: 0.95 }, // pale north
+  cliffs: { k: 0.75, top: '#4f8ad8', horizon: '#d6ecf6', sun: '#fffaf0', hemiSky: '#e0eef8', hemiGround: '#7a8a5a', near: 1.2, far: 1.4, sunI: 1.05 }, // sea wind
+  coast: { k: 0.75, top: '#48a0e6', horizon: '#cfeef4', sun: '#fff6e6', hemiSky: '#def2f6', hemiGround: '#c8b88a', near: 1.2, far: 1.4, sunI: 1.06 }, // bright shore
+  volcanic: { k: 0.8, top: '#8a8aa0', horizon: '#e0b08a', sun: '#ffb070', hemiSky: '#e6c4a8', hemiGround: '#5a3a2a', near: 0.6, far: 0.7, sunI: 0.9 }, // ember haze
+  enchanted: { k: 0.85, top: '#7a7ac8', horizon: '#c8b8e8', sun: '#e8d8ff', hemiSky: '#d6ccf0', hemiGround: '#4a3a6a', near: 0.45, far: 0.6, sunI: 0.85 }, // twilight wood
+};
+const moodW = {};
+var hazeOn; // (the height haze, step 4: Medium and up; a var with no starting value, as the quality's first call comes before this line runs)
+/**
+ * Each country's colour grade (post.js) and the motes in its air (the pollen system): saturation, contrast, the shadows'
+ * tint (lift) and the lights' (gain); the motes' colour, size and how many (docs/beauty-and-discovery.md step 1).
+ */
+const GRADES = {
+  meadow: { sat: 1.08, con: 1.04, lift: '#000000', gain: '#fffaf0', mote: '#fff6e0', size: 0.11, motes: 1 }, // white seeds
+  heath: { sat: 0.9, con: 0.97, lift: '#1a1408', gain: '#fff0d4', mote: '#f2dc96', size: 0.09, motes: 0.8 }, // muted gold
+  desert: { sat: 1.05, con: 1.06, lift: '#1e0e08', gain: '#ffe6cc', mote: '#e8b890', size: 0.07, motes: 1.4 }, // dust
+  snow: { sat: 0.94, con: 1.08, lift: '#06122a', gain: '#eef6ff', mote: '#eef6ff', size: 0.06, motes: 1.3 }, // glitter
+  swamp: { sat: 0.86, con: 0.95, lift: '#06201a', gain: '#e6f6e0', mote: '#a8ffd0', size: 0.1, motes: 1.2 }, // glowing spores
+  lush: { sat: 1.12, con: 1.03, lift: '#081806', gain: '#fff6d4', mote: '#fff0a0', size: 0.1, motes: 1.2 }, // sunlit dust
+  plains: { sat: 1.06, con: 1.03, lift: '#0a0804', gain: '#fff4e0', mote: '#fff2d0', size: 0.1, motes: 0.9 },
+  tundra: { sat: 0.86, con: 1.02, lift: '#0a1018', gain: '#f2f4f6', mote: '#f4f6fa', size: 0.07, motes: 0.6 },
+  cliffs: { sat: 1.0, con: 1.04, lift: '#04080e', gain: '#f4faff', mote: '#ffffff', size: 0.08, motes: 0.5 },
+  coast: { sat: 1.08, con: 1.03, lift: '#020a0e', gain: '#f8fcff', mote: '#ffffff', size: 0.08, motes: 0.6 },
+  volcanic: { sat: 0.9, con: 1.1, lift: '#200a04', gain: '#ffdcc4', mote: '#ffa060', size: 0.08, motes: 1.4 }, // embers and ash
+  enchanted: { sat: 1.05, con: 1.02, lift: '#140a24', gain: '#f0e6ff', mote: '#d8b8ff', size: 0.12, motes: 1.4 }, // glitter of the wood
+};
+const gradeC = new THREE.Color(), moteC = new THREE.Color();
+let moteSize = 0.11, moteAmt = 1; // (and post.moteShare: fewer motes on lower settings, set with the quality)
+/** Blend the grade and the motes from the moods as they stand (eased with the air). */
+function gradeOfPlace() {
+  let sat = 0, con = 0, size = 0, motes = 0, sum = 0;
+  post.lift.setRGB(0, 0, 0); post.gain.setRGB(0, 0, 0); moteC.setRGB(0, 0, 0);
+  for (const id in GRADES) {
+    const w = moodW[id] || 0;
+    if (w <= 0) continue;
+    const G = GRADES[id]; sum += w;
+    sat += G.sat * w; con += G.con * w; size += G.size * w; motes += G.motes * w;
+    post.lift.add(gradeC.set(G.lift).multiplyScalar(w)); post.gain.add(gradeC.set(G.gain).multiplyScalar(w)); moteC.add(gradeC.set(G.mote).multiplyScalar(w));
+  }
+  const rest = Math.max(0, 1 - sum); // (the blossom grove's share: left neutral)
+  post.sat = sat + rest; post.con = con + rest; post.gain.add(gradeC.setRGB(rest, rest, rest)); moteC.add(gradeC.set('#fff1c2').multiplyScalar(rest));
+  moteSize = size + 0.11 * rest; moteAmt = motes + rest;
+}
 function airOfPlace() {
   groveAir += ((seasonState.groveHere || 0) * (seasonState.winterHere ? 0.35 : 1) - groveAir) * 0.02;
+  // toward a colour, at about the brightness the thing already has (so night stays night), a little lifted
+  const towardK = (c, hex, k, lift) => { airC.set(hex); c.lerp(airC.multiplyScalar(Math.min(1.7, (lumOf(c) + 0.03) / lumOf(airC) * lift)), k); };
+  const here = seasonState.moodHere || {};
+  for (const id in MOODS) {
+    const M = MOODS[id], w = (moodW[id] = (moodW[id] || 0) + ((here[id] || 0) - (moodW[id] || 0)) * 0.02), k = M.k * w;
+    if (k < 0.002) continue;
+    towardK(cur.top, M.top, k, 1.05); towardK(cur.horizon, M.horizon, k, 1.08); towardK(cur.glow, M.sun, k * 0.7, 1.05);
+    towardK(cur.light, M.sun, k, 1.05); towardK(cur.hemiSky, M.hemiSky, k, 1.05); towardK(cur.hemiGround, M.hemiGround, k, 1.05);
+    cur.fogNear *= 1 + (M.near - 1) * w; cur.fogFar *= 1 + (M.far - 1) * w; cur.lightI *= 1 + (M.sunI - 1) * w;
+  }
+  // (moss on the boulders as much as the country is damp: none in the desert or the ember country, little on the heath)
+  mossU.value = Math.max(0, 1 - (moodW.desert || 0) * 1.2 - (moodW.volcanic || 0) - (moodW.heath || 0) * 0.5 - (moodW.coast || 0) * 0.5 - (moodW.snow || 0) * 1.5 - (moodW.tundra || 0) * 0.6);
   const g = smooth(0.15, 0.7, groveAir);
   if (g <= 0.002) return;
-  // toward a colour, at about the brightness the thing already has (so night stays night), a little lifted
   const toward = (c, hex, k, lift = 1.12) => { airC.set(hex); c.lerp(airC.multiplyScalar(Math.min(1.7, (lumOf(c) + 0.03) / lumOf(airC) * lift)), k * g); };
   toward(cur.top, '#c3a2ea', 0.6); toward(cur.horizon, '#f8c3dd', 0.75, 1.2); toward(cur.glow, '#ffc7dc', 0.5);
   toward(cur.light, '#ffdfeb', 0.4); toward(cur.hemiSky, '#f5cde6', 0.55, 1.2); toward(cur.hemiGround, '#d6a0b6', 0.6, 1.25);
@@ -323,17 +403,19 @@ function applySky() {
   ambient.intensity = cur.amb;
   tintClouds(cur.cloud, cur.glow, sunDir, camera.position);
   lampMat.emissiveIntensity = cur.eve * 1.6;
-  lightTrailside(cur.eve);
+  lightTrailside(cur.eve); lightPathside(cur.eve);
   if (lampGlows.length) lampGlows[0].material.opacity = cur.eve * 0.75; // the lamps share one glow material
   lampGlows.forEach((g) => { g.visible = cur.eve > 0.02; });
   const ffAmt = Math.max(seasonState.bugs, seasonState.enchantedHere || 0); // (the enchanted wood has its fireflies in any season)
   ffMat.opacity = cur.eve * 0.95 * (1 - wx.rain) * (1 - wx.snow * 0.8) * ffAmt;
   fireflies.visible = cur.eve > 0.02 && ffAmt > 0.05;
   const showBf = cur.day > 0.5 && seasonState.bugs > 0.5 && wx.rain < 0.2 && wx.snow < 0.3 && wx.fog < 0.6 && wx.storm < 0.1;
-  butterfliesOut = showBf;
+  butterfliesOut = showBf; setButterflyCountry(moodW); // (their kinds and numbers by the country)
   // pollen glints in clear daylight, most of all in low golden sun
   const pollenAmt = cur.day * (1 - wx.rain) * (1 - wx.snow) * (1 - wx.fog * 0.8) * (1 - wx.cloud * 0.6) * (0.3 + 0.7 * seasonState.bugs);
-  pollenMat.opacity = pollenAmt * (0.45 + 0.35 * (1 - smooth(10, 40, solar.sunElev)));
+  gradeOfPlace();
+  pollenMat.color.copy(moteC); pollenMat.size = moteSize; // (the country's motes: seeds, dust, glitter, spores, embers)
+  pollenMat.opacity = Math.min(1, pollenAmt * (0.45 + 0.35 * (1 - smooth(10, 40, solar.sunElev))) * moteAmt * (post.moteShare === undefined ? 1 : post.moteShare));
   pollen.visible = pollenAmt > 0.03;
   birds.visible = cur.day > 0.25 && wx.rain < 0.3 && wx.snow < 0.3 && wx.storm < 0.1;
   birdMat.color.copy(cur.hemiGround).multiplyScalar(0.55); // silhouettes, a little lifted by the haze
@@ -374,9 +456,14 @@ export function tick(dt) {
   safe('animals', () => { for (const a of animals) updateAnimal(a, dt, clock.elapsed); separateAnimals(); });
   safe('ambient', () => updateAmbientLife(dt, clock.elapsed, camTarget, cur.day, wx.wind));
   safe('butterflies', () => updateButterflies(dt, clock.elapsed, camTarget, butterfliesOut));
+  safe('critters', () => updateCritters(dt, player, moodW, cur.day * (1 - wx.rain * 0.7) * (1 - wx.storm)));
+  // mist in the hollows: on the heath and over the swamp, a little in the north and lush country; thickest at dawn and dusk
+  safe('tarns', () => updateTarns(player.x, player.z)); // (the upland lakes round you: step 9)
+  safe('mist', () => updateMist(dt, clock.elapsed, player.x, player.z, ((moodW.heath || 0) * 0.85 + (moodW.swamp || 0) + (moodW.tundra || 0) * 0.3 + (moodW.lush || 0) * 0.15 + (moodW.enchanted || 0) * 0.4) * (0.45 + 0.55 * (1 - smooth(4, 30, solar.sunElev))) * (1 - wx.rain * 0.5) + (seasonState.mistyHere || 0) * 0.6, scene.fog.color, wx.wind, seasonState.mistyHere || 0));
+  safe('footprints', () => updateFootprints(dt, player, (seasonState.moodHere && seasonState.moodHere.snow > 0.45) || seasonState.coverFloor > 0.5, !player.seat && Math.abs(player.y - heightAt(player.x, player.z)) < 0.4)); // (on foot on the ground; footprints.js lays one each stride you cover)
   safe('effects', () => updateEffects(dt, cur.day));
   safe('precipitation', () => updatePrecip(dt, clock.elapsed, camera, cur, sunDir, solar.sunElev));
-  safe('sound', () => updateBeds(dt, { nearWater: 1 - smooth(1.0, 1.9, lakeT(player.x, player.z)), day: cur.day, eve: cur.eve, rain: wx.rain, storm: wx.storm, snow: wx.snow, wind: wx.wind, bugs: seasonState.bugs }));
+  safe('sound', () => updateBeds(dt, { nearWater: 1 - smooth(1.0, 1.9, lakeT(player.x, player.z)), day: cur.day, eve: cur.eve, rain: wx.rain, storm: wx.storm, snow: wx.snow, wind: wx.wind, bugs: seasonState.bugs, moods: moodW })); // (moods: each country's own bed and voices, step 2)
   runHooks(hooks.frame, 'a feature', dt, clock.elapsed, camera);
   sky.position.copy(camera.position);
   updateSkyClouds(dt, camera.position, wx.wind, Math.min(1, 0.18 + wx.cloud * 0.95), cur.cloud, cur.top, cur.horizon);
@@ -386,6 +473,12 @@ export function tick(dt) {
   safe('detail', () => updateDetail(camera, camTarget));
   safe('grass', () => updateGrassMap(camera.position.x, camera.position.z));
   updateAtmosphere(camera, sunDir, cur.glow, 1, lampSpots, cur.eve);
+  // haze pooling in the low ground (step 4): by country (most on the heath, over the swamp and by the sea, little in the
+  // clear snow), thicker in the low sun of morning and evening and in fog; its base 8 m below where you stand, so the
+  // valleys below you fill and the hilltops stand clear. Medium and up; on Low the plain sun-tinted haze.
+  { const g = (k) => moodW[k] || 0, low = 1 - smooth(4, 30, solar.sunElev);
+    const dens = (0.0015 + g('heath') * 0.006 + g('swamp') * 0.009 + g('lush') * 0.003 + g('coast') * 0.004 + g('cliffs') * 0.003 + g('enchanted') * 0.005 + g('tundra') * 0.002 + g('desert') * 0.0015 - g('snow') * 0.001 + (seasonState.mistyHere || 0) * 0.012) * (1 + low * 1.5) * (1 + wx.fog * 2) * (1 - wx.rain * 0.3);
+    setHeightHaze(Math.max(0, dens), 0.07, heightAt(player.x, player.z) - 8, hazeOn !== false); }
   actionTimer -= dt;
   if (actionTimer <= 0) { actionTimer = 0.1; safe('prompts', () => renderPrompts(evaluateActions())); }
   updateHud(dt);
@@ -448,6 +541,7 @@ function frame(now) {
   updateRivers(camera.position.x, camera.position.z);
   updateCrossings(camera.position.x, camera.position.z);
   updateTrailside(camera.position.x, camera.position.z);
+  updatePathside(camera.position.x, camera.position.z); // (fences and lantern posts along the trails)
   updateTrailStones(camera.position.x, camera.position.z);
   updateLakeLife(camera.position.x, camera.position.z);
   renderNow();
@@ -518,8 +612,12 @@ window.__meadow = {
   trailStones: () => trailStonesShown(),
   characters: () => ({ heroShown: hero.root.visible, friendShown: !!(friend && friend.k && friend.k.root.visible) }),
   countries: (x = player.x, z = player.z) => nearestCountries(x, z),
-  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, grass: grassView, ripples: rippleView,
-  wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), picks: growPicks, picksNear, biome: growBiome },
+  /** The moods of the country at a spot (each 0..1; with the grove's air they sum to 1), and the air as it is now (docs/beauty-and-discovery.md step 1). */
+  moods: (x = player.x, z = player.z) => moodsAtSpot(x, z), air: () => ({ horizon: '#' + scene.fog.color.getHexString(), rgb: [scene.fog.color.r, scene.fog.color.g, scene.fog.color.b], // (rgb: the haze can be brighter than white in a channel, and the hex string then wraps)
+    near: scene.fog.near, far: scene.fog.far, weights: Object.assign({}, moodW) }),
+  camView, // (step D: how far the camera has come to rest)
+  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, critters: critterView, mist: mistView, footprints: footprintsView, heightHaze: heightHazeView, tarns: { view: tarnsView, near: tarnsNear, depth: tarnDepth }, discovery: { view: discoveryView, heard: heardOf, findsNear, card: showCard }, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), rainShadow: (x, z) => rainShadow(x, z), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
+  wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),
   /** How many objects the scene holds (it must not creep up as you travel). */

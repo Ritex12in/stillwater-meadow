@@ -4,6 +4,9 @@ import { scene } from './render.js';
 
 export const timeU = { value: 0 };                            // drives grass and reed sway
 export const windU = { value: 1 };                            // sway strength
+/** One wind (docs/beauty-and-discovery.md step 3): its way (the weather's west wind, toward +x a little +z: the way the grass bends, the gusts roll, the pollen, petals and mist drift), and whether its gusts roll across the land (the full form) or every plant only sways (Low). */
+export const WIND_DIR = [0.894, 0.447];
+export const gustU = { value: 1 };
 export const wxU = { snow: { value: 0 }, wet: { value: 0 }, fresh: { value: 0 } };  // snow cover and wetness on surfaces; `fresh`: snow fallen from the sky (the ground keeps the season's own)
 export const camU = { value: new THREE.Vector3() };            // camera position, for distance fades
 
@@ -22,7 +25,8 @@ export function addWind(mat, k, fade = null, fadeIn = null, sheen = 0.2) {
     sh.uniforms.uTime = timeU;
     sh.uniforms.uWind = windU;
     sh.uniforms.uCam = camU;
-    sh.vertexShader = 'uniform float uTime;\nuniform float uWind;\nuniform vec3 uCam;\nvarying float vGust;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uGusts = gustU;
+    sh.vertexShader = 'uniform float uTime;\nuniform float uWind;\nuniform vec3 uCam;\nuniform float uGusts;\nvarying float vGust;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec2 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz;
       #else
@@ -31,7 +35,7 @@ export function addWind(mat, k, fade = null, fadeIn = null, sheen = 0.2) {
       float wv = sin(uTime * 1.7 + ip.x * 0.31 + ip.y * 0.23) * 0.6 + sin(uTime * 3.1 + ip.x * 0.8 - ip.y * 0.5) * 0.25;
       // gusts: broad soft bands that roll across the meadow with the wind, pressing plants over
       float gb = dot(ip, vec2(0.894, 0.447)) * 0.075 - uTime * 0.9 + sin(ip.x * 0.043 - ip.y * 0.061 + uTime * 0.13) * 2.2;
-      float gust = pow(0.5 + 0.5 * sin(gb), 4.0) * (0.55 + 0.45 * sin(ip.y * 0.021 + ip.x * 0.013 + uTime * 0.07));
+      float gust = pow(0.5 + 0.5 * sin(gb), 4.0) * (0.55 + 0.45 * sin(ip.y * 0.021 + ip.x * 0.013 + uTime * 0.07)) * uGusts;
       vGust = gust * min(uWind, 1.6);
       float hh = max(position.y, 0.0);
       transformed.x += (wv + gust * 1.8) * hh * hh * ${k.toFixed(4)} * uWind;

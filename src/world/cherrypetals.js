@@ -111,7 +111,7 @@ export function updateCherryPetals(t, cam, light, wind, rain) {
   pts.visible = spots.length > 0;
   mat.uniforms.uTime.value = t % 20000;
   mat.uniforms.uPer.value = (per / MAX_PER) * (1 - rain * 0.6);
-  mat.uniforms.uDrift.value.set(0.1 + wind * 0.5, 0.04);
+  mat.uniforms.uDrift.value.set((0.1 + wind * 0.5) * 0.894, (0.1 + wind * 0.5) * 0.447); // (with the one wind: materials.js WIND_DIR)
   mat.uniforms.uLight.value.setScalar(light);
 }
 /** For tests: petals a tree sheds at once, blossom trees drawn near, and how many of them are shedding now. */

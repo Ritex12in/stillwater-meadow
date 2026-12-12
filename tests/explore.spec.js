@@ -10,7 +10,7 @@ const nearestSite = (page, kind) => page.evaluate(async (kind) => {
   return s ? { x: s.x, z: s.z, y: s.y, id: s.id } : null;
 }, kind);
 
-test('places: coming to one finds it, the journal lists it, you can go back from there, and a photo there is a postcard', async ({ page }) => {
+test('places: coming to one finds it, the journal lists it, you can go back from there, and a photo there is a card in the album for its kind', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer&freetravel=1', '#12'); // (freetravel: the lists that take you anywhere at once, which play does without)
   await step(page, 1.2);
   expect((await page.evaluate(() => window.__meadow.found())).map((f) => f.kind), 'the home lake, found as you start').toContain('lake');
@@ -30,13 +30,13 @@ test('places: coming to one finds it, the journal lists it, you can go back from
   const at = await page.evaluate(() => ({ x: window.__meadow.player.x, z: window.__meadow.player.z }));
   expect(Math.hypot(at.x - c.x, at.z - c.z), 'back at the castle').toBeLessThan(40);
   await page.keyboard.press('Escape');
-  // a photo here is a postcard of it
+  // a photo here is the castle's card in the album
   await page.keyboard.press('KeyP');
   await step(page, 0.3);
   await page.click('#photoSave');
   await step(page, 0.5);
   await page.click('#photoExit');
-  const cards = await page.evaluate(() => (window.__meadow.store.postcards || []).map((p) => p.kind));
+  const cards = await page.evaluate(() => Object.keys(window.__meadow.store.album || {})); // (the album: a card for each kind, step 5)
   expect(cards).toContain('castle');
   noErrors(errors);
 });

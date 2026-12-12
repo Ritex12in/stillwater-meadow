@@ -103,19 +103,19 @@ function chooseWorld() {
 }
 /**
  * How the land is made, numbered: it goes up when the same seed would give different land (2: the
- * climate by latitude; 3: continents and islands; 4: the hearts of the blossom groves; 5: a heart's stream, broader, winding, stepped, with a pond at its end). A world last visited under an older number has changed beyond the ground
+ * climate by latitude; 3: continents and islands; 4: the hearts of the blossom groves; 5: a heart's stream, broader, winding, stepped, with a pond at its end; 6: the ranges' rain shadow, rivers as wide as their rain, the rare valleys and the lookout towers, docs/beauty-and-discovery.md step 6). A world last visited under an older number has changed beyond the ground
  * round home, so what pointed at its land is cleared once: where you stood, the places found, the
  * explored map, the waystones woken, the harbours visited, what was tracked, the camp and the lanterns (which go back in
  * the backpack: features/camp.js). What you carry, your journals, pets and settings are kept.
  */
-export const WORLD_GEN = 5;
+export const WORLD_GEN = 6;
 /** Was this world's land changed under you since your last visit? (For a line to say so.) */
 export let landChanged = false;
 function checkLand() {
   if (store.gen === WORLD_GEN) return;
   const had = (store.found && store.found.length > 1) || (store.waypoints && store.waypoints.length) || (store.harbours && store.harbours.length) || store.camp || (store.lanterns && store.lanterns.length) || (store.explored && Object.keys(store.explored).length > 1);
   if (store.lanterns && store.lanterns.length) store.lanternsBack = (store.lanternsBack || 0) + store.lanterns.length;
-  for (const k of ['where', 'found', 'explored', 'waypoints', 'track', 'harbours', 'camp', 'lanterns']) delete store[k];
+  for (const k of ['where', 'found', 'explored', 'waypoints', 'track', 'harbours', 'camp', 'lanterns', 'findsGot']) delete store[k]; // (the small finds picked up: their places moved with the land. What you found is kept: store.finds)
   landChanged = !!had;
   store.gen = WORLD_GEN;
 }

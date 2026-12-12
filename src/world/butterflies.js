@@ -71,13 +71,29 @@ function bodyGeo() {
 }
 
 export const flutters = [];
-let count = MAX;
+let count = MAX, mats = null, weights = [1, 1, 1, 1, 1, 1, 1], share = 1;
+/**
+ * The country you are in (its moods, main.js): which kinds come in, and how many (docs/beauty-and-discovery.md step E).
+ * Monarchs, whites, blues and peacocks in the meadow; monarchs, brimstones and whites on the plains; peacocks,
+ * brimstones and orange tips in lush country; tortoiseshells and blues on the heath; whites and blues by the sea; blues
+ * and peacocks in the enchanted wood; a few tortoiseshells in the north. None in the desert, the ember country or the snow.
+ */
+export function setButterflyCountry(m) {
+  const g = (k) => m[k] || 0, w = [0, 0, 0, 0, 0, 0, 0], add = (v, ...ks) => { for (const [k, x] of ks) w[k] += v * x; };
+  add(g('meadow'), [0, 0.3], [1, 0.3], [2, 0.2], [4, 0.2]); add(g('plains'), [0, 0.4], [3, 0.3], [1, 0.3]); add(g('lush'), [4, 0.3], [3, 0.3], [6, 0.2], [2, 0.2]);
+  add(g('heath'), [5, 0.5], [2, 0.5]); add(g('cliffs') + g('coast'), [1, 0.5], [2, 0.5]); add(g('enchanted'), [2, 0.6], [4, 0.4]); add(g('tundra'), [5, 0.6], [1, 0.4]);
+  const listed = Object.keys(m).reduce((a, k) => a + (m[k] || 0), 0), grove = Math.max(0, 1 - listed); // (the blossom grove's share: whites and orange tips)
+  add(grove, [6, 0.5], [1, 0.5]);
+  weights = w.some((x) => x > 0) ? w : [1, 1, 1, 1, 1, 1, 1];
+  share = Math.max(0, Math.min(1, g('meadow') + g('plains') + g('lush') + g('heath') * 0.6 + (g('cliffs') + g('coast')) * 0.45 + g('enchanted') * 0.7 + g('tundra') * 0.3 + g('swamp') * 0.25 + grove));
+}
+const pickKind = (r) => { let s = 0; for (const x of weights) s += x; let t = r * s; for (let k = 0; k < weights.length; k++) { t -= weights[k]; if (t <= 0) return k; } return 0; };
 
 /** Make the butterflies (once). */
 export function buildButterflies() {
   const r = mulberry32(5150), body = bodyGeo(), bodyMat = new THREE.MeshLambertMaterial({ color: '#2a221c' });
   const left = wingGeo(true), right = wingGeo(false);
-  const mats = KINDS.map((k) => ((t) => new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: '#3a3a3a', alphaTest: 0.5, side: THREE.DoubleSide }))(wingTexture(k))); // (a little light of their own: thin wings glow through, and a tilted white stays white)
+  mats = KINDS.map((k) => ((t) => new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: '#3a3a3a', alphaTest: 0.5, side: THREE.DoubleSide }))(wingTexture(k))); // (a little light of their own: thin wings glow through, and a tilted white stays white)
   // (monarchs and whites most often, as in the owner's picture and any meadow)
   const pick = [0, 0, 1, 1, 0, 2, 3, 4, 5, 6, 0, 1, 2, 0, 5, 1, 0, 4, 3, 0, 1, 6, 2, 0];
   for (let i = 0; i < MAX; i++) {
@@ -97,12 +113,13 @@ export function setButterflyCount(n) { count = Math.max(0, Math.min(MAX, n)); }
 /** Once a frame: `on` says if it is butterfly weather (day, fair, the season's insects about). */
 export function updateButterflies(dt, t, center, on) {
   flutters.forEach((b, i) => {
-    const show = on && i < count;
+    const show = on && i < Math.round(count * share);
     b.g.visible = show;
     if (!show) { b.placed = false; return; }
     const R = b.rnd;
     // (a new one comes in from round about you when one is far behind)
     if (!b.placed || Math.hypot(b.x - center.x, b.z - center.z) > 34) {
+      if (mats) { const k = pickKind(R()); b.L.material = b.R.material = mats[k]; b.kind = KINDS[k].name; } // (a kind of this country)
       const a = R() * TAU, d = 6 + R() * 18; b.x = center.x + Math.cos(a) * d; b.z = center.z + Math.sin(a) * d; b.y = heightAt(b.x, b.z) + b.alt; b.state = 'fly'; b.t = 3 + R() * 10; b.placed = true;
     }
     const ground = Math.max(heightAt(b.x, b.z), 0);

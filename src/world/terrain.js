@@ -190,7 +190,7 @@ function* fill(t) {
       const bw = biomesAt(x, z, h, base, rain);
       // (and with it, how sheer the ground is: bare stone there, drawn over whatever the ground is)
       grv[k * 2] = groveAt(x, z) * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic)); grv[k * 2 + 1] = sheer;
-      look[k * 4] = Math.max(bw.desert * (1 - smooth(55, 110, h)) * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach) * (1 - wDirt); // (a path shows through the sand: the harbours' paths cross the beach, and the sand was laid over them) // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow)
+      look[k * 4] = Math.max(bw.desert * (1 - smooth(170, 280, h)) /* (it stopped at 55 to 110 m: a desert higher up was drawn as a green meadow, 2026-12-06) */ * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach) * (1 - wDirt); // (a path shows through the sand: the harbours' paths cross the beach, and the sand was laid over them) // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow)
       look[k * 4 + 1] = bw.swamp; look[k * 4 + 2] = bw.enchanted; look[k * 4 + 3] = bw.volcanic; // (hidden behind the comments above from e3a9dbb to 2026-12-04: the swamp's peat, the enchanted wood's loam and the volcano's black rock were not drawn on the ground)
       c.multiplyScalar(1 - lushOf(rain) * 0.16);
       if (textured) {
@@ -558,7 +558,10 @@ function groundDetail(mat, textured) {
           float gRock = smoothstep(0.2, 0.8, vGrove);
           stone = mix(stone, stone * vec3(1.14, 1.13, 1.4), gRock); // (pale lilac in the light, as the picture's cliffs are) // (grey-violet: measured against the picture, a warm dark brown was a quarter too dark and not blue enough)
           float mossP = smoothstep(0.5, 0.72, gNoise(vGround.xz * 0.09 + vGround.y * 0.07) * 0.6 + gNoise(vec2(along * 0.5, vGround.y * 0.35)) * 0.5);
-          stone = mix(stone, vec3(0.3, 0.38, 0.16) * (0.75 + 0.5 * grit), mossP * 0.5 * gRock);
+          float damp = (1.0 - vLook.x) * (1.0 - vLook.w) * (1.0 - smoothstep(0.42, 0.6, chillNow(vClime.x, vYear))) * (1.0 - smoothstep(0.3, 0.7, vClime.y));
+          stone = mix(stone, vec3(0.3, 0.38, 0.16) * (0.75 + 0.5 * grit), mossP * mix(0.55 * damp, 0.5, gRock));
+          { float ivy = smoothstep(0.6, 0.78, gNoise(vec2(along * 1.6, 3.0)) * 0.7 + gNoise(vec2(along * 0.4, vGround.y * 0.12)) * 0.3) * (0.6 + 0.4 * gNoise(vec2(along * 3.0, vGround.y * 0.5)));
+            stone = mix(stone, mix(vec3(0.16, 0.27, 0.09), vec3(0.3, 0.42, 0.15), grit), ivy * 0.85 * damp * (1.0 - gRock)); } // (hanging in strands down the face)
           // by a heart's falls the rock is wet and dark, with moss in streaks down it (by the pixel, from where the falls leave the lip)
           float wet = 0.0;
           for (int i = 0; i < 3; i++) wet = max(wet, uFalls[i].z * (1.0 - smoothstep(3.0, 9.5, length(vGround.xz - uFalls[i].xy))));

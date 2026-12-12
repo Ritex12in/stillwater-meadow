@@ -108,7 +108,7 @@ const S = TILE_N * CELL;
 export const WILD = { load: 235, drop: 265, nearIn: MODEL_FAR + 8, nearOut: MODEL_FAR + 30, closeIn: 66, closeOut: 86, tries: 96 };
 const squares = new Map();
 let logBlocks = [], logCount = 0, lostLogs = 0;
-let biomeCount = 0, cards = 0, lost = 0, near = 0, stale = false, rockCount = 0, smallCount = 0, pickCount = 0, lostRocks = 0, lostSmall = 0, rockBlocks = [];
+let biomeCount = 0, cards = 0, lost = 0, near = 0, stale = false, rockCount = 0, smallCount = 0, middleCount = 0, pickCount = 0, lostRocks = 0, lostSmall = 0, rockBlocks = [];
 /** The cards show each tree's season colour: ask for them to be redone when the season has turned. */
 world.refreshFarTrees = () => { stale = true; };
 
@@ -396,6 +396,94 @@ export function growSmall(ix, iz, trees) {
 }
 
 /**
+ * The middle layer (docs/beauty-and-discovery.md step A; the owner's pictures of 2026-12-06 have plants between the
+ * grass and the trees everywhere): what each country grows at the feet of its boulders, along the edges of its trails,
+ * by its streams and lakes and in drifts in the open. Heather on the heath, dry shrubs in the desert and the tundra,
+ * berry bushes in the cold (white-topped in the snow), straw standing out of the snow, reeds in the swamp and at the
+ * water's edge; and in the mild countries more bushes and ferns (ferns under every tree in lush country, not only under
+ * pines). From a stream of its own, so nothing else moves; drawn by world/undergrowth.js, the bushes and ferns by the kit.
+ */
+const MIDDLE_KEYS = ['heather', 'berry', 'berrySnow', 'shrub', 'snowgrass', 'reeds', 'bushes', 'ferns'];
+export function growMiddle(ix, iz, trees = [], rocks = []) {
+  const F = seedOf(ix, iz, 0x3A1DD1E), r = (a, b) => a + (b - a) * F(), x0 = ix * S, z0 = iz * S, out = {};
+  for (const k of MIDDLE_KEYS) out[k] = [];
+  const mx = x0 + S / 2, mz = z0 + S / 2, mh = height(mx, mz), rain = moistAt(mx, mz), dry = dryOf(rain), lush = lushOf(rain);
+  const cold = coldAt(mx, mz, mh), snow = snowOf(snowCold(cold, rain)), B = biomesAt(mx, mz, mh), tundra = clamp((cold - 0.42) / 0.23, 0, 1) * (1 - snow);
+  // how much each kind belongs to this country (they need not sum to one: the open drifts take the largest)
+  const want = {
+    heather: dry * (1 - B.desert) * (1 - snow) * (1 - B.volcanic),
+    shrub: Math.max(B.desert, tundra * 0.6, B.volcanic * 0.5),
+    snowgrass: snow,
+    berrySnow: snow * 0.35,
+    berry: (tundra * 0.5 + lush * 0.12) * (1 - snow) * (1 - B.desert),
+    reeds: B.swamp,
+    bushes: (1 - dry * 0.7) * (1 - snow) * (1 - B.desert) * (1 - B.volcanic) * (1 - tundra * 0.6) * 0.35,
+    ferns: Math.max(lush, B.enchanted) * (1 - snow) * 0.6,
+  };
+  const ranked = Object.entries(want).sort((a, b) => b[1] - a[1]);
+  const pickKind = (roll) => { let sum = 0; for (const [, v] of ranked) sum += v; let t = roll * sum; for (const [k, v] of ranked) { t -= v; if (t <= 0) return k; } return ranked[0][0]; };
+  const total = ranked.reduce((a, [, v]) => a + v, 0);
+  const HARDY = { snowgrass: 1, berrySnow: 1, shrub: 1 }; // (these stand on the high stony ground too, where the land counts as rock: straw and berries out of the snow)
+  const ground = (x, z, wet = false, k = '') => {
+    if (clearingAt(x, z) || onSaved(x, z) || trailDist(x, z) < 1.6) return false;
+    const lt = lakeT(x, z);
+    if (wet ? lt < 1.02 || lt > 1.3 : lt <= 1.16) return false;
+    const h = height(x, z);
+    return rockAmt(h, slopeOf(x, z), feltAt(x, z, h)) < 0.35 || (!!HARDY[k] && slopeOf(x, z) < 0.75);
+  };
+  const SIZE = { heather: [1.0, 1.7], berry: [0.7, 1.15], berrySnow: [0.7, 1.15], shrub: [0.6, 1.2], snowgrass: [0.9, 1.6], reeds: [0.75, 1.3], bushes: [0.55, 0.95], ferns: [0.7, 1.2] };
+  const put = (k, x, z) => {
+    const [a, b] = SIZE[k], y = height(x, z) - (k === 'reeds' ? 0.08 : 0.04), s = r(a, b), ry = r(0, TAU), tint = F(), keep = F();
+    if (k === 'bushes') out.bushes.push({ x, z, y: y - 0.01, s, ry, color: BUSH_GREENS[Math.floor(tint * BUSH_GREENS.length)], flowers: keep < 0.2 });
+    else if (k === 'ferns') out.ferns.push({ x, z, y, s, ry });
+    else out[k].push({ x, z, y, s, ry, keep, color: col('#ffffff').multiplyScalar(0.82 + tint * 0.32) });
+  };
+  // 1. at the feet of the boulders: one to three of the country's plants round each stone big enough to shelter them
+  for (const rk of rocks) {
+    const roll = F(), n = 1 + Math.floor(F() * 3), a0 = F() * TAU;
+    if (rk.s < 0.55 || roll > 0.75 || total < 0.05) continue;
+    for (let m = 0; m < n; m++) {
+      const a = a0 + m * 2.1 + F() * 0.6, d = Math.max(rk.sx, rk.sz) * 0.55 + 0.35 + F() * 0.4, x = rk.x + Math.cos(a) * d, z = rk.z + Math.sin(a) * d, k = pickKind(F());
+      if (k !== 'reeds' && ground(x, z, false, k)) put(k, x, z);
+    }
+  }
+  // 2. along the trails: runs of plants just off the tread, 2.2 to 4.5 m from its middle, where a long noise says so
+  for (let k = 0; k < 40; k++) {
+    const x = x0 + F() * S, z = z0 + F() * S, roll = F();
+    const td = trailDist(x, z);
+    if (!(td > 2.2 && td < 4.5) || fbm(x * 0.05 + 9.1, z * 0.05 - 3.3) < 0.47 || roll > 0.8 || total < 0.05) continue;
+    const kind = pickKind(F());
+    if (kind !== 'reeds' && ground(x, z, false, kind)) put(kind, x, z);
+  }
+  // 3. by the water: reeds along the streams and at the lakes' edges (not where the lake is frozen or the land is dry)
+  const watery = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]].some(([u, v]) => { const x = x0 + u * S, z = z0 + v * S; return riverNear(x, z) || lakeT(x, z) < 1.8; });
+  if (watery && snow < 0.5 && B.desert < 0.5) for (let k = 0; k < 150; k++) { // (only where there is water, then many tries: the banks are a thin band)
+    const x = x0 + F() * S, z = z0 + F() * S, roll = F();
+    const rv = riverNear(x, z), byRiver = rv && rv.d > rv.w / 2 + 0.2 && rv.d < rv.w / 2 + 2.6, lt = lakeT(x, z), byLake = lt > 1.02 && lt < 1.3;
+    if (!(byRiver || byLake) || roll > 0.55 + B.swamp * 0.4 - dry * 0.3 || fbm(x * 0.09 - 2.7, z * 0.09 + 6.1) < 0.42) continue;
+    if (ground(x, z, true) || (byRiver && ground(x, z))) put('reeds', x, z);
+  }
+  // 4. in the open: drifts of the country's plant, each a patch of a few to a dozen, where a broad noise says so
+  for (let k = 0; k < 9; k++) {
+    const cx = x0 + F() * S, cz = z0 + F() * S, n = 4 + Math.floor(F() * 10), rad = r(1.5, 4.5), kind = pickKind(F()), keep = F();
+    const patch = smooth(0.4, 0.6, fbm(cx * 0.03 - 51.3, cz * 0.03 + 17.9));
+    if (keep > patch * Math.min(1, total * 1.4) || kind === 'bushes') continue;
+    for (let m = 0; m < n; m++) {
+      const a = F() * TAU, d = rad * Math.sqrt(F()), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+      if (kind === 'reeds' ? ground(x, z, true) || (B.swamp > 0.3 && ground(x, z)) : ground(x, z, false, kind)) put(kind, x, z);
+    }
+  }
+  // 5. under the trees: ferns under any tree in lush country (not only under pines), berries under the cold country's trees
+  for (const t of trees) {
+    const roll = F(), a = F() * TAU, d = r(1.2, 2.6), x = t.x + Math.cos(a) * d * Math.max(1, t.s), z = t.z + Math.sin(a) * d * Math.max(1, t.s);
+    if (snow > 0.3 ? roll < 0.18 * snow : false) { if (ground(x, z, false, 'berrySnow')) put('berrySnow', x, z); continue; }
+    if (t.type !== 'pine' && roll < Math.max(lush, B.enchanted) * 0.45 && ground(x, z)) put('ferns', x, z);
+    else if (roll > 1 - tundra * 0.25 && ground(x, z)) put('berry', x, z);
+  }
+  return out;
+}
+
+/**
  * How many spots a square tries for flowers to pick: a few anywhere, many more where it lies in
  * the meadow round a lake (within `meadow` lake-radii of one).
  */
@@ -529,7 +617,7 @@ export function updateWilds(cx, cz, all = false) {
     const isNear = q.near ? d < WILD.nearOut : d < WILD.nearIn;
     if (isNear !== q.near) { q.near = isNear; modelsDirty = true; if (isNear && !q.rocks) { q.rocks = growRocks(q.ix, q.iz, q.trees); q.logs = growLogs(q.ix, q.iz, q.trees); q.biome = growBiome(q.ix, q.iz); } }
     const isClose = q.close ? d < WILD.closeOut : d < WILD.closeIn;
-    if (isClose !== q.close) { q.close = isClose; smallDirty = true; if (isClose && !q.small && kit) q.small = growSmall(q.ix, q.iz, q.trees); if (isClose && !q.picks) q.picks = growPicks(q.ix, q.iz); }
+    if (isClose !== q.close) { q.close = isClose; smallDirty = true; if (isClose && !q.small && kit) q.small = growSmall(q.ix, q.iz, q.trees); if (isClose && !q.middle && kit) q.middle = growMiddle(q.ix, q.iz, q.trees, q.rocks || growRocks(q.ix, q.iz, q.trees)); if (isClose && !q.picks) q.picks = growPicks(q.ix, q.iz); }
   });
   if (cardsDirty || stale || cards === 0) {
     stale = false;
@@ -573,9 +661,15 @@ export function updateWilds(cx, cz, all = false) {
   }
   if (smallDirty) {
     const all4 = { bushes: [], ferns: [], shrooms: [], clover: [], flowers: [] };
-    squares.forEach((q) => { if (q.close && q.small) for (const k in all4) for (const it of q.small[k]) all4[k].push(it); });
+    const mid = { heather: [], berry: [], berrySnow: [], shrub: [], snowgrass: [], reeds: [] };
+    squares.forEach((q) => {
+      if (!q.close) return;
+      if (q.small) for (const k in all4) for (const it of q.small[k]) all4[k].push(it);
+      if (q.middle) for (const k in q.middle) { const to = all4[k] || mid[k]; for (const it of q.middle[k]) to.push(it); }
+    });
     smallCount = all4.bushes.length + all4.ferns.length + all4.shrooms.length + all4.clover.length + all4.flowers.length;
-    lostSmall = (world.setWildUndergrowth ? world.setWildUndergrowth(all4) : 0) + (world.setWildFlowers ? world.setWildFlowers(all4.flowers) : 0);
+    middleCount = Object.values(mid).reduce((a, l) => a + l.length, 0);
+    lostSmall = (world.setWildUndergrowth ? world.setWildUndergrowth(all4) : 0) + (world.setWildFlowers ? world.setWildFlowers(all4.flowers) : 0) + (world.setMiddleLayer ? world.setMiddleLayer(mid) : 0);
     // the flowers to pick: features/flowers.js keeps them, and says which are drawn
     const picks = [];
     squares.forEach((q) => { if (q.close && q.picks) for (const f of q.picks) picks.push(f); });
@@ -593,4 +687,4 @@ export function settleWilds(x, z) { updateWilds(x, z, true); }
  * For tests and the debug panel: squares kept, trees with a card, trees drawn as models, boulders,
  * small plants and flowers to pick set out. `dropped` is things that found no free slot to be drawn in: it should stay 0.
  */
-export const wildStats = () => ({ squares: squares.size, cards, near, rocks: rockCount, things: biomeCount, small: smallCount, picks: pickCount, logs: logCount, dropped: lost + lostRocks + lostLogs + lostSmall + (world.picksDropped || 0) + ((world.roundTop && world.roundTop.dropped) || 0) });
+export const wildStats = () => ({ squares: squares.size, cards, near, rocks: rockCount, things: biomeCount, small: smallCount, middle: middleCount, picks: pickCount, logs: logCount, dropped: lost + lostRocks + lostLogs + lostSmall + (world.picksDropped || 0) + ((world.roundTop && world.roundTop.dropped) || 0) });

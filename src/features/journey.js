@@ -142,7 +142,7 @@ const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); retu
 /** What the ground is: sand (the desert, a beach), snow, or ground. */
 function surfaceAt(x, z) {
   const h = height(x, z), B = biomesAt(x, z, h);
-  if (Math.max(B.desert * (1 - smoothstep(55, 110, h)), B.beach) > 0.5) return 'sand';
+  if (Math.max(B.desert * (1 - smoothstep(170, 280, h)), B.beach) > 0.5) return 'sand';
   if (snowOf(snowCold(coldAt(x, z, h), moistAt(x, z))) > 0.5) return 'snow';
   return 'ground';
 }

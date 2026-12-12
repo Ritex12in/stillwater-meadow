@@ -257,15 +257,46 @@ export function kitTrees(lists, lod) {
 }
 
 // ───────────── rocks ─────────────
+/** How damp the country you stand in is, for the moss on the boulders' tops (main.js sets it from the moods: none in the desert). */
+export const mossU = { value: 1 };
+/**
+ * Moss on the boulders' tops (docs/beauty-and-discovery.md step A; the owner's pictures have every stone green-topped):
+ * a soft green on the faces that look up, broken by a world-space noise, as much as the country is damp. Applied
+ * before the weather, so snow still lies over it.
+ */
+function mossTop(mat) {
+  const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    sh.uniforms.uMoss = mossU;
+    sh.vertexShader = 'varying vec3 vMossW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      {
+        vec4 mw = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          mw = instanceMatrix * mw;
+        #endif
+        vMossW = (modelMatrix * mw).xyz;
+      }`);
+    sh.fragmentShader = 'uniform float uMoss;\nvarying vec3 vMossW;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec3 mN = inverseTransformDirection(normalize(vNormal), viewMatrix);
+        float mn = sin(vMossW.x * 1.7 + sin(vMossW.z * 2.3)) * sin(vMossW.z * 1.9 + vMossW.y * 2.1) * 0.5 + 0.5;
+        float moss = smoothstep(0.35, 0.8, mN.y + (mn - 0.5) * 0.5) * uMoss;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.42, 0.16) * (0.8 + mn * 0.4), moss * 0.85);
+      }`);
+  };
+  mat.customProgramCacheKey = () => baseKey + '|moss';
+  return mat;
+}
 /** The boulders' shapes and materials, and the slots the wilds' boulders are drawn from (world/wilds.js fills them as you walk). */
 export function kitRocks() {
   const geos = [1, 2, 3].map((i) => first(fit(pieces('Rock_Medium_' + i), 1.45), /Rock/));
-  const mat = weatherize(std('#ffffff', { map: tex('rocks'), flatShading: false }), 'std');
+  const mat = weatherize(mossTop(std('#ffffff', { map: tex('rocks'), flatShading: false })), 'std');
   const wildMedium = slotSet(geos, mat, ROCK_SLOTS, { cast: true, colored: true });
   // with the meadow pack, half the rocks are its light, craggy boulders
   const meadow = !!kit.models.Rock_1;
   const pick = (r) => (meadow ? variantAt(r.x, r.z, 8, 11) : variantAt(r.x, r.z, 3, 11));
-  const wildCrag = meadow ? slotSet([1, 2, 3, 4, 5].map((i) => first(fit(pieces('Rock_' + i), 1.2), /Rock/)), weatherize(std('#ffffff', { map: tex('crag'), flatShading: false }), 'std'), ROCK_SLOTS, { cast: true, colored: true }) : null;
+  const wildCrag = meadow ? slotSet([1, 2, 3, 4, 5].map((i) => first(fit(pieces('Rock_' + i), 1.2), /Rock/)), weatherize(mossTop(std('#ffffff', { map: tex('crag'), flatShading: false })), 'std'), ROCK_SLOTS, { cast: true, colored: true }) : null;
   world.setWildRocks = (list) => {
     for (const r of list) {
       if (r.shape !== undefined) continue;
@@ -326,10 +357,10 @@ export function buildUndergrowth() {
   const shroomMat = wind(std('#ffffff', { map: tex('mushrooms'), flatShading: false }), 0);
   // the two bushes are laid out on different leaf textures
   const wild = {
-    bushes: slotSet([bushPlain], leafMat(tex('leaves_bush')), 160, { cast: true, colored: true, depthMat: cutoutDepth(tex('leaves_bush')) }),
-    bloomLeaves: slotSet([first(bushFl, /Leaves/)], leafMat(tex('leaves_round')), 90, { cast: true, colored: true, depthMat: cutoutDepth(tex('leaves_round')) }),
-    bloomFlowers: slotSet([first(bushFl, /Flowers/)], bloom, 90),
-    ferns: slotSet([shadeByHeight(first(fit(pieces('Fern_1'), 0.45), /Leaves/), 0.6, 1.1)], leafy, 440),
+    bushes: slotSet([bushPlain], leafMat(tex('leaves_bush')), 480, { cast: true, colored: true, depthMat: cutoutDepth(tex('leaves_bush')) }),
+    bloomLeaves: slotSet([first(bushFl, /Leaves/)], leafMat(tex('leaves_round')), 200, { cast: true, colored: true, depthMat: cutoutDepth(tex('leaves_round')) }),
+    bloomFlowers: slotSet([first(bushFl, /Flowers/)], bloom, 200),
+    ferns: slotSet([shadeByHeight(first(fit(pieces('Fern_1'), 0.45), /Leaves/), 0.6, 1.1)], leafy, 900),
     clover: slotSet([shadeByHeight(first(fit(pieces('Clover_1'), 0.3), /Leaves/), 0.6, 1.1)], leafyNear, 300),
     shrooms: slotSet([first(fit(pieces('Mushroom_Common'), 0.22), /Mushroom/)], shroomMat, 520),
   };

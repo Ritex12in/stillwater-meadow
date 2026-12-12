@@ -1,6 +1,6 @@
 // Buildings made in code for the biomes (the owner: buildings are welcome where they match their
-// place): pagodas in the blossom valleys, a castle on a hill in the plains, ruined arches in the
-// plains and the desert, huts on stilts in the swamp, a windmill on the windy heights. Each is built
+// place): pagodas in the blossom valleys, huts on stilts in the swamp, a bridge over lava, ships,
+// standing stones and lookout towers (castles and mills: world/castles.js; ruins: world/ruins.js). Each is built
 // once per variant from simple parts, then fused into one mesh per material (a few draw calls),
 // and set down whole at its site like the shrine.
 import * as THREE from 'three';
@@ -8,6 +8,7 @@ import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtil
 import { TAU, mulberry32 } from '../core/math.js';
 import { std, weatherize, addWind, cutoutDepth, blossomGlow } from '../core/materials.js';
 import { cherryOld } from './proctrees.js';
+import { palm } from './makers.js';
 
 let M = null;
 /** The shared materials (made once). */
@@ -35,7 +36,7 @@ function sweptRoof(reach, rise, sx = 1, sz = 1) {
 }
 
 /** Collects geometry by material, then fuses it into one mesh each. */
-class Kit {
+export class Kit {
   constructor() { this.parts = new Map(); }
   add(mat, geo, cast = true) { const k = mat.uuid + (cast ? 'c' : 'n'); if (!this.parts.has(k)) this.parts.set(k, { mat, cast, geos: [] }); this.parts.get(k).geos.push(geo.index ? geo.toNonIndexed() : geo); return this; }
   build() {
@@ -76,39 +77,79 @@ export function pagoda(variant = 0) {
   return { group: k.build(), radius: 5.2, height: y + 2.2 };
 }
 
-// ───────────── a castle (a hill in the plains; an ice castle in the highlands) ─────────────
-/** A small castle: a square of curtain walls with battlements, round corner towers with pointed roofs, a tall keep, a gate. About 30 m across. */
-export function castle(variant = 0, ice = false) {
-  const R = mulberry32(7900 + variant * 17), m = buildingMats(), k = new Kit();
-  const wall = ice ? m.plaster : m.stone, roof = ice ? m.tealRoof : R() < 0.5 ? m.slate : m.tealRoof, S = 12 + R() * 4, H = 6 + R() * 2;
-  // walls, with battlements along their tops
-  for (const [x, z, w, d] of [[0, -S, 2 * S, 1.6], [0, S, 2 * S, 1.6], [-S, 0, 1.6, 2 * S], [S, 0, 1.6, 2 * S]]) {
-    const gate = z === S;
-    if (gate) { k.add(wall, box(S - 2.2, H, d, -(S + 2.2) / 2, 0, z)); k.add(wall, box(S - 2.2, H, d, (S + 2.2) / 2, 0, z)); k.add(wall, box(4.4, H - 4.2, d, 0, 4.2, z)); k.add(m.darkWood, box(4.2, 4.2, 0.3, 0, 0, z + 0.2)); }
-    else k.add(wall, box(w, H, d, x, 0, z));
-    const n = Math.floor((w > d ? w : d) / 1.6);
-    for (let i = 0; i < n; i += 2) { const t = (i + 0.5) / n - 0.5; k.add(wall, box(0.8, 0.8, 0.8, x + (w > d ? t * w : 0), H, z + (w > d ? 0 : t * d))); }
-  }
-  // corner towers
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const th = H + 4 + R() * 3;
-    k.add(wall, cyl(2.6, 2.3, th, 10, sx * S, 0, sz * S));
-    k.add(roof, cone(3, 4.5 + R() * 2, 10, sx * S, th, sz * S));
-    k.add(m.glass, box(0.5, 1, 0.1, sx * S, th - 2.5, sz * S + 2.3 * Math.sign(sz)), false);
-  }
-  // the keep
-  const kh = H + 9 + R() * 5;
-  k.add(wall, box(9, kh, 9, 0, 0, -2));
-  k.add(roof, sweptRoof(6.8, 4, 1, 1).translate(0, kh, -2));
-  const th = kh + 6;
-  k.add(wall, cyl(1.8, 1.6, th, 10, 3, 0, -5));
-  k.add(roof, cone(2.4, 5, 10, 3, th, -5));
-  k.add(m.gold, cyl(0.06, 0.06, 2.5, 4, 3, th + 5, -5));
-  k.add(m.cloth, new THREE.PlaneGeometry(1.6, 0.9).translate(0.8, th + 6.9, -5), false); // a pennant
-  for (let i = 0; i < 6; i++) k.add(m.glass, box(0.7, 1.2, 0.1, -3 + (i % 3) * 3, H + 2 + Math.floor(i / 3) * 4, 2.55), false);
-  return { group: k.build(), radius: S + 3, height: th + 7 };
+// ───────────── the hearts of the regions (docs/beauty-and-discovery.md step 8) ─────────────
+// Each heart is made for its own site (world/landmarks.js, as the ruins are): a landmark and the things round it,
+// each set on the ground where it stands (`ground(lx, lz)`: the ground's height there, less the site's, in the site's
+// own turned frame). `low`: the Low graphics' lighter form. (The castles, tower mills and the kasbah are laid stone by
+// stone in world/castles.js, which borrows the palms and cottages here.)
+/** A palm for the hearts (makers.js palm's shape), in plain colours. */
+export function palmInto(k, v, x, y, z, s = 1) {
+  if (!M.palmT) { M.palmT = weatherize(std('#8a6a4a', { flatShading: true }), 'std'); M.palmC = weatherize(new THREE.MeshLambertMaterial({ color: '#5f8f3a', side: THREE.DoubleSide }), 'lam'); }
+  const p = palm(v);
+  const strip = (g) => { Object.keys(g.attributes).forEach((a) => { if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); }); return g.scale(s, s, s).translate(x, y, z); };
+  k.add(M.palmT, strip(p.trunk)); k.add(M.palmC, strip(p.crown));
 }
-
+/** A burnt tree: a black trunk and bare limbs, embers glowing on their tips (the volcanic country's own). */
+function burntTreeInto(k, R, x, y, z, low) {
+  if (!M.char) { M.char = std('#24201d', { flatShading: true }); M.ember = new THREE.MeshStandardMaterial({ color: '#ff7a2a', emissive: '#ff4a10', emissiveIntensity: 1.4 }); }
+  const h = 4 + R() * 3;
+  k.add(M.char, cyl(0.32, 0.12, h, 6, x, y - 0.2, z));
+  const n = low ? 2 : 4;
+  for (let i = 0; i < n; i++) { const a = R() * TAU, up = h * (0.45 + R() * 0.45), L = 1.2 + R() * 1.4, ex = x + Math.cos(a) * L, ez = z + Math.sin(a) * L, ey = y + up + L * 0.6; k.add(M.char, beam(x, y + up, z, ex, ey, ez, 0.12)); k.add(M.ember, new THREE.OctahedronGeometry(0.13, 0).translate(ex, ey, ez), false); }
+  k.add(M.ember, new THREE.OctahedronGeometry(0.16, 0).translate(x, y + h - 0.1, z), false);
+}
+/** A broken arch: two piers, one still carrying a stub of the arch. */
+function brokenArchInto(k, mat, x, y, z, turn, s = 1) {
+  const cs = Math.cos(turn), sn = Math.sin(turn), at = (u) => [x + u * cs, z - u * sn];
+  for (const [u, h] of [[-2.2 * s, 5.2 * s], [2.2 * s, 3.4 * s]]) { const [px, pz] = at(u); k.add(mat, box(1.1 * s, h, 1.1 * s, 0, 0, 0).rotateY(turn).translate(px, y - 0.3, pz)); }
+  for (let i = 0; i < 4; i++) { const a = (i / 6) * Math.PI, u = -2.2 * s + (1 - Math.cos(a)) * 2.2 * s, h = 5.2 * s + Math.sin(a) * 1.4 * s, [px, pz] = at(u); k.add(mat, box(0.95 * s, 0.7 * s, 1.0 * s, 0, 0, 0).rotateZ(-a * 0.6).rotateY(turn).translate(px, y + h - 0.6, pz)); }
+}
+/**
+ * The volcanic country's heart: a stone bridge over a river of fire (the owner's pictures: black and orange). A channel
+ * of glowing lava crosses the site between banks of black rock; an arched bridge of dark stone spans it with parapets
+ * and lanterns; ruined arches stand by it and burnt trees glow at their tips. The bridge stands for looking at (the
+ * lava is not to be crossed). Low: fewer rocks, one ruined arch, fewer limbs.
+ */
+export function lavaBridge(variant = 0, low = false, ground = () => 0) {
+  const R = mulberry32(10300 + variant * 67), m = buildingMats(), k = new Kit();
+  if (!M.lavaFlow) M.lavaFlow = new THREE.MeshStandardMaterial({ color: '#ff6a1f', emissive: '#ff3c0a', emissiveIntensity: 1.5, roughness: 0.55 });
+  if (!M.basalt) M.basalt = std('#2c2a2d', { flatShading: true });
+  const L = 40, CW = 6 + R() * 1.5; // (the channel runs along x through the middle; the bridge along z over it)
+  k.add(M.lavaFlow, new THREE.PlaneGeometry(L, CW, 1, 1).rotateX(-Math.PI / 2).translate(0, 0.06, 0), false);
+  const nR = low ? 18 : 44;
+  for (let i = 0; i < nR; i++) { const side = i % 2 ? 1 : -1, x = -L / 2 + (i / nR) * L + R() * 1.2, z = side * (CW / 2 + 0.3 + R() * 0.8), s = 0.5 + R() * 0.7; k.add(M.basalt, new THREE.DodecahedronGeometry(s, 0).scale(1.3, 0.6, 1).translate(x, ground(x, z) + s * 0.15, z)); }
+  // the bridge: an arched deck of stone blocks, two piers on the banks, parapets, a lantern at each end
+  const span = CW + 3, rise = 2.2, n = low ? 7 : 13, BW = 3;
+  for (let i = 0; i < n; i++) {
+    const t0 = i / n, t1 = (i + 1) / n, z0 = -span / 2 + t0 * span, z1 = -span / 2 + t1 * span, y0 = 0.4 + rise * Math.sin(Math.PI * t0), y1 = 0.4 + rise * Math.sin(Math.PI * t1);
+    k.add(m.darkStone, beam(0, y0, z0, 0, y1, z1, 0.5).scale(BW / 0.5, 1, 1));
+    k.add(m.darkStone, beam(-BW / 2, y0 + 0.5, z0, -BW / 2, y1 + 0.5, z1, 0.3));
+    k.add(m.darkStone, beam(BW / 2, y0 + 0.5, z0, BW / 2, y1 + 0.5, z1, 0.3));
+  }
+  for (const sz of [-1, 1]) { k.add(m.darkStone, box(BW + 0.8, 1.0, 2.2, 0, -0.4, sz * (span / 2 + 0.8))); k.add(m.darkWood, box(0.14, 2.2, 0.14, BW / 2 + 0.3, 0, sz * (span / 2 + 0.9))); k.add(m.glass, box(0.34, 0.42, 0.34, BW / 2 + 0.3, 2.2, sz * (span / 2 + 0.9)), false); }
+  // ruined arches and burnt trees about it
+  const arches = low ? [[11, -9, 0.6]] : [[11, -9, 0.6], [-12, 8, 2.2], [-15, -10, 1.3]];
+  for (const [x, z, a] of arches) brokenArchInto(k, M.basalt, x, ground(x, z), z, a, 1);
+  const trees = low ? 3 : 6;
+  for (let i = 0; i < trees; i++) { const a = R() * TAU, rr = 9 + R() * 9, x = Math.cos(a) * rr, z = Math.sin(a) * rr; if (Math.abs(z) < CW / 2 + 2) continue; burntTreeInto(k, R, x, ground(x, z), z, low); }
+  const g = k.build();
+  const blocks = [];
+  for (let x = -L / 2 + 2; x <= L / 2 - 2; x += 4) blocks.push([x, 0, CW / 2 + 0.6]);
+  for (const [x, z] of arches) blocks.push([x - 2.2, z, 1], [x + 2.2, z, 1]);
+  return { group: g, radius: 22, height: 9, blocks, steam: { r: 14 } }; // (no far form: it is low and small, drawn whole as the castles are)
+}
+/** A snowy cottage: stone walls, a steep roof under snow, a chimney, warm lit windows (round the snow fortress). */
+export function cottageInto(k, R, x, y, z, turn, low) {
+  const m = buildingMats(); if (!M.snowCap) M.snowCap = weatherize(std('#f3f6fa', { flatShading: true }), 'std');
+  const W = 4 + R() * 1.2, D = 3.4 + R(), H = 2.4, rh = 2.1, put = (g) => g.rotateY(turn).translate(x, y, z);
+  k.add(m.stone, put(box(W, H, D, 0, -0.3, 0)));
+  k.add(m.darkWood, put(new THREE.CylinderGeometry(0.01, (W + 0.8) * 0.72, rh, 4, 1).rotateY(Math.PI / 4).scale(1, 1, D / W).translate(0, H - 0.3 + rh / 2, 0)));
+  k.add(M.snowCap, put(new THREE.CylinderGeometry(0.01, (W + 0.9) * 0.72, rh * 0.55, 4, 1).rotateY(Math.PI / 4).scale(1, 1, D / W).translate(0, H - 0.3 + rh - rh * 0.27 + 0.04, 0)));
+  k.add(m.stone, put(box(0.6, 1.4, 0.6, W * 0.28, H + 0.6, -D * 0.2)));
+  k.add(m.darkWood, put(box(0.9, 1.6, 0.1, -W * 0.22, -0.3, D / 2 + 0.02)));
+  k.add(m.glass, put(box(0.7, 0.6, 0.08, W * 0.22, 0.9, D / 2 + 0.03)), false);
+  if (!low) k.add(m.glass, put(box(0.08, 0.6, 0.7, W / 2 + 0.03, 0.9, 0)), false);
+}
 // (the ruins of the plains and the desert are made in world/ruins.js, each its own)
 
 // ───────────── a hut on stilts (the swamp) ─────────────
@@ -151,27 +192,6 @@ export function ship(variant = 0) {
   }
   k.add(m.red, new THREE.PlaneGeometry(0.9, 0.5).translate(0.45, 1.3 + 10.2, L * 0.05 + 0.05), false);
   return { group: k.build(), radius: W / 2 + 1, height: 12 };
-}
-
-// ───────────── a windmill (the windy heights) ─────────────
-/** A windmill: a tapering stone tower, a turning cap of thatch, four sails. `sails` is the part that turns. */
-export function windmill(variant = 0) {
-  const R = mulberry32(8700 + variant * 31), m = buildingMats(), k = new Kit(), s = new Kit();
-  const H = 8 + R() * 2;
-  k.add(m.plaster, cyl(3, 2.1, H, 12));
-  k.add(m.darkWood, box(1.2, 2, 0.2, 0, 0, 2.9));
-  k.add(m.glass, box(0.6, 0.8, 0.1, 0, H * 0.6, 2.5), false);
-  k.add(m.thatch, cone(2.6, 2.6, 12, 0, H, 0));
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2;
-    s.add(m.darkWood, new THREE.BoxGeometry(0.18, 5.6, 0.12).translate(0, 2.8, 0).rotateZ(a));
-    s.add(m.cloth, new THREE.PlaneGeometry(1.3, 4.6).translate(0.75, 3.1, 0).rotateZ(a), false);
-  }
-  const sails = s.build();
-  sails.position.set(0, H - 0.4, 3.1);
-  const g = k.build();
-  g.add(sails);
-  return { group: g, sails, radius: 4, height: H + 6 };
 }
 
 // ───────────── places to find ─────────────
@@ -224,6 +244,73 @@ export function cairn(variant = 0) {
   while (r > 0.2) { const n = Math.max(1, Math.round(r * 6)); for (let i = 0; i < n; i++) { const a = (i / n) * TAU + R(); k.add(m.stone, new THREE.DodecahedronGeometry(0.28 + R() * 0.12, 0).translate(Math.cos(a) * r * 0.7, y + 0.2, Math.sin(a) * r * 0.7)); } y += 0.32; r -= 0.18; }
   k.add(m.wood, box(1.8, 0.1, 0.45, 0, 0.45, 2.4)); for (const sx of [-0.75, 0.75]) k.add(m.darkWood, box(0.1, 0.45, 0.4, sx, 0, 2.4));
   return { group: k.build(), radius: 3.2, height: y + 0.5, seats: [{ x: 0, z: 2.4, rot: 0, top: 0.5 }] };
+}
+/** A timber beam from one point to another, `t` thick. */
+const UP = new THREE.Vector3(0, 1, 0), BV = new THREE.Vector3(), BQ = new THREE.Quaternion(), BM = new THREE.Matrix4();
+function beam(x0, y0, z0, x1, y1, z1, t) {
+  BV.set(x1 - x0, y1 - y0, z1 - z0); const len = BV.length(); BV.multiplyScalar(1 / len);
+  return new THREE.BoxGeometry(t, len, t).applyMatrix4(BM.makeRotationFromQuaternion(BQ.setFromUnitVectors(UP, BV))).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+}
+/**
+ * A lookout tower on an overlook (docs/beauty-and-discovery.md step 6 and step B, from the owner's "snowy lookout"
+ * picture): four timber legs leaning in, braced crosswise, a railed platform at 6.5 to 8.5 m with a peaked roof on
+ * corner posts, a lantern hung under it (lit at dusk with the windows), a ladder up the back, a flag, and a bench at its
+ * foot. `low` (the Low graphics): one tier of braces, no slats in the railing, fewer rungs, no flag. `snowy`: snow on the
+ * roof. Variants differ in height and roof (red tiles, slate, thatch).
+ */
+export function lookoutTower(variant = 0, low = false, snowy = false) {
+  const R = mulberry32(9900 + variant * 59), m = buildingMats(), k = new Kit();
+  if (!M.snowCap) M.snowCap = weatherize(std('#f3f6fa', { flatShading: true }), 'std');
+  const H = 6.5 + (variant % 3) * 0.8 + R() * 0.5, foot = 1.9, top = 1.4, P = 1.9, PY = H + 0.22;
+  const leg = (sx, sz, f) => [sx * (foot + (top - foot) * f), f * H, sz * (foot + (top - foot) * f)];
+  const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (const [sx, sz] of C) k.add(m.darkWood, beam(...leg(sx, sz, 0), ...leg(sx, sz, 1), 0.26));
+  // braces crosswise on each face, and a ring beam at each tier's top
+  const tiers = low ? [[0.12, 0.62]] : [[0.04, 0.5], [0.5, 0.96]];
+  for (let i = 0; i < 4; i++) {
+    const [ax, az] = C[i], [bx, bz] = C[(i + 1) % 4];
+    for (const [a, b] of tiers) {
+      k.add(m.wood, beam(...leg(ax, az, a), ...leg(bx, bz, b), 0.13));
+      if (!low) k.add(m.wood, beam(...leg(bx, bz, a), ...leg(ax, az, b), 0.13));
+      k.add(m.wood, beam(...leg(ax, az, b), ...leg(bx, bz, b), 0.15));
+    }
+  }
+  // the platform, its rim, and the railing
+  k.add(m.wood, box(2 * P + 0.3, 0.22, 2 * P + 0.3, 0, H, 0));
+  k.add(m.darkWood, box(2 * P + 0.42, 0.12, 2 * P + 0.42, 0, H - 0.04, 0));
+  const RH = 1.0;
+  for (let i = 0; i < 4; i++) {
+    const [ax, az] = C[i], [bx, bz] = C[(i + 1) % 4];
+    k.add(m.darkWood, box(0.14, RH, 0.14, ax * P, PY, az * P));
+    k.add(m.darkWood, box(0.12, RH, 0.12, (ax + bx) / 2 * P, PY, (az + bz) / 2 * P));
+    k.add(m.wood, beam(ax * P, PY + RH, az * P, bx * P, PY + RH, bz * P, 0.1));
+    if (!low) {
+      k.add(m.wood, beam(ax * P, PY + RH * 0.5, az * P, bx * P, PY + RH * 0.5, bz * P, 0.07));
+      for (let j = 1; j < 8; j++) { if (j === 4) continue; const f = j / 8, x = (ax + (bx - ax) * f) * P, z = (az + (bz - az) * f) * P; k.add(m.wood, box(0.05, RH * 0.5, 0.05, x, PY, z)); }
+    }
+  }
+  // the roof on its corner posts (the cone's four corners turned to the posts), snow on it in the cold
+  const RP = 2.5, RR = P * 1.62, RHt = 1.5 + R() * 0.3, roofMat = [m.redRoof, m.slate, m.thatch][variant % 3];
+  for (const [sx, sz] of C) k.add(m.darkWood, box(0.13, RP, 0.13, sx * (P - 0.08), PY, sz * (P - 0.08)));
+  k.add(roofMat, new THREE.ConeGeometry(RR, RHt, 4).rotateY(Math.PI / 4).translate(0, PY + RP + RHt / 2, 0));
+  k.add(m.darkWood, box(2 * P + 0.1, 0.12, 2 * P + 0.1, 0, PY + RP - 0.06, 0));
+  if (snowy) { const rs = RR * 0.72, hs = RHt * 0.72; k.add(M.snowCap, new THREE.ConeGeometry(rs * 1.04, hs, 4).rotateY(Math.PI / 4).translate(0, PY + RP + RHt - hs / 2 + 0.06, 0)); }
+  // a lantern hung under the roof
+  k.add(m.darkWood, box(0.03, 0.4, 0.03, 0, PY + RP - 0.45, 0), false);
+  k.add(m.glass, box(0.26, 0.32, 0.26, 0, PY + RP - 0.78, 0), false);
+  // the ladder up the back (-z), from the ground to the platform's edge
+  const lz0 = -(foot + 0.95), lz1 = -(P + 0.12), step = low ? 0.8 : 0.36;
+  for (const lx of [-0.34, 0.34]) k.add(m.darkWood, beam(lx, 0, lz0, lx, PY + 0.9, lz1, 0.09));
+  for (let y = 0.35; y < PY; y += step) { const z = lz0 + (lz1 - lz0) * (y / (PY + 0.9)); k.add(m.wood, box(0.68, 0.06, 0.07, 0, y, z)); }
+  // a flag on the roof's peak
+  if (!low) {
+    const ty = PY + RP + RHt;
+    k.add(m.darkWood, box(0.05, 1.3, 0.05, 0, ty - 0.1, 0));
+    k.add(m.cloth, new THREE.CircleGeometry(0.42, 3).scale(1.25, 0.6, 1).translate(0.5, ty + 0.92, 0), false);
+  }
+  // a bench at its foot, looking out
+  k.add(m.wood, box(1.8, 0.1, 0.45, 0, 0.45, 3.0)); for (const sx of [-0.75, 0.75]) k.add(m.darkWood, box(0.1, 0.45, 0.4, sx, 0, 3.0));
+  return { group: k.build(), radius: 3.2, height: PY + RP + RHt + (low ? 0 : 1.2), seats: [{ x: 0, z: 3.0, rot: 0, top: 0.5 }] };
 }
 /** A hot spring in the snow: a round pool of milky blue water ringed by rocks (steam rises from it: world/landmarks.js). */
 export function hotSpring(variant = 0) {

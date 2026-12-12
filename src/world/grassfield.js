@@ -10,7 +10,7 @@ import { smooth } from '../core/math.js';
 import { SEASON_GLSL, seasonU, yearHereU } from '../core/year.js';
 import { biomesAt } from '../core/biome.js';
 import { groveAt, heightAt, slopeAt, lakeAt, trailAt, riverBank, isleQ, nearReserved, onDock, BENCH_SPOT, SPAWN, coldBase, coldAt, dryOf, slopeLook, feltHeight, ASPECT, moistAt, snowCold, snowOf } from '../core/shape.js';
-import { weatherize, bothSides, timeU, windU, camU } from '../core/materials.js';
+import { weatherize, bothSides, timeU, windU, camU, gustU } from '../core/materials.js';
 import { onShrineGround } from './shrine.js';
 import { rockAmt } from './terrain.js';
 
@@ -123,9 +123,9 @@ const GROUND_GLSL = `
 function grassMaterial(map) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU });
+    Object.assign(sh.uniforms, { tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU });
     sh.vertexShader = SEASON_GLSL + 'uniform vec2 uYearHere;\n' + `
-      uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform vec3 uCamG;
+      uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform float uGusts; uniform vec3 uCamG;
       uniform float uSpacing; uniform float uInner; uniform vec2 uFade; uniform float uScale; uniform float uDensity;
       attribute vec2 aCell;
       varying float vGust;
@@ -150,7 +150,7 @@ function grassMaterial(map) {
           // here and there a stand of long meadow grass (where the seed heads grow: plantField's 'seedgrass')
           float drift = vn2(base / 9.0) * 0.6 + vn2(base / 3.3 + 7.0) * 0.4;
           float stand = smoothstep(0.56, 0.74, vn2(base / 14.0 + 31.0));
-          float tall = mix(0.13, 0.42, h3 * 0.4 + drift * 0.6) * (1.0 + stand * 1.1) * uScale * k * (1.0 + g.w * 0.45); // (taller on the heath)
+          float tall = mix(0.22, 0.44, h3 * 0.4 + drift * 0.6) /* (the short turf between the drifts was 13 cm and showed as a bare lawn) */ * (1.0 + stand * 1.1) * uScale * k * (1.0 + g.w * 0.45); // (taller on the heath)
           float ang = h1 * 6.2832;
           vec3 p = position;
           // (thinned-away tufts shrink to nothing sideways too: flat, they would stick out of a slope)
@@ -160,7 +160,7 @@ function grassMaterial(map) {
           // wind: the same sway and rolling gusts as the other plants
           float wv = sin(uTime * 1.7 + base.x * 0.31 + base.y * 0.23) * 0.6 + sin(uTime * 3.1 + base.x * 0.8 - base.y * 0.5) * 0.25;
           float gb = dot(base, vec2(0.894, 0.447)) * 0.075 - uTime * 0.9 + sin(base.x * 0.043 - base.y * 0.061 + uTime * 0.13) * 2.2;
-          float gust = pow(0.5 + 0.5 * sin(gb), 4.0) * (0.55 + 0.45 * sin(base.y * 0.021 + base.x * 0.013 + uTime * 0.07));
+          float gust = pow(0.5 + 0.5 * sin(gb), 4.0) * (0.55 + 0.45 * sin(base.y * 0.021 + base.x * 0.013 + uTime * 0.07)) * uGusts;
           vGust = gust * min(uWind, 1.6);
           float bend = (wv + gust * 1.8) * uWind * position.y * position.y * tall * 0.55;
           p.x += bend; p.z += bend * 0.5;
@@ -169,6 +169,8 @@ function grassMaterial(map) {
           // (deep green where the grass is lush, warm yellow-green where it is short and sunlit, gold-tipped in a stand)
           vec3 tuftTint = mix(vec3(0.66, 0.86, 0.68), vec3(1.14, 1.05, 0.78), smoothstep(0.2, 0.8, drift * 0.75 + h2 * 0.25)) * (0.82 + 0.3 * h2);
           tuftTint = mix(tuftTint, vec3(1.22, 1.08, 0.66), stand * 0.35);
+          { float tone = vn2(base / 21.0 + 71.0) * 0.7 + vn2(base / 6.5 + 13.0) * 0.3; // (emerald, sage, gold: patches you can see across a slope)
+            tuftTint *= mix(mix(vec3(0.72, 1.0, 0.74), vec3(0.92, 0.96, 0.86), smoothstep(0.25, 0.5, tone)), vec3(1.18, 1.08, 0.72), smoothstep(0.55, 0.8, tone)); }
           { vec2 wq = base / 46.0 + 11.0; float wn = vn2(wq); tuftTint *= mix(vec3(0.86, 0.98, 0.9), vec3(1.24, 1.07, 0.66), smoothstep(0.3, 0.72, wn)); } // (MEADOW_WARM: as the ground under it, world/terrain.js meadowWarm)
           tuftTint *= mix(vec3(1.0), vec3(1.34, 1.1, 0.6), clamp(g.w + droughtNow(g.z, uYearHere), 0.0, 1.0)); // gold on the heath (and in a warm country's drought)
           tuftTint = mix(tuftTint, vec3(1.05, 1.1, 1.0), smoothstep(0.25, 0.5, chillNow(g.z, uYearHere)) * 0.5); // frosted pale toward the snow
@@ -342,9 +344,9 @@ function plantGeo(kind) {
 // strays beyond them, its size, its three colours, whether it is a flower (the wildflower setting, the bloom where you
 // are), the country it likes (`dry`: more on the heath, or fewer), and whether it grows in the grass's stands of long grass
 const KINDS = {
-  daisy: { spacing: 0.95, patch: 10, cut: 0.52, stray: 0.06, size: [0.85, 1.25], flower: true, dry: -0.1 },
-  buttercup: { spacing: 0.95, patch: 7, cut: 0.56, stray: 0.04, size: [0.85, 1.2], flower: true, dry: 0.15 },
-  spike: { spacing: 1.7, patch: 20, cut: 0.71, stray: 0.004, size: [0.8, 1.25], flower: true, dry: -0.2, pal: ['#7b5bd6', '#c46fd0', '#e58fc9'] },
+  daisy: { spacing: 0.75, patch: 15, cut: 0.45, stray: 0.06, size: [1.15, 1.7], flower: true, dry: -0.1 },
+  buttercup: { spacing: 0.8, patch: 11, cut: 0.49, stray: 0.04, size: [1.1, 1.6], flower: true, dry: 0.15 },
+  spike: { spacing: 1.2, patch: 24, cut: 0.6, stray: 0.006, size: [1.05, 1.6], flower: true, dry: -0.2, pal: ['#7b5bd6', '#c46fd0', '#e58fc9'] },
   rosette: { spacing: 1.5, patch: 5, cut: 0.5, stray: 0.08, size: [1.3, 2.0], flower: false, dry: -0.05 },
   seedgrass: { spacing: 0.95, patch: 14, cut: 0.6, stray: 0.02, size: [0.85, 1.2], flower: false, dry: 0.1, stand: true },
 };
@@ -354,13 +356,13 @@ function plantMaterial(map, kind, K, fade) {
   const stand = K.stand ? 'drift = max(drift, smoothstep(0.56, 0.74, vn2(base / 14.0 + 31.0)) * 0.9);' : '';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
-      tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU,
+      tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU,
       uSpacing: { value: K.spacing }, uDensity: grassU.density, uFade: fade, uBloom: K.flower ? plantU.bloom : { value: 1 }, uShow: K.flower ? plantU.flowers : { value: 1 },
       uPatch: { value: new THREE.Vector4(K.patch, K.cut, K.stray, K.dry) }, uSize: { value: new THREE.Vector2(K.size[0], K.size[1]) },
       uSeed: { value: Object.keys(KINDS).indexOf(kind) * 41.7 + 3.3 }, uPal: { value: pal },
     });
     sh.vertexShader = SEASON_GLSL + 'uniform vec2 uYearHere;\n' + `
-      uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform vec3 uCamG;
+      uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform float uGusts; uniform vec3 uCamG;
       uniform float uSpacing; uniform float uDensity; uniform float uFade; uniform float uBloom; uniform float uShow;
       uniform vec4 uPatch; uniform vec2 uSize; uniform float uSeed; uniform vec3 uPal[3];
       attribute vec2 aCell;
@@ -384,7 +386,10 @@ function plantMaterial(map, kind, K, fade) {
           vec3 p = position * sz;
           p.xz = vec2(cos(ang) * p.x - sin(ang) * p.z, sin(ang) * p.x + cos(ang) * p.z);
           float wv = sin(uTime * 1.7 + base.x * 0.31 + base.y * 0.23) * 0.6 + sin(uTime * 3.1 + base.x * 0.8 - base.y * 0.5) * 0.25;
-          float bend = wv * uWind * p.y * p.y * 0.35;
+          // (the same rolling gusts as the grass, so a gust crosses flowers and grass alike: one wind)
+          float fgb = dot(base, vec2(0.894, 0.447)) * 0.075 - uTime * 0.9 + sin(base.x * 0.043 - base.y * 0.061 + uTime * 0.13) * 2.2;
+          float fgust = pow(0.5 + 0.5 * sin(fgb), 4.0) * (0.55 + 0.45 * sin(base.y * 0.021 + base.x * 0.013 + uTime * 0.07)) * uGusts;
+          float bend = (wv + fgust * 1.8) * uWind * p.y * p.y * 0.35;
           p.x += bend; p.z += bend * 0.5;
           transformed = vec3(base.x + p.x, g.x - 0.03 + p.y, base.y + p.z);
           // its own colours, or (blue over 1.5) one of the kind's three, chosen per clump

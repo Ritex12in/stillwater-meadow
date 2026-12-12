@@ -723,7 +723,18 @@ export function rainAt(x, z) {
   const n = fbm((x + SX * 17) * 0.0013 + 19.2, (z + SZ * 17) * 0.0013 - 51.7), L = latitudeAt(x, z);
   // (it leans by latitude: a little wetter at the equator, a little drier in the subtropics, where the deserts are)
   const lean = 0.06 * (1 - smooth(0, 0.2, L)) - 0.07 * smooth(0.15, 0.3, L) * (1 - smooth(0.3, 0.45, L));
-  return 0.5 + (n - 0.5 + lean) * mild(x, z);
+  return 0.5 + (n - 0.5 + lean + rainShadow(x, z)) * mild(x, z);
+}
+/**
+ * The rain the west wind brings (docs/beauty-and-discovery.md step 6, WORLD_GEN 6): air coming over a mountain range
+ * drops its rain on the windward side, so the slopes facing the wind are wetter and the country in the lee of a range,
+ * 0.5 to 1.5 km downwind of it, drier (where deserts and heaths gather). From the ranges' field (rangeAt), upwind along
+ * the wind's way (materials.js WIND_DIR: toward +x, a little +z). In rain's units, about -0.1 .. +0.05.
+ */
+export function rainShadow(x, z) {
+  const here = rangeAt(x, z), up1 = rangeAt(x - 0.894 * 500, z - 0.447 * 500), up2 = rangeAt(x - 0.894 * 1100, z - 0.447 * 1100);
+  const lee = smooth(0.05, 0.6, Math.max(up1, up2 * 0.85) - here), windward = smooth(0.05, 0.5, here - up1);
+  return windward * 0.05 - lee * 0.1;
 }
 /** From the rain: how parched (0..1) and how lush (0..1) a spot is. */
 export const dryOf = (rain) => smooth(0.475, 0.37, rain), lushOf = (rain) => smooth(0.535, 0.65, rain);
@@ -841,6 +852,7 @@ export function clearingAt(x, z, strand = true) {
   if (sitesReady && siteAt(x, z, -1)) return true; // (and a building's ground)
   if (sitesReady) { const ht = heartAt(x, z); if (ht) { const L = heartLayout(ht); if ((x - L.big.x) ** 2 + (z - L.big.z) ** 2 < 90 || (x - L.small.x) ** 2 + (z - L.small.z) ** 2 < 64 || L.more.some((q, i) => L.show[i + 2] && (x - q.x) ** 2 + (z - q.z) ** 2 < 50)) return true; } } // (and a heart's pagodas)
   if (sitesReady && trailAt(x, z) > 0.25) return true; // (and the trails)
+  if (sitesReady && tarnDepth(x, z) > 0) return true; // (and the upland lakes' water: step 9)
   if (sitesReady) { const r = riverNear(x, z); if (r && r.d < r.w / 2 + 2.5) return true; } // (and the rivers and their banks)
   if (seaAt(x, z) > 0) { const h = height(x, z); if (h < 1 || (strand && beachAt(x, z, h) > 0.4)) return true; } // (and the sea, and its sand but for the palms: `strand` false)
   const L = lakeAt(x, z);
@@ -1020,6 +1032,15 @@ const SITE_KINDS = {
   circle: { cell: 1250, flat: 9, out: 15, salt: 0x51C1E, tries: 14, chance: 0.75, rule: (x, z, h) => h > 10 && h < 90 && hilltop(x, z, h) > 7 },
   cairn: { cell: 1100, flat: 3, out: 6, relief: 60, salt: 0xCA12, tries: 20, chance: 0.4, rule: (x, z, h) => h > 90 && hilltop(x, z, h) > 22 },
   spring: { cell: 900, flat: 4, out: 8, salt: 0x5B21, tries: 14, chance: 0.4, rule: (x, z, h) => h > 2 && h < 90 && snowOf(coldAt(x, z, h)) > 0.5 },
+  // a lookout tower on an overlook (docs/beauty-and-discovery.md step 6, WORLD_GEN 6): on a hill standing well above the
+  // land round it, outside the high mountains; of its tries the one with the widest view (higher over its surroundings),
+  // less the ground's relief
+  tower: { cell: 1200, flat: 4, out: 8, relief: 14, salt: 0x70E3, tries: 22, chance: 0.7, rule: (x, z, h) => h > 12 && h < 170 && rangeAt(x, z) < 0.55 && hilltop(x, z, h) > 4,
+    score: (x, z, h, relief) => relief - 0.4 * Math.min(20, hilltop(x, z, h)) },
+  // the hearts of the desert and the volcanic country (docs/beauty-and-discovery.md step 8): a domed palace over an oasis
+  // on level sand deep in the desert; a stone bridge over a river of fire in the ember country round a volcano
+  palace: { cell: 2400, flat: 24, out: 40, relief: 8, salt: 0x9A1ACE, tries: 16, chance: 0.85, rule: (x, z, h) => h > 3 && h < 90 && biomesAt(x, z, h).desert > 0.65 && groveAt(x, z) < 0.15 },
+  lavabridge: { cell: 1100, flat: 18, out: 30, relief: 22, salt: 0x1A7AB, tries: 30, chance: 0.6, rule: (x, z, h) => h > 3 && h < 420 && wonderAt(x, z).b > 0.25 && volcanoNear(x, z, 520) }, // (in the ember country round a volcano, below its cone)
   // an ice castle on a snowy height
   icecastle: { cell: 1700, flat: 20, out: 34, relief: 20, salt: 0x1CE, tries: 24, chance: 0.8, rule: (x, z, h) => h > 6 && h < 170 && snowOf(coldAt(x, z, h)) > 0.55 && hilltop(x, z, h) > 2 },
   // a crystal grotto: a basin sunk into the ground and ringed with great glowing crystals (in a wonder)
@@ -1487,7 +1508,7 @@ export const nearReserved = (x, z, r) => chairSpots.some((c) => Math.hypot(x - c
 // (cut and fill as deep as a mountain path's: the owner, 2026-12-04, "shape the environment also, not only trail ... find how paths look on mountains": a path climbs a mountain in a shelf cut into its side, built up on the downhill edge)
 const TRAIL_CELL = 800, TRAIL_W = 2.2, PATH_MAX = 2600, PATH_GRADE = 0.16, PATH_CUT = 16, PATH_FILL = 10, NODE_TILE = 1000;
 const GRID = 4, GN = TRAIL_CELL / GRID + 1, GR = 24, GRID_KEEP = 64, ROUTE = 20, ROUTE_M = ROUTE;
-const TRAIL_KINDS = new Set(['heart', 'beachhut', 'pagoda', 'castle', 'ruin', 'hut', 'windmill', 'circle', 'cairn', 'spring', 'icecastle', 'grotto', 'waystone']);
+const TRAIL_KINDS = new Set(['heart', 'beachhut', 'pagoda', 'castle', 'ruin', 'hut', 'windmill', 'circle', 'cairn', 'spring', 'icecastle', 'grotto', 'waystone', 'tower', 'palace', 'lavabridge']);
 function placesAbout(x, z, r) {
   const out = [];
   if (Math.hypot(HOME.x - x, HOME.z - z) < r) { const d = Math.max(1, Math.hypot(SPAWN.x - HOME.x, SPAWN.z - HOME.z)); out.push({ id: 'home', name: HOME.name, x: SPAWN.x + (SPAWN.x - HOME.x) / d * 6, z: SPAWN.z + (SPAWN.z - HOME.z) / d * 6 }); }
@@ -1500,7 +1521,7 @@ function placesAbout(x, z, r) {
  * between trail": every trail ran to the middle of the place it joins, so a waystone, a hut, a ruin stood in the path).
  * Outside what stands there: a waystone in a small round clearing, a building with a path round its yard.
  */
-const RING_MORE = { grotto: 6, circle: 4.5, cairn: 0.5 }; // (outside a grotto's ring of crystals, a circle's stones; a summit's cairn's on its own levelled top, not down the steep below it)
+const RING_MORE = { grotto: 6, circle: 4.5, cairn: 0.5, tower: 1.5, palace: 12, lavabridge: 6 }; // (outside a grotto's ring of crystals, a circle's stones; a summit's cairn's on its own levelled top, not down the steep below it)
 const ringOf = (s) => (s.kind === 'waystone' ? 3.2 : (SITE_KINDS[s.kind] ? SITE_KINDS[s.kind].flat || 3 : 3) + (RING_MORE[s.kind] || 1.5));
 /** Where a trail to a place ends: on its ring, on the side the other end lies; at a heart, at its front door (the view) or its back one, whichever the other end is on the side of. */
 function doorOf(p, q) {
@@ -2137,6 +2158,129 @@ export const RIVER_SINK = 0.15, RIVER_DEPTH = 0.35, RIVER_BANK = 0.35;
 const RIVER_IDX = 32, RIVER_PAD = 26, RIVER_SPAN = Math.ceil((RIVER_MAX + RIVER_CELL) / RIVER_CELL);
 /** How wide a river is `along` metres from its spring (the owner, 2026-11-28: "I want wide rivers and waterfalls"): a rill at the spring, a wide river (20 m) by the time it has run half a kilometre. It was 2.4 m to 5.8 m, over 1.6 km. */
 export const riverWidth = (along) => 2.4 + 17.6 * smooth(20, 500, along);
+/** How much wider or narrower a river runs for the rain of the land it rises in (step 6, WORLD_GEN 6): a river from wet country carries more water; one from dry country less (0.7 .. 1.3). */
+/**
+ * The rare places (docs/beauty-and-discovery.md step 6, WORLD_GEN 6): the land is ruled into squares RARE_CELL wide, and
+ * about one square in six holds a rare valley (on land), round a point near its middle, RARE_R across: 'golden' (the sun held
+ * low there at any hour of the day: the owner's "a rare place may hold the sun low"), 'misty' (mist and haze lie thick
+ * there at every hour) or 'autumn' (the leaves turned for good: a place that keeps its season, never one that turns).
+ * None within RARE_HOME of the home lake. Returns the nearest one's kind, its strength k here (1 inside, 0 outside,
+ * easing over the last 150 m), and its middle; kind null and k 0 where there is none.
+ */
+export const RARE_CELL = 1600, RARE_R = 420, RARE_HOME = 1000, RARE_KINDS = ['golden', 'misty', 'autumn'];
+const rareCells = new Map(), NO_RARE = { kind: null, k: 0, x: 0, z: 0, name: '' };
+// (each rare valley's name, by rule from its square: step 5's name card and journal)
+const RARE_NAMES = { golden: ['Golden Vale', 'Amber Dale', 'Sunset Combe', 'Honey Vale', 'Lantern Dale', 'Evenlight Vale'], misty: ['Misty Hollow', 'Veiled Mere', 'Fogwater Vale', 'Greymist Dale', 'Whisper Hollow', 'Cloudfold'], autumn: ['Ember Vale', 'Russet Dale', 'Maple Hollow', 'Copper Combe', 'Rowan Dale', 'Goldleaf Vale'] };
+function rareOfCell(cx, cz) {
+  const key = cx * 100003 + cz;
+  let r = rareCells.get(key);
+  if (r !== undefined) return r;
+  r = null;
+  if (hash(cx * 31 + WORLD.seed, cz * 17 + 0x5A) < 0.17) for (let t = 0; t < 4 && !r; t++) { // (on land: of four spots in the square's middle, the first above the sea)
+    const x = (cx + 0.25 + 0.5 * hash(cx * 7 - 3 + t * 101, cz * 5 + WORLD.seed)) * RARE_CELL, z = (cz + 0.25 + 0.5 * hash(cx * 11 + WORLD.seed, cz * 13 - 9 + t * 97)) * RARE_CELL;
+    if (Math.hypot(x - HOME.x, z - HOME.z) > RARE_HOME && seaAt(x, z) < 0.02 && rawHeight(x, z) > 2) { const kind = RARE_KINDS[Math.floor(hash(cx * 3 + 1, cz * 19 + WORLD.seed) * 3) % 3], names = RARE_NAMES[kind]; r = { kind, x, z, cx, cz, name: names[Math.floor(hash(cx * 5 + 2, cz * 7 - 1) * names.length) % names.length] }; }
+  }
+  if (rareCells.size > 400) rareCells.clear();
+  rareCells.set(key, r);
+  return r;
+}
+export function rareAt(x, z) {
+  const cx = Math.floor(x / RARE_CELL), cz = Math.floor(z / RARE_CELL);
+  let best = NO_RARE, bk = 0;
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const r = rareOfCell(cx + dx, cz + dz);
+    if (!r) continue;
+    const k = 1 - smooth(RARE_R - 150, RARE_R, Math.hypot(x - r.x, z - r.z));
+    if (k > bk) { bk = k; best = { kind: r.kind, k, x: r.x, z: r.z, name: r.name }; }
+  }
+  return best;
+}
+/** The rare places' middles in a box (for tests, tools and the journal's "heard of"). */
+export function rarePlacesNear(x, z, reach) {
+  const out = [], n = Math.ceil(reach / RARE_CELL);
+  const cx = Math.floor(x / RARE_CELL), cz = Math.floor(z / RARE_CELL);
+  for (let dz = -n; dz <= n; dz++) for (let dx = -n; dx <= n; dx++) { const r = rareOfCell(cx + dx, cz + dz); if (r && Math.hypot(r.x - x, r.z - z) <= reach) out.push(r); }
+  return out.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+}
+// ── Lakes in the uplands (docs/beauty-and-discovery.md step 9) ──
+// Tarns: hollows in the high ground filled to the lowest pass in their rim (world/tarns.js draws them). Each at its own
+// level, apart from the lowland lakes (which all lie at level 0): nothing that reads those lakes changes.
+export const TARN_GRID = 2.5, TARN_R = 70, TARN_N = Math.round((2 * TARN_R) / TARN_GRID);
+const TARN_CELL = 420, TARN_UPLAND = 22, tarnCells = new Map();
+/**
+ * The tarn in a cell of TARN_CELL metres, or null. About half the tarnCells are looked at: of 7 x 7 points over the cell's
+ * middle, the one lying deepest below every point 30 m round it (2 m or more), in the uplands (above TARN_UPLAND), clear of
+ * the lowland lakes, the sea, rivers, trails and buildings. Its level: the lowest of the highest points along sixteen
+ * lines out from it (the lowest pass in its rim), a little below, no more than 5 m over its floor. Its water: the
+ * ground below that level reached from its floor on a 2.5 m grid; if that reaches the grid's edge the hollow leaks,
+ * and there is no tarn.
+ */
+function tarnOfCell(cx, cz) {
+  const key = cx * 100003 + cz;
+  if (tarnCells.has(key)) return tarnCells.get(key);
+  tarnCells.set(key, null); // (while it is worked out: a look at the trails or the rivers that asks after the clearings again finds none here)
+  let t = null;
+  if (hash(cx * 19 + 3, cz * 7 - 5) < 0.5) {
+    let best = null;
+    for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) {
+      const x = (cx + 0.2 + 0.6 * (i / 6)) * TARN_CELL, z = (cz + 0.2 + 0.6 * (j / 6)) * TARN_CELL, h = heightAt(x, z);
+      if (h < TARN_UPLAND) continue;
+      let ring = Infinity; for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; ring = Math.min(ring, heightAt(x + Math.cos(a) * 30, z + Math.sin(a) * 30)); }
+      if (ring - h > 2 && (!best || ring - h > best.deep)) best = { x, z, h, deep: ring - h };
+    }
+    if (best && lakeT(best.x, best.z) > 3 && seaAt(best.x, best.z) < 0.01 && trailDist(best.x, best.z) > 12 && !siteAt(best.x, best.z, 40) && !riverNear(best.x, best.z)) t = fillTarn(cx, cz, best);
+  }
+  if (tarnCells.size > 2000) tarnCells.clear();
+  tarnCells.set(key, t);
+  return t;
+}
+function fillTarn(cx, cz, b) {
+  // the lowest pass in the rim, and which way it lies
+  let pass = Infinity, pa = 0, pr = 0;
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * TAU, ca = Math.cos(a), sa = Math.sin(a);
+    let top = -Infinity, at = 0;
+    for (let r = 4; r <= TARN_R - 4; r += 3) { const h = heightAt(b.x + ca * r, b.z + sa * r); if (h > top) { top = h; at = r; } }
+    if (top < pass) { pass = top; pa = a; pr = at; }
+  }
+  const level = Math.min(pass - 0.12, b.h + 5);
+  if (level - b.h < 0.6) return null;
+  // flood the ground below the level from the floor
+  const x0 = b.x - TARN_R, z0 = b.z - TARN_R, H = new Float32Array(TARN_N * TARN_N), wet = new Uint8Array(TARN_N * TARN_N);
+  for (let j = 0; j < TARN_N; j++) for (let i = 0; i < TARN_N; i++) H[j * TARN_N + i] = heightAt(x0 + (i + 0.5) * TARN_GRID, z0 + (j + 0.5) * TARN_GRID);
+  const c0 = Math.floor(TARN_N / 2), q = [c0 * TARN_N + c0];
+  wet[q[0]] = 1;
+  let n = 0;
+  while (q.length) {
+    const o = q.pop(), i = o % TARN_N, j = (o - i) / TARN_N; n++;
+    if (i === 0 || j === 0 || i === TARN_N - 1 || j === TARN_N - 1) return null; // (it leaks)
+    for (const p of [o - 1, o + 1, o - TARN_N, o + TARN_N]) if (!wet[p] && H[p] < level) { wet[p] = 1; q.push(p); }
+  }
+  if (n * TARN_GRID * TARN_GRID < 60) return null;
+  // (none whose water would lie over a trail, a building's ground or a river: looked at over all of it, not its floor alone)
+  for (let o = 0; o < TARN_N * TARN_N; o += 2) if (wet[o]) { const x = x0 + ((o % TARN_N) + 0.5) * TARN_GRID, z = z0 + (Math.floor(o / TARN_N) + 0.5) * TARN_GRID; if (trailDist(x, z) < 4 || siteAt(x, z, -1)) return null; const rv = riverNear(x, z); if (rv && rv.d < rv.w / 2 + 3) return null; }
+  let sx = 0, sz = 0; for (let o = 0; o < TARN_N * TARN_N; o++) if (wet[o]) { sx += o % TARN_N; sz += Math.floor(o / TARN_N); }
+  return { id: `tarn:${cx},${cz}`, x: b.x, z: b.z, floor: b.h, level, x0, z0, wet, H, area: n * TARN_GRID * TARN_GRID, mid: { x: x0 + (sx / n + 0.5) * TARN_GRID, z: z0 + (sz / n + 0.5) * TARN_GRID }, pass: { x: b.x + Math.cos(pa) * pr, z: b.z + Math.sin(pa) * pr, a: pa } };
+}
+/** The tarns within `r` of a spot, nearest first. */
+export function tarnsNear(x, z, r) {
+  const out = [];
+  for (let cz = Math.floor((z - r) / TARN_CELL); cz <= Math.floor((z + r) / TARN_CELL); cz++) for (let cx = Math.floor((x - r) / TARN_CELL); cx <= Math.floor((x + r) / TARN_CELL); cx++) {
+    const t = tarnOfCell(cx, cz);
+    if (t && Math.hypot(t.x - x, t.z - z) < r) out.push(t);
+  }
+  return out.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+}
+/** Is a spot under a tarn's water (and how deep)? 0 if not. */
+export function tarnDepth(x, z) {
+  for (const t of tarnsNear(x, z, TARN_R + 10)) {
+    const i = Math.floor((x - t.x0) / TARN_GRID), j = Math.floor((z - t.z0) / TARN_GRID);
+    if (i >= 0 && j >= 0 && i < TARN_N && j < TARN_N && t.wet[j * TARN_N + i]) return Math.max(0, t.level - heightAt(x, z));
+  }
+  return 0;
+}
+
+export const riverFlow = (x, z) => 0.7 + 0.6 * smooth(0.36, 0.64, rainAt(x, z));
 /** How deep the water is in its middle, by its width: a rill ankle-deep, a wide river waist-deep (you can still wade it). */
 const riverDepth = (w) => RIVER_DEPTH + 0.022 * Math.max(0, w - 2.4);
 const riverCells = new Map(), riverIdx = new Map(), riverRegions = new Set();
@@ -2247,17 +2391,17 @@ function traceRiver(cx, cz) {
   if (!end) return rfail('noend'); if (X.length < 25) return rfail('short');
   // smoothed (the trace zigzags), then the water level along it, never rising
   for (let pass = 0; pass < 4; pass++) for (let i = 1; i < X.length - 1; i++) { X[i] = (X[i - 1] + 2 * X[i] + X[i + 1]) / 4; Z[i] = (Z[i - 1] + 2 * Z[i] + Z[i + 1]) / 4; }
-  const n = X.length, lv = new Float32Array(n), gr = new Float32Array(n), w = new Float32Array(n), S = new Float32Array(n);
+  const n = X.length, lv = new Float32Array(n), gr = new Float32Array(n), w = new Float32Array(n), S = new Float32Array(n), flow = riverFlow(X[0], Z[0]);
   let lvl = Infinity, along = 0;
   for (let i = 0; i < n; i++) {
-    if (riverBarred(X[i], Z[i], riverWidth(along) / 2)) return rfail('barred'); // (every point: a small building's ground could lie between every fourth)
+    if (riverBarred(X[i], Z[i], riverWidth(along) * flow / 2)) return rfail('barred'); // (every point: a small building's ground could lie between every fourth)
     if (i > 0) along += Math.hypot(X[i] - X[i - 1], Z[i] - Z[i - 1]);
     // (below the land in its middle, and below both banks, so the water never stands above the ground beside it)
-    const g = rawHeight(X[i], Z[i]), a = Math.max(0, i - 1), b = Math.min(X.length - 1, i + 1), tx = X[b] - X[a], tz = Z[b] - Z[a], tl = Math.hypot(tx, tz) || 1, hw = riverWidth(along) / 2 + 0.6;
+    const g = rawHeight(X[i], Z[i]), a = Math.max(0, i - 1), b = Math.min(X.length - 1, i + 1), tx = X[b] - X[a], tz = Z[b] - Z[a], tl = Math.hypot(tx, tz) || 1, hw = riverWidth(along) * flow / 2 + 0.6;
     const gl = rawHeight(X[i] - tz / tl * hw, Z[i] + tx / tl * hw), gr2 = rawHeight(X[i] + tz / tl * hw, Z[i] - tx / tl * hw);
     lvl = Math.max(0, Math.min(lvl, g - RIVER_SINK, gl - 0.08, gr2 - 0.08));
     if (g - lvl > RIVER_CUT && i < n - 3) return rfail('cut');
-    lv[i] = lvl; gr[i] = g; S[i] = along; w[i] = riverWidth(along);
+    lv[i] = lvl; gr[i] = g; S[i] = along; w[i] = riverWidth(along) * flow;
   }
   // (a spring on a brink: the river begins below the drop, not pouring off the top into the air)
   let s0 = 0;

@@ -15,7 +15,7 @@ code on 2026-11-27 and must be checked again whenever the game changes what is t
 | The characters (the boy, the girl, the skipper), the cats and dogs, and their hair, faces and clothes are made in code: no 3D model files. | `src/characters/kid.js`, `animals.js`. |
 | All the animation is code: walking, sitting, jumping, climbing, gliding. No animation files. | `src/characters/kidpose.js`, `movepose.js`. |
 | The shape of the land, the mountains, the lakes, rivers, waterfalls, the sea, the sky and the weather are made in code. (Seasons no longer turn: each place keeps its own, for good, since 2026-11-28.) (The grass and soil painted on the ground are picture files: see below.) | `src/core/shape.js`, `src/world/`. |
-| The buildings (pagodas, castles, windmills, harbours, waystones) are made in code. | `src/world/buildings.js`. |
+| The buildings (pagodas, castles, windmills, harbours, waystones) are made in code. | `src/world/buildings.js`, `src/world/castles.js`. |
 | The whole world comes from one seed; any word is a seed; the world has no edge. | `src/systems/save.js`, `src/core/shape.js`. |
 | It runs in a web browser, free, with nothing to install. | The public site. |
 | "155 commits in 15 days" (13 to 27 November 2026). | `git log`. Update the numbers when used later. |

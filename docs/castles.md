@@ -7,7 +7,7 @@ and lived in. For the tower tops the owner said "research", and the research dec
 
 The old castle, ice castle, windmill and palace were plain boxes, cylinders and cones in flat colours. They are now
 built in world/castles.js. The castle and mill walls are laid stone by stone by the ruins' mason (world/ruins.js).
-The old `castle()`, `windmill()`, `oasisPalace()` and `castleHeart()` in world/buildings.js are no longer used.
+The old `castle()`, `windmill()`, `oasisPalace()` and `castleHeart()` in world/buildings.js were removed on 2026-12-12.
 
 ## What the research found
 
@@ -86,21 +86,40 @@ measures each part from where it stands:
 | notfar | the roofs, doors, glass, flag, tents, mills' sails | near and mid |
 | far | plain coloured shapes, lit by the same material as the near walls | beyond 150 m (100 m on Low) |
 
-Measured 2026-12-06 in the viewer:
+Measured in the viewer (2026-12-06; the bare-stone castle again on 2026-12-12):
 
 | Building | Near | Mid | Parts | Far |
 |---|---|---|---|---|
 | Castle, rendered | 33–48k triangles | 5–9k | 1–5k | 0.7–1.5k |
-| Castle, bare stone | about 400k | 7k | 5k | 1.1k |
+| Castle, bare stone | 120–185k (was 270–400k) | 6–7k | 5k | 0.9–1.1k |
 | Tower mill | 15–17k (white: 3k) | ~300 | ~1.4k | 80 |
 | Kasbah (no near form) | — | 10.5–10.9k all told | | 82 |
 
 - Building runs over frames. After warm-up, each step of a rendered castle, a mill or the kasbah takes under 10 ms,
   and so does each step on Low.
-- **Known: a bare-stone castle is over budget on High.** It has about 400k triangles near, against the plan's target
-  of 250k. About half the meadow castles and 70% of the ice castles are bare stone. Its steps take 15–30 ms. The mason keeps all its stones in one array, which is
-  copied as it grows. Fixing this means making the mason store its stones in pieces. That is left for later.
-- **Not yet timed on the owner's Iris Xe.**
+- **A bare-stone castle draws only what can be seen** (`whole: true` to the mason, which only the castles pass; the
+  ruins are drawn as before). A face stone leaves out its back, and any end, top or bottom that a neighbour covers;
+  a mortar bed leaves out its underside and back. About half the meadow castles and 70% of the ice castles are bare
+  stone. This took the near form from 270–400k triangles to 120–185k, inside the plan's 250k. Its slowest build
+  steps went from 15–35 ms to 11 ms at most.
+
+### Timed on the owner's machine
+
+Measured 2026-12-12 on the Intel Iris Xe at 1920×1080, in the automated Chrome with the frame rate uncapped, one
+bare-stone castle (variant 4), forms switched in turn inside one page, four rounds of 3 s each. The numbers are
+the cost of the castle over the same view without it.
+
+| Setting, distance | No castle | Stones, as now | Stones, before | Slabs (mid form) |
+|---|---|---|---|---|
+| High, 26 m | 19.4 fps | 16.9 fps (+7.6 ms) | 15.9 fps (+11.3 ms) | 18.6 fps (+2.2 ms) |
+| High, 12 m | 20.1 fps | 18.6 fps (+4.0 ms) | 18.3 fps (+4.9 ms) | 19.5 fps (+1.5 ms) |
+| Low, 26 m | 36.4 fps | not shown on Low | not shown on Low | 37.9 fps (no cost measured) |
+| Low, 12 m | 49.8 fps | not shown on Low | not shown on Low | 44.8 fps (+2.2 ms) |
+
+- On High the stones cost 4 to 8 ms a frame on this machine, where the whole frame already takes about 50 ms.
+  That is about a third less than before at 26 m.
+- Low never shows the stones, so a castle there costs about 2 ms at most.
+- The frame rates are from the automated browser, not from the owner playing; only the differences are meant.
 
 ## Tools and tests
 

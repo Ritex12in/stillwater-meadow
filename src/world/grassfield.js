@@ -172,7 +172,8 @@ function grassMaterial(map) {
           { float tone = vn2(base / 21.0 + 71.0) * 0.7 + vn2(base / 6.5 + 13.0) * 0.3; // (emerald, sage, gold: patches you can see across a slope)
             tuftTint *= mix(mix(vec3(0.72, 1.0, 0.74), vec3(0.92, 0.96, 0.86), smoothstep(0.25, 0.5, tone)), vec3(1.18, 1.08, 0.72), smoothstep(0.55, 0.8, tone)); }
           { vec2 wq = base / 46.0 + 11.0; float wn = vn2(wq); tuftTint *= mix(vec3(0.86, 0.98, 0.9), vec3(1.24, 1.07, 0.66), smoothstep(0.3, 0.72, wn)); } // (MEADOW_WARM: as the ground under it, world/terrain.js meadowWarm)
-          tuftTint *= mix(vec3(1.0), vec3(1.34, 1.1, 0.6), clamp(g.w + droughtNow(g.z, uYearHere), 0.0, 1.0)); // gold on the heath (and in a warm country's drought)
+          float dryK = smoothstep(0.2, 0.75, clamp(g.w + droughtNow(g.z, uYearHere), 0.0, 1.0));
+          tuftTint *= mix(vec3(1.0), vec3(1.34, 1.1, 0.6), dryK); // gold on the heath (and in a warm country's drought); (by the ground's own curve, world/terrain.js: half-dry heath grew lime blades on gold ground)
           tuftTint = mix(tuftTint, vec3(1.05, 1.1, 1.0), smoothstep(0.25, 0.5, chillNow(g.z, uYearHere)) * 0.5); // frosted pale toward the snow
           // a blade: dark at its root, down in the shade of the others (the deeper the grass, the darker), a fresh green up its
           // length, sunlit at the tip; each blade a little its own hue, warmer or cooler, and here and there a dry one
@@ -182,6 +183,7 @@ function grassMaterial(map) {
           bc = mix(bc, bc * vec3(0.62, 0.7, 0.6), (1.0 - smoothstep(0.0, 0.45, bt)) * smoothstep(0.15, 0.4, tall)); // (the deep grass's dark floor)
           bc *= mix(vec3(0.9, 1.0, 1.08), vec3(1.12, 1.04, 0.8), own);
           bc = mix(bc, vec3(0.62, 0.56, 0.3) * (0.55 + 0.6 * bt), step(0.94, own) * 0.8);
+          bc = mix(bc, vec3(0.66, 0.6, 0.36) * (0.5 + 0.62 * bt), dryK * 0.55); // (dry country's blades are straw themselves: a green blade under a gold tint came out lime, most of all on Low's thin grass)
           vColor.rgb = bc * tuftTint;
           // (the tints multiply: a warm tip, the meadow's warmth and the heath's gold together went lemon yellow; keep a blade's
           // colour no more saturated than a ripe straw, and no brighter than white)

@@ -509,7 +509,11 @@ function groundDetail(mat, textured) {
         ${textured ? `// the climate: parched heath turns the grass gold (clumps of it paler, patches greener)
         // (in warm country there is a drought: gold then, green in the rains: core/year.js droughtNow)
         float dryNow = clamp(vClime.y + droughtNow(vClime.x, vYear), 0.0, 1.0);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.3, 1.07, 0.64) * (0.92 + 0.16 * mid), dryNow);` : ''}
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.3, 1.07, 0.64) * (0.92 + 0.16 * mid), dryNow);
+        // (and the heath's own ground is straw, not a tinted green: where the grass is thin (Low) or beyond its reach the ground is
+        // all there is to see, and a green ground under gold grass read as the meadow again; docs/beauty-and-discovery.md "Fill the world")
+        { float gl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); // (the ground's own light and dark kept, so it is turf and not sand)
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.63, 0.34) * (1.0 + shade * 1.5) * clamp(gl / 0.42, 0.72, 1.22), smoothstep(0.25, 0.75, dryNow) * 0.7); }` : ''}
         // the biomes' grounds (core/biome.js): desert sand in wind ripples, dark peaty swamp, the
         // enchanted wood's blue-green moss (glowing faintly here and there at night), black volcanic rock
         {

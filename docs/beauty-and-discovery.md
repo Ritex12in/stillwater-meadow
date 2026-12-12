@@ -222,6 +222,42 @@ level-0 assumption runs through code not yet traced (step 0).
 3. **Seen places may move**: "think like no one playing". No rules kept for old saves.
 4. The order: not yet said; as above until the owner says otherwise.
 
+## Fill the world (started 2026-12-12)
+
+The owner, 2026-12-12: "the world looks so empty, and wherever you look, you find the same green green", and then
+"Let's fill our world to look and feel everywhere."
+
+### What was measured (world 1, noon, clear)
+
+- **From home every direction is green** on Low: grass, trees, hills. Pictures: e:/Games/_assets/previews/look/low-*.png.
+- **The countries exist and are near.** By mood, within 1 km of home: meadow 28%, snow 24%, heath 23%, lush 16%,
+  volcanic 5%, swamp 3%. But the snow is on the peaks, and the lowland ones (meadow, lush, heath, plains, cliffs,
+  swamp) all sat in one band of green.
+- **Low flattened the countries.** On High the heath was gold, because dense gold grass hides the ground. On Low
+  the grass is thin (35%) and the ground under it was lime green, so the heath read as meadow again. The owner's
+  machine runs Low (Auto settles there).
+- **It is not short of trees and bushes.** Things standing on a hectare (rough counts, the same on Low and High
+  for the tall and middle ones): meadow about 160 tall and 100 middle, lush 180 and 220, heath 27 and 126, snow 2
+  and 122, desert 19 and 186. What is missing is anything different: the same kinds everywhere.
+- **Built places are rare.** Two within a kilometre of home (a ruin and a pagoda). Each kind stands on a grid of
+  700 m to 2.4 km.
+
+### The rule this gives
+
+**The ground carries the country's colour, on every tier.** Grass, flowers and haze add to it; they cannot be what
+makes a country look like itself, because Low thins them and distance drops them.
+
+### Steps
+
+| Step | State |
+|---|---|
+| F1. The heath is gold on its ground: straw turf under the grass, straw blades in dry country (not green blades under a gold tint) | done 2026-12-12 as the sample, on `next`: world/terrain.js, world/grassfield.js. No triangles, no positions moved. Pairs: e:/Games/_assets/previews/look/heath-before-*.png and heath-after3-*.png |
+| F2. The other lowland countries pulled apart the same way: lush deep emerald, plains pale with wide flower fields, swamp dark and wet, cliffs grey-green with pale rock | not started; each needs the owner's eye on a pair of pictures |
+| F3. Blocks of colour inside a country: whole fields of one flower, heather in purple drifts, stands of autumn trees, dark pines against pale birch | not started |
+| F4. Contrast in sight from home: something not green on the skyline in every direction | not started; may move places (a WORLD_GEN raise) |
+| F5. More to come upon: small built and natural things every 100 to 150 m, new kinds with their own placement so nothing existing moves | not started |
+| F6. Low's thin grass made to cover more ground for the same count (wider, taller tufts) | not started; to be timed on the owner's machine |
+
 ## Ideas (brainstorm, not yet placed in the steps)
 
 Beauty and calm:

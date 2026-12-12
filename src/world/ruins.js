@@ -917,7 +917,7 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
       const cut = 0.03 + 0.07 * age, hw = runOf[st.run].t / 2; if (st.n1 > hw - 0.05) n1 -= cut; if (st.n0 < -hw + 0.05) n0 += cut;
     }
     lay(st.run, st.a, st.b, n0, n1, y, h, moss, look);
-    tops[i] = y + h; drawn++;
+    tops[i] = y + h; st.top = y + h; drawn++; // (st.top: where it ends as drawn, a short rough stone well under its course's top; the ivy keeps to it)
   };
   for (let i = 0; i < stones.length; i++) { drawStone(stones[i], i); if (i % 40 === 39) yield; }
   yield;
@@ -1007,6 +1007,11 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
     const c = Math.floor((y + sink) / ch); if (c < 0) return true;
     const t = runOf[r].t; return (at.get(r * 1000 + c) || []).some((s) => s.a - 0.02 <= u && u <= s.b + 0.02 && (side > 0 ? s.n1 > t / 2 - 0.12 : s.n0 < -t / 2 + 0.12));
   };
+  /** The top, as drawn, of the stone of that face at (u, y): a leaf keeps within reach of it (a short rubble stone ends well under its course). */
+  const topAt = (r, side, u, y) => {
+    const c = Math.floor((y + sink) / ch), t = runOf[r].t, s = c < 0 ? null : (at.get(r * 1000 + c) || []).find((q) => q.a - 0.02 <= u && u <= q.b + 0.02 && (side > 0 ? q.n1 > t / 2 - 0.12 : q.n0 < -t / 2 + 0.12));
+    return s && s.top !== undefined ? s.top : Infinity;
+  };
   if (!sandy && wAge > 0.25) {
     M.tag = 'ivy';
     const faces = [];
@@ -1026,9 +1031,10 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
           if (!faceAt(r.id, side, u, y)) { const alt = u + (M.R() < 0.5 ? -0.25 : 0.25); if (alt > 0.05 && alt < r.len - 0.05 && faceAt(r.id, side, alt, y)) u = alt; else break; }
           const per = M.R() < 1 - 0.6 * Math.min(1, (y - foot) / (high - foot)) ? Math.round((y - foot < 1 ? 8 : 5) * few) : 0; // (thickest low down)
           for (let q = 0; q < per; q++) {
-            const lu = u + M.r(-0.22, 0.22), ly = y + M.r(-0.08, 0.08), off = 0.06 + M.R() * 0.07;
+            const lu = u + M.r(-0.22, 0.22); let ly = y + M.r(-0.08, 0.08); const off = 0.06 + M.R() * 0.07; // (drawn in this order, as before)
             if (lu < 0.02 || lu > r.len - 0.02 || !faceAt(r.id, side, lu, ly)) continue;
-            const [lx, lz] = g.pos(lu, side * (t / 2 + off)); if (ly < M.ground(lx, lz) + 0.05) continue;
+            const [lx, lz] = g.pos(lu, side * (t / 2 + off)), lg = M.ground(lx, lz); if (ly < lg + 0.05) continue;
+            ly = Math.min(ly, Math.max(topAt(r.id, side, lu, ly) + 0.1, lg + 0.05)); // (against its stone, not over the joint above a short one)
             const [ox, oz] = g.pos(lu, 0), [qx, qz] = g.pos(lu, 1), nl = Math.hypot(qx - ox, qz - oz), nx = (side * (qx - ox)) / nl, nz = (side * (qz - oz)) / nl, tx = -nz, tz = nx;
             const gg = M.r(0.7, 1.15), young = M.R() < 0.15, c = young ? [0.32 * gg, 0.5 * gg, 0.16 * gg] : [0.15 * gg * hue, 0.33 * gg, 0.11 * gg], tilt = M.r(-0.6, 0.6), ax = tx * Math.cos(tilt), az = tz * Math.cos(tilt), ay = Math.sin(tilt);
             M.leaf(lx, ly, lz, ax + nx * 0.25, ay, az + nz * 0.25, nx * 0.2, 1, nz * 0.2, M.r(0.1, 0.18), c, [nx, 0.3, nz]); green.leaves++;

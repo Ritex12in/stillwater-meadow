@@ -128,7 +128,7 @@ function crown(r, P, sites) {
       const y = 1 - 2 * (k + 0.5) / n, rr = Math.sqrt(1 - y * y), th = k * 2.39996 + r() * 0.6;
       dir.set(Math.cos(th) * rr, y, Math.sin(th) * rr).normalize();
       if (dir.y < -0.55 && r() < 0.6) continue;
-      const mid = V().copy(bc).addScaledVector(dir, rb * (0.72 + 0.2 * r()));
+      const mid = V().copy(bc).addScaledVector(P.flat ? V(dir.x, dir.y * P.flat, dir.z) : dir, rb * (0.72 + 0.2 * r())); // (`flat`: the mass pressed to a pad, world/proctrees.js blossomBonsai)
       const nrm = V().copy(dir).addScaledVector(V(r() - 0.5, r() - 0.5, r() - 0.5), P.scatter).normalize();
       const along = perp(nrm, r() * TAU), side = V().crossVectors(along, nrm).normalize();
       const L = P.leaf * (0.8 + 0.4 * r()), W = L * (0.9 + 0.2 * r());
@@ -543,6 +543,71 @@ export function cherryOld(n = 0) {
   for (let k = 0; k < 8; k++) { const a = rb() * TAU, d = 0.75 * Math.sqrt(rb()); bs.push({ p: V(Math.cos(a) * d, 0.3 + 0.6 * rb() * (1 - d * 0.6), Math.sin(a) * d), d: V(0, 1, 0), end: true }); }
   const bush = crown(rb, { blob: 0.5, perBlob: 12, blobs: 8, coneBlobs: false, leaf: 0.62, scatter: 0.8 }, bs);
   return { bark: wood.geometry(), blossom, bush, barkTex: barkTexture(512, 512, mossyBark(91 + n)), blossomTex };
+}
+
+// ───────────── a blossom tree in a bonsai's shape ─────────────
+// (the owner, 2026-12-12: more "flower like trees", and "bosai algo to generate tree". A bonsai generator grows as this
+// file does, so nothing was borrowed but the shape: a trunk that bends in an S and tapers fast, roots showing at its
+// foot, four or five heavy limbs reaching out to alternate sides, and the blossom in flat pads at their ends, in
+// layers with the sky between them, a last pad over the top. Seen from far off each pad is one clear mass of colour.)
+const BONSAI = { blob: 0.6, perBlob: 11, blobs: 120, coneBlobs: false, leaf: 0.95, scatter: 0.7, flat: 0.5, seed: 9700 };
+function bonsaiSkeleton(r) {
+  const branches = [], sites = [];
+  const stem = (p0, dir, len, r0, depth, bend, wob = 0.14, tp = 0.8) => {
+    const n = Math.max(3, Math.round(len / 0.45)), pts = [p0.clone()], radii = [r0], d = dir.clone();
+    for (let k = 1; k <= n; k++) {
+      d.x += (r() - 0.5) * wob; d.z += (r() - 0.5) * wob; d.y += bend; d.normalize();
+      pts.push(pts[k - 1].clone().addScaledVector(d, len / n)); radii.push(r0 * (1 - tp * (k / n)));
+    }
+    branches.push({ pts, radii, depth });
+    return { pts, radii, d };
+  };
+  // the trunk: an S to one side and back, leaning a little the way it started, thick and flared at the foot
+  const TH = 4.2 + 1.6 * r(), sway = 0.55 + 0.5 * r(), az0 = r() * TAU, ph = r() * 0.8, R0 = 0.34 + 0.1 * r(), N = 12;
+  const ax = Math.cos(az0), az = Math.sin(az0), tp = [], tr = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, s = (Math.sin(t * Math.PI * 1.5 + ph) - Math.sin(ph)) * sway + 0.5 * t * t, w = Math.sin(t * 5.1 + ph) * 0.1;
+    tp.push(V(ax * s - az * w, -0.4 + (TH + 0.4) * t, az * s + ax * w));
+    tr.push(R0 * (1 - 0.68 * t) * (1 + 0.9 * Math.exp(-i * 0.9)));
+  }
+  branches.push({ pts: tp, radii: tr, depth: 0 });
+  // roots, spreading from the foot and into the ground
+  const nr = 4 + Math.floor(r() * 2), ra = r() * TAU;
+  for (let k = 0; k < nr; k++) { const a = ra + (k / nr) * TAU + (r() - 0.5) * 0.5; stem(V(Math.cos(a) * R0 * 0.9, 0.2, Math.sin(a) * R0 * 0.9), V(Math.cos(a), -0.26, Math.sin(a)).normalize(), 0.9 + 0.5 * r(), R0 * 0.42, 1, -0.05, 0.1, 0.85); }
+  // a pad: blossom sites over a flat round, a little domed
+  const pad = (c, R) => {
+    const n = Math.max(3, Math.round(R * R * 3.2));
+    sites.push({ p: c.clone(), d: UP, end: true, keep: true });
+    for (let k = 0; k < n; k++) { const a = k * 2.39996 + r(), q = R * Math.sqrt((k + 0.5) / n); sites.push({ p: V(c.x + Math.cos(a) * q, c.y + (r() - 0.5) * 0.16 + 0.14 * (1 - q / R), c.z + Math.sin(a) * q), d: UP, end: true, keep: true }); }
+  };
+  // the limbs: from a third of the way up, to alternate sides, each shorter than the one below, three twigs fanned under its pad
+  const nl = 4 + Math.floor(r() * 2);
+  let side = r() < 0.5 ? 1 : -1;
+  for (let k = 0; k < nl; k++) {
+    const u = k / (nl - 1), i = Math.min(N - 1, Math.round((0.36 + 0.56 * u) * N)), from = tp[i];
+    const a = az0 + (side > 0 ? 0 : Math.PI) + (r() - 0.5) * 1.4 + k * 0.55; side = -side;
+    const b = stem(from, V(Math.cos(a), 0.3, Math.sin(a)).normalize(), (2.5 - 1.3 * u) * (0.85 + 0.3 * r()), tr[i] * 0.5, 1, -0.012, 0.16, 0.7);
+    const end = b.pts[b.pts.length - 1], R = (1.5 - 0.55 * u) * (0.85 + 0.3 * r());
+    for (let j = 0; j < 3; j++) { const aa = a + (j - 1) * 0.9 + (r() - 0.5) * 0.4; stem(b.pts[b.pts.length - 2], V(Math.cos(aa), 0.25, Math.sin(aa)).normalize(), R * 0.7, b.radii[b.radii.length - 2] * 0.6, 2, 0.01, 0.2, 0.9); }
+    pad(V(end.x, end.y + 0.25, end.z), R);
+  }
+  for (let j = 0; j < 3; j++) { const aa = r() * TAU; stem(tp[N - 1], V(Math.cos(aa) * 0.7, 0.6, Math.sin(aa) * 0.7).normalize(), 0.8, tr[N - 1] * 0.7, 2, 0, 0.2, 0.9); }
+  pad(V(tp[N].x, tp[N].y + 0.3, tp[N].z), 1.25 * (0.85 + 0.3 * r()));
+  return { branches, sites, height: TH + 1 };
+}
+let bonsaiTex = null;
+/**
+ * A blossom tree in a bonsai's shape, number `n`: { bark, blossom } geometries in metres (its foot at the origin), their
+ * textures (shared by them all; the blossom's is grey, coloured by its material) and its height. `low`: the Low
+ * graphics' form, the twigs left out, fewer and larger blossom cards, fewer sides to the wood.
+ */
+export function blossomBonsai(n = 0, low = false) {
+  const r = mulberry32(BONSAI.seed + n * 613), { branches, sites, height } = bonsaiSkeleton(r);
+  const wood = new Mesh();
+  for (const b of branches) if (!(low && b.depth === 2)) tube(wood, b.pts, b.radii, b.depth === 0 ? (low ? 6 : 10) : b.depth === 1 ? (low ? 4 : 5) : 3, (p) => (b.depth === 0 ? lerp(0.6, 1, clamp(p.y / 1.2, 0, 1)) : 0.85), b.depth === 0 ? 2 : 1, 0.3);
+  const blossom = crown(r, low ? { ...BONSAI, perBlob: 5, leaf: 1.4, blob: 0.66 } : BONSAI, sites);
+  if (!bonsaiTex) { const rt = mulberry32(BONSAI.seed + 31); bonsaiTex = { blossomTex: leafAtlas(512, (x, S) => { for (let c = 0; c < 4; c++) blossomCluster(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, rt); }, [215, 215, 215], true), barkTex: barkTexture(256, 256, cherryBark(97)) }; }
+  return { bark: wood.geometry(), blossom, ...bonsaiTex, height };
 }
 
 /** Generated trees and their textures, in the kit's shape: { models, tex }. */

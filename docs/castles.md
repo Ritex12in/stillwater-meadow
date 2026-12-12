@@ -105,21 +105,26 @@ Measured in the viewer (2026-12-06; the bare-stone castle again on 2026-12-12):
 
 ### Timed on the owner's machine
 
-Measured 2026-12-12 on the Intel Iris Xe at 1920×1080, in the automated Chrome with the frame rate uncapped, one
-bare-stone castle (variant 4), forms switched in turn inside one page, four rounds of 3 s each. The numbers are
-the cost of the castle over the same view without it.
+Measured 2026-12-12 on the Intel Iris Xe at 1920×1080, in the automated Chrome with the frame rate uncapped: one
+bare-stone castle (variant 4), its forms switched in turn inside one page, four rounds of 3 s each. Each figure is
+the median of the four rounds; the time in brackets is the castle's cost over the same view without it. Rounds
+differ by about 1 fps on High, so a difference under about 3 ms there is not a finding.
 
 | Setting, distance | No castle | Stones, as now | Stones, before | Slabs (mid form) |
 |---|---|---|---|---|
-| High, 26 m | 19.4 fps | 16.9 fps (+7.6 ms) | 15.9 fps (+11.3 ms) | 18.6 fps (+2.2 ms) |
-| High, 12 m | 20.1 fps | 18.6 fps (+4.0 ms) | 18.3 fps (+4.9 ms) | 19.5 fps (+1.5 ms) |
-| Low, 26 m | 36.4 fps | not shown on Low | not shown on Low | 37.9 fps (no cost measured) |
-| Low, 12 m | 49.8 fps | not shown on Low | not shown on Low | 44.8 fps (+2.2 ms) |
+| High, 26 m | 19.5 fps | 17.2 fps (+6.9 ms) | 17.0 fps (+7.7 ms) | 18.7 fps (+2.3 ms) |
+| High, 12 m | 20.2 fps | 18.7 fps (+4.0 ms) | 18.5 fps (+4.7 ms) | 19.5 fps (+1.8 ms) |
+| Low, 26 m | 37.9 fps | 33.3 fps (+3.7 ms), forced | 31.1 fps (+5.8 ms), forced | 38.4 fps (no cost measured) |
+| Low, 12 m | 49.7 fps | 40.6 fps (+4.5 ms), forced | 37.4 fps (+6.6 ms), forced | 45.0 fps (+2.1 ms) |
 
-- On High the stones cost 4 to 8 ms a frame on this machine, where the whole frame already takes about 50 ms.
-  That is about a third less than before at 26 m.
+- **High with no castle in view ran at about 20 fps here** (a frame of about 50 ms), in the automated browser, not
+  with the owner playing.
+- On High the stones cost about 4 to 7 ms a frame over no castle. Leaving out the unseen faces made no difference
+  that can be measured on High (under 1 ms, inside the spread between rounds): the frame there is held up by
+  other things than the castle's triangles.
+- Where the frame is lighter (the Low settings with the stones forced on, which the game never does), leaving out
+  the unseen faces saves about 2 ms a frame. What it surely bought is the triangle count and the build steps above.
 - Low never shows the stones, so a castle there costs about 2 ms at most.
-- The frame rates are from the automated browser, not from the owner playing; only the differences are meant.
 
 ## Tools and tests
 

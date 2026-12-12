@@ -10,7 +10,7 @@ import { kit, fit } from '../core/assets.js';
 import { variantAt } from './detail.js';
 import { world } from '../core/state.js';
 import { GROWN, KINDS } from './newtrees.js';
-import { blossomSpray } from './proctrees.js';
+import { blossomSpray, blossomBonsai } from './proctrees.js';
 
 export const KIT_GRASS_FADE = [6, 22];   // detailed grass thins out from near you; the light tufts fill in
 export const KIT_FLOWER_FADE = [26, 54];
@@ -191,7 +191,7 @@ export function kitTrees(lists, lod) {
   lodSetOf(pl, pl.map((l) => farLeaves(l, FAR_KEEP)), pineLeaf, 'pineItems', pineKind, Object.assign({}, L, { depthMat: cutoutDepth(tex('leaves_pine')) }));
   // the round trees are a mix of three families (by a fixed hash, so nothing moves): the kit's
   // common trees, and maples and birches from the meadow pack; blossom trees are the twisted trees
-  const commonKind = (t) => (t.family === 'common' ? roundKind(t) : -1), blossomKind = (t) => (t.type === 'blossom' ? variantAt(t.x, t.z, 5, 9) : -1);
+  const commonKind = (t) => (t.family === 'common' ? roundKind(t) : -1), blossomKind = (t) => (t.type === 'blossom' && t.family !== 'bonsai' ? variantAt(t.x, t.z, 5, 9) : -1);
   lodSetOf(rb, rb.map((b) => farBark(b, 3)), warpedBark(tex('bark')), 'rounds', commonKind, Object.assign({}, L, { depthMat: barkDepth() }));
   const common = lodSetOf(rl, rl.map((l) => farLeaves(l, FAR_KEEP)), roundLeaf, 'roundItems', commonKind, Object.assign({}, L, { depthMat: leafDepth(tex('leaves_round')) }));
   // (the wild cherries: the kit's twisted trees, broader and lower, their crowns of code-made blossom (world/proctrees.js
@@ -202,6 +202,14 @@ export function kitTrees(lists, lod) {
   lodSetOf(tb, tb.map((b) => farBark(b, 3)), warpedBark(tex('bark_twisted')), 'rounds', blossomKind, Object.assign({}, L, { depthMat: barkDepth() }));
   const blossom = lodSetOf(tl, tl.map((l) => farLeaves(l, FAR_KEEP)), blossomGlow(crownShade(treeWarp(crownStd(blossomSpray())), crownBox.min.y + 0.3, crownBox.max.y), 1.35), 'roundItems', blossomKind, Object.assign({}, L, { depthMat: leafDepth(blossomSpray()) }));
   const crowns = [common, blossom];
+  // (blossom trees in a bonsai's shape, world/proctrees.js blossomBonsai: whole wild stands of them, world/wilds.js standAt.
+  // Their far form is their own Low form: no twigs, and fewer, larger blossom cards, which keep a pad one mass of colour far off)
+  {
+    const bon = [0, 1, 2, 3, 4].map((i) => blossomBonsai(i)), bonFar = [0, 1, 2, 3, 4].map((i) => blossomBonsai(i, true));
+    const bonKind = (t) => (t.family === 'bonsai' ? variantAt(t.x, t.z, 5, 61) : -1), box = new THREE.Box3(); bon.forEach((m) => box.union(m.blossom.boundingBox));
+    lodSetOf(bon.map((m) => m.bark), bonFar.map((m) => m.bark), warpedBark(tex('bark_twisted')), 'rounds', bonKind, Object.assign({}, L, { depthMat: barkDepth() }));
+    crowns.push(lodSetOf(bon.map((m) => m.blossom), bonFar.map((m) => m.blossom), blossomGlow(crownShade(treeWarp(crownStd(blossomSpray())), box.min.y + 0.3, box.max.y), 1.35), 'roundItems', bonKind, Object.assign({}, L, { depthMat: leafDepth(blossomSpray()) })));
+  }
   if (meadow) {
     // maples (broad, spreading), birches (tall, white-barked) and light, airy common trees
     const fams = [['MapleTree_', 6.6, 'maple', 14], ['BirchTree_', 7.4, 'birch', 15]];

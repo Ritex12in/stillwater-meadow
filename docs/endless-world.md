@@ -2033,6 +2033,16 @@ and the girl find herself in boy body on different place. then they started leav
 solve that their bodies are connected. Then they decide to meet and also solve why they are
 connected."
 
+**2026-12-12, on many players** (the owner's words, nothing built or planned in detail yet): "How to make these games
+fun, more chaotic, and multiplayer? Lots of people can enjoy fun experience playing game." "I can pay for the
+server, but world is infinite and we can spawn players anywhere in the world, but we have to give some motive, like
+everyone trying to find something." And, asked whether players should talk only by postcards and signals: "no chat".
+So: a paid server is allowed; there is no text chat between players; the motive is a search. Offered and not yet
+answered: that the search is this story's own (each player paired with a partner to find, many pairs in one region),
+and whether a partner is a stranger, an invited friend, or either. The same day the owner said the world "looks so
+empty" and is "the same green green" wherever you look; from home in world 1 all four views are green and two built
+places lie within a kilometre (pictures in e:/Games/_assets/previews/look/).
+
 ### The story in three parts (the owner's)
 
 1. **Swapped.** From the first moment the boy wakes in the girl's body and the girl in the boy's,

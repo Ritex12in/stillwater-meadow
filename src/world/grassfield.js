@@ -314,7 +314,7 @@ function plantGeo(kind) {
       const a = R() * TAU, d = Math.sqrt(R()) * 0.22, x = Math.cos(a) * d, z = Math.sin(a) * d, h = (daisy ? 0.2 : 0.24) + R() * 0.22, la = R() * TAU;
       S.blade(x, z, 0, h, 0.007, la, 0.03, STEM, STEM, 1);
       S.star(x + Math.cos(la) * 0.03, h, z + Math.sin(la) * 0.03, daisy ? 0.07 : 0.05, daisy ? 11 : 5, 0.25 + R() * 0.4, R() * TAU,
-        daisy ? V3(1.2, 0.85, 0.15) : V3(1.1, 0.75, 0.05), daisy ? V3(1.15, 1.15, 1.1) : V3(1.2, 1.0, 0.12), daisy ? 0 : 0.35);
+        daisy ? V3(1.2, 0.85, 0.15) : V3(1.1, 0.75, 0.05), V3(1, 1, 2.4) /* (the field's colour, as the spike's: blue over 1.5 marks it, red is its shade; 2.4 so the inner ring, mixed a fifth toward the gold, is still marked) */, daisy ? 0 : 0.35);
     }
     for (let i = 0; i < 5; i++) S.blade(0, 0, 0, 0.1, 0.02, (i / 5) * TAU + R(), 0.09, LEAF, LEAF2, 1);
   } else if (kind === 'spike') {
@@ -346,16 +346,26 @@ function plantGeo(kind) {
 // strays beyond them, its size, its three colours, whether it is a flower (the wildflower setting, the bloom where you
 // are), the country it likes (`dry`: more on the heath, or fewer), and whether it grows in the grass's stands of long grass
 const KINDS = {
-  daisy: { spacing: 0.75, patch: 15, cut: 0.45, stray: 0.06, size: [1.15, 1.7], flower: true, dry: -0.1 },
-  buttercup: { spacing: 0.8, patch: 11, cut: 0.49, stray: 0.04, size: [1.1, 1.6], flower: true, dry: 0.15 },
-  spike: { spacing: 1.2, patch: 24, cut: 0.6, stray: 0.006, size: [1.05, 1.6], flower: true, dry: -0.2, pal: ['#7b5bd6', '#c46fd0', '#e58fc9'] },
+  // (`fields`: the flower's colours, three shades each, one set to a field some 60 to 100 m across: white daisies here, pink
+  // cosmos over the rise, then orange, then blue. The owner, 2026-12-12: "more different kind of flower", for show only, not
+  // to pick. The same three shapes and the same cost: only the colour changes. docs/beauty-and-discovery.md F3)
+  daisy: { spacing: 0.75, patch: 15, cut: 0.45, stray: 0.06, size: [1.15, 1.7], flower: true, dry: -0.1, lift: 1.15,
+    fields: [['#ffffff', '#fff7e6', '#f3f7ff'], ['#ff8fc7', '#ffb6dc', '#f06aa8'], ['#ffb030', '#ff8c2a', '#ffd23c'], ['#6f8cff', '#8fa8ff', '#5a6fe0']] }, // daisies, cosmos, marigolds, cornflowers
+  buttercup: { spacing: 0.8, patch: 11, cut: 0.49, stray: 0.04, size: [1.1, 1.6], flower: true, dry: 0.15, lift: 1.15,
+    fields: [['#ffd91f', '#ffc81a', '#ffe45c'], ['#f0402a', '#ff5a36', '#d92b2b'], ['#fff0f5', '#ffd0e0', '#ffffff'], ['#9a6be0', '#b48af0', '#7c4fd0']] }, // buttercups, poppies, anemones, violets
+  spike: { spacing: 1.2, patch: 24, cut: 0.6, stray: 0.006, size: [1.05, 1.6], flower: true, dry: -0.2,
+    fields: [['#7b5bd6', '#c46fd0', '#e58fc9'], ['#ff8fb8', '#ffc0d8', '#fff4f8'], ['#4a66e0', '#6f8cf0', '#8fb0ff'], ['#ffc428', '#ff9a2e', '#ff6a3a']] }, // lupins, foxgloves, delphiniums, red-hot pokers
   rosette: { spacing: 1.5, patch: 5, cut: 0.5, stray: 0.08, size: [1.3, 2.0], flower: false, dry: -0.05 },
   seedgrass: { spacing: 0.95, patch: 14, cut: 0.6, stray: 0.02, size: [0.85, 1.2], flower: false, dry: 0.1, stand: true },
 };
 function plantMaterial(map, kind, K, fade) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const pal = (K.pal || ['#ffffff', '#ffffff', '#ffffff']).map((c) => new THREE.Color(c));
+  const fields = K.fields || [['#ffffff', '#ffffff', '#ffffff']];
+  const pal = []; for (let f = 0; f < 4; f++) for (const c of fields[f % fields.length]) pal.push(new THREE.Color(c).multiplyScalar(K.lift || 1));
   const stand = K.stand ? 'drift = max(drift, smoothstep(0.56, 0.74, vn2(base / 14.0 + 31.0)) * 0.9);' : '';
+  // (the flowers are not thinned with the grass: every copy is worked out by the graphics card whether it shows or not, so on
+  // Low, where the grass is at a third, two flowers in three were paid for and hidden, and the land was the greener for it)
+  const dens = K.flower ? 'max(uDensity, 0.85)' : 'uDensity';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU,
@@ -366,7 +376,7 @@ function plantMaterial(map, kind, K, fade) {
     sh.vertexShader = SEASON_GLSL + 'uniform vec2 uYearHere;\n' + `
       uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform float uGusts; uniform vec3 uCamG;
       uniform float uSpacing; uniform float uDensity; uniform float uFade; uniform float uBloom; uniform float uShow;
-      uniform vec4 uPatch; uniform vec2 uSize; uniform float uSeed; uniform vec3 uPal[3];
+      uniform vec4 uPatch; uniform vec2 uSize; uniform float uSeed; uniform vec3 uPal[12];
       attribute vec2 aCell;
     ` + GROUND_GLSL + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         {
@@ -375,7 +385,7 @@ function plantMaterial(map, kind, K, fade) {
           vec2 base = (cell + vec2(h1, h2)) * uSpacing;
           float d = distance(base, uCamG.xz);
           vec4 g = groundAt(base);
-          float k = (1.0 - smoothstep(uFade * 0.6, uFade, d)) * smoothstep(0.45, 0.75, g.y) * step(gh(cell + uSeed + 53.7), uDensity) * uShow;
+          float k = (1.0 - smoothstep(uFade * 0.6, uFade, d)) * smoothstep(0.45, 0.75, g.y) * step(gh(cell + uSeed + 53.7), ${dens}) * uShow;
           // its patches (and a few strays), more or fewer by the country (g.w: how dry)
           float drift = vn2(base / uPatch.x + uSeed) * 0.75 + vn2(base / (uPatch.x * 0.37) + uSeed + 9.0) * 0.25;
           ${stand}
@@ -395,7 +405,12 @@ function plantMaterial(map, kind, K, fade) {
           p.x += bend; p.z += bend * 0.5;
           transformed = vec3(base.x + p.x, g.x - 0.03 + p.y, base.y + p.z);
           // its own colours, or (blue over 1.5) one of the kind's three, chosen per clump
-          vec3 pc = h2 < 0.34 ? uPal[0] : h2 < 0.67 ? uPal[1] : uPal[2];
+          // (which of the kind's four colours: by the field it stands in, a broad noise of its own; a clump in twelve is a stray of another)
+          float fld = vn2(base / 74.0 + uSeed * 1.7 + 5.0) * 0.7 + vn2(base / 31.0 + uSeed * 2.3 + 41.0) * 0.3;
+          int fi = int(clamp(floor((fld - 0.26) / 0.48 * 4.0 + step(0.92, gh(cell + uSeed + 7.7)) * (1.0 + floor(h3 * 3.0))), 0.0, 7.0));
+          if (fi > 3) fi -= 4;
+          int pi = fi * 3 + (h2 < 0.34 ? 0 : h2 < 0.67 ? 1 : 2);
+          vec3 pc = uPal[pi];
           vColor.rgb = color.b > 1.5 ? pc * color.r : color.rgb * (0.9 + 0.2 * h2);
         }`);
   };

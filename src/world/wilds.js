@@ -140,6 +140,24 @@ export function cherryStandAt(x, z) {
 }
 
 /**
+ * A wild stand's own blossom (the owner, 2026-12-12: more kinds of "flower like trees"): two stands in five keep the cherry's
+ * pink; the others are white, yellow, lilac, red or deep rose, every tree of a stand alike. Null: the pink. The same for the
+ * same seed; the stands themselves are where they were (cherryStandAt).
+ */
+const STAND_BLOSSOMS = [null, null, ['#fff4f0', 1.38], ['#ffd23c', 1.3], ['#b98cf0', 1.42], ['#f0503c', 1.28], ['#ff5fa8', 1.3]].map((q) => q && col(q[0]).multiplyScalar(q[1]));
+export function standBlossomAt(x, z) {
+  const ci = Math.floor(x / CHERRY_CELL), cj = Math.floor(z / CHERRY_CELL), sd = (WORLD.seed | 0) % 99991;
+  let best = 0.2, kind = null;
+  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
+    if (hash(i * 3 + sd, j * 5 - 7) > 0.14) continue;
+    const px = (i + 0.2 + 0.6 * hash(i + 11, j * 7 + sd)) * CHERRY_CELL, pz = (j + 0.2 + 0.6 * hash(i * 13 - sd, j + 3)) * CHERRY_CELL, r = 9 + 7 * hash(i - 5 + sd, j - 9);
+    const k = 1 - smooth(r * 0.55, r, Math.hypot(x - px, z - pz));
+    if (k > best) { best = k; kind = STAND_BLOSSOMS[Math.floor(hash(i * 17 + sd, j * 29 + 5) * STAND_BLOSSOMS.length) % STAND_BLOSSOMS.length]; }
+  }
+  return kind;
+}
+
+/**
  * A tree at a spot that has passed its tests: its kind by its place (speciesAt), its size by the wood about it, its
  * colour. `roll`, `size`, `turn` and `tint` are its own draws; `more` adds to its size (a lone tree in the open).
  */
@@ -160,7 +178,7 @@ function dressTree(x, z, h, felt, c, roll, size, turn, tint, B, more, lone = fal
   const sz = blossom ? size : clamp(0.12 + e.deep * 0.6 + (hash(Math.round(x * 5) + 3, Math.round(z * 5) - 11) - 0.5) * 0.45 + (hash(Math.round(z * 5) + 1, Math.round(x * 5) + 9) < 0.04 ? 0.5 : 0) + (fam === 'oak' ? e.open * 0.45 : 0) + more, 0, 1.4);
   const s = (0.8 + sz * 0.7) * (1 + lush * 0.14 - snow * 0.12 + B.enchanted * 0.6) * (1 - 0.4 * smooth(TREELINE - 28, TREELINE, felt)), cols = TREE_COLOURS[type];
   const t = { x, z, y: h - 0.15, type, s, ry: turn * TAU, color: cols[Math.floor(tint * cols.length)], top: (kit ? 6.2 : 5.2) * s, wild: true, chill: cold };
-  if (type === 'blossom') { const hs = heartAt(x, z, 80); if (hs) { const P = BLOSSOM_PALETTES[hs.ch.palette]; t.color = P[Math.floor(tint * P.length)]; } } // (round a heart, its own blossom colour)
+  if (type === 'blossom') { const hs = heartAt(x, z, 80); if (hs) { const P = BLOSSOM_PALETTES[hs.ch.palette]; t.color = P[Math.floor(tint * P.length)]; } else if (grove < 0.3) { const sc = standBlossomAt(x, z); if (sc) t.color = sc; } } // (round a heart, its own blossom colour; in a wild stand, the stand's)
   if (type === 'blossom') { const k = grove > 0.7 && size > 0.9 ? (2.5 + (size - 0.9) * 6) / t.s : 0.7 + 1.15 * size * size; t.s *= k; t.top *= k; } // (blossom trees of many sizes, saplings to big ones; deep in a grove, one in ten a great old cherry two or three times the rest)
   const wind = cliffsAt(x, z); if (wind > 0.2) t.rx = wind * (0.22 + 0.12 * tint); // (bent by the wind on the windy cliffs, all one way)
   if (kit) {

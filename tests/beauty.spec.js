@@ -345,13 +345,14 @@ test('castles (docs/castles.md): whole and lived in, not ruined; within their re
     const verts = (o) => { let n = 0; o.traverse((c) => { if (c.geometry) n += c.geometry.attributes.position.count; }); return n; };
     const plans = [0, 1, 2, 3, 4, 5].map((v) => PL.planFor(v, false, 'castle', 20));
     const looks = new Set(plans.map((p) => [p.castle.round, p.castle.coned, !!p.castle.hall, p.castle.keep.roof].join()));
-    const near = run(RU.buildingSteps(0, false, { type: 'castle', reach: 20, age: 0, check: true, far: false }));
+    const near = run(RU.buildingSteps(0, false, { type: 'castle', reach: 20, age: 0, whole: true, check: true, far: false })), bare = run(CA.castleSteps(1, { ground: () => 0, ice: true, spots: [] }));
     const c = [0, 1].map((v) => run(CA.castleSteps(v, { ground: () => 0, spots: [] }))), lo = [0, 1].map((v) => run(CA.castleSteps(v, { ground: () => 0, low: true, spots: [] })));
     const form = (m, f) => m.lods.filter((e) => e.form === f).reduce((n, e) => n + verts(e.obj), 0);
     const mills = [0, 1, 2, 3, 4, 5, 6, 7].map((v) => run(CA.millSteps(v, {}))), ml = run(CA.millSteps(0, { low: true }));
     return {
       reach: plans.map((p) => p.reach), looks: looks.size, gate: plans.every((p) => p.castle.gate && p.castle.towers.length >= 4), age: near.age, floating: near.floating,
       forms: c.map((m) => ['near', 'mid', 'notfar', 'far'].map((f) => form(m, f))), lowNear: lo.map((m) => form(m, 'near')), lowMid: lo.map((m) => form(m, 'mid')),
+      bare: { render: bare.render, tris: bare.lods.filter((e) => e.form === 'near').reduce((n, e) => n + verts(e.obj), 0) / 3 },
       tall: c.map((m) => m.height), farHidden: c.every((m) => m.lods.filter((e) => e.form === 'far').every((e) => !e.obj.visible)),
       sails: mills.every((m) => m.sails && m.sails.children.length > 0), white: mills.filter((m) => m.white).length, millNear: verts(mills.find((m) => !m.white).group), millLow: verts(ml.group),
     };
@@ -367,6 +368,8 @@ test('castles (docs/castles.md): whole and lived in, not ruined; within their re
     expect(parts, 'its roofs, doors, glass and flag').toBeGreaterThan(0);
     expect(far, 'far: plain').toBeGreaterThan(0);
   }
+  expect(r.bare.render, 'the second snow castle is of bare stone').toBe(false);
+  expect(r.bare.tris, 'a bare-stone castle near: what no one can see is not drawn').toBeLessThan(250000);
   expect(r.lowNear, 'Low: no stones').toEqual([0, 0]);
   for (const v of r.lowMid) expect(v, 'Low: the slabs').toBeGreaterThan(0);
   for (const h of r.tall) expect(h, 'castles stand tall').toBeGreaterThan(15);

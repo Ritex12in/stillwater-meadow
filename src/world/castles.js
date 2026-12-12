@@ -346,7 +346,7 @@ export function* castleSteps(variant, { ground, turn = 0, low = false, ice = fal
   body.rotation.y = Math.PI; group.add(body);
   // near: stone by stone (High)
   if (!low) {
-    const b = yield* buildingSteps(variant, false, { type: 'castle', reach: 20, age: 0, weather: wear, ground, turn: turn + Math.PI, render, palette: stoneCol, snow: ice, far: false });
+    const b = yield* buildingSteps(variant, false, { type: 'castle', reach: 20, age: 0, whole: true, weather: wear, ground, turn: turn + Math.PI, render, palette: stoneCol, snow: ice, far: false });
     if (b.outline) b.outline.geometry.dispose();
     const near = b.group;
     yield;

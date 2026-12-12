@@ -128,8 +128,14 @@ export class Mason {
     const first = this.s.p.length / 3, base = this.base; this.base = tone;
     const wear = look && look.wear && this.weather ? look.wear : null;
     const colour = (px, py, pz, nx, ny, nz) => (look && look.flat ? look.flat : wear ? this.tintW(shade, warm, mossy, mc, px, py, pz, nx, ny, nz, y, h, wear) : this.tint(shade, warm, mossy, mc, py, ny, (1 - Math.abs(ny)) * 0.35 * Math.max(0, (py - y) / Math.max(h, 0.1))));
-    if (look && look.bevel > 0) { (this.boxOf ||= new Map()).set(first, [0, 1, 2].map((k) => Math.min(...cs.map((c) => c[k]))).concat([0, 1, 2].map((k) => Math.max(...cs.map((c) => c[k]))))); this.bevelled(loc, q, x, y, z, W, Hh, D, Math.min(look.bevel, 0.3 * Math.min(W, Hh, D)), u0, v0, colour); this.base = base; this.pieces.push([first, this.s.p.length / 3]); if (this.check === 'list') (this.tags ||= []).push(this.tag); return this.s.p.length / 3; }
+    // (faces no one can see, in a wall that stands whole: `hide` the faces covered by the stones beside it, their worn
+    // edges toward a face that shows kept; `gone` the face against the wall's core, and all that touches it. A bit a
+    // face: +x, -x, top, bottom, +z, -z. It holds and is held by the box it was cut from.)
+    const hide = look ? look.hide | 0 : 0, gone = look ? look.gone | 0 : 0;
+    if (look && (look.bevel > 0 || ((hide | gone) && !look.noBox))) (this.boxOf ||= new Map()).set(first, [0, 1, 2].map((k) => Math.min(...cs.map((c) => c[k]))).concat([0, 1, 2].map((k) => Math.max(...cs.map((c) => c[k])))));
+    if (look && look.bevel > 0) { this.bevelled(loc, q, x, y, z, W, Hh, D, Math.min(look.bevel, 0.3 * Math.min(W, Hh, D)), u0, v0, colour, hide, gone); this.base = base; this.pieces.push([first, this.s.p.length / 3]); if (this.check === 'list') (this.tags ||= []).push(this.tag); return this.s.p.length / 3; }
     BOX_FACES.forEach(([order, normal, uvs], f) => {
+      if (((hide | gone) >> f) & 1) return;
       _n.set(normal[0], normal[1], normal[2]).applyQuaternion(q);
       for (const k of order) {
         const [px, py, pz] = cs[BOX_QUADS[f][k]];
@@ -148,7 +154,7 @@ export class Mason {
    * little smaller, a slope `b` wide along each edge and a little three-cornered facet at each corner. `loc`: its eight
    * corners (out of true) before it is turned by `q` and set at (x, y, z).
    */
-  bevelled(loc, q, x, y, z, W, Hh, D, b, u0, v0, colour) {
+  bevelled(loc, q, x, y, z, W, Hh, D, b, u0, v0, colour, hide = 0, gone = 0) {
     const S = (i) => [i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1];
     // (each corner's three points: on its x face, its y face and its z face, pulled in along the other two)
     const P = loc.map((L, i) => { const s = S(i); return [0, 1, 2].map((a) => L.map((v, k) => (k === a ? v : v - s[k] * b))); });
@@ -166,13 +172,15 @@ export class Mason {
       }
     };
     const quad = (a, b2, c, d, nl, axis) => { put([a, b2, c], nl, axis); put([a, c, d], nl, axis); };
-    BOX_QUADS.forEach((qd, f) => { const axis = f >> 1, nl = [0, 0, 0]; nl[axis] = f & 1 ? -1 : 1; quad(...qd.map((i) => P[i][axis]), nl, axis); });
+    const fOf = (a, s) => a * 2 + (s < 0 ? 1 : 0); // (the face on axis a, on its + or - side)
+    BOX_QUADS.forEach((qd, f) => { if (((hide | gone) >> f) & 1) return; const axis = f >> 1, nl = [0, 0, 0]; nl[axis] = f & 1 ? -1 : 1; quad(...qd.map((i) => P[i][axis]), nl, axis); });
     for (let i = 0; i < 8; i++) for (const bit of [1, 2, 4]) {
       if (i & bit) continue;
       const j = i | bit, e = bit === 1 ? 0 : bit === 2 ? 1 : 2, [a1, a2] = [0, 1, 2].filter((k) => k !== e), s = S(i), nl = [0, 0, 0]; nl[a1] = s[a1]; nl[a2] = s[a2];
+      if (hide | gone) { const fa = fOf(a1, s[a1]), fb = fOf(a2, s[a2]); if (((gone >> fa) | (gone >> fb)) & 1 || (hide >> fa) & (hide >> fb) & 1) continue; }
       quad(P[i][a1], P[j][a1], P[j][a2], P[i][a2], nl, a1);
     }
-    for (let i = 0; i < 8; i++) put([P[i][0], P[i][1], P[i][2]], S(i), 1);
+    for (let i = 0; i < 8; i++) { const s = S(i); if (gone && [0, 1, 2].some((a) => (gone >> fOf(a, s[a])) & 1)) continue; put([P[i][0], P[i][1], P[i][2]], s, 1); }
   }
   /** Turns the stone points from `first` to `last` by `q` about `pc`. */
   turn(first, last, q, pc) {
@@ -820,7 +828,7 @@ export function buildingFor(variant, sandy = false, opts = {}) {
  * it makes is the same however it is spread. Its result: { group, outline (the far form, a mesh of plain boxes, not in
  * the group), blocks, plan, age, ruin, green, ... }.
  */
-export function* buildingSteps(variant, sandy = false, { type = null, ground = null, check = false, age = null, turn = 0, low = false, reach = REACH, weather: wearAge = null, render = false, palette = null, snow = false, far = true } = {}) {
+export function* buildingSteps(variant, sandy = false, { type = null, ground = null, check = false, age = null, turn = 0, low = false, reach = REACH, weather: wearAge = null, render = false, palette = null, snow = false, far = true, whole = false } = {}) {
   const T0 = performance.now(), plan = planFor(variant, sandy, type, reach), REACH = reach; yield; // (a castle's reach is wider than a ruin's: docs/castles.md)
   const stones = layMasonry(plan), ch = plan.style.courseH; yield;
   if (age === null) age = ageOf(plan);
@@ -847,7 +855,9 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
     const p0 = M.pieces.length;
     const low = (u0, u1) => Math.min(...[[u0, n0], [u1, n0], [u0, n1], [u1, n1]].map(([u, n]) => M.ground(...g.pos(u, n)))); // (the lowest ground under it)
     if (k > 1 && look && look.bevel) look = { ...look, bevel: 0 }; // (a stone drawn in pieces round a curve: not worn at the pieces' joints)
-    for (let i = 0; i < k; i++) { const um = a + (i + 0.5) * step, [x, z] = g.pos(um, nm); if (y + h < low(um - step / 2, um + step / 2) - 0.03) continue; M.stone(step * g.wide(nm) + (k > 1 ? 0.03 : 0), h, n1 - n0, x, y, z, g.ry(um), moss, 0, 0, look); }
+    // (a whole wall's stone in pieces: the joints between its own pieces not drawn, its two ends kept, so its box is whole)
+    const piece = (i) => (k > 1 && look && look.cull ? { ...look, hide: (look.hide & ~3) | (i > 0 ? 2 : 0) | (i < k - 1 ? 1 : 0), noBox: true } : look);
+    for (let i = 0; i < k; i++) { const um = a + (i + 0.5) * step, [x, z] = g.pos(um, nm); if (y + h < low(um - step / 2, um + step / 2) - 0.03) continue; M.stone(step * g.wide(nm) + (k > 1 ? 0.03 : 0), h, n1 - n0, x, y, z, g.ry(um), moss, 0, 0, piece(i)); }
     if (M.pieces.length - p0 > 1) { const ps = M.pieces.splice(p0); M.pieces.push([ps[0][0], ps[ps.length - 1][1]]); if (M.tags) M.tags.splice(p0 + 1); } // (one stone, though drawn in pieces round the curve)
   };
   // (where the core shows: a face in front of it gone, or the course over it, or the wall beside it at a breach)
@@ -893,6 +903,15 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
       look = { gap: sit.gap, rough: sit.rough, wear: wear.wear(i), bevel: wear.bevel(st, y0) };
       // (the mortar bed behind it: one slab along each stretch of a face's course, set back so the joints show it)
       const key = `${st.run}|${st.c}|${st.n1 > 0 ? 1 : 0}`; if (!beds.has(key)) beds.set(key, []); beds.get(key).push([st.a, st.b, st.n0, st.n1]);
+      if (whole) { // (a castle, standing whole: what the stones beside it cover is not drawn, nor its back against the core; the mortar bed behind closes every joint)
+        const hw = runOf[st.run].t / 2, out = st.n1 > 0, thru = st.n0 < -hw + 0.05 && st.n1 > hw - 0.05;
+        if (!thru) {
+          const k0 = st.run * 1000 + st.c, here = at.get(k0) || [], side = (q) => q !== st && q.kind !== 'core' && (out ? q.n1 > hw - 0.25 : q.n0 < -hw + 0.25), behind = (q) => (out ? q.n0 < st.n0 - 0.05 : q.n1 > st.n1 + 0.05);
+          look.cull = true;
+          look.hide = (cover(here, st.b, st.b + 0.15, side) >= 0.9 ? 1 : 0) | (cover(here, st.a - 0.15, st.a, side) >= 0.9 ? 2 : 0) | (cover(at.get(k0 + 1) || [], st.a, st.b, side) >= 0.9 ? 4 : 0) | (st.c === 0 || cover(at.get(k0 - 1) || [], st.a, st.b, side) >= 0.9 ? 8 : 0);
+          if (cover(here, st.a, st.b, behind) >= 0.9) look.gone = out ? 16 : 32;
+        }
+      }
     }
     if (sandy && age > 0 && y0 > -ch && y0 < 0.5) { // (in the desert the wind cuts the stone back just above the sand)
       const cut = 0.03 + 0.07 * age, hw = runOf[st.run].t / 2; if (st.n1 > hw - 0.05) n1 -= cut; if (st.n0 < -hw + 0.05) n0 += cut;
@@ -903,9 +922,9 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
   for (let i = 0; i < stones.length; i++) { drawStone(stones[i], i); if (i % 40 === 39) yield; }
   yield;
   const half = (run) => runOf[run].t / 2; M.tag = 'bed';
-  let nb = 0;
+  let nb = 0, laid = M.pieces.length;
   for (const [key, list] of beds) {
-    if (++nb % 12 === 0) yield;
+    if (++nb % 12 === 0 || M.pieces.length - laid > 40) { laid = M.pieces.length; yield; } // (a round tower's course is many pieces: a step by what was laid, too)
     const [run, c, out] = key.split('|').map(Number);
     list.sort((p, q) => p[0] - q[0]);
     const merged = []; for (const q of list) { const m = merged[merged.length - 1]; if (m && q[0] - m[1] < 0.03) m[1] = q[1]; else merged.push(q.slice()); }
@@ -914,7 +933,9 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
     for (const [a, b, n0, n1] of merged) {
       const face = out ? n1 : n0, nm = face + (out ? -1 : 1) * 0.12;
       const parts = under ? under.map((q) => [Math.max(a, q.a), Math.min(b, q.b)]).filter(([p, q]) => q - p > 0.1) : [[a, b]];
-      for (const [p, q] of parts) lay(run, p, q, nm - 0.08, nm + 0.08, c * ch - sink - 0.03, ch + 0.03, 0, { flat: mortar, gap: 0, rough: 0 }); // (reaching a little into the bed under it: the mortar is one with the course below)
+      // (in a wall standing whole only its front shows through the joints: its back and its foot not drawn, nor its top under the course above)
+      const sideOf = (s) => s.kind !== 'core' && (out ? s.n1 > half(run) - 0.25 : s.n0 < -half(run) + 0.25), over = whole ? at.get(run * 1000 + c + 1) || [] : null;
+      for (const [p, q] of parts) lay(run, p, q, nm - 0.08, nm + 0.08, c * ch - sink - 0.03, ch + 0.03, 0, whole ? { flat: mortar, gap: 0, rough: 0, cull: true, hide: 8 | (out ? 16 : 32) | (cover(over, p, q, sideOf) >= 0.95 ? 4 : 0) } : { flat: mortar, gap: 0, rough: 0 }); // (reaching a little into the bed under it: the mortar is one with the course below)
     }
   }
   // what fell: thrown out from the face it fell from, farther the higher it was, heaped where much landed; a share of it

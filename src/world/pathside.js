@@ -71,6 +71,8 @@ function fenceWant(x, z) {
 /** Is a spot in a river or on its bank? */
 const wet = (x, z) => { const q = riverNear(x, z); return !!q && q.d < q.w / 2 + 1.8; };
 const clear = (x, z) => walkable(x, z) && lakeT(x, z) > 1.12 && !wet(x, z) && !seatNear(x, z) && !siteAt(x, z, -1);
+/** Is a spot in a country that takes fences at all? (Asked of every length: a stretch chosen in the open can run on over a border.) */
+const tame = (x, z) => { const B = biomesAt(x, z, heightAt(x, z)); return B.desert < 0.5 && B.swamp < 0.5 && B.volcanic < 0.5 && B.enchanted < 0.5 && groveAt(x, z) < 0.5; };
 
 /**
  * The fence lengths near a spot: along each trail, in blocks of BLOCK metres; a block the hash and the country choose
@@ -94,7 +96,7 @@ export function fenceSpots(x, z, r = REACH) {
       }
       if (!on || Math.hypot(s.px[k] - x, s.pz[k] - z) > r) continue;
       const [ax, az] = off(k), [bx, bz] = off(k + 1), len = Math.hypot(bx - ax, bz - az);
-      if (len < 1 || len > 7 || !clear(ax, az) || !clear(bx, bz) || !clear((ax + bx) / 2, (az + bz) / 2)) continue;
+      if (len < 1 || len > 7 || !clear(ax, az) || !clear(bx, bz) || !clear((ax + bx) / 2, (az + bz) / 2) || !tame(ax, az) || !tame(bx, bz)) continue;
       const ya = heightAt(ax, az), yb = heightAt(bx, bz);
       if (Math.abs(yb - ya) > len * 0.3 || Math.abs(ya - heightAt(s.px[k], s.pz[k])) > 0.9) continue; // (only on gentle ground: not down a steep bank, nor above or below the trail on a hillside)
       out.push({ x: ax, z: az, y: ya - 0.05, len, ry: Math.atan2(-(bz - az), bx - ax), pitch: Math.atan2(yb - ya, len), snow: snow > 0.5, tint: 0.85 + 0.3 * hash(Math.round(ax * 3), Math.round(az * 3)) });

@@ -19,8 +19,7 @@ test('every country has its own mood: the moods at a spot sum to one, each count
   // the air turns: arrive in the desert and in the snow, and the haze is warm in one and cool in the other
   const airAt = async (id) => page.evaluate(async ([x, z]) => { const m = window.__meadow; m.travelTo(x, z); for (let i = 0; i < 600; i++) m.tick(1 / 30); return m.air(); }, SPOTS[id]);
   const desert = await airAt('desert'), snow = await airAt('snow'), meadow = await airAt('meadow');
-  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const [dr, , db] = rgb(desert.horizon), [sr, , sb] = rgb(snow.horizon);
+  const [dr, , db] = desert.rgb, [sr, , sb] = snow.rgb; // (the channels themselves: the haze can be brighter than white in one, which a hex string cannot hold)
   expect(dr - db, 'the desert haze leans warm (red over blue)').toBeGreaterThan(sr - sb);
   expect(desert.weights.desert, 'the desert mood has come in').toBeGreaterThan(0.5);
   expect(snow.far, 'the snow\'s air is clearer than the desert\'s').toBeGreaterThan(desert.far);
@@ -195,11 +194,12 @@ test('3. one wind: grass, flowers, petals, pollen and mist go one way, the gusts
 test('4. haze that is light: haze pooling in the low ground, thickest on the heath and over the swamp and in the low sun, set from Medium up, off on Low; the fog shader still patched', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#7');
   await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('high'); });
-  const at = async ([x, z], hour) => page.evaluate(([x, z]) => { const m = window.__meadow; m.travelTo(x, z); for (let i = 0; i < 30 * 25; i++) m.tick(1 / 30); return m.heightHaze(); }, [x, z]);
+  const at = async ([x, z], hour) => page.evaluate(([x, z]) => { const m = window.__meadow; m.travelTo(x, z); for (let i = 0; i < 30 * 25; i++) m.tick(1 / 30); const h = m.heightHaze(); return { x: h.x, y: h.y, z: h.z, w: h.w, ground: m.geo.heightAt(m.player.x, m.player.z) }; }, [x, z]);
   const swamp = await at(SPOTS.swamp), snow = await at(SPOTS.snow);
   expect(swamp.w, 'on at High').toBe(1);
   expect(swamp.x, 'thick over the swamp').toBeGreaterThan(snow.x * 2);
-  expect(Math.abs(swamp.z - (await page.evaluate(() => window.__meadow.geo.heightAt(window.__meadow.player.x, window.__meadow.player.z))) + 8), 'its base below where you stand').toBeLessThan(1.5);
+  expect(Math.abs(swamp.z - swamp.ground + 8), 'its base below where you stand').toBeLessThan(1.5); // (the ground there, read while standing there)
+  expect(Math.abs(snow.z - snow.ground + 8), 'and in the snow country too').toBeLessThan(1.5);
   const low = await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('low'); await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 3; i++) window.__meadow.tick(1 / 30); return window.__meadow.heightHaze().w; });
   expect(low, 'off on Low').toBe(0);
   expect(errors.filter((e) => /Sun haze|shader/i.test(e)), 'the fog shader patched cleanly').toEqual([]);

@@ -2037,7 +2037,11 @@ connected."
 fun, more chaotic, and multiplayer? Lots of people can enjoy fun experience playing game." "I can pay for the
 server, but world is infinite and we can spawn players anywhere in the world, but we have to give some motive, like
 everyone trying to find something." And, asked whether players should talk only by postcards and signals: "no chat".
-So: a paid server is allowed; there is no text chat between players; the motive is a search. Offered and not yet
+Then, amending that: "chat only when close, like chat box apear on head".
+So: a paid server is allowed; players can talk only when near each other, their words shown in a bubble over the
+speaker's head (no chat from afar, so a partner cannot simply be told where you are); the motive is a search.
+Still open: whether the words are typed freely (which between strangers needs a filter, mute and report) or picked
+from set phrases. Offered and not yet
 answered: that the search is this story's own (each player paired with a partner to find, many pairs in one region),
 and whether a partner is a stranger, an invited friend, or either. The same day the owner said the world "looks so
 empty" and is "the same green green" wherever you look; from home in world 1 all four views are green and two built

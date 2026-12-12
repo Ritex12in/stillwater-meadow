@@ -157,13 +157,13 @@ test('at the speed command of 10, running up a hill and down it you stay on the 
   await page.evaluate((h) => { const m = window.__meadow; m.travelTo(h.x, h.z, h.tx, h.tz); m.command('speed 10'); }, hill);
   await step(page, 0.5);
   await page.keyboard.down('KeyW');
-  const deep = await page.evaluate(() => { const m = window.__meadow; let d = 0; for (let i = 0; i < 90; i++) { m.tick(1 / 60); d = Math.max(d, m.geo.height(m.player.x, m.player.z) - m.player.y); } return d; });
+  const deep = await page.evaluate(() => { const m = window.__meadow; let d = 0; for (let i = 0; i < 90; i++) { m.tick(1 / 60); d = Math.max(d, m.geo.heightAt(m.player.x, m.player.z) - m.player.y); } return d; }); // (heightAt: the ground as it is drawn, which you stand on. The formula's height differs from it by a hand's width at a kink, and at this speed the run goes on past the 60 m surveyed, further the slower the frames come: measured against the formula this failed once in a full run, 0.39 m)
   await page.keyboard.up('KeyW');
   // and down it again: not floating above the slope (and so not over it, as if walking on air)
   await page.evaluate((h) => window.__meadow.travelTo(h.tx, h.tz, h.x, h.z), hill);
   await step(page, 0.5);
   await page.keyboard.down('KeyW');
-  const high = await page.evaluate(() => { const m = window.__meadow; let d = 0; for (let i = 0; i < 90; i++) { m.tick(1 / 60); if (!m.moves.mode) d = Math.max(d, m.player.y - m.geo.height(m.player.x, m.player.z)); } return d; });
+  const high = await page.evaluate(() => { const m = window.__meadow; let d = 0; for (let i = 0; i < 90; i++) { m.tick(1 / 60); if (!m.moves.mode) d = Math.max(d, m.player.y - m.geo.heightAt(m.player.x, m.player.z)); } return d; });
   await page.keyboard.up('KeyW');
   await page.evaluate(() => window.__meadow.command('speed 1'));
   expect(deep, 'never more than a few centimetres below the ground').toBeLessThan(0.1);

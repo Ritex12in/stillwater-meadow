@@ -203,11 +203,12 @@ export function kitTrees(lists, lod) {
   const blossom = lodSetOf(tl, tl.map((l) => farLeaves(l, FAR_KEEP)), blossomGlow(crownShade(treeWarp(crownStd(blossomSpray())), crownBox.min.y + 0.3, crownBox.max.y), 1.35), 'roundItems', blossomKind, Object.assign({}, L, { depthMat: leafDepth(blossomSpray()) }));
   const crowns = [common, blossom];
   // (blossom trees in a bonsai's shape, world/proctrees.js blossomBonsai: whole wild stands of them, world/wilds.js standAt.
-  // Their far form is their own Low form: no twigs, and fewer, larger blossom cards, which keep a pad one mass of colour far off)
+  // Their far form is their own Low form: no twigs, and fewer, larger blossom cards, which keep a pad one mass of colour far off.
+  // Their bark is the generator's own, the sample's warm brown: under the kit's twisted bark the trunks were near black)
   {
     const bon = [0, 1, 2, 3, 4].map((i) => blossomBonsai(i)), bonFar = [0, 1, 2, 3, 4].map((i) => blossomBonsai(i, true));
     const bonKind = (t) => (t.family === 'bonsai' ? variantAt(t.x, t.z, 5, 61) : -1), box = new THREE.Box3(); bon.forEach((m) => box.union(m.blossom.boundingBox));
-    lodSetOf(bon.map((m) => m.bark), bonFar.map((m) => m.bark), warpedBark(tex('bark_twisted')), 'rounds', bonKind, Object.assign({}, L, { depthMat: barkDepth() }));
+    lodSetOf(bon.map((m) => m.bark), bonFar.map((m) => m.bark), warpedBark(bon[0].barkTex), 'rounds', bonKind, Object.assign({}, L, { depthMat: barkDepth() }));
     crowns.push(lodSetOf(bon.map((m) => m.blossom), bonFar.map((m) => m.blossom), blossomGlow(crownShade(treeWarp(crownStd(blossomSpray())), box.min.y + 0.3, box.max.y), 1.35), 'roundItems', bonKind, Object.assign({}, L, { depthMat: leafDepth(blossomSpray()) })));
   }
   if (meadow) {

@@ -264,7 +264,8 @@ function strands(m) {
     let f = 'varying vec2 vHair;\nvarying float vLockPh;\nvarying vec3 vHairT;\n' + inject(sh.fragmentShader, '#include <normal_fragment_maps>', `
   float hs = vHair.x * 170.0 + vLockPh * 53.0, hr = fract(sin(floor(hs) * 12.9898) * 43758.5453);
   float hfade = 1.0 - smoothstep(0.2, 0.45, fwidth(hs));
-  diffuseColor.rgb *= 1.0 + hfade * ((hr - 0.5) * 0.09 - 0.05 * smoothstep(0.7, 1.0, abs(fract(hs) - 0.5) * 2.0));`);
+  diffuseColor.rgb *= 1.0 + hfade * ((hr - 0.5) * 0.09 - 0.05 * smoothstep(0.7, 1.0, abs(fract(hs) - 0.5) * 2.0));
+  if (!gl_FrontFacing) diffuseColor.rgb *= 0.35; // the inside of a lock, seen past its edge: in the shade of the hair`);
     f = inject(f, 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
   #if NUM_DIR_LIGHTS > 0
   {
@@ -334,6 +335,8 @@ const headField = () => blend(0.018, blend(0.075,
 const HC = [0, 0.285, -0.014], HR = [0.304, 0.298, 0.296]; // a size up from the (oval) skull: the hair has volume
 /** A point on the hair's surface at azimuth az (0 = front, + = the figure's left), elevation el, pushed out by k. */
 const onHead = (az, el, k = 1) => { const ce = Math.cos(el); return new THREE.Vector3(HC[0] + Math.sin(az) * ce * HR[0] * k, HC[1] + Math.sin(el) * HR[1] * k, HC[2] + Math.cos(az) * ce * HR[2] * k); };
+/** The same from a direction `d` (a unit vector in the head's own proportions). */
+const offHead = (d, k = 1) => new THREE.Vector3(HC[0] + d.x * HR[0] * k, HC[1] + d.y * HR[1] * k, HC[2] + d.z * HR[2] * k);
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const MAXL = 72; // how many locks of one head can swing on their own (a shader's list of offsets is this long)
 class Locks {
@@ -349,18 +352,20 @@ class Locks {
     // base; b over 1: a long sharp point); and two different edges (`skew`: the whole width shifted to one side of the spine, so on a
     // curving spine the outside of the curve bulges and the inside goes hollow)
     const fa = o.fa || 0.45, fb = o.fb || 1.25, fpk = Math.pow(fa / (fa + fb), fa) * Math.pow(fb / (fa + fb), fb), flame = o.shape === 'flame', skew = o.skew || 0;
-    const tone = o.tone || 1, base = this.p.length / 3, col = new THREE.Color(), tp = o.taper || 0.45;
+    const sides = o.shape === 'tress' ? 1 : 2, tone = o.tone || 1, base = this.p.length / 3, col = new THREE.Color(), tp = o.taper || 0.45; // (a tress lies on the head: only its top is made)
+    // a tress or a band ends round, not cut square (a tress at its start, the hairline; its other end is under the bun)
+    const cap = (t) => Math.sqrt(1 - (1 - Math.min(1, t / (o.end || 0.16))) ** 2), ends = o.shape === 'tress' ? cap : o.shape === 'band' ? (t) => Math.min(cap(t), cap(1 - t)) : () => 1;
     const len = o.still ? 0 : curve.getLength(), phase = (this.n++ * 0.6180339) % 1; // for the sway: see swaying()
     // a lock with a loose end is its own weight on a spring (its number goes to every vertex; 0: none)
     const id = o.free && !o.still && this.free.length < MAXL - 1 ? this.free.push({ tip: pts[pts.length - 1].clone(), len, thick }) : 0;
-    for (let side = 0; side < 2; side++) for (let i = 0; i <= seg; i++) {
+    for (let side = 0; side < sides; side++) for (let i = 0; i <= seg; i++) {
       const t = i / seg; curve.getPoint(t, P); curve.getTangent(t, T);
       N.subVectors(P, centre).normalize(); S.crossVectors(T, N).normalize(); N.crossVectors(S, T).normalize();
-      const w = W * (flame ? Math.pow(t, fa) * Math.pow(1 - t, fb) / fpk : o.shape === 'spike' ? (t < tp ? 0.75 + 0.25 * (t / tp) : Math.pow(Math.max(0, 1 - (t - tp) / (1 - tp)), 1.15)) : o.shape === 'tress' ? Math.min(1, 0.45 + t * 3.2) * (1 - 0.62 * t * t) : o.shape === 'band' ? 1 - 0.45 * t : (t < tp ? 0.5 + 0.5 * Math.sin((t / tp) * Math.PI / 2) : Math.pow(Math.max(0, 1 - (t - tp) / (1 - tp)), 0.8))) + (o.shape === 'spike' ? 0.0002 : 0.0015);
+      const w = W * (flame ? Math.pow(t, fa) * Math.pow(1 - t, fb) / fpk : o.shape === 'spike' ? (t < tp ? 0.75 + 0.25 * (t / tp) : Math.pow(Math.max(0, 1 - (t - tp) / (1 - tp)), 1.15)) : o.shape === 'tress' ? Math.min(1, (o.w0 === undefined ? 0.45 : o.w0) + t * 3.2) * (1 - 0.62 * t * t) : o.shape === 'band' ? 1 - 0.45 * t : (t < tp ? 0.5 + 0.5 * Math.sin((t / tp) * Math.PI / 2) : Math.pow(Math.max(0, 1 - (t - tp) / (1 - tp)), 0.8))) * ends(t) + (o.shape === 'spike' ? 0.0002 : 0.0015);
       for (let j = 0; j <= nu; j++) {
         const u = (j / nu) * 2 - 1, crest = ridges ? Math.cos(u * Math.PI * ridges) : 0; // +1 on a strand's crest, -1 in the groove between two
         const arch = (1 - u * u) * thick * (o.shape === 'spike' || flame ? Math.min(1, w / W) : 0.4 + 0.6 * Math.min(1, w / W)) * (1 + groove * crest * (1 - u * u));
-        V.copy(P).addScaledVector(S, (u + skew) * w / 2).addScaledVector(N, side === 0 ? arch : -arch * 0.3);
+        V.copy(P).addScaledVector(S, (u + skew) * w / 2).addScaledVector(N, side === 0 ? arch : -arch * (o.solid ? 1 : 0.3)); // (solid: as full underneath as on top, for a lock seen from every side)
         this.p.push(V.x, V.y, V.z);
         this.k.push(o.still ? 0 : t, phase, len); this.d.push(id);
         this.h.push(u * w / 2, u); this.t.push(T.x, T.y, T.z); // (for the strands and their shine: see strands)
@@ -369,12 +374,12 @@ class Locks {
         let k = tone * (0.74 + 0.3 * Math.sin(Math.min(1, t * 1.3) * Math.PI * 0.6)) * (0.86 + 0.2 * (1 - u * u)) * (1 - (o.edge || 0) * smoothstep(0.66, 1, Math.abs(u))) * (1 + (0.1 + 0.3 * groove) * crest) * (1 + 0.1 * smoothstep(0.65, 1, t));
         // the halo (as anime hair, and the VRoid characters', is drawn): a band of light across the crown, its edges broken into points
         if (side === 0 && halo > 0) { const dx = V.x - HC[0], dy = V.y - HC[1], dz = V.z - HC[2], ny = dy / Math.hypot(dx, dy, dz) + 0.035 * Math.sin(Math.atan2(dx, dz) * 15); k *= 1 + halo * (0.42 * smoothstep(0.42, 0.5, ny) * (1 - smoothstep(0.66, 0.74, ny)) + 0.18 * smoothstep(0.69, 0.71, ny) * (1 - smoothstep(0.71, 0.74, ny))); }
-        col.copy(this.base).multiplyScalar(side === 0 ? k : k * (o.shape === 'spike' || flame ? 0.6 : 0.7)); // (a spike's underside shows when it curves: not so dark)
+        col.copy(this.base).multiplyScalar(side === 0 || o.solid ? k : k * (o.shape === 'spike' || flame ? 0.6 : 0.7)); // (a spike's underside shows when it curves: not so dark)
         this.c.push(col.r, col.g, col.b);
       }
     }
     const row = nu + 1;
-    for (let side = 0; side < 2; side++) for (let i = 0; i < seg; i++) for (let j = 0; j < nu; j++) {
+    for (let side = 0; side < sides; side++) for (let i = 0; i < seg; i++) for (let j = 0; j < nu; j++) {
       const a = base + side * (seg + 1) * row + i * row + j, b = a + row;
       if (side === 0) this.i.push(a, a + 1, b, b, a + 1, b + 1); else this.i.push(a, b, a + 1, b, b + 1, a + 1);
     }
@@ -454,8 +459,21 @@ function swaying(mat, u) {
   return mat;
 }
 
+/**
+ * The hairline: over the brow in front (`y0` its height above the ears); behind the ears it drops to the nape, so the back of the
+ * head is hair down to the collar (it ran on up there, and from behind a bare round head showed on its neck).
+ */
+const hairline = (y0) => (x, z) => { const y = y0 - 0.1 * Math.abs(x); return z > 0 ? y + 0.7 * z : y - (y - 0.035) * smoothstep(0.05, 0.19, -z); };
+/** How close the hair lies at height y (a share of HR): closer at the nape, so the ears stand clear of it. */
+const snug = (y) => 0.92 + 0.08 * smoothstep(0.08, 0.33, y);
 /** The smooth cap under the locks: over the scalp, cut along the hairline. */
-const capField = (line) => both(ellipsoid(HC[0], HC[1], HC[2], HR[0] * 1.0, HR[1] * 1.0, HR[2] * 1.0), above(line), 0.02);
+const capField = (line) => {
+  const crown = ellipsoid(HC[0], HC[1], HC[2], HR[0], HR[1], HR[2]), nape = ellipsoid(HC[0], HC[1], HC[2], HR[0] * 0.92, HR[1] * 0.92, HR[2] * 0.92);
+  return both((x, y, z) => { const t = smoothstep(0.08, 0.33, y); return crown(x, y, z) * t + nape(x, y, z) * (1 - t); },
+    (x, y, z) => { const h = line(x, z) - y; if (h > 0.1 || h < -0.1) return h; const m = (line(x, z + 0.01) - line(x, z - 0.01)) / 0.02; return h / Math.sqrt(1 + m * m); }, 0.02); // (near the line, a true distance to it: it falls steeply behind the ears, and without this the edge there came out ragged)
+};
+/** The elevation at which a hairline runs, at azimuth az. */
+const rimAt = (line, az) => { let lo = -1.2, hi = 1.2; for (let i = 0; i < 16; i++) { const e = (lo + hi) / 2, p = onHead(az, e, 0.95); if (p.y < line(p.x, p.z)) lo = e; else hi = e; } return hi; };
 
 /**
  * The boy's hair, after the owner's sheet: a big fluffy mop of chunky clumps radiating from the
@@ -469,7 +487,7 @@ function boyHair(L, r) {
   // the crown, as real hair does, in even rings laid like roof tiles, each ring's pieces over the gaps of the
   // ring below; nothing alternates left and right, nothing is placed by chance.
   const clump = (az, e0, e1, W, o) => L.clump(az, e0, e1, W * 0.86, Object.assign({}, o, { thick: (o.thick || 0.06) * 0.7 })); // (a little thinner: the owner asked)
-  const v = () => 0.97 + 0.06 * r(), sign = Math.sign, SW = -1, C3 = { ridges: 0, edge: 0.5, halo: 1.0, shape: 'flame' }; // (halo: the sheet's soft band of light across the top. SW: which way the whorl turns; the fringe sweeps the same way)
+  const v = () => 0.97 + 0.06 * r(), SW = -1, C3 = { ridges: 0, edge: 0.5, halo: 1.0, shape: 'flame' }; // (halo: the sheet's soft band of light across the top. SW: which way the whorl turns; the fringe sweeps the same way)
   // the back and sides: eight, evenly round, longest at the nape
   for (let i = 0; i < 8; i++) {
     const az = 1.25 + (i / 7) * (TAU - 2.5), back = 1 - Math.min(1, Math.abs(Math.PI - az) / 1.7);
@@ -477,10 +495,11 @@ function boyHair(L, r) {
       layer: i % 2 ? 0.08 : 0.03, thick: 0.07, // (radiating from the crown, only the tips bending: bent hard sideways they read as scales)
       tone: v() * 0.9, ...C3 }); // (broad from near the root, to cover the head; not fewer and wider: a wide flat piece does not wrap the head)
   }
-  // the nape: five short flames under the back ones, their points hanging below and flicking out (the hem was a straight line)
-  for (let i = 0; i < 5; i++) {
-    const az = Math.PI + (i - 2) * 0.42;
-    clump(az, 0.35, -0.62 + 0.06 * Math.abs(i - 2), 0.2, { fa: 0.4, vol: 0.04, curl: 0.06 * SW, flick: 0.1, layer: 0.0, thick: 0.045, tone: v() * 0.88, ...C3 });
+  // the nape: eight flames from under the back ones down to the collar, longest in the middle (five short ones left the back of the
+  // head bare under them), drawing in as they fall: the ears show on both sides of them, as the sheet's back view has it
+  for (let i = 0; i < 8; i++) {
+    const m = Math.abs(i - 3.5);
+    clump(Math.PI + (i - 3.5) * 0.2, 0.55, -1.02 + 0.09 * m, 0.22 - 0.02 * m, { fa: 0.75, vol: 0.04 - 0.012 * m, curl: 0.05 * SW, flick: 0.2 - 0.02 * m, layer: i % 2 ? 0.03 : 0.0, thick: 0.045, seg: 14, tone: v() * 0.95, ...C3 });
   }
   // a tuft in front of each ear
   [-1, 1].forEach((sd) => clump(sd * 0.98, 0.95, -0.02, 0.17, { vol: 0.06, curl: -sd * 0.14, flick: 0.06, layer: 0.04, thick: 0.045, tone: v() * 0.95, ...C3 }));
@@ -490,12 +509,14 @@ function boyHair(L, r) {
     clump(az, 1.45, 0.4, 0.42, { fa: 0.35, vol: 0.2 * (1 - 0.55 * side), curl: 0.09 * SW * (1 - side), // (closer to the head by the face: there it flared like a brim)
       flick: 0.3 * (1 - 0.85 * side) + 0.03, layer: i % 2 ? 0.17 : 0.12, thick: 0.08, tone: v(), ...C3 });
   }
-  // on the crown: three cowlicks, evenly round the whorl, each rising off the head in an arc and leaning the whorl's way
-  [[0.3, 1.0], [2.3, 0.62], [4.2, 0.8]].forEach(([az, k]) => { // (uneven: two the same size read as cat ears)
-    const up = (q, y) => { q.y += y; return q; }, c = 0.5 * SW;
-    L.add([onHead(az, 1.42, 1.03), onHead(az + c * 0.15, 1.18, 1.03 + 0.17 * k), up(onHead(az + c * 0.4, 1.02, 1.03 + 0.36 * k), 0.08 * k), up(onHead(az + c * 0.9, 0.95, 1.03 + 0.5 * k), 0.17 * k)],
-      0.29 * (0.8 + 0.2 * k), 0.045, { ...C3, skew: 0.35 * sign(c), seg: 20, free: true, tone: v() * 1.06 });
-  });
+  // on the crown: three cowlicks, evenly round the whorl, each a long one and a short one from nearly the same root, rising, bending
+  // over the whorl's way and coming down to a point (one alone, standing straight up, its dark underside turned to you, read as a
+  // black horn; so they are solid too, as full underneath as on top)
+  [[0.3, 1.0], [2.3, 0.72], [4.2, 0.84]].forEach(([az, k]) => [[0, 1], [0.6, 0.66]].forEach(([da, s]) => { // (uneven: two the same size read as cat ears)
+    const a = az + da * SW, q = k * s, foot = onHead(a, 1.28, 1.02), lean = new THREE.Vector3(0.6 * Math.sin(a) + 0.8 * SW * Math.cos(a), 0, 0.6 * Math.cos(a) - 0.8 * SW * Math.sin(a));
+    const at = (x, y) => foot.clone().addScaledVector(lean, x * q).add(new THREE.Vector3(0, y * (0.35 + 0.65 * q), 0)); // (the short ones still clear the hair they stand in)
+    L.add([foot, at(0.02, 0.1), at(0.07, 0.185), at(0.15, 0.2), at(0.22, 0.15)], 0.13 * (0.4 + 0.6 * q), 0.028, { ...C3, edge: 0.3, solid: true, centre: at(0.11, 0.03), skew: 0.3 * SW, seg: 14, free: true, tone: v() * 1.38 }); // (lighter than the rest: their undersides are seen, in the shade)
+  }));
   // the fringe: from a parting over his left brow, three swept across the forehead to just above the brows, one the other way
   const part = 0.45;
   [[-0.9, 0.24, 0.2, -0.3, 0.07], [-0.52, 0.14, 0.21, -0.26, 0.1], [-0.14, 0.2, 0.2, -0.22, 0.07], [0.24, 0.3, 0.18, -0.18, 0.1], [0.88, 0.28, 0.2, 0.3, 0.08]].forEach(([az, e1, W, curl, layer]) => { // (five separate points hanging to the brows, the forehead showing between: one solid sweep before)
@@ -514,21 +535,26 @@ function oldHair(L, r) {
   [-1, 1].forEach((sd) => L.clump(sd * 1.05, 0.75, 0.05, 0.16, { fa: 0.35, vol: 0.03, curl: sd * 0.05, flick: 0.04, layer: 0.03, thick: 0.03, tone: 1.02, ...C3 })); // above the ears
 }
 
-function girlHair(L, r, bunAt) {
+function girlHair(L, r, bunAt, line) {
   const v = () => 0.94 + 0.12 * r();
-  // swept up and back: broad tresses from the hairline to the bun, overlapping like tiles, each starting at
-  // its own height so the hairline is soft, every other one lying over its neighbours
-  for (let i = 0; i < 11; i++) {
-    const az = 0.75 + (i / 10) * (TAU - 1.5), dB = Math.abs(Math.PI - az), e0 = -0.45 + 0.75 * Math.min(1, dB / 2) + 0.35 * Math.max(0, (dB - 2) / 0.4) + (r() - 0.5) * 0.1, over = i % 2 ? 0.02 : 0; // (the hairline: low at the nape, above the ears at the sides)
-    const sw = (r() - 0.5) * 0.22;
-    const pts = [0, 0.3, 0.62].map((t) => onHead(az + sw * (1 - t), e0 + (1.2 - e0) * t, 1.03 + over + 0.07 * Math.sin(t * 3))).concat([bunAt.clone().add(new THREE.Vector3(0, -0.02, 0))]);
-    L.add(pts, 0.36, 0.045, { shape: 'tress', edge: 0, tone: 0.99 + 0.02 * (i % 2) }); // (close in tone: the sheet's is one smooth mass. Fewer, broader ones stood off the head's curve like a brim)
+  // swept up and back: broad tresses, each going the shortest way over the head from its place on the hairline (`line`: at the collar at
+  // the nape, up behind the ears, over them, up across the forehead) to the bun, overlapping like tiles, every other one over its
+  // neighbours. They rise out of the scalp, so no end shows, and lie close to the head at first, fuller above. (Eleven wide ones going
+  // straight up and then over stood off the head like a brim, their ends cut square.)
+  const knot = new THREE.Vector3((bunAt.x - HC[0]) / HR[0], (bunAt.y - HC[1]) / HR[1], (bunAt.z - HC[2]) / HR[2]).normalize();
+  const swept = (az, e0, lie) => {
+    const a = new THREE.Vector3(Math.sin(az) * Math.cos(e0), Math.sin(e0), Math.cos(az) * Math.cos(e0)), w = a.angleTo(knot);
+    return [0, 0.16, 0.36, 0.6, 0.84].map((t) => { const d = a.clone().multiplyScalar(Math.sin((1 - t) * w)).addScaledVector(knot, Math.sin(t * w)).divideScalar(Math.sin(w)); return offHead(d, snug(HC[1] + d.y * HR[1]) + lie(t)); }).concat([bunAt.clone().add(new THREE.Vector3(0, -0.02, 0))]);
+  };
+  const full = (t) => 0.07 * smoothstep(0.03, 0.45, t) * (1 - smoothstep(0.55, 0.9, t)); // (drawn in where it is tied)
+  for (let i = 0; i < 22; i++) {
+    const az = 0.75 + (i / 18) * (TAU - 1.5), over = i % 2 ? 0.014 : 0;
+    L.add(swept(az, rimAt(line, az) + 0.03 + (r() - 0.5) * 0.05, (t) => (t ? 0.012 + over + full(t) : -0.04)), 0.23, 0.03, { shape: 'tress', w0: 0.3, end: 0.3, seg: 32, edge: 0, tone: 0.985 + 0.03 * (i % 2) }); // (close in tone: the sheet's is one smooth mass. Finely cut along: coarser, the line where two cross was ragged)
   }
   // thin strands running up the sweep over the tresses, so it reads as hair, not slabs
   for (let i = 0; i < 3; i++) {
-    const az = 1.2 + (i / 2) * (TAU - 2.4) + (r() - 0.5) * 0.12, dB = Math.abs(Math.PI - az), e0 = -0.38 + 0.75 * Math.min(1, dB / 2) + 0.35 * Math.max(0, (dB - 2) / 0.4) + (r() - 0.5) * 0.08;
-    const pts = [0, 0.35, 0.68].map((t) => onHead(az + (r() - 0.5) * 0.06, e0 + (1.2 - e0) * t, 1.055 + 0.07 * Math.sin(t * 3))).concat([bunAt.clone().add(new THREE.Vector3((r() - 0.5) * 0.04, -0.03, 0))]);
-    L.add(pts, 0.05 + 0.03 * r(), 0.012, { shape: 'band', tone: 1.04 }); // (three long lines, faint: the sheet's is a plain smooth mass)
+    const az = 1.2 + (i / 2) * (TAU - 2.4) + (r() - 0.5) * 0.12;
+    L.add(swept(az, rimAt(line, az) + 0.1, (t) => 0.04 + full(t) + 0.06 * smoothstep(0, 0.3, t)), 0.05 + 0.03 * r(), 0.012, { shape: 'band', tone: 1.04 }); // (three long lines, faint: the sheet's is a plain smooth mass)
   }
   // a loose hairline (the sheet's is not a neat band): short thin wisps from it falling onto the forehead between the curtains
   [[-0.34, 0.26, -0.14], [-0.12, 0.36, -0.08], [0.1, 0.32, 0.1], [0.3, 0.4, 0.14]].forEach(([az, e1, c]) => L.clump(az, 0.95, e1, 0.085, { vol: 0.025, curl: c, flick: 0.03, layer: 0.03, thick: 0.014, ridges: 0, edge: 0.4, halo: 0.3, shape: 'flame', tone: v() * 1.02 }));
@@ -545,37 +571,21 @@ function girlHair(L, r, bunAt) {
   });
   // thin sharp locks in front of the ears, hanging past the jaw, their points curving forward
   [-1, 1].forEach((sd) => [[1.12, 0.07, -1.02, 0.3], [1.3, 0.055, -0.7, -0.26]].forEach(([az, W, e1, curl]) => L.clump(sd * az, 0.7, e1, W, { vol: 0.04, wave: 0.07 * sd, curl: sd * curl * 0.5, flick: 0.07, layer: 0.03, thick: 0.02, spiral: 1.4, rc: 0.06, tilt: -sd * sign(curl) * 1.15, tone: v(), ...S3 })));
-  // a few thin strands escaping on top
-  for (let i = 0; i < 4; i++) L.clump(1.3 + i * 1.2 + r() * 0.3, 1.05, 0.55 + 0.25 * r(), 0.06, { vol: 0.12, curl: 0.3 * (i % 2 ? 1 : -1), flick: 0.08, layer: 0.08, thick: 0.01, halo: 0.4, spiral: 2.0, rc: 0.04, tilt: 0.9 * (i % 2 ? 1 : -1), tone: 1.08 });
-  // short sharp wisps at the nape, their points turning out
-  [[-0.7, 0.1, 0.085], [-0.25, 0.06, 0.09], [0.25, 0.06, 0.09], [0.7, 0.1, 0.085]].forEach(([dd, e0, W], i) => L.clump(Math.PI + dd, e0, -0.6 + 0.1 * r(), W, { sweep: dd * 0.15, vol: 0.03, wave: 0.05 * (i % 2 ? 1 : -1), curl: 0.24 * (i % 2 ? 1 : -1), flick: 0.09, layer: 0.0, thick: 0.022, spiral: 1.2, rc: 0.05, tilt: 0.5 * (i % 2 ? 1 : -1), tone: v() * 0.92, ...S3 }));
-  [-1, 1].forEach((sd) => L.over(sd * 1.75, 0.2, -0.48, 0.12, { sweep: sd * 0.1, lift: 0.0, flick: 0.04, up: 0.0, layer: -0.008, thick: 0.028, tone: v() * 0.92 }));
+  // short sharp wisps at the nape, hanging from the hairline, their points turning out
+  [[-0.6, 0.07], [-0.16, 0.075], [0.16, 0.075], [0.6, 0.07]].forEach(([dd, W]) => L.clump(Math.PI + dd, rimAt(line, Math.PI + dd) + 0.2, -1.1 + 0.08 * r(), W, { sweep: dd * 0.15, vol: 0.03, curl: 0.2 * Math.sign(dd), flick: 0.17, layer: -0.09, thick: 0.018, tone: v() * 0.92, ...S3 })); // (parting in the middle: crossed there they made an X)
 }
-/** The bun: a few fat loops of hair folded over one another like petals, with two leaf-shaped wisps escaping. Built round the origin. */
+/** The bun: a few fat loops of hair folded over one another like petals. Built round the origin. (Coils only: loose strands out of it broke its surface as stubs, or stood off it like thorns when she ran.) */
 function bunHair(L, r) {
   const c = new THREE.Vector3(0, 0.155, 0), R = 0.136;
   // fat locks wound round the ball from its base to its top, each a little off the last, so it reads as coiled hair
   for (let i = 0; i < 6; i++) {
     const a0 = (i / 6) * TAU + r() * 0.5, pts = [], dir = i % 3 === 0 ? -1 : 1, turn = 1.8 + 1.6 * r(), eA = -0.85 + 0.3 * r(), eB = 1.5 + 0.9 * r(); // (a messy knot: every coil its own turn, some wound the other way)
     for (let k = 0; k <= 6; k++) {
-      const a = a0 + dir * (k / 6) * turn, e = eA + (k / 6) * eB, m = R * (1 + 0.16 * Math.sin(i * 2.4 + k)); // (not a neat ball)
+      const a = a0 + dir * (k / 6) * turn, e = eA + (k / 6) * eB, m = R * (1 + 0.16 * Math.sin(i * 2.4 + k)) * (k % 6 ? 1 : 0.72); // (not a neat ball; both ends sink into the knot)
       pts.push(new THREE.Vector3(c.x + Math.sin(a) * Math.cos(e) * m, c.y + Math.sin(e) * m * 0.86, c.z + Math.cos(a) * Math.cos(e) * m));
     }
-    L.add(pts, 0.25, 0.06, { centre: c, shape: 'band', still: true, halo: false, ridges: 0, edge: 0.5, // (a few fat loops, each with its edge)
+    L.add(pts, 0.25, 0.06, { centre: c, shape: 'band', end: 0.4, still: true, halo: false, ridges: 0, edge: 0.5, // (a few fat loops, each with its edge)
       tone: 0.93 + 0.17 * r() });
-  }
-  // two wisps: one curling up and over, one flicking out low on the other side
-  const wisp = (az, y0, rise, reach, W) => {
-    const d = new THREE.Vector3(Math.sin(az), 0, Math.cos(az)), s0 = c.clone().addScaledVector(d, R * 0.75).add(new THREE.Vector3(0, y0, 0));
-    L.add([s0, s0.clone().addScaledVector(d, reach * 0.45).add(new THREE.Vector3(0, rise * 0.7, 0)), s0.clone().addScaledVector(d, reach * 0.85).add(new THREE.Vector3(0, rise, 0)), s0.clone().addScaledVector(d, reach * 1.1).add(new THREE.Vector3(0, rise * 0.75, 0))], W, 0.03, { centre: c, tone: 1.06 });
-  };
-  wisp(0.9, 0.0, 0.015, 0.085, 0.08); wisp(4.0, -0.06, -0.025, 0.1, 0.08); wisp(2.4, -0.02, -0.035, 0.09, 0.07); // (stray ends, drooping)
-  wisp(1.6, 0.06, -0.02, 0.07, 0.035); wisp(5.0, 0.02, -0.03, 0.07, 0.03); // (two more, thin, lying out of the knot: standing up they read as antennae)
-  // loops: strands that leave the bun and come back to it
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TAU + r(), e = -0.3 + 1.3 * r(), d = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
-    const side = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), p0 = c.clone().addScaledVector(d, R * 0.9).addScaledVector(side, -0.035), p3 = c.clone().addScaledVector(d, R * 0.9).addScaledVector(side, 0.035);
-    L.add([p0, p0.clone().addScaledVector(d, 0.05), p3.clone().addScaledVector(d, 0.05), p3], 0.055, 0.01, { centre: c, shape: 'band', still: true, halo: false, tone: 1.0 + 0.12 * r() });
   }
 }
 
@@ -621,18 +631,19 @@ function blushPaint(mat, u, cx, cy) {
 export function makeKid(spec = KIDS.boy) {
   const C = Object.assign({}, KIDS.boy, spec);
   DETAIL = C.detail || 1;
-  let seed = C.hairStyle === 'bun' ? 71 : 37;
-  const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const chance = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, r = chance(C.hairStyle === 'bun' ? 71 : 37);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  KIND.clear(); [C.skin, '#f6f1e6', '#d8b25a', C.badge, shade(C.hair, 0.84)].forEach((c) => c && KIND.set(c, 0)); [C.pants, C.cuff, shade(C.pants, 0.92)].forEach((c) => c && KIND.set(c, 3)); // (skin, rubber and metal smooth; the trousers a twill)
+  const scalp = shade(C.hair, C.hairStyle === 'bun' ? 0.94 : 0.84); // (the cap under the locks: darker, so the gaps between them read as depth; hers nearly their own tone, as it shows at the nape)
+  KIND.clear(); [C.skin, '#f6f1e6', '#d8b25a', C.badge, scalp].forEach((c) => c && KIND.set(c, 0)); [C.pants, C.cuff, shade(C.pants, 0.92)].forEach((c) => c && KIND.set(c, 3)); // (skin, rubber and metal smooth; the trousers a twill)
   const dims = Object.assign({}, KID_DIMS), outer = C.coat || C.jacket || C.top, wide = C.wideLegs ? 1.3 : 1.14; // (baggy trousers, as the sheets draw them)
 
   // legs: baggy trousers with a rolled cuff, a sock, and a chunky sneaker
   const legs = [], knees = [];
   [-1, 1].forEach((sd) => {
     const hip = pivot(body, sd * 0.09, HIP, 0);
-    const thigh = [{ f: blend(0.03, capsule([0, 0.02, 0], [0, -THIGH, 0], 0.112 * wide, 0.104 * wide), sphere(0, 0.0, -0.02, 0.11)), color: C.pants }];
-    if (C.pocket) thigh.push({ f: rbox(sd * 0.118, -0.215, 0, 0.022, 0.065, 0.07, 0.02), color: shade(C.pants, 0.92) }, { f: rbox(sd * 0.124, -0.165, 0, 0.02, 0.024, 0.076, 0.01), color: shade(C.pants, 0.82) }, { f: sphere(sd * 0.146, -0.175, 0, 0.012), color: '#d8b25a' }); // cargo pocket, its flap and button
+    // (narrow at the hip, baggy from there down: as wide at the hip as at the knee, they stood out through the jacket's hem)
+    const thigh = [{ f: blend(0.03, capsule([0, 0, 0], [0, -THIGH, 0], 0.094, 0.104 * wide), sphere(0, -0.01, -0.03, 0.09)), color: C.pants }];
+    if (C.pocket) thigh.push({ f: rbox(sd * 0.109, -0.215, 0, 0.022, 0.065, 0.07, 0.02), color: shade(C.pants, 0.92) }, { f: rbox(sd * 0.112, -0.165, 0, 0.02, 0.024, 0.076, 0.01), color: shade(C.pants, 0.82) }, { f: sphere(sd * 0.134, -0.175, 0, 0.012), color: '#d8b25a' }); // cargo pocket, its flap and button
     part(hip, thigh, [-0.21, -0.38, -0.21, 0.21, 0.14, 0.21], 28, 0.012);
     const knee = pivot(hip, 0, -THIGH, 0), F = -SHIN;
     if (C.winter) {
@@ -685,8 +696,8 @@ export function makeKid(spec = KIDS.boy) {
   if (!C.winter) T.push({ f: union(capsule([-0.035, 0.42, 0.15], [-0.04, 0.31, 0.162], 0.008), capsule([0.035, 0.42, 0.15], [0.04, 0.33, 0.162], 0.008)), color: C.scrunchie || '#f6f1e6' }); // drawstrings
   if (!C.winter) T.push({ f: both(grow(trunk, 0.032), (x, y) => y - 0.05, 0.012), kind: 2, color: shade(outer, C.jacket ? 0.82 : 0.9) });                      // hem band
   T.push({ f: capsule([0, 0.44, 0], [0, 0.6, 0], 0.047), color: C.skin });                                               // neck
-  // straps: from the top of the pack, over the shoulder, down the chest and back under the arm
-  if (!C.winter) T.push({ f: mirror(union(strand([0.11, 0.4, -0.14], [0.115, 0.5, 0.0], [0.115, 0.36, 0.14], 0.026, 0.026), strand([0.115, 0.36, 0.14], [0.13, 0.2, 0.175], [0.175, 0.1, 0.02], 0.026, 0.026))), color: C.packTrim });
+  // straps: from the top of the pack, over the shoulder, down the chest and back under the arm to the foot of the pack
+  if (!C.winter) T.push({ f: mirror(union(strand([0.11, 0.4, -0.14], [0.115, 0.5, 0.0], [0.115, 0.36, 0.14], 0.026, 0.026), strand([0.115, 0.36, 0.14], [0.13, 0.2, 0.175], [0.175, 0.1, 0.02], 0.026, 0.026), strand([0.175, 0.1, 0.02], [0.195, 0.075, -0.08], [0.11, 0.13, -0.2], 0.026, 0.024, 4))), color: C.packTrim });
   part(chest, T, [-0.3, -0.07, -0.25, 0.3, 0.55, 0.23], 64, 0.012);
 
   // the skirt: flared below the coat, swinging on its own pivot; the scarf, its ends hanging down the front
@@ -741,9 +752,9 @@ export function makeKid(spec = KIDS.boy) {
   const freeLocks = [];
   const hair = pivot(head, 0, 0, 0), hairMat = () => strands(swaying(painted({ side: THREE.DoubleSide, roughness: 0.8 }), hairU));
   const addLocks = (parent, build) => { const L = new Locks(C.hair, freeLocks); build(L); const m = new THREE.Mesh(L.geometry(), hairMat()); m.castShadow = true; m.receiveShadow = false; parent.add(m); return m; };
-  // the cap under the locks, darker so the gaps between locks read as depth
+  // the cap under the locks
   const fluffy = C.hairStyle === 'fluffy';
-  part(hair, [{ f: capField((x, z) => (fluffy ? 0.31 : 0.3) + (z > 0 ? 0.7 : 0.6) * z - 0.1 * Math.abs(x) * (z > 0 ? 1 : 0)), color: shade(C.hair, 0.84) }], [-0.37, 0.0, -0.36, 0.37, 0.62, 0.36], 36);
+  part(hair, [{ f: capField(hairline(fluffy ? 0.31 : 0.3)), color: scalp }], [-0.37, 0.0, -0.36, 0.37, 0.62, 0.36], 36);
   const HAT_LINE = (z) => 0.31 + 0.06 * z / 0.36;                                                // the hat's edge: over the brow at the front, lower at the back
   // a knitted hat: a soft dome over the hair with a ribbed band and a pompom (her bun peeks out at the back)
   if (C.hat) {
@@ -768,10 +779,10 @@ export function makeKid(spec = KIDS.boy) {
   else if (C.hairStyle === 'old') addLocks(hair, (L) => oldHair(L, r));
   else {
     const bunAt = C.hat ? new THREE.Vector3(-0.02, 0.45, -0.3) : new THREE.Vector3(-0.02, 0.555, -0.17); // (under a hat it sits low at the back)
-    addLocks(hair, (L) => girlHair(L, r, bunAt));
+    addLocks(hair, (L) => girlHair(L, r, bunAt, hairline(0.3)));
     bun = pivot(hair, bunAt.x, bunAt.y, bunAt.z); bun.rotation.set(-0.4, 0, 0.18);
-    addLocks(bun, (L) => bunHair(L, r));
-    lump(bun, smooth(shade(C.hair, 0.8)), [ball(0.12, 0, 0.155, 0)]);                                                   // fills the middle of the bun
+    addLocks(bun, (L) => bunHair(L, chance(1964197400))); // (its own numbers: a change to the hair below it does not tie it again)
+    lump(bun, smooth(C.hair), [ball(0.138, 0, 0.155, 0)]);                                                   // fills the middle of the bun
     lump(bun, smooth(C.scrunchie), Array.from({ length: 9 }, (_, i) => ball(0.046, Math.sin((i / 9) * TAU) * 0.108, 0.012, Math.cos((i / 9) * TAU) * 0.108, { s: [1, 0.8, 1] }))); // scrunchie: a ring of soft gathers
   }
   // Hair, bun and backpack follow the head a beat late: a point on a spring chases the head, and how far

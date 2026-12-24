@@ -498,6 +498,24 @@ budgets checked on the owner's machine. The scope is many milestones; each lands
   wonder, "?" when thinking, red strokes when worried, a dark scrawl when cross, a tear-drop when sad,
   "z"s when sleepy; each bobs and fades in about 2.4 s, not again within 1.2 s, two made up front per
   head so the scene holds the same whatever faces are pulled.
+- **The children's faults, and the backs of their heads** (2026-12-24, the owner: "start with the faults and
+  back of the head"): you see your own child mostly from behind, and from there his hair stopped high on the
+  skull and left a bare round head on its neck. The hairline (`hairline` in `characters/kid.js`: one line, shared
+  by the cap and the locks) now drops behind the ears to the nape. His hair comes down to the collar in eight
+  flames; hers is swept up from there to the bun, each tress going the shortest way over the head, with four short
+  wisps hanging below. The ears still show from behind and the neck from the front. The faults:
+  - standing still, her arms went through her body on their way to the pouch, so she had none. They now turn at the
+    shoulder and lie beside her, the hands going in at the pouch's two ends (every other pose takes the turn out);
+  - the trousers came out through the hem of his jacket, her hoodie and the skipper's coat: now narrow at the hip
+    and baggy from there down;
+  - her hair ended in square cuts, which stuck out over her face when she ran: the ends are round and start inside
+    the scalp, and the bun's coils sink into the knot. The loose strands on her crown and bun, which showed as stubs,
+    are gone. Her tresses are made of their tops alone, cut twice as fine for the same count, and where the inside
+    of one shows past its edge the shader draws it in shade;
+  - his front tuft stood straight up with its dark underside showing, like a horn: now three pairs of cowlicks, a
+    long and a short one each, that bend over and come to a point, as light underneath as on top;
+  - the backpack's straps, whose cut ends then showed at the hem, go round under the arms to the pack.
+  About as many triangles as before (138,000 for him, 147,000 for her).
 - **Performance** (2026-11-23, milestone 7, on the owner's own computer: Intel Iris Xe integrated graphics,
   a 1080p screen; `tools/bench.mjs` measures fps, slow frames and draw calls per place and preset, uncapped,
   with a CPU profile (PROFILE=1) or as a slow phone (PHONE=1)). Found, by A/B in one page:

@@ -57,10 +57,12 @@ export function poseKid(k, st, dt) {
     // seated: hands rest on the knees
     ax = lerp(ax, -0.3, sa); az = lerp(az, -sd * 0.06, sa); ex = lerp(ex, -1.0, sa);
     // idle for a while: hands tucked into the pockets, as the owner's sheets draw them: his into the side pockets
-    // of his trousers, the hands sinking in at his hips; hers into her hoodie's front pouch, meeting in the middle
-    const P = k.pocketPose === 'pouch' ? [0.58, -sd * 0.66, -1.5] : [0.02, -sd * 0.05, -0.12];
-    ax = lerp(ax, P[0], pk); az = lerp(az, P[1], pk); ex = lerp(ex, P[2], pk);
-    k.arms[i].rotation.set(ax, 0, az);
+    // of his trousers, the hands sinking in at his hips; hers into her hoodie's front pouch from its two sides, the elbows
+    // out beside her and the forearms lying across the front (without the turn at the shoulder, `ay`, both arms went
+    // through the middle of her and she stood there with none)
+    const P = k.pocketPose === 'pouch' ? [0.676, -sd * 1.1, sd * 0.917, -1.484] : [0.02, 0, -sd * 0.05, -0.12], ay = P[1] * pk;
+    ax = lerp(ax, P[0], pk); az = lerp(az, P[2], pk); ex = lerp(ex, P[3], pk);
+    k.arms[i].rotation.set(ax, ay, az);
     k.elbows[i].rotation.set(ex, 0, 0);
   });
 
@@ -81,6 +83,7 @@ export function poseKid(k, st, dt) {
     k.arms[1].rotation.x = lerp(k.arms[1].rotation.x, -1.05 + stroke * 0.2, pa); k.arms[1].rotation.z = lerp(k.arms[1].rotation.z, -0.1, pa);
     k.elbows[1].rotation.x = lerp(k.elbows[1].rotation.x, -0.25 - stroke * 0.12, pa);
     k.arms[0].rotation.x = lerp(k.arms[0].rotation.x, -0.45, pa); k.elbows[0].rotation.x = lerp(k.elbows[0].rotation.x, -0.5, pa);
+    k.arms.forEach((a) => { a.rotation.y *= 1 - pa; }); // (the turn at the shoulder belongs to the hands-in-the-pouch pose alone: every pose laid over it takes it out)
     k.head.rotation.x = lerp(k.head.rotation.x, 0.3, pa); k.head.rotation.y *= 1 - pa;
   }
 }
@@ -99,21 +102,21 @@ export function poseExtras(k, o) {
     k.body.position.y = lerp(k.body.position.y, 0.115 - D.hip, g);
     k.body.rotation.x = lerp(k.body.rotation.x, -0.16, g);
     k.chest.rotation.x = lerp(k.chest.rotation.x, 0.06, g);
-    k.arms.forEach((a, i) => { const sd = i ? 1 : -1; a.rotation.x = lerp(a.rotation.x, 0.55, g); a.rotation.z = lerp(a.rotation.z, sd * 0.3, g); k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, -0.08, g); });
+    k.arms.forEach((a, i) => { const sd = i ? 1 : -1; a.rotation.x = lerp(a.rotation.x, 0.55, g); a.rotation.y *= 1 - g; a.rotation.z = lerp(a.rotation.z, sd * 0.3, g); k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, -0.08, g); });
   }
   if (la > 0.001) {
     k.body.rotation.x = lerp(k.body.rotation.x, -1.52, la);
     k.body.position.y = lerp(k.body.position.y, 0.2, la);
     k.legs.forEach((l, i) => { l.rotation.x = lerp(l.rotation.x, i ? 0.05 : -0.08, la); });
     k.knees.forEach((kn, i) => { kn.rotation.x = lerp(kn.rotation.x, i ? 0.4 : 0, la); });
-    k.arms.forEach((a, i) => { a.rotation.x = lerp(a.rotation.x, -2.7, la); a.rotation.z = lerp(a.rotation.z, i ? -0.5 : 0.5, la); k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, -1.6, la); });
+    k.arms.forEach((a, i) => { a.rotation.x = lerp(a.rotation.x, -2.7, la); a.rotation.y *= 1 - la; a.rotation.z = lerp(a.rotation.z, i ? -0.5 : 0.5, la); k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, -1.6, la); });
     k.chest.rotation.x = lerp(k.chest.rotation.x, 0, la); k.chest.rotation.y = lerp(k.chest.rotation.y, 0, la);
     k.head.rotation.x = lerp(k.head.rotation.x, -0.2, la); k.head.rotation.y = lerp(k.head.rotation.y, 0, la);
   }
   if (o.hold > 0.001) {
     const i = o.side, sd = i ? 1 : -1, h = o.hold;
     k.arms[i].rotation.x = lerp(k.arms[i].rotation.x, k.arms[i].rotation.x * 0.25, h);   // the joined hands swing only a little
-    k.arms[i].rotation.z = lerp(k.arms[i].rotation.z, sd * 0.3, h);
+    k.arms[i].rotation.y *= 1 - h; k.arms[i].rotation.z = lerp(k.arms[i].rotation.z, sd * 0.3, h);
     k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, -0.1, h);
   }
 }
@@ -123,13 +126,13 @@ export function gesture(k, name, amt, t) {
   if (amt < 0.001) { k.elbows[0].rotation.z = k.elbows[1].rotation.z = 0; return; }
   const w = amt;
   if (name === 'wave') {
-    k.arms[1].rotation.x = lerp(k.arms[1].rotation.x, -0.2, w); k.arms[1].rotation.z = lerp(k.arms[1].rotation.z, 2.35, w);
+    k.arms[1].rotation.x = lerp(k.arms[1].rotation.x, -0.2, w); k.arms[1].rotation.y *= 1 - w; k.arms[1].rotation.z = lerp(k.arms[1].rotation.z, 2.35, w);
     k.elbows[1].rotation.set(lerp(k.elbows[1].rotation.x, 0, w), 0, w * (0.55 + Math.sin(t * 9) * 0.45));
     k.head.rotation.z = lerp(k.head.rotation.z, 0.12, w);
   } else if (name === 'cheer') {
     const hop = Math.abs(Math.sin(t * 7.5));
     k.body.position.y += hop * 0.09 * w;
-    k.arms.forEach((a, i) => { const sd = i ? 1 : -1; a.rotation.x = lerp(a.rotation.x, -0.15, w); a.rotation.z = lerp(a.rotation.z, sd * (2.55 + 0.2 * Math.sin(t * 7.5)), w); k.elbows[i].rotation.set(lerp(k.elbows[i].rotation.x, -0.15, w), 0, 0); });
+    k.arms.forEach((a, i) => { const sd = i ? 1 : -1; a.rotation.x = lerp(a.rotation.x, -0.15, w); a.rotation.y *= 1 - w; a.rotation.z = lerp(a.rotation.z, sd * (2.55 + 0.2 * Math.sin(t * 7.5)), w); k.elbows[i].rotation.set(lerp(k.elbows[i].rotation.x, -0.15, w), 0, 0); });
     k.legs.forEach((l) => { l.rotation.x = lerp(l.rotation.x, 0.1 - hop * 0.25, w); });
     k.knees.forEach((kn) => { kn.rotation.x = lerp(kn.rotation.x, hop * 0.5, w); });
     k.head.rotation.x = lerp(k.head.rotation.x, -0.18, w);
@@ -138,7 +141,7 @@ export function gesture(k, name, amt, t) {
     k.body.position.y += Math.abs(b) * 0.05 * w;
     k.body.rotation.z = lerp(k.body.rotation.z, b2 * 0.13, w);
     k.chest.rotation.y = lerp(k.chest.rotation.y, b2 * 0.4, w);
-    k.arms.forEach((a, i) => { const sd = i ? 1 : -1; a.rotation.x = lerp(a.rotation.x, -1.5 + sd * b2 * 0.9, w); a.rotation.z = lerp(a.rotation.z, sd * 0.35, w); k.elbows[i].rotation.set(lerp(k.elbows[i].rotation.x, -1.0, w), 0, 0); });
+    k.arms.forEach((a, i) => { const sd = i ? 1 : -1; a.rotation.x = lerp(a.rotation.x, -1.5 + sd * b2 * 0.9, w); a.rotation.y *= 1 - w; a.rotation.z = lerp(a.rotation.z, sd * 0.35, w); k.elbows[i].rotation.set(lerp(k.elbows[i].rotation.x, -1.0, w), 0, 0); });
     k.legs.forEach((l, i) => { l.rotation.x = lerp(l.rotation.x, (i ? 1 : -1) * b * 0.22, w); l.rotation.z = lerp(l.rotation.z, (i ? 1 : -1) * 0.08, w); });
     k.knees.forEach((kn, i) => { kn.rotation.x = lerp(kn.rotation.x, Math.max(0, (i ? 1 : -1) * b) * 0.55, w); });
     k.head.rotation.z = lerp(k.head.rotation.z, -b2 * 0.14, w);

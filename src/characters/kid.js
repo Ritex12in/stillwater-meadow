@@ -73,7 +73,6 @@ function soft(m, kind = 0) {
   return m;
 }
 const smooth = (color, extra, kind) => soft(new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0 }, extra || {})), kind);
-const tone = (hex, k, kind) => smooth(new THREE.Color(hex).multiplyScalar(k), null, kind);
 const pivot = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
 const EUL = new THREE.Euler(), MAT = new THREE.Matrix4();
 /** Move a geometry into place: optional turn (rx, ry, rz), then scale, then position. */
@@ -83,8 +82,6 @@ function put(g, x, y, z, o = {}) {
   return g.translate(x, y, z);
 }
 const ball = (r, x, y, z, o) => put(new THREE.IcosahedronGeometry(r, 2), x, y, z, o);
-/** A capsule standing on y: a tube with rounded ends, `h` long between the end centres. */
-const cap = (r, h, x, y, z, o) => put(merge([new THREE.CylinderGeometry(r, r, h, 12), new THREE.SphereGeometry(r, 12, 6, 0, TAU, 0, Math.PI / 2).translate(0, h / 2, 0), new THREE.SphereGeometry(r, 12, 6, 0, TAU, Math.PI / 2, Math.PI / 2).translate(0, -h / 2, 0)]), x, y, z, o);
 
 /** Several shapes as one geometry, keeping their own (smooth) normals. */
 function merge(geos) {
@@ -127,7 +124,7 @@ KIDS.girlWinter = Object.assign({}, KIDS.girl, { winter: true, coat: '#c4323a', 
 // knitted coat buttoned to the neck, a mustard scarf, dark trousers and boots, short grey hair under his
 // straw hat (the boat adds the hat), a white moustache and beard, smaller kindly eyes and a round nose.
 KIDS.skipper = Object.assign({}, KIDS.boy, { winter: true, coat: '#5d6b4c', coatTrim: '#4a563c', pants: '#3b3530', boot: '#4a3a2c', bootTrim: '#5c4a38', scarf: '#c49a52',
-  hair: '#c9c3ba', skin: '#e0ab86', hairStyle: 'old', badge: null, pocket: false, eyeScale: 0.72, browScale: 1.35, nose: 0.024, beard: '#ece7df', detail: 0.6 });
+  hair: '#c9c3ba', skin: '#e0ab86', hairStyle: 'old', badge: null, pocket: false, eyeScale: 0.72, browScale: 1.35, nose: 1.5, beard: '#ece7df', detail: 0.6 });
 
 // sizes, in metres (the figure stands about 1.6 m to the top of its hair)
 // (proportions after the owner's character sheets: the head about a third of the height, longer legs; and the body measured off them from
@@ -150,80 +147,20 @@ const FACES = {
   grit: { open: 0.55, arc: 0, brow: -0.02, tilt: 0.42, mouth: 'pout', blush: 0.75 },                       // (grumpy: lowered brows, lids half down)
   sleepy: { open: 0.12, arc: 0, brow: -0.006, tilt: -0.1, mouth: 'smile', blush: 0.5 },
 };
-/** An eye's material that the lid can close over: nothing is drawn above the lid's line (`uLid`, in the eye's own frame; `uOff`: how far this part has been shifted, for the pupil that follows the gaze). */
-function lidded(mat, uLid, uOff) {
-  const prev = mat.onBeforeCompile;
-  mat.onBeforeCompile = (sh, r) => {
-    prev.call(mat, sh, r);
-    sh.uniforms.uLid = uLid; sh.uniforms.uLidOff = uOff;
-    sh.vertexShader = 'varying float vLidY;\nuniform float uLidOff;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLidY = position.y + uLidOff;');
-    sh.fragmentShader = 'varying float vLidY;\nuniform float uLid;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n  if (vLidY > uLid) discard;');
-  };
-  mat.customProgramCacheKey = () => 'kidlid';
-  return mat;
-}
-/** A brow: a flat stroke lying on the forehead, thick at the nose's end, thinning to a soft point at the temple, gently arched (`sd`: which side). */
-function browGeo(sd) {
-  const N = 14, up = [], down = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, x = sd * (-0.043 + 0.086 * t), y = 0.012 * Math.sin(Math.PI * (0.12 + 0.7 * t)) - 0.008;
-    const h = (0.0098 - 0.0052 * t) * Math.sqrt(Math.min(1, Math.min(t, 1 - t) / 0.12 + 0.02));
-    up.push(new THREE.Vector2(x, y + h)); down.push(new THREE.Vector2(x, y - h));
-  }
-  const g = new THREE.ShapeGeometry(new THREE.Shape(up.concat(down.reverse()))), P = g.attributes.position;
-  for (let i = 0; i < P.count; i++) P.setZ(i, 0.005 - 1.9 * P.getX(i) * P.getX(i)); // (bent to the forehead's curve)
-  return g;
-}
-function makeFace(head, C, surfAt) {
-  const uLid = { value: 1 }, uGaze = { value: 0 }, uNone = { value: 0 };
-  const dark = irisPaint(lidded(smooth(C.eye, { roughness: 0.6 }), uLid, uNone)), white = lidded(smooth('#ffffff', { roughness: 0.5, emissive: '#ffffff', emissiveIntensity: 0.25 }), uLid, uGaze);
-  const pupil = lidded(smooth('#1f120c', { roughness: 0.5 }), uLid, uGaze), lower = tone(C.skin, 0.72, SKIN), teeth = smooth('#fff6ee');
-  const hairMat = smooth(C.hair, null, HAIR), browMat = tone(C.hair, 0.8, HAIR), lip = smooth('#9a5244', null, SKIN), inside = smooth('#8a4038'), tongue = smooth('#f0a09a');
-  const blushU = { uBlush: { value: 0.5 }, uSmile: { value: 0 } }; // (painted on the skin, and the skin's stretch with a smile: see blushPaint)
-  const surf = (x, y) => surfAt(Math.abs(x), y); // the sculpted face's front at (x, y)
-  const EY = 0.215, EX = 0.122, Z = surf(EX, EY) + 0.004;
-  const glow = lidded(smooth('#9a6238', { roughness: 0.6 }), uLid, uGaze), EH = 0.075; // (EH: half the eye's height)
-  const eyes = [-1, 1].map((sd) => {
-    // sits on the curve of the face, turned a little outward
-    const e = pivot(head, sd * EX, EY, Z); e.rotation.y = sd * 0.24;
-    const ballG = pivot(e, 0, 0, 0);
-    // a soft dark oval lying almost flat on the face: no hard ring, just a warmer glow low in the eye
-    lump(ballG, dark, [ball(0.056, 0, 0, 0, { s: [1, 1.34, 0.24] })], true);
-    // the iris's detail, which follows the gaze: a pupil, a lighter crescent low in the eye, two highlights
-    const iris = pivot(ballG, 0, 0, 0);
-    lump(iris, pupil, [ball(0.024, 0, 0.012, 0.0078, { s: [1, 1.15, 0.25] })], true);
-    lump(iris, glow, [ball(0.038, 0, -0.034, 0.008, { s: [1.05, 0.8, 0.16] })], true);
-    lump(iris, white, [ball(0.02, -0.018, 0.034, 0.0135, { s: [1, 1.1, 0.14] }), ball(0.009, 0.02, -0.032, 0.0135, { s: [1, 1, 0.14] })], true); // highlights
-    // the lower lid: a faint line under the eye
-    const under = lump(e, lower, [new THREE.TorusGeometry(0.056, 0.0028, 4, 12, Math.PI * 0.5).rotateZ(Math.PI * 1.25).scale(1, 1.34, 1).translate(0, 0, 0.004)], true);
-    // the upper lash line: a thin stroke along the top of the eye
-    const lash = lump(e, hairMat, [new THREE.TorusGeometry(0.056, 0.0095, 6, 16, Math.PI * 0.82).rotateZ(Math.PI * 0.09).scale(1, 1.34, 1).translate(0, 0.003, 0.006)
-    ].concat(C.lashes ? [cap(0.0075, 0.02, sd * 0.061, 0.034, 0.006, { r: [0, 0, sd * -0.85], s: [1, 1, 0.5] }), cap(0.006, 0.016, sd * 0.066, 0.016, 0.006, { r: [0, 0, sd * -1.15], s: [1, 1, 0.5] })] : []), true); // (the lash line; for her, lashes flicking out at the outer corner)
-    // shut and smiling: an upturned arc
-    const arc = lump(e, hairMat, [new THREE.TorusGeometry(0.044, 0.0065, 5, 14, Math.PI * 0.8).rotateZ(Math.PI * 0.1).translate(0, -0.024, 0.006)], true);
-    const brow = pivot(head, sd * EX, EY + 0.094, surf(EX, EY + 0.094) + 0.004); brow.rotation.y = sd * 0.3;
-    lump(brow, browMat, [browGeo(sd)], true);
-    if (C.eyeScale) e.scale.setScalar(C.eyeScale);   // (the skipper's smaller, kindly eyes)
-    if (C.browScale) brow.scale.set(C.browScale, C.browScale * 1.2, 1);
-    return { e, ball: ballG, iris, under, lash, arc, brow, sd };
-  });
-  lump(head, tone(C.skin, 0.94, SKIN), [ball(C.nose || 0.009, 0, 0.152, surf(0, 0.152) + 0.001, { s: C.nose ? [1.15, 0.9, 0.7] : [1.3, 0.8, 0.5] })], true); // nose: barely there (the skipper's round)
-  const mouths = {}, my = 0.104, mz = surf(0, 0.104) + 0.003;
-  // a gentle curve: a short piece of a wide circle, `up` for a smile, down for a frown
-  const curve = (R, arc, thick, up) => { const g = new THREE.TorusGeometry(R, thick, 5, 12, arc).rotateZ((up ? -Math.PI / 2 : Math.PI / 2) - arc / 2); return g.translate(0, up ? R : -R, 0).scale(1, 1, 0.5); };
-  const mk = (name, mat, geos) => { const g = pivot(head, 0, my, mz); geos.forEach(([m, list]) => lump(g, m || mat, list, true)); g.visible = false; mouths[name] = g; };
-  mk('smile', lip, [[null, [curve(0.042, 1.25, 0.0075, true)]]]);
-  mk('grin', inside, [[null, [new THREE.SphereGeometry(0.04, 16, 8, 0, TAU, Math.PI / 2, Math.PI / 2).scale(1, 0.95, 0.2).translate(0, 0.016, 0)]], [tongue, [ball(0.021, 0, -0.012, 0.003, { s: [1.1, 0.6, 0.25] })]], [teeth, [ball(0.03, 0, 0.0105, 0.004, { s: [1.05, 0.2, 0.2] })]]]); // (a wide D: upper teeth, the tongue)
-  mk('oh', inside, [[null, [ball(0.019, 0, 0.002, 0, { s: [0.9, 1.15, 0.25] })]]]);
-  mk('flat', lip, [[null, [cap(0.0042, 0.022, 0, 0.004, 0, { r: [0, 0, Math.PI / 2], s: [1, 1, 0.5] })]]]);
-  mk('hmm', lip, [[null, [cap(0.0045, 0.014, 0.014, 0.002, 0, { r: [0, 0, Math.PI / 2 + 0.28], s: [1, 1, 0.5] })]]]);                        // thinking: small, to one side
-  mk('gasp', inside, [[null, [ball(0.025, 0, -0.004, 0, { s: [1, 1.2, 0.25] })]], [tongue, [ball(0.013, 0, -0.02, 0.003, { s: [1.1, 0.6, 0.25] })]]]);
-  mk('pout', lip, [[null, [curve(0.022, 1.5, 0.0065, false).translate(0, 0.006, 0)]]]);
-  mk('frown', lip, [[null, [curve(0.04, 1.2, 0.0055, false).translate(0, 0.004, 0)]]]);
+/** Which mouth an expression wears, by its place here (see drawFace). */
+const MOUTHS = ['smile', 'grin', 'oh', 'hmm', 'gasp', 'pout', 'frown'];
+/** The expressions of one head: they ease numbers (`u`), and the head's skin draws the face from them (see faced). */
+function makeFace(head, C) {
+  const u = { uBlush: { value: 0.5 }, uSmile: { value: 0 }, uMouth: { value: 0 }, uGaze: { value: new THREE.Vector2() },
+    uEye: { value: new THREE.Vector4(1, 1, 1, 2) },   // the lid's line; how wide (1 and up); how far the lash line is flattened; 2 open, 1 shut, 0 shut and laughing
+    uBrow: { value: new THREE.Vector4(0, 0, 1, 0) },  // height, the tilt's sine and cosine, how much higher the one on the figure's left is
+    uFace: { value: new THREE.Vector4(C.eyeScale || 1, C.browScale || 1, C.lashes ? 1 : 0, C.nose || 1) },            // the eyes' and the brows' size; lashes or none; the nose's size
+    uIris: { value: new THREE.Color(C.eye) }, uHair: { value: new THREE.Color(C.hair) } };
+  const EH = 0.075; // half the eye's height
   const marks = makeMarks(head); // (the little marks beside the head the sheets draw with each expression)
   const st = { name: 'calm', until: 0, base: 'calm', open: 1, arc: 0, brow: 0, tilt: 0, lop: 0, gx: 0, gy: 0, blush: 0.55, mouth: 'smile', blinkT: 2, smile: 0 };
   return {
-    eyes, state: st, blushU,
+    state: st, u,
     /** The face it wears from now on. */
     set(name) { st.base = FACES[name] ? name : 'calm'; },
     /** A passing expression, for `secs`, then back to the standing one. */
@@ -236,29 +173,13 @@ function makeFace(head, C, surfAt) {
       st.smile = damp(st.smile, f.mouth === 'grin' ? 1 : f.mouth === 'smile' && f.open > 0.5 ? 0.3 : 0, 9, dt); // (how far the face stretches: a little with a smile, fully with a laugh)
       st.blush = damp(st.blush, f.blush, 5, dt); st.gx = damp(st.gx, f.gx || 0, 8, dt); st.gy = damp(st.gy, f.gy || 0, 8, dt);
       st.blinkT -= dt; if (st.blinkT < -0.13) st.blinkT = 2.2 + ((t * 7.31) % 2.6);
-      const open = st.blinkT < 0 ? Math.min(st.open, 0.08) : st.open, arcOn = st.arc > 0.5;
-      // the lid's line: from the top of the eye (open) to a little below its middle (shut)
-      const o1 = Math.min(1, Math.max(0, open)), lidY = -0.45 * EH + 1.45 * EH * o1, lashS = 0.35 + 0.65 * o1;
-      uLid.value = o1 >= 0.999 ? 1 : lidY; uGaze.value = st.gy * 0.012;
-      eyes.forEach((q) => {
-        q.lash.visible = !arcOn;
-        q.ball.visible = !arcOn && open > 0.2; // nearly shut: only the lash line shows, as the closed lid
-        q.under.visible = q.ball.visible;
-        q.arc.visible = arcOn;
-        q.ball.scale.set(1, Math.max(1, open), 1);          // (wide with surprise; closing is the lid's work)
-        q.lash.scale.y = lashS; q.lash.position.y = lidY - 0.078 * lashS; // (the lash line rides the lid, flattening as it closes)
-        q.iris.position.set(st.gx * 0.011, st.gy * 0.012, 0);
-        q.brow.position.y = EY + 0.094 + st.brow + (q.sd > 0 ? st.lop * 0.02 : 0);
-        q.brow.rotation.z = q.sd * st.tilt;
-      });
-      for (const k in mouths) {
-        const m = mouths[k]; m.visible = k === f.mouth;
-        m.scale.x = 1 + 0.24 * st.smile; m.position.y = my + (0.16 - my) * 0.1 * st.smile; // (the mouth widens and rides up with the chin)
-      }
-      eyes.forEach((q) => { q.arc.position.y = 0.006 * st.smile; q.arc.scale.x = 1 + 0.1 * st.smile; }); // (the cheeks push the laughing eyes up)
-      blushU.uSmile.value = st.smile;
+      const open = st.blinkT < 0 ? Math.min(st.open, 0.08) : st.open, o1 = Math.min(1, Math.max(0, open));
+      // the lid's line: from the top of the eye (open) to a little below its middle (shut); the lash line rides it, flattening as it closes
+      u.uEye.value.set(-0.45 * EH + 1.45 * EH * o1, Math.max(1, open), 0.35 + 0.65 * o1, st.arc > 0.5 ? 0 : open > 0.2 ? 2 : 1);
+      u.uGaze.value.set(st.gx * 0.011, st.gy * 0.012);
+      u.uBrow.value.set(st.brow, Math.sin(st.tilt), Math.cos(st.tilt), st.lop * 0.02);
+      u.uMouth.value = MOUTHS.indexOf(f.mouth); u.uSmile.value = st.smile; u.uBlush.value = 0.8 * st.blush;
       marks.update(dt, st.name);
-      blushU.uBlush.value = 0.8 * st.blush;
     },
   };
 }
@@ -334,26 +255,6 @@ function strands(m) {
   m.customProgramCacheKey = () => 'kidstrands';
   return m;
 }
-/** The iris drawn into the eye's dark oval: fine fibres running out from the pupil, a darker ring at the rim, the lower half lighter. */
-function irisPaint(m) {
-  const prev = m.onBeforeCompile;
-  m.onBeforeCompile = (sh, r) => {
-    prev.call(m, sh, r);
-    sh.vertexShader = 'varying vec2 vEyeP;\n' + inject(sh.vertexShader, '#include <begin_vertex>', '  vEyeP = position.xy / vec2(0.056, 0.075);');
-    sh.fragmentShader = 'varying vec2 vEyeP;\n' + inject(sh.fragmentShader, '#include <color_fragment>', `
-  {
-    float er = length(vEyeP), ea = atan(vEyeP.y, vEyeP.x);
-    float fib = 0.5 + 0.5 * sin(ea * 40.0 + 1.5 * sin(ea * 9.0));
-    vec3 ec = diffuseColor.rgb;
-    ec = mix(ec, ec * 1.7 + vec3(0.07, 0.035, 0.01), 0.55 * smoothstep(0.35, -0.85, vEyeP.y));   // lighter low in the eye
-    ec *= 1.0 + 0.3 * (fib - 0.35) * smoothstep(0.3, 0.55, er) * (1.0 - smoothstep(0.78, 0.92, er)); // the fibres
-    ec *= 1.0 - 0.5 * smoothstep(0.8, 0.98, er);                                                     // the dark rim
-    diffuseColor.rgb = ec;
-  }`);
-  };
-  m.customProgramCacheKey = () => 'kidiris';
-  return m;
-}
 const painted = (extra, kind) => cloth(soft(new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.92, metalness: 0 }, extra || {})), kind));
 /**
  * Trousers that give at the hips: the points of their seat say how much of each thigh's turn they take (`aLegs`: the left's, the right's;
@@ -379,7 +280,7 @@ let DETAIL = 1; // how finely the figure being built is sculpted (its spec's `de
 /** A sculpture's shape, its layers told apart as cloth, ribs or skin (see KIND). */
 function shape(layers, box, n, k = 0.02, o = {}) {
   const L = layers.map((l) => Object.assign({}, l, { kind: o.plain ? SKIN : l.kind !== undefined ? l.kind : typeof l.color === 'string' && KIND.has(l.color) ? KIND.get(l.color) : 1 }));
-  return sculpt(L, box, Math.max(12, Math.round(n * DETAIL)), k, { ao: o.ao === undefined ? 0.32 : o.ao });
+  return sculpt(L, box, Math.max(12, Math.round(n * DETAIL)), k, Object.assign({}, o, { ao: o.ao === undefined ? 0.32 : o.ao }));
 }
 function laid(parent, geo) { const m = new THREE.Mesh(geo, painted()); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
 const part = (parent, layers, box, n, k, o) => laid(parent, shape(layers, box, n, k, o));
@@ -427,12 +328,29 @@ const knob = (cx, cy, rx, rz, folds, end) => { const e = ellipsoid(cx, cy, 0, rx
  * than the cranium, longer, set a little forward, that tapers smoothly to a small soft chin, so the
  * face is widest just below the eyes and narrows to the chin (no cheeks bulging out at the sides, no
  * wide jaw); a fairly flat front for the eyes to sit on; ears at the eyes' height.
+ * From the side (the sheets' side views, measured; it was one smooth curve from brow to chin): a straight forehead, a dip between the
+ * eyes, a small round nose turned up a little (`n` its size), the lips under it, and a chin nearly under the brow with a flat jaw behind
+ * it. The eyes lie in shallow sockets, deepest beside the nose, so from the side they stand behind the line of the face. `plain`: without
+ * any of that, for the light (see makeKid).
  */
-const headField = () => blend(0.018, blend(0.075,
-  ellipsoid(0, 0.29, -0.012, 0.268, 0.268, 0.266),                // the cranium: an oval, as tall as it is wide
-  ellipsoid(0, 0.158, 0.05, 0.2, 0.165, 0.2),                      // the lower face: narrower, longer, set forward
-  ellipsoid(0, 0.05, 0.088, 0.078, 0.06, 0.086)),                  // a small, soft chin, a little lower
-  mirror(ellipsoid(0.268, 0.19, -0.012, 0.036, 0.06, 0.05)));      // ears, round and showing, at the eyes' height
+const EAR = [0.312, 0.19, 0.018]; // the middle of the ear's hollow
+const headField = (n = 1, plain = false) => {
+  const egg = blend(0.075,
+    ellipsoid(0, 0.29, -0.012, 0.268, 0.268, 0.266),                // the cranium: an oval, as tall as it is wide
+    ellipsoid(0, 0.158, 0.05, 0.2, 0.165, 0.2),                      // the lower face: narrower, longer, set forward
+    ellipsoid(0, 0.05, 0.12, 0.078, 0.06, 0.092));                   // a small, soft chin, a little lower
+  const set = (x, y, z) => { // the sockets: flat behind an eye's whole height, dying out below it on the cheek; between them a gentler dip
+    const d = egg(x, y, z); if (z < 0 || y < 0.05 || y > 0.36) return d;
+    const ax = Math.abs(x), h = (y - 0.205) / 0.055, side = smoothstep(0.015, 0.07, ax);
+    return d + smoothstep(0, 0.1, z) * (0.0125 * Math.exp(-h * h) * (1 - side) + 0.019 * smoothstep(0.06, 0.17, y) * (1 - smoothstep(0.25, 0.34, y)) * side * (1 - smoothstep(0.075, 0.205, ax)));
+  };
+  return blend(0.018, plain ? egg : blend(0.025 / (n * n), blend(0.05, set,
+    ellipsoid(0, 0.117, 0.214, 0.05, 0.036, 0.05)),                  // the lips' mound
+    ellipsoid(0, 0.152, 0.262, 0.0195 * n, 0.016 * n, 0.023 * n)),    // the nose
+    mirror(carve(ellipsoid(0.268, 0.19, -0.012, 0.036, 0.06, 0.05), ellipsoid(...EAR, 0.03, 0.038, 0.03), 0.012))); // ears, round and showing, at the eyes' height, each with its hollow
+};
+/** How long an edge of the head's mesh may be: short on the nose, longer away from it, and short in the ears' hollows (see sculpt). */
+const headSize = (x, y, z) => { const ax = Math.abs(x); return Math.min(0.0045 + 0.2 * Math.max(0, Math.hypot(x, y - 0.15, z - 0.265) - 0.022), 0.0065 + 0.3 * Math.max(0, Math.hypot(ax - 0.298, y - 0.19, z) - 0.03)); };
 
 // Hair is drawn the way the reference draws it: big flat locks shaped like leaves (wide in the
 // middle, pointed at the tip), layered over one another and radiating from the crown. Each lock is
@@ -671,9 +589,10 @@ function girlHair(L, r, bunAt, line) {
   // spikes, as the boy's are. Parted a little to one side and drawn aside like curtains: on each side a long
   // one down past the eye to the jaw and a shorter one over it, the forehead open between
   const part = 0.12, sign = Math.sign, S3 = { ridges: 0, edge: 0.5, halo: 0.3, shape: 'flame' };
-  [[-1.0, -0.62, 0.115, -0.3], [-0.62, 0.0, 0.105, -0.26], [0.98, -0.58, 0.11, 0.3], [0.6, 0.06, 0.1, 0.28]].forEach(([az, e1, W, curl]) => {
+  // (the long ones lie closer to the head as they fall: from the side they pass behind the eye, as in her sheet; standing off, they hid it)
+  [[-1.15, -0.62, 0.115, -0.3, -0.14], [-0.62, 0.0, 0.105, -0.26, 0.06], [1.13, -0.58, 0.11, 0.3, -0.14], [0.6, 0.06, 0.1, 0.28, 0.06]].forEach(([az, e1, W, curl, flick]) => {
     const a0 = part + (az - part) * 0.3;
-    L.clump(a0, 1.32, e1, W, { sweep: az - a0, ease: 0.45, vol: 0.08, wave: 0.06 * sign(curl), curl: curl * 0.5, flick: 0.06, layer: 0.05, thick: 0.03, spiral: 1.3, rc: 0.06, tilt: 1.15 * sign(curl), tone: v() * 1.03, ...S3 });
+    L.clump(a0, 1.32, e1, W, { sweep: az - a0, ease: 0.45, vol: 0.08, wave: 0.06 * sign(curl), curl: curl * 0.5, flick, layer: 0.05, thick: 0.03, spiral: 1.3, rc: 0.06, tilt: 1.15 * sign(curl), tone: v() * 1.03, ...S3 });
   });
   // thin sharp locks in front of the ears, hanging past the jaw, their points curving forward
   [-1, 1].forEach((sd) => [[1.12, 0.07, -1.02, 0.3], [1.3, 0.055, -0.7, -0.26]].forEach(([az, W, e1, curl]) => L.clump(sd * az, 0.7, e1, W, { vol: 0.04, wave: 0.07 * sd, curl: sd * curl * 0.5, flick: 0.07, layer: 0.03, thick: 0.02, spiral: 1.4, rc: 0.06, tilt: -sd * sign(curl) * 1.15, tone: v(), ...S3 })));
@@ -695,19 +614,90 @@ function bunHair(L, r) {
   }
 }
 
+/** A colour as the shaders write it. */
+const rgb = (hex) => { const c = new THREE.Color(hex); return 'vec3(' + [c.r, c.g, c.b].map((v) => v.toFixed(4)).join(', ') + ')'; };
 /**
- * Blush painted on the face's own skin (not a shape on top of it): a soft flush on each cheek, fading
- * from its middle with no edge, as much as `u.uBlush` says (the expression eases it). The same skin
- * stretches with a smile, as much as `u.uSmile` says. Cheeks at
- * (+-cx, cy) on the front of the head, in the head's own frame.
+ * The face, drawn on the head's own skin straight from the front: brows, eyes, lashes, mouth. (They were thin pieces standing in front of
+ * the face; it curves back from them, so from the side they hung in the air before it.) Every shape is worked out in the pixel from the
+ * distance to its edge, so its edges are clean at any size. Lengths in the head's own frame. It lies on the skin after the smile has
+ * stretched it: the cheeks rise under the eyes, the eyes stay where they are.
  */
-function blushPaint(mat, u, cx, cy) {
-  const prev = mat.onBeforeCompile;
+const FACE = `
+uniform vec4 uEye, uBrow, uFace;
+uniform vec3 uIris, uHair;
+uniform vec2 uGaze;
+uniform float uMouth, uSmile;
+varying vec3 vFaceP;
+float kPart = -1.0; // which kind of surface the pixel is (see soft): skin; 0 an eye, teeth; -2 lashes and brows
+/** How much of the pixel a shape covers, from the distance to its edge (negative inside). */
+float ink(float d) { return clamp(0.5 - d / max(length(vec2(dFdx(d), dFdy(d))), 1e-5), 0.0, 1.0); }
+void lay(inout vec3 c, vec3 col, float a, float kind) { c = mix(c, col, a); if (a > 0.5) kPart = kind; }
+float oval(vec2 p, vec2 r) { float a = length(p / r); return a * (a - 1.0) / max(length(p / (r * r)), 1e-4); }
+/** A stroke from a to b, thinning from ra to rb. */
+float dash(vec2 p, vec2 a, vec2 b, float ra, float rb) { vec2 q = p - a, s = b - a; float h = clamp(dot(q, s) / dot(s, s), 0.0, 1.0); return length(q - s * h) - mix(ra, rb, h); }
+/** A stroke w to each side of a circle of radius R, round its top, as far as the angle whose sine and cosine are sc; its ends round. */
+float bow(vec2 p, float R, float w, vec2 sc) { p.x = abs(p.x); return (sc.y * p.x > sc.x * p.y ? length(p - sc * R) : abs(length(p) - R)) - w; }
+void drawFace(inout vec3 c, inout vec3 shine, out float wet) {
+  vec3 skin = c;
+  float on = step(0.0, vFaceP.z), sd = vFaceP.x < 0.0 ? -1.0 : 1.0;
+  // the eye: s from its middle, e the same but outward; b the ball (a surprised eye is taller), i what follows the gaze
+  vec2 s = vec2(vFaceP.x - sd * 0.122, vFaceP.y - 0.215) / uFace.x, e = vec2(s.x * sd, s.y), b = vec2(e.x, e.y / uEye.y);
+  vec2 i = vec2(s.x, b.y) - uGaze, o = vec2(i.x * sd, i.y);
+  float u = (e.x - 0.0015) / 0.971, v = (e.y - uEye.x) / uEye.z + 0.075; // in the lash line's own frame, before it is flattened
+  float open = on * step(1.5, uEye.w), shut = on * step(0.5, uEye.w);
+  lay(c, skin * 0.72, ink(bow(vec2(u, -b.y / 1.34), 0.0575, 0.0027, vec2(0.7071))) * open, -1.0); // the lower lid: a faint line
+  float lid = (v - 1.34 * sqrt(max(0.003136 - u * u, 0.0))) * uEye.z - 0.004, hi; // (how far above the lash line)
+  wet = ink(max(oval(b - vec2(0.0025, 0.0), vec2(0.0515, 0.0745)), lid)) * open;
+  {
+    vec2 q = b / vec2(0.0544, 0.075); float r = length(q), a = atan(q.y, q.x), px = length(vec2(dFdx(r), dFdy(r))) * 6.4 / max(r, 0.3);
+    vec3 col = mix(uIris, uIris * 1.7 + vec3(0.07, 0.035, 0.01), 0.55 - 0.55 * smoothstep(-0.85, 0.35, q.y));   // lighter low in the eye
+    col *= 1.0 + 0.3 * (0.15 + 0.5 * sin(a * 40.0 + 1.5 * sin(a * 9.0)) * (1.0 - smoothstep(0.2, 0.45, px))) * smoothstep(0.3, 0.55, r) * (1.0 - smoothstep(0.78, 0.92, r)); // the fibres
+    col *= 1.0 - 0.5 * smoothstep(0.8, 0.98, r);                                                               // the dark rim
+    col = mix(col, ${rgb('#1f120c')}, ink(oval(o - vec2(0.003, 0.0155), vec2(0.0152, 0.0162))));                 // the pupil
+    float g = oval(o - vec2(0.002, -0.034), vec2(0.0385, 0.03)), top = o.y + 0.0163, k = max(0.012 - abs(g - top), 0.0) / 0.012;
+    col = mix(col, ${rgb('#9a6238')}, ink(max(g, top) + k * k * 0.003));                                        // the glow low in it
+    lay(c, col, wet, 0.0);
+    hi = max(ink(oval(i - vec2(0.0032 * sd - 0.0175, 0.034), vec2(0.0191, 0.0216))), ink(oval(i - vec2(0.0032 * sd + 0.0194, -0.032), vec2(0.0087, 0.0089)))) * ink(lid + 0.06 * (1.0 - uEye.z)) * open; // two highlights
+  }
+  // the lash line along the lid; hers has lashes flicking out at the outer corner
+  vec2 l = vec2(u, v / 1.34);
+  float hers = uFace.z * step(0.0, u), lash = bow(l, 0.056, 0.0098 - (0.0055 - 0.0035 * hers) * (1.0 - smoothstep(0.24, 0.75, l.y / max(length(l), 1e-4))), vec2(0.9703, 0.2419));
+  if (hers > 0.5) lash = min(lash, min(dash(vec2(u, v), vec2(0.053, 0.0252), vec2(0.0705, 0.0395), 0.0075, 0.0035), dash(vec2(u, v), vec2(0.0555, 0.0125), vec2(0.0755, 0.0178), 0.007, 0.003)));
+  lay(c, uHair, ink(lash) * shut, -2.0);
+  lay(c, vec3(1.0), hi, 0.0); shine += 0.25 * hi;
+  // shut and laughing: an upturned arc, pushed up by the cheeks
+  lay(c, uHair, ink(bow(vec2(e.x / (0.971 + 0.1 * uSmile), e.y + 0.024 - 0.006 * uSmile), 0.044, 0.0065, vec2(0.951, 0.309))) * on * step(uEye.w, 0.5), -2.0);
+  // the brow: thick at the nose's end, thinning to a soft point at the temple, gently arched
+  vec2 w = vec2((abs(vFaceP.x) - 0.122) / 0.955, vFaceP.y - 0.309 - uBrow.x - max(sd, 0.0) * uBrow.w);
+  w = vec2(uBrow.z * w.x + uBrow.y * w.y, uBrow.z * w.y - uBrow.y * w.x) / (uFace.y * vec2(1.0, uFace.y > 1.0 ? 1.2 : 1.0));
+  float along = clamp(w.x, -0.036, 0.0395), t = (along + 0.043) / 0.086;
+  lay(c, uHair * 0.8, ink(length(vec2(w.x - along, w.y + 0.008 - 0.012 * sin(3.1416 * (0.12 + 0.7 * t)))) - 0.0098 + 0.0052 * t) * on, -2.0);
+  // the mouth: it widens with a smile and rides up with the chin
+  vec2 m = vec2(vFaceP.x / (1.0 + 0.24 * uSmile), vFaceP.y - 0.104 - 0.0056 * uSmile);
+  const vec3 lip = ${rgb('#9a5244')}, inside = ${rgb('#8a4038')}, tongue = ${rgb('#f0a09a')};
+  if (uMouth < 0.5) lay(c, lip, ink(bow(vec2(m.x, 0.042 - m.y), 0.042, 0.0078 - 8.0 * m.x * m.x, vec2(0.565, 0.825))) * on, -1.0);  // a smile
+  else if (uMouth < 1.5) { // a grin: a wide D, the upper teeth, the tongue
+    float d = ink(max(oval(m - vec2(0.0, 0.016), vec2(0.04, 0.038)), m.y - 0.016)) * on;
+    lay(c, mix(mix(inside, tongue, ink(oval(m + vec2(0.0, 0.0125), vec2(0.0225, 0.0125)))), ${rgb('#fff6ee')}, ink(oval(m - vec2(0.0, 0.0105), vec2(0.031, 0.0055)))), d, 0.0);
+  }
+  else if (uMouth < 2.5) lay(c, inside, ink(oval(m - vec2(0.0, 0.002), vec2(0.0171, 0.0219))) * on, 0.0);          // oh
+  else if (uMouth < 3.5) lay(c, lip, ink(dash(m, vec2(0.0073, 0.0001), vec2(0.0207, 0.0039), 0.0045, 0.0045)) * on, -1.0); // hmm: small, to one side
+  else if (uMouth < 4.5) lay(c, mix(inside, tongue, ink(oval(m + vec2(0.0, 0.02), vec2(0.0143, 0.0078)))), ink(oval(m + vec2(0.0, 0.004), vec2(0.025, 0.03))) * on, 0.0); // a gasp
+  else if (uMouth < 5.5) lay(c, lip, ink(bow(m + vec2(0.0, 0.016), 0.022, 0.0062, vec2(0.565, 0.825))) * on, -1.0); // a pout
+  else lay(c, lip, ink(bow(m + vec2(0.0, 0.036), 0.04, 0.0053, vec2(0.48, 0.877))) * on, -1.0);                    // a frown
+}
+`;
+/**
+ * The head's skin: it blushes (a soft flush on each cheek, fading from its middle with no edge, and three little slanted dashes, as much as
+ * `u.uBlush` says), stretches with a smile (`u.uSmile`), and carries the face (see FACE). `u`: a face's numbers (see makeFace).
+ */
+function faced(u) {
+  const mat = soft(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), SKIN), prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
-    sh.uniforms.uBlush = u.uBlush; sh.uniforms.uSmile = u.uSmile;
+    Object.assign(sh.uniforms, u);
     // the face stretches with a smile: the cheeks push out and up, the jaw widens, the chin rides up (the face a little shorter and wider)
-    sh.vertexShader = 'varying vec3 vHeadP;\nuniform float uSmile;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = 'varying vec3 vHeadP;\nvarying vec3 vFaceP;\nuniform float uSmile;\n' + inject(sh.vertexShader, '#include <begin_vertex>', `
   vHeadP = position;
   {
     float fr = smoothstep(-0.06, 0.08, position.z);
@@ -716,20 +706,30 @@ function blushPaint(mat, u, cx, cy) {
     transformed += vec3(sign(position.x) * 0.55, 0.45, 0.5) * 0.026 * ck;
     transformed.x *= 1.0 + 0.07 * (1.0 - smoothstep(0.06, 0.3, position.y)) * fr * uSmile;
     transformed.y += max(0.0, 0.16 - position.y) * 0.1 * uSmile;
-  }`);
-    sh.fragmentShader = 'uniform float uBlush;\nvarying vec3 vHeadP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      {
-        vec2 d = vec2((abs(vHeadP.x) - ${cx.toFixed(3)}) / 0.062, (vHeadP.y - ${cy.toFixed(3)}) / 0.04);
-        float flush = exp(-dot(d, d)) * step(0.0, vHeadP.z) * uBlush;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.52, 0.5), clamp(flush, 0.0, 1.0) * 0.55);
-        // three little slanted dashes on each cheek
-        vec2 q = vec2(abs(vHeadP.x) - ${cx.toFixed(3)}, vHeadP.y - ${cy.toFixed(3)});
-        float sd = (q.x + q.y * 0.45) / 0.017;
-        float dash = (1.0 - smoothstep(0.16, 0.3, abs(fract(sd + 0.5) - 0.5))) * step(abs(sd), 1.5) * (1.0 - smoothstep(0.011, 0.016, abs(q.y))) * step(0.0, vHeadP.z);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.42, 0.4), dash * 0.45 * clamp(uBlush * 1.5, 0.0, 1.0));
-      }`);
+  }
+  vFaceP = transformed;`);
+    let f = inject(sh.fragmentShader, '#include <color_fragment>', `
+  float kWet;
+  {
+    vec2 d = vec2((abs(vHeadP.x) - 0.152) / 0.062, (vHeadP.y - 0.132) / 0.04);
+    float flush = exp(-dot(d, d)) * step(0.0, vHeadP.z) * uBlush;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.52, 0.5), clamp(flush, 0.0, 1.0) * 0.55);
+    // three little slanted dashes on each cheek
+    vec2 q = vec2(abs(vHeadP.x) - 0.152, vHeadP.y - 0.132);
+    float sd = (q.x + q.y * 0.45) / 0.017;
+    float line = (1.0 - smoothstep(0.16, 0.3, abs(fract(sd + 0.5) - 0.5))) * step(abs(sd), 1.5) * (1.0 - smoothstep(0.011, 0.016, abs(q.y))) * step(0.0, vHeadP.z);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.42, 0.4), line * 0.45 * clamp(uBlush * 1.5, 0.0, 1.0));
+    vec2 n = (vHeadP.xy - vec2(0.0, 0.152)) / (vec2(0.018, 0.015) * uFace.w);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.5, 0.44), 0.24 * exp(-dot(n, n)) * step(0.0, vHeadP.z)); // the nose's tip, a little pinker
+    float ear = length((vec3(abs(vHeadP.x), vHeadP.yz) - vec3(${EAR.join(', ')})) / vec3(0.03, 0.038, 0.03));
+    diffuseColor.rgb *= mix(vec3(0.9, 0.75, 0.69), vec3(1.0), smoothstep(1.02, 1.3, ear));                       // and the ears' hollows
+  }
+  drawFace(diffuseColor.rgb, totalEmissiveRadiance, kWet);`);
+    f = inject(f, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(roughnessFactor, 0.6, kWet);');
+    sh.fragmentShader = 'uniform float uBlush;\nvarying vec3 vHeadP;' + FACE + '#define KID_KIND kPart\n' + f;
   };
-  mat.customProgramCacheKey = () => 'kidskinblush';
+  mat.extensions = { derivatives: true };
+  mat.customProgramCacheKey = () => 'kidface';
   return mat;
 }
 
@@ -892,18 +892,16 @@ export function makeKid(spec = KIDS.boy) {
 
   // head: the sculpted skull, the face on its surface, and hair that sways after it
   const head = pivot(chest, 0, NECK - HIP, 0); head.scale.setScalar(HEAD);
-  const skull = headField();
-  const skin = part(head, [{ f: skull, color: C.skin }], [-0.36, -0.02, -0.29, 0.36, 0.56, 0.3], 44, 0.02, { plain: true, ao: 0.18 });
-  const face = makeFace(head, C, (x, y) => frontOf(skull, x, y) || 0.25);
-  blushPaint(skin.material, face.blushU, 0.152, 0.132);
-  lump(head, tone(C.skin, 0.84, SKIN), [-1, 1].map((sd) => ball(0.02, sd * 0.278, 0.19, 0.033, { s: [0.9, 1.3, 0.35] })), true); // the ears' hollows
+  const skull = headField(C.nose), bare = headField(1, true), deep = C.nose ? 0.85 : 0.45, line = hairline(C.hairStyle === 'fluffy' ? 0.31 : 0.3), cap = capField(line), face = makeFace(head, C);
+  const skin = new THREE.Mesh(shape([{ f: skull, color: C.skin }], [-0.36, -0.02, -0.29, 0.36, 0.56, 0.3], 44, 0.02, { plain: true, ao: 0.18, shade: (x, y, z) => deep * skull(x, y, z) + (1 - deep) * bare(x, y, z), size: headSize, hide: (x, y, z) => cap(x, y, z) < -0.012 }), faced(face.u));
+  skin.castShadow = skin.receiveShadow = true; head.add(skin);
   const hairU = { uSway: { value: new THREE.Vector3() }, uHairT: { value: 0 }, uHairWind: { value: 0 }, uLockOff: { value: Array.from({ length: MAXL }, () => new THREE.Vector3()) } };
   const freeLocks = [];
   const hair = pivot(head, 0, 0, 0), hairMat = () => strands(swaying(painted({ side: THREE.DoubleSide, roughness: 0.8 }, HAIR), hairU));
   const addLocks = (parent, build) => { const L = new Locks(C.hair, freeLocks); build(L); const m = new THREE.Mesh(L.geometry(), hairMat()); m.castShadow = true; m.receiveShadow = false; parent.add(m); return m; };
   // the cap under the locks
   const fluffy = C.hairStyle === 'fluffy';
-  part(hair, [{ f: capField(hairline(fluffy ? 0.31 : 0.3)), color: scalp }], [-0.37, 0.0, -0.36, 0.37, 0.62, 0.36], 36);
+  part(hair, [{ f: cap, color: scalp }], [-0.37, 0.0, -0.36, 0.37, 0.62, 0.36], 36);
   const HAT_LINE = (z) => 0.31 + 0.06 * z / 0.36;                                                // the hat's edge: over the brow at the front, lower at the back
   // a knitted hat: a soft dome over the hair with a ribbed band and a pompom (her bun peeks out at the back)
   if (C.hat) {
@@ -916,11 +914,11 @@ export function makeKid(spec = KIDS.boy) {
   let bun = null;
   if (C.beard) { // a white moustache over the mouth and a short round beard along the jaw
     // (laid on the front of the face, found from the skull: wrapped round the jaw it read as a collar)
-    const fz = (x, y) => frontOf(skull, x, y) || 0.2, mz = fz(0.05, 0.125), bz = fz(0, 0.05);
-    part(head, [{ f: blend(0.02,
+    const fz = (x, y) => frontOf(skull, x, y) || 0.2, mz = fz(0.05, 0.125) + 0.006, bz = fz(0, 0.05);
+    part(head, [{ f: union(blend(0.02,
       ellipsoid(0, 0.045, bz - 0.035, 0.115, 0.072, 0.06),                                                       // the beard, on the chin
-      mirror(ellipsoid(0.1, 0.08, fz(0.1, 0.08) - 0.04, 0.05, 0.06, 0.045)),                                        // along the cheeks
-      mirror(turned(ellipsoid(0.048, 0.126, mz + 0.004, 0.058, 0.023, 0.024), 0, 0, -0.32, 0.048, 0.126, mz + 0.004))), // the moustache
+      mirror(ellipsoid(0.1, 0.08, fz(0.1, 0.08) - 0.04, 0.05, 0.06, 0.045))),                                       // along the cheeks
+      mirror(turned(ellipsoid(0.048, 0.126, mz, 0.06, 0.023, 0.024), 0, 0.42, -0.32, 0.048, 0.126, mz))),           // the moustache, bent back round the lip
       color: C.beard, kind: 0 }],
       [-0.2, -0.04, 0.0, 0.2, 0.18, 0.28], 44, 0.015, { ao: 0.25 });
   }
@@ -928,7 +926,7 @@ export function makeKid(spec = KIDS.boy) {
   else if (C.hairStyle === 'old') addLocks(hair, (L) => oldHair(L, r));
   else {
     const bunAt = C.hat ? new THREE.Vector3(-0.02, 0.45, -0.3) : new THREE.Vector3(-0.02, 0.555, -0.17); // (under a hat it sits low at the back)
-    addLocks(hair, (L) => girlHair(L, r, bunAt, hairline(0.3)));
+    addLocks(hair, (L) => girlHair(L, r, bunAt, line));
     bun = pivot(hair, bunAt.x, bunAt.y, bunAt.z); bun.rotation.set(-0.4, 0, 0.18);
     addLocks(bun, (L) => bunHair(L, chance(1964197400))); // (its own numbers: a change to the hair below it does not tie it again)
     lump(bun, smooth(C.hair, null, HAIR), [ball(0.138, 0, 0.155, 0)]);                                                   // fills the middle of the bun
@@ -994,7 +992,7 @@ export function makeKid(spec = KIDS.boy) {
     pack.position.y = packY + lag.y * 0.35;
   }
   const own = new Set(); root.traverse((o) => own.add(o)); // the child's own parts (anything added later is carried, see moveAttachments)
-  return { pocketPose: C.pocketPose || 'side', root, body, chest, legs, knees, arms, elbows, hands, head, hair, bun, pack, skirt, face, eyes: face.eyes.map((q2) => q2.ball), dims, sway, own, winter: !!C.winter, kid: true };
+  return { pocketPose: C.pocketPose || 'side', root, body, chest, legs, knees, arms, elbows, hands, head, hair, bun, pack, skirt, face, dims, sway, own, winter: !!C.winter, kid: true };
 }
 
 /** Changing clothes: move whatever was added to one child's joints since it was built (a rod, a bouquet, a flower in the hair) onto another's. */

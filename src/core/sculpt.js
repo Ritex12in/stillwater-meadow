@@ -134,7 +134,10 @@ export function frontOf(f, x, y, z0 = 0.6, zMin = -0.2) {
  * point returning one); the surface is their union, blended over `k`, and each vertex takes the
  * colour of its nearest layer. `box` is [x0, y0, z0, x1, y1, z1]; `n` cells span its longest side.
  * A layer's `kind` (a number, 1 if not given) goes to every vertex as `aKind`, for a material to tell
- * cloth from skin; `o.ao` (0..1) darkens the colours in creases (see creases).
+ * cloth from skin; `o.ao` (0..1) darkens the colours in creases (see creases). `o.hide(x, y, z)`: true where nothing is seen (the
+ * skull under the hair): no triangles there. `o.size(x, y, z)`: how long an edge may be there, for a small feature on a large shape
+ * (a nose on a head): see finer. `o.shade`: the field the surface is lit by, if not its own shape: a softer one keeps a strong
+ * relief from throwing hard shades.
  */
 export function sculpt(layers, box, n = 40, k = 0.02, o = {}) {
   const fs = layers.map((l) => l.f);
@@ -145,7 +148,7 @@ export function sculpt(layers, box, n = 40, k = 0.02, o = {}) {
   const g = new Float32Array(nxy * nz);
   for (let kk = 0, p = 0; kk < nz; kk++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, p++) g[p] = f(x0 + i * h, y0 + j * h, z0 + kk * h);
   // surface nets: one vertex in every cell the surface crosses, placed at the average of its edge crossings
-  const vi = new Int32Array(nxy * nz).fill(-1), P = [], I = [];
+  const vi = new Int32Array(nxy * nz).fill(-1), P = []; let I = [];
   const co = [0, 1, nx, nx + 1, nxy, nxy + 1, nxy + nx, nxy + nx + 1], ox = [0, 1, 0, 1, 0, 1, 0, 1], oy = [0, 0, 1, 1, 0, 0, 1, 1], oz = [0, 0, 0, 0, 1, 1, 1, 1];
   const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], v = new Float64Array(8);
   for (let kk = 0; kk < nz - 1; kk++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
@@ -167,6 +170,8 @@ export function sculpt(layers, box, n = 40, k = 0.02, o = {}) {
     if (a !== (g[p + nx] < 0)) quad(vi[p - 1 - nxy], vi[p - nxy], vi[p], vi[p - 1], a);
     if (a !== (g[p + nxy] < 0)) quad(vi[p - 1 - nx], vi[p - nx], vi[p], vi[p - 1], !a);
   }
+  if (o.hide) { const gone = new Uint8Array(P.length / 3).map((_, i) => o.hide(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])); I = I.filter((_, t) => { const a = t - (t % 3); return !(gone[I[a]] && gone[I[a + 1]] && gone[I[a + 2]]); }); }
+  if (o.size) I = finer(P, I, o.size);
   // snap each vertex onto the surface, take its normal from the gradient and its colour from the nearest layer
   const pos = new Float32Array(P), nor = new Float32Array(P.length), col = new Float32Array(P.length), e = h * 0.5, C = new THREE.Color();
   const colors = layers.map((l) => (typeof l.color === 'function' ? l.color : new THREE.Color(l.color)));
@@ -174,7 +179,8 @@ export function sculpt(layers, box, n = 40, k = 0.02, o = {}) {
   for (let q = 0; q < pos.length; q += 3) {
     let x = pos[q], y = pos[q + 1], z = pos[q + 2], gx = 0, gy = 1, gz = 0;
     for (let it = 0; it < 3; it++) {
-      gx = f(x + e, y, z) - f(x - e, y, z); gy = f(x, y + e, z) - f(x, y - e, z); gz = f(x, y, z + e) - f(x, y, z - e);
+      const s = it === 2 && o.shade ? o.shade : f;
+      gx = s(x + e, y, z) - s(x - e, y, z); gy = s(x, y + e, z) - s(x, y - e, z); gz = s(x, y, z + e) - s(x, y, z - e);
       const l = sqrt(gx * gx + gy * gy + gz * gz) || 1; gx /= l; gy /= l; gz /= l;
       if (it === 2) break;
       const d = max(-h, min(h, f(x, y, z))); x -= gx * d; y -= gy * d; z -= gz * d;
@@ -196,6 +202,31 @@ export function sculpt(layers, box, n = 40, k = 0.02, o = {}) {
   geo.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1));
   geo.computeBoundingBox(); geo.computeBoundingSphere();
   return creases(geo, f, o.ao);
+}
+
+/**
+ * Cells of one size are too coarse for a small feature or too many for the rest: every edge longer than `size` allows at its middle is cut
+ * in two there, twice over, before the points are laid on the surface. (An edge is cut for both the triangles on it, so nothing opens.)
+ */
+function finer(P, I, size) {
+  for (let pass = 0; pass < 2; pass++) {
+    const cuts = new Map(), out = [];
+    const cut = (a, b) => { // the point that halves the edge a-b, or -1 if it is short enough
+      const key = a < b ? a * 4194304 + b : b * 4194304 + a; let m = cuts.get(key); if (m !== undefined) return m;
+      const x = (P[a * 3] + P[b * 3]) / 2, y = (P[a * 3 + 1] + P[b * 3 + 1]) / 2, z = (P[a * 3 + 2] + P[b * 3 + 2]) / 2;
+      m = Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]) > size(x, y, z) ? P.push(x, y, z) / 3 - 1 : -1;
+      cuts.set(key, m); return m;
+    };
+    for (let t = 0; t < I.length; t += 3) {
+      let a = I[t], b = I[t + 1], c = I[t + 2], ab = cut(a, b), bc = cut(b, c), ca = cut(c, a); const n = (ab >= 0) + (bc >= 0) + (ca >= 0);
+      if (!n) { out.push(a, b, c); continue; }
+      if (n === 3) { out.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca); continue; }
+      while (n === 1 ? ab < 0 : ca >= 0) [a, b, c, ab, bc, ca] = [b, c, a, bc, ca, ab]; // (turned until the one cut edge is a-b, or the whole one c-a)
+      if (n === 1) out.push(a, ab, c, ab, b, c); else out.push(ab, b, bc, a, ab, bc, a, bc, c);
+    }
+    I = out;
+  }
+  return I;
 }
 
 /** Several sculptures as one thing to draw. */

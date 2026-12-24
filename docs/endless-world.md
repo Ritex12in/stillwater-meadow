@@ -556,6 +556,27 @@ budgets checked on the owner's machine. The scope is many milestones; each lands
   5.6 to 5.8 now). A second whole shadow lookup had cost 1.4: the far shadow is read at 4 points, not three's 16 (`FAR`),
   and three's own is left out on the side turned from the sun, where no sunlight falls (`LIGHTS`). To time two versions of a
   shader in one page, give each its own `customProgramCacheKey`: named alike, one renderer draws both with the first's.
+- **The children's faces from the side** (2026-12-25, the owner: "start with the face from the side"): from the side the face
+  was one smooth curve from brow to chin, with no nose, and the eyes, brows and mouth were thin pieces hanging in the air
+  before it. The line of the face was measured off the owner's sheets, height by height, and both heads built to it
+  (`headField` in `characters/kid.js`): a straight forehead, a dip between the eyes, a small round nose turned up a little,
+  the lips under it, a chin nearly under the brow and a flat jaw. It had been up to 3 cm off that line; now it is within 5 mm.
+  - the face is drawn on the head's own skin, in its shader (`FACE`), straight from the front, each shape from the distance
+    to its edge: so nothing can stand off the face, its edges are clean at any distance, every expression stays, and a child
+    takes 29 fewer draws (15 for him, 18 for her);
+  - the eyes lie in shallow sockets, 2 cm at the deepest, beside the nose, and so stand behind the line of the face;
+  - the front, which the owner had accepted, is the same but for a soft nose. Lit by the full relief it got a ridge between
+    the brows and a hard nose, so the light sees less than half of it (`shade` in `sculpt`);
+  - the nose alone was a beak: the lips had to come forward with it;
+  - the ears' hollows are carved (they were loose pieces too), and her two long locks lie closer to the head: in the same
+    place from the front, clear of the eye from the side, as in her sheet;
+  - `core/sculpt.js` gained `size` (short edges on a small feature, long ones elsewhere), `hide` (no triangles under the
+    hair) and `shade`;
+  - the skipper has the same head, so his round nose is now part of it (`nose` is its size) and his moustache bends back
+    round the lip.
+  Triangles: 149,000 for him, 146,000 for her, 52,000 for the skipper. From where you play it costs the graphics chip
+  nothing that can be measured (the pair 5.8 ms a frame at 1080p on the owner's computer, before and now), close up 0.2 ms;
+  a child takes as long to build as before, within 50 ms (just under a second).
 - **Performance** (2026-11-23, milestone 7, on the owner's own computer: Intel Iris Xe integrated graphics,
   a 1080p screen; `tools/bench.mjs` measures fps, slow frames and draw calls per place and preset, uncapped,
   with a CPU profile (PROFILE=1) or as a slow phone (PHONE=1)). Found, by A/B in one page:

@@ -536,8 +536,26 @@ budgets checked on the owner's machine. The scope is many milestones; each lands
   - in both dances the pair stand 5 to 9 cm nearer so their hands meet; their hair stays 3 cm clear or more;
   - the skipper is made of the same parts, and now has both hands on his pole; the inline skates fit the smaller shoe,
     their straps round the ankles.
-  Triangles: 156,000 for him, 155,000 for her, 56,000 for the skipper. The pair cost the graphics chip what they did
-  before (3.9 ms at 1080p on the owner's computer, both ways), and are built a little sooner.
+  Triangles: 156,000 for him, 155,000 for her, 56,000 for the skipper. The pair cost the graphics chip about 0.1 ms a
+  frame more (5.4 and 5.5 ms at 1080p on the owner's computer), and are built a little sooner.
+- **The children's colour in shade** (2026-12-24, the owner: "start with the colour in shade"): turned from the sun, their
+  skin went olive and their hair near black, beside a copper streak wherever the sun touched it. In shade only the sky and
+  the grass lit them, at about a third of the sun's strength and tinted green. The owner's sheets paint shade as a deeper,
+  warmer tone of the same colour, nearly as bright. So in shade (`soft` in `characters/kid.js`):
+  - a surface deepens toward its own colour, and gets a share of the sun's light back, as if off the ground about it: less
+    on the side turned away, so the face stays round; less from a weak sun, so night keeps its dark. That light is half
+    bleached: the desert's sun turned their faces orange;
+  - skin, hair and cloth each have their own amounts (`SHADE`; a sculpture tells them apart by the vertex's kind);
+  - hair takes no shadows, so under a tree it had stayed sunlit over a shaded face. It now asks whether the sun is hidden
+    by anything more than 1.2 m off, and darkens with the rest of the child.
+  The forehead, as hue and brightness out of 100, before and now: against the sun 39, 49 and 26, 82 (in the sun 33, 100);
+  under a tree the same 39, 49 and 26, 78; in snow country 274 (violet), 47 and 4, 75; at dusk 31, 39 and 22, 53; at night,
+  against the moon, 36, 29 and 28, 34. Hair from behind, in shade: brightness 14 and 28. In the swamp they stay greenish:
+  that is the swamp's own colouring, over everything. The skipper has the same shade.
+  It costs about half a millisecond a frame on the owner's computer (the pair from where you play, at 1080p: 5.2 ms before,
+  5.6 to 5.8 now). A second whole shadow lookup had cost 1.4: the far shadow is read at 4 points, not three's 16 (`FAR`),
+  and three's own is left out on the side turned from the sun, where no sunlight falls (`LIGHTS`). To time two versions of a
+  shader in one page, give each its own `customProgramCacheKey`: named alike, one renderer draws both with the first's.
 - **Performance** (2026-11-23, milestone 7, on the owner's own computer: Intel Iris Xe integrated graphics,
   a 1080p screen; `tools/bench.mjs` measures fps, slow frames and draw calls per place and preset, uncapped,
   with a CPU profile (PROFILE=1) or as a slow phone (PHONE=1)). Found, by A/B in one page:

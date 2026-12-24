@@ -11,19 +11,69 @@ import { TAU, damp } from '../core/math.js';
 import { makeMarks } from './marks.js';
 import { sculpt, join, flipped, ribbon, sphere, ellipsoid, capsule, rbox, strand, ring, tube, smin, smax, blend, union, carve, both, grow, once, mirror, turned, above, frontOf } from '../core/sculpt.js';
 
-/** Soft, drawn-looking shading: a warm glow round the edges and lifted shadows, on any standard material. */
-function soft(m) {
+// What a surface of the figure is, for the way it takes light (see soft): cloth, rubber and the rest 0, skin -1, hair -2.
+const SKIN = -1, HAIR = -2;
+/** How each of those (0, -1, -2) takes light: how far its colour deepens in shade, the share of the sun's light it still gets there, its share of the sun in the sun; and its tint in shade. */
+const SHADE = { uShade: { value: [[0.1, 0.42, 1], [0.15, 0.6, 0.93], [0.05, 0.72, 0.78]].map((a) => new THREE.Vector3(...a)) }, uShadeTint: { value: [[1, 0.94, 0.88], [1, 0.91, 0.95], [1, 0.97, 0.98]].map((a) => new THREE.Vector3(...a)) } };
+/**
+ * Whether the sun gets past everything more than 1.2 m off, by four points of its shadow map, blended (three's own lookup reads 16: on
+ * the owner's computer that cost over a millisecond a frame more). Nearer things are left out: they are the figure itself.
+ */
+const FAR = `
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];
+float farShadow() {
+  vec3 q = vDirectionalShadowCoord[ 0 ].xyz;
+  q.z -= 1.2 * length(vec3(directionalShadowMatrix[ 0 ][ 0 ].z, directionalShadowMatrix[ 0 ][ 1 ].z, directionalShadowMatrix[ 0 ][ 2 ].z)); // (a metre toward the sun, in the map's depth)
+  if (q.z > 1.0 || any(greaterThan(abs(q.xy - 0.5), vec2(0.5)))) return 1.0;
+  vec2 size = directionalLightShadows[ 0 ].shadowMapSize, t = q.xy * size - 0.5, f = fract(t), a = (t - f + 0.5) / size, b = a + 1.0 / size;
+  return mix(mix(texture2DCompare(directionalShadowMap[ 0 ], a, q.z), texture2DCompare(directionalShadowMap[ 0 ], vec2(b.x, a.y), q.z), f.x),
+    mix(texture2DCompare(directionalShadowMap[ 0 ], vec2(a.x, b.y), q.z), texture2DCompare(directionalShadowMap[ 0 ], b, q.z), f.x), f.y);
+}
+#endif`;
+/** three's lights, but the sun's shadow is not looked up on the side turned away from it, where no sunlight falls (that pays part of the above back). */
+const LIGHTS = inject(THREE.ShaderChunk.lights_fragment_begin, 'all( bvec2( directLight.visible, receiveShadow ) ) ? getShadow( directionalShadowMap', '( receiveShadow && dot( normal, directLight.direction ) > 0.0 ) ? getShadow( directionalShadowMap', true);
+/**
+ * Soft, drawn-looking shading, on any standard material: a warm glow round the edges, and shade as the owner's sheets paint it.
+ * Lit by the sky and the grass alone, a surface in shade took their colour at a third of its brightness: skin went olive, and brown
+ * hair near black beside its copper in the sun. Here it deepens toward its own colour (light that has bounced about in skin or hair
+ * comes out more of that colour: skin turns pink, never green), and gets a share of the sun's light back off the ground about it, its
+ * colour half bleached (the desert's own turned faces orange): less from a weak sun or the moon, and less where a tree or a cliff
+ * stands in the sun's way (`kFar`). Hair takes no shadow of its own and darkens by `kFar` alone: it stayed sunlit under a tree.
+ * `kind`: 0, SKIN or HAIR; a sculpture of many layers tells them apart by the vertex (see cloth).
+ */
+function soft(m, kind = 0) {
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
+    Object.assign(sh.uniforms, SHADE, { uKind: { value: kind } });
+    let f = inject(inject(sh.fragmentShader, '#include <shadowmap_pars_fragment>', FAR), '#include <lights_fragment_begin>', LIGHTS, true);
+    f = inject(f, '#include <lights_fragment_end>', `
+  float kFar = 1.0;
+  #if NUM_DIR_LIGHTS > 0
+  {
+    vec3 kSun = directionalLights[ 0 ].color, kOwn = material.diffuseColor, kS = KID_KIND < -1.5 ? uShade[ 2 ] : KID_KIND < -0.5 ? uShade[ 1 ] : uShade[ 0 ], kT = KID_KIND < -1.5 ? uShadeTint[ 2 ] : KID_KIND < -0.5 ? uShadeTint[ 1 ] : uShadeTint[ 0 ];
+    float kTurn = dot(normal, directionalLights[ 0 ].direction), kHere = 1.0;
+    #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+      kFar = farShadow();
+      kHere = receiveShadow ? dot(directLight.color, vec3(1.0)) / max(dot(kSun, vec3(1.0)), 1e-4) : kFar;
+    #endif
+    float kLit = max(kTurn, 0.0) * kHere, kLum = dot(kSun, vec3(0.3, 0.59, 0.11)), kDay = smoothstep(0.1, 0.8, kLum);
+    vec3 kDeep = kOwn * mix(vec3(1.0), kOwn / max(max(kOwn.r, max(kOwn.g, kOwn.b)), 0.02), kS.x) * kT;
+    reflectedLight.directDiffuse -= kSun * kOwn * max(kTurn, 0.0) * ((receiveShadow ? kHere : 1.0) - kHere * kS.z);
+    if (!receiveShadow) reflectedLight.directSpecular *= kFar;
+    reflectedLight.indirectDiffuse = irradiance * RECIPROCAL_PI * mix(kDeep, kOwn, kLit) + kDeep * mix(kSun, vec3(kLum), 0.5) * (kS.y * kDay * mix(0.6, 1.0, kFar) * (0.8 + 0.35 * kTurn) * (1.0 - kLit) * (1.0 - kLit));
+  }
+  #endif`);
+    f = inject(f, 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
       float kRim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.6);
       outgoingLight += diffuseColor.rgb * (kRim * 0.2 + 0.05) * vec3(1.0, 0.94, 0.88);
-      gl_FragColor = vec4( outgoingLight, diffuseColor.a );`);
+      gl_FragColor = vec4( outgoingLight, diffuseColor.a );`, true);
+    sh.fragmentShader = '#ifndef KID_KIND\n#define KID_KIND uKind\n#endif\nuniform float uKind;\nuniform vec3 uShade[ 3 ];\nuniform vec3 uShadeTint[ 3 ];\n' + f;
   };
   m.customProgramCacheKey = () => 'kidsoft';
   return m;
 }
-const smooth = (color, extra) => soft(new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0 }, extra || {})));
-const tone = (hex, k) => smooth(new THREE.Color(hex).multiplyScalar(k));
+const smooth = (color, extra, kind) => soft(new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9, metalness: 0 }, extra || {})), kind);
+const tone = (hex, k, kind) => smooth(new THREE.Color(hex).multiplyScalar(k), null, kind);
 const pivot = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
 const EUL = new THREE.Euler(), MAT = new THREE.Matrix4();
 /** Move a geometry into place: optional turn (rx, ry, rz), then scale, then position. */
@@ -127,8 +177,8 @@ function browGeo(sd) {
 function makeFace(head, C, surfAt) {
   const uLid = { value: 1 }, uGaze = { value: 0 }, uNone = { value: 0 };
   const dark = irisPaint(lidded(smooth(C.eye, { roughness: 0.6 }), uLid, uNone)), white = lidded(smooth('#ffffff', { roughness: 0.5, emissive: '#ffffff', emissiveIntensity: 0.25 }), uLid, uGaze);
-  const pupil = lidded(smooth('#1f120c', { roughness: 0.5 }), uLid, uGaze), lower = tone(C.skin, 0.72), teeth = smooth('#fff6ee');
-  const hairMat = smooth(C.hair), browMat = tone(C.hair, 0.8), lip = smooth('#9a5244'), inside = smooth('#8a4038'), tongue = smooth('#f0a09a');
+  const pupil = lidded(smooth('#1f120c', { roughness: 0.5 }), uLid, uGaze), lower = tone(C.skin, 0.72, SKIN), teeth = smooth('#fff6ee');
+  const hairMat = smooth(C.hair, null, HAIR), browMat = tone(C.hair, 0.8, HAIR), lip = smooth('#9a5244', null, SKIN), inside = smooth('#8a4038'), tongue = smooth('#f0a09a');
   const blushU = { uBlush: { value: 0.5 }, uSmile: { value: 0 } }; // (painted on the skin, and the skin's stretch with a smile: see blushPaint)
   const surf = (x, y) => surfAt(Math.abs(x), y); // the sculpted face's front at (x, y)
   const EY = 0.215, EX = 0.122, Z = surf(EX, EY) + 0.004;
@@ -157,7 +207,7 @@ function makeFace(head, C, surfAt) {
     if (C.browScale) brow.scale.set(C.browScale, C.browScale * 1.2, 1);
     return { e, ball: ballG, iris, under, lash, arc, brow, sd };
   });
-  lump(head, tone(C.skin, 0.94), [ball(C.nose || 0.009, 0, 0.152, surf(0, 0.152) + 0.001, { s: C.nose ? [1.15, 0.9, 0.7] : [1.3, 0.8, 0.5] })], true); // nose: barely there (the skipper's round)
+  lump(head, tone(C.skin, 0.94, SKIN), [ball(C.nose || 0.009, 0, 0.152, surf(0, 0.152) + 0.001, { s: C.nose ? [1.15, 0.9, 0.7] : [1.3, 0.8, 0.5] })], true); // nose: barely there (the skipper's round)
   const mouths = {}, my = 0.104, mz = surf(0, 0.104) + 0.003;
   // a gentle curve: a short piece of a wide circle, `up` for a smile, down for a frown
   const curve = (R, arc, thick, up) => { const g = new THREE.TorusGeometry(R, thick, 5, 12, arc).rotateZ((up ? -Math.PI / 2 : Math.PI / 2) - arc / 2); return g.translate(0, up ? R : -R, 0).scale(1, 1, 0.5); };
@@ -226,7 +276,7 @@ const BUMP = `
   normal = normalize(abs(kdet) * normal - sign(kdet) * (dFdx(kh) * kr1 + dFdy(kh) * kr2));`;
 /**
  * Cloth that reads as cloth close up: a fine relief worked into the shading and, faintly, the colour,
- * by the vertex's kind (see sculpt: 0 smooth, as skin and rubber; 1 a plain weave; 2 knitted ribs
+ * by the vertex's kind (see sculpt: 0 smooth, as rubber; SKIN and HAIR, smooth too; 1 a plain weave; 2 knitted ribs
  * round the part's own upright, 2.3 the same on a wide band, as a hem; 3 a twill's diagonal). It fades out as the threads get smaller than
  * a few pixels, so at play distance nothing shimmers. (The idea of relief made in the shader and
  * faded by its size on screen is from the film at github.com/ChetasLua/crimson-loong; the code is ours.)
@@ -236,7 +286,7 @@ function cloth(m) {
   m.onBeforeCompile = (sh, r) => {
     prev.call(m, sh, r);
     sh.vertexShader = 'attribute float aKind;\nvarying float vKind;\nvarying vec3 vObjP;\nvarying vec3 vObjN;\n' + inject(sh.vertexShader, '#include <begin_vertex>', '  vKind = aKind; vObjP = position; vObjN = normal;');
-    sh.fragmentShader = 'varying float vKind;\nvarying vec3 vObjP;\nvarying vec3 vObjN;\n' + inject(sh.fragmentShader, '#include <normal_fragment_maps>', `
+    sh.fragmentShader = 'varying float vKind;\nvarying vec3 vObjP;\nvarying vec3 vObjN;\n#define KID_KIND min(vKind, uKind)\n' + inject(sh.fragmentShader, '#include <normal_fragment_maps>', `
   if (vKind > 0.5) {
     vec3 kp = vObjP, kw = pow(abs(normalize(vObjN)), vec3(4.0)); kw /= kw.x + kw.y + kw.z;
     float kpx = length(fwidth(kp)), kh, kcyc, kamp;
@@ -273,8 +323,8 @@ function strands(m) {
   {
     vec3 hL = directionalLights[0].direction, hV = normalize(vViewPosition), hH = normalize(hL + hV);
     vec3 hT = normalize(normalize(vHairT) + normal * ((hr - 0.5) * 0.3 * hfade - 0.1));
-    float hth = dot(hT, hH), hsp = pow(max(0.0, 1.0 - hth * hth), 36.0) * smoothstep(-0.2, 0.4, dot(normal, hL));
-    outgoingLight += directionalLights[0].color * (diffuseColor.rgb * 1.5 + vec3(0.09, 0.06, 0.035)) * hsp * 0.42;
+    float hth = dot(hT, hH), hsp = pow(max(0.0, 1.0 - hth * hth), 36.0) * smoothstep(-0.2, 0.4, dot(normal, hL)) * kFar;
+    outgoingLight += directionalLights[0].color * (diffuseColor.rgb * 1.7 + vec3(0.06, 0.035, 0.022)) * hsp * 0.34;
   }
   #endif
   gl_FragColor = vec4( outgoingLight, diffuseColor.a );`, true);
@@ -304,7 +354,7 @@ function irisPaint(m) {
   m.customProgramCacheKey = () => 'kidiris';
   return m;
 }
-const painted = (extra) => cloth(soft(new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.92, metalness: 0 }, extra || {}))));
+const painted = (extra, kind) => cloth(soft(new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.92, metalness: 0 }, extra || {})), kind));
 /**
  * Trousers that give at the hips: the points of their seat say how much of each thigh's turn they take (`aLegs`: the left's, the right's;
  * none at the belt, all of it at the lower edge, half of each over the crotch), so that seat and thighs stay one skin in any step. (Rigid,
@@ -328,7 +378,7 @@ const shade = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexStr
 let DETAIL = 1; // how finely the figure being built is sculpted (its spec's `detail`; the skipper, seen far off on his boat, is coarser)
 /** A sculpture's shape, its layers told apart as cloth, ribs or skin (see KIND). */
 function shape(layers, box, n, k = 0.02, o = {}) {
-  const L = layers.map((l) => Object.assign({}, l, { kind: o.plain ? 0 : l.kind !== undefined ? l.kind : typeof l.color === 'string' && KIND.has(l.color) ? KIND.get(l.color) : 1 }));
+  const L = layers.map((l) => Object.assign({}, l, { kind: o.plain ? SKIN : l.kind !== undefined ? l.kind : typeof l.color === 'string' && KIND.has(l.color) ? KIND.get(l.color) : 1 }));
   return sculpt(L, box, Math.max(12, Math.round(n * DETAIL)), k, { ao: o.ao === undefined ? 0.32 : o.ao });
 }
 function laid(parent, geo) { const m = new THREE.Mesh(geo, painted()); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
@@ -690,7 +740,7 @@ export function makeKid(spec = KIDS.boy) {
   const chance = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, r = chance(C.hairStyle === 'bun' ? 71 : 37);
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const scalp = shade(C.hair, C.hairStyle === 'bun' ? 0.94 : 0.84); // (the cap under the locks: darker, so the gaps between them read as depth; hers nearly their own tone, as it shows at the nape)
-  KIND.clear(); [C.skin, '#f6f1e6', '#d8b25a', C.badge, scalp].forEach((c) => c && KIND.set(c, 0)); [C.pants, C.cuff, shade(C.pants, 0.92)].forEach((c) => c && KIND.set(c, 3)); // (skin, rubber and metal smooth; the trousers a twill)
+  KIND.clear(); ['#f6f1e6', '#d8b25a', C.badge].forEach((c) => c && KIND.set(c, 0)); KIND.set(C.skin, SKIN); KIND.set(scalp, HAIR); [C.pants, C.cuff, shade(C.pants, 0.92)].forEach((c) => c && KIND.set(c, 3)); // (skin, rubber and metal smooth; the trousers a twill)
   const dims = Object.assign({}, KID_DIMS), outer = C.coat || C.jacket || C.top;
 
   // legs: trousers lying loose on a turned-up cuff, a sock, and a chunky sneaker with its toes turned out a little. One leg is made; the
@@ -846,10 +896,10 @@ export function makeKid(spec = KIDS.boy) {
   const skin = part(head, [{ f: skull, color: C.skin }], [-0.36, -0.02, -0.29, 0.36, 0.56, 0.3], 44, 0.02, { plain: true, ao: 0.18 });
   const face = makeFace(head, C, (x, y) => frontOf(skull, x, y) || 0.25);
   blushPaint(skin.material, face.blushU, 0.152, 0.132);
-  lump(head, tone(C.skin, 0.84), [-1, 1].map((sd) => ball(0.02, sd * 0.278, 0.19, 0.033, { s: [0.9, 1.3, 0.35] })), true); // the ears' hollows
+  lump(head, tone(C.skin, 0.84, SKIN), [-1, 1].map((sd) => ball(0.02, sd * 0.278, 0.19, 0.033, { s: [0.9, 1.3, 0.35] })), true); // the ears' hollows
   const hairU = { uSway: { value: new THREE.Vector3() }, uHairT: { value: 0 }, uHairWind: { value: 0 }, uLockOff: { value: Array.from({ length: MAXL }, () => new THREE.Vector3()) } };
   const freeLocks = [];
-  const hair = pivot(head, 0, 0, 0), hairMat = () => strands(swaying(painted({ side: THREE.DoubleSide, roughness: 0.8 }), hairU));
+  const hair = pivot(head, 0, 0, 0), hairMat = () => strands(swaying(painted({ side: THREE.DoubleSide, roughness: 0.8 }, HAIR), hairU));
   const addLocks = (parent, build) => { const L = new Locks(C.hair, freeLocks); build(L); const m = new THREE.Mesh(L.geometry(), hairMat()); m.castShadow = true; m.receiveShadow = false; parent.add(m); return m; };
   // the cap under the locks
   const fluffy = C.hairStyle === 'fluffy';
@@ -881,7 +931,7 @@ export function makeKid(spec = KIDS.boy) {
     addLocks(hair, (L) => girlHair(L, r, bunAt, hairline(0.3)));
     bun = pivot(hair, bunAt.x, bunAt.y, bunAt.z); bun.rotation.set(-0.4, 0, 0.18);
     addLocks(bun, (L) => bunHair(L, chance(1964197400))); // (its own numbers: a change to the hair below it does not tie it again)
-    lump(bun, smooth(C.hair), [ball(0.138, 0, 0.155, 0)]);                                                   // fills the middle of the bun
+    lump(bun, smooth(C.hair, null, HAIR), [ball(0.138, 0, 0.155, 0)]);                                                   // fills the middle of the bun
     lump(bun, smooth(C.scrunchie), Array.from({ length: 9 }, (_, i) => ball(0.046, Math.sin((i / 9) * TAU) * 0.108, 0.012, Math.cos((i / 9) * TAU) * 0.108, { s: [1, 0.8, 1] }))); // scrunchie: a ring of soft gathers
   }
   // Hair, bun and backpack follow the head a beat late: a point on a spring chases the head, and how far

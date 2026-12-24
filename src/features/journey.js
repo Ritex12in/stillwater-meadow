@@ -28,7 +28,8 @@ import { solar, sunDir } from '../systems/time.js';
 import { hooks } from '../core/state.js';
 import { camera, scene } from '../core/render.js';
 import { player, hero } from '../characters/player.js';
-import { gesture } from '../characters/kidpose.js';
+import { gesture, armTo } from '../characters/kidpose.js';
+import { KID_DIMS } from '../characters/kid.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
 import { camState } from '../systems/input.js';
@@ -366,14 +367,14 @@ function pose() {
  * front wheel. Each is turned back to lie along the ground under you, whatever the leg does, as a boot holds the foot
  * flat while the shin leans.
  */
-const QP = new THREE.Quaternion(), QD = new THREE.Quaternion(), LE = new THREE.Euler(0, 0, 0, 'YXZ');
+const QP = new THREE.Quaternion(), QD = new THREE.Quaternion(), LE = new THREE.Euler(0, 0, 0, 'YXZ'), TOES = [-1, 1].map((sd) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), sd * KID_DIMS.toe));
 function levelSkates() {
   if (!hero.inline || J.wheelK < 0.02) return;
   hero.root.updateMatrixWorld(true);
   hero.root.getWorldQuaternion(QD);
   const air = J.trick && J.trick.h ? Math.sin(Math.PI * clamp(J.trick.t / J.trick.dur, 0, 1)) : 0;
   LE.set(-Math.atan(gradeAt(J.s - 0.3, 1)) * (1 - air), 0, 0); QP.setFromEuler(LE); QD.multiply(QP); // (along the slope; in the air, level)
-  for (const g of hero.inline) { g.parent.getWorldQuaternion(QP); g.quaternion.copy(QP.invert().multiply(QD)); }
+  hero.inline.forEach((g, i) => { g.parent.getWorldQuaternion(QP); g.quaternion.copy(QP.invert().multiply(QD)).multiply(TOES[i]); }); // (its toes turned out as the shoe's are)
 }
 const head = (k, base = 0) => { const look = J.lookAt !== null && J.lookAt !== undefined ? clamp(J.lookAt, -0.9, 0.9) : 0; k.head.rotation.y = lerp(k.head.rotation.y, base + look, 0.5); };
 /** How far into a moment (0 to 1 and back to 0 at its ends: eased in and out). */
@@ -387,16 +388,16 @@ function poseBody() {
       const a = wrapA(J.restView - player.rot);
       k.head.rotation.y = lerp(k.head.rotation.y, clamp(a, -1.1, 1.1), w);
       k.chest.rotation.y = lerp(k.chest.rotation.y, clamp(a, -1.1, 1.1) * 0.35, w);
-      k.arms[1].rotation.x = lerp(k.arms[1].rotation.x, -2.2, w); k.arms[1].rotation.z = lerp(k.arms[1].rotation.z, 0.35, w); k.elbows[1].rotation.x = lerp(k.elbows[1].rotation.x, -1.9, w); // (a hand to the brow)
-      k.arms[0].rotation.z = lerp(k.arms[0].rotation.z, -0.35, w); k.elbows[0].rotation.x = lerp(k.elbows[0].rotation.x, -1.2, w);                                           // (the other on the hip)
+      armTo(k, 1, [-1.437, -1.257, 1.282, -0.15], w); k.arms[1].position.y += 0.03 * w; // (a hand up beside the eyes)
+      armTo(k, 0, [0.913, -0.647, 0.933, -1.298], w);                                   // (the other on the hip)
     } else {
       // thinking: a hand to the chin, the other arm across under its elbow; the head tipped, looking one way then the other
       const a = wrapA(J.restView - player.rot), glance = M.t < M.dur * 0.5 ? clamp(a, -0.9, 0.9) : -clamp(a, -0.9, 0.9) * 0.6;
       k.head.rotation.y = lerp(k.head.rotation.y, glance, w * Math.min(1, M.t * 1.5));
       k.head.rotation.z = lerp(k.head.rotation.z, 0.18, w);
       k.head.rotation.x = lerp(k.head.rotation.x, -0.12, w);
-      k.arms[1].rotation.x = lerp(k.arms[1].rotation.x, -1.05, w); k.arms[1].rotation.z = lerp(k.arms[1].rotation.z, -0.35, w); k.elbows[1].rotation.x = lerp(k.elbows[1].rotation.x, -2.25, w); // (the hand to the chin)
-      k.arms[0].rotation.x = lerp(k.arms[0].rotation.x, -0.55, w); k.arms[0].rotation.z = lerp(k.arms[0].rotation.z, 0.5, w); k.elbows[0].rotation.x = lerp(k.elbows[0].rotation.x, -1.6, w);    // (the other across, holding its elbow)
+      armTo(k, 1, [-1.74, -0.357, -0.229, -1.141], w);  // (the hand to the chin)
+      armTo(k, 0, [-1.859, -0.791, -1, -0.366], w);     // (the other across, under its elbow)
       k.body.rotation.z = lerp(k.body.rotation.z, Math.sin(M.t * 1.7) * 0.04, w); // (weight from foot to foot)
     }
     if (J.gear === 'board') { k.legs[0].rotation.z = -0.25; k.legs[1].rotation.z = 0.25; } // (stood astride the board)
@@ -434,7 +435,7 @@ function momentPose(M) {
     k.head.rotation.y = lerp(k.head.rotation.y, clamp(M.dir, -1.2, 1.2), w);
   } else if (M.kind === 'stretch') {
     // both arms up over the head, a lean back, a yawn of a stretch
-    k.arms.forEach((a, i) => { a.rotation.x = lerp(a.rotation.x, -2.85, w); a.rotation.z = lerp(a.rotation.z, (i ? 1 : -1) * 0.3, w); k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, -0.25, w); });
+    k.arms.forEach((a, i) => { a.rotation.x = lerp(a.rotation.x, -2.85, w); a.rotation.z = lerp(a.rotation.z, (i ? 1 : -1) * 0.5, w); a.position.y += 0.035 * w; k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, -0.1, w); });
     k.chest.rotation.x = lerp(k.chest.rotation.x, -0.2, w);
     k.head.rotation.x = lerp(k.head.rotation.x, -0.45, w);
   } else if (M.kind === 'wobble') {
@@ -537,7 +538,7 @@ function feet() {
   for (const g of hero.inline) for (const w of g.userData.wheels) {
     w.getWorldPosition(W0);
     // (where it will be with you where you are this frame: the root is still where it was the last, up to a metre back at speed)
-    const x = player.x + (W0.x - R.x), z = player.z + (W0.z - R.z), bottom = player.y + (W0.y - R.y) - 0.045;
+    const x = player.x + (W0.x - R.x), z = player.z + (W0.z - R.z), bottom = player.y + (W0.y - R.y) - WHEEL;
     need = Math.max(need, groundAt(x, z) - bottom);
   }
   if (need > -Infinity) player.y += clamp(need, -0.05, 0.3);
@@ -546,35 +547,35 @@ function feet() {
 // ── the gear: the skates' wheels in your soles; the board, there under your feet when the going calls for it ──
 // (the owner, 2026-12-04: "no need to show board on back"): it comes in a hop, spun into being under you with a flash
 // of its jet, and goes the same way, shrinking to nothing as the wheels flick out.
-const LIFT = 0.09; // (how much the skates lift you)
-const wheelGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.03, 14).rotateZ(Math.PI / 2), wheelMat = new THREE.MeshStandardMaterial({ color: '#f2c84c', roughness: 0.5 });
-const hubGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.034, 8).rotateZ(Math.PI / 2), hubMat = new THREE.MeshStandardMaterial({ color: '#e8eaee', metalness: 0.6, roughness: 0.3 });
-const frameGeo = new THREE.BoxGeometry(0.05, 0.035, 0.4), frameMat = new THREE.MeshStandardMaterial({ color: '#3a3f4b', roughness: 0.45, metalness: 0.3 });
-const strapGeo = new THREE.TorusGeometry(0.075, 0.016, 6, 16).rotateX(Math.PI / 2), strapMat = new THREE.MeshStandardMaterial({ color: '#e0505f', roughness: 0.5 });
-/** The skates, made once for each rig: a frame and four wheels under each sole, a strap at the ankle; they fold away (`k` 0) into the sole. */
+const LIFT = 0.09, WHEEL = 0.037; // (how much the skates lift you; a wheel's radius: four of them as long as the shoe)
+const wheelGeo = new THREE.CylinderGeometry(WHEEL, WHEEL, 0.03, 14).rotateZ(Math.PI / 2), wheelMat = new THREE.MeshStandardMaterial({ color: '#f2c84c', roughness: 0.5 });
+const hubGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.034, 8).rotateZ(Math.PI / 2), hubMat = new THREE.MeshStandardMaterial({ color: '#e8eaee', metalness: 0.6, roughness: 0.3 });
+const frameGeo = new THREE.BoxGeometry(0.05, 0.035, 0.29), frameMat = new THREE.MeshStandardMaterial({ color: '#3a3f4b', roughness: 0.45, metalness: 0.3 });
+const strapGeo = new THREE.TorusGeometry(0.063, 0.014, 6, 16).rotateX(Math.PI / 2), strapMat = new THREE.MeshStandardMaterial({ color: '#e0505f', roughness: 0.5 });
+/** The skates, made once for each rig: a frame and four wheels under each sole, a strap round the ankle (the shin's own, so it stays round it as the shin leans over a level skate); they fold away (`k` 0) into the sole. */
 function skates(k) {
   if (!hero) return;
   if (!hero.inline) {
     const F = -hero.dims.shin;
     hero.inline = hero.knees.map((kn) => {
       const g = new THREE.Group(), f = new THREE.Mesh(frameGeo, frameMat), st = new THREE.Mesh(strapGeo, strapMat);
-      f.position.set(0, -0.02, 0.06); g.add(f);
-      st.position.set(0, 0.16, 0.0); g.add(st);
-      for (let i = 0; i < 4; i++) { const z = -0.08 + i * 0.095, w = new THREE.Mesh(wheelGeo, wheelMat), h = new THREE.Mesh(hubGeo, hubMat); w.position.set(0, -0.05, z); h.position.copy(w.position); g.add(w, h); g.userData.wheels = (g.userData.wheels || []).concat(w); }
-      g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      f.position.set(0, -0.02, 0.063); g.add(f);
+      st.position.set(0, F + 0.125, -0.008); kn.add(st); g.userData.strap = st;
+      for (let i = 0; i < 4; i++) { const z = 0.063 + (i - 1.5) * 0.077, w = new THREE.Mesh(wheelGeo, wheelMat), h = new THREE.Mesh(hubGeo, hubMat); w.position.set(0, WHEEL - LIFT, z); h.position.copy(w.position); g.add(w, h); g.userData.wheels = (g.userData.wheels || []).concat(w); }
+      g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); st.castShadow = true;
       g.position.set(0, F, 0); // (the group at the sole: folding it shrinks it up into the shoe)
       kn.add(g);
       return g;
     });
   }
-  for (const g of hero.inline) { g.visible = k > 0.02; g.scale.set(1, Math.max(0.02, k), Math.max(0.3, k)); }
+  for (const g of hero.inline) { const st = g.userData.strap; g.visible = st.visible = k > 0.02; g.scale.set(1, Math.max(0.02, k), Math.max(0.3, k)); st.scale.setScalar(Math.max(0.5, k)); }
 }
 /** Each frame: the skates' wheels out or folded, the board there under your feet or not (coming and going in a spin), the jet, the spray. */
 function gear(dt) {
   const swapK = J.swap ? clamp(J.swap.t / 0.4, 0, 1) : 1, skating = J.gear === 'skates' && J.arrive === undefined;
   J.wheelK = damp(J.wheelK ?? 1, skating && swapK > 0.5 ? 1 : 0, 14, dt); // (folding at the top of the hop, out again as you land)
   skates(J.wheelK);
-  if (hero && hero.inline) for (const gr of hero.inline) for (const w of gr.userData.wheels) w.rotation.x -= (skating ? J.v : 0) * dt / 0.045; // (the wheels turn as you go)
+  if (hero && hero.inline) for (const gr of hero.inline) for (const w of gr.userData.wheels) w.rotation.x -= (skating ? J.v : 0) * dt / WHEEL; // (the wheels turn as you go)
   J.boardK = damp(J.boardK ?? 0, J.gear === 'board' && J.arrive === undefined ? 1 : 0, 9, dt);
   placeBoard(dt);
 }

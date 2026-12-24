@@ -516,6 +516,28 @@ budgets checked on the owner's machine. The scope is many milestones; each lands
     long and a short one each, that bend over and come to a point, as light underneath as on top;
   - the backpack's straps, whose cut ends then showed at the hem, go round under the arms to the pack.
   About as many triangles as before (138,000 for him, 147,000 for her).
+- **The children's outline** (2026-12-24, the owner: "start with the body outline"): square shoulders, pipe-like arms
+  and legs that touched made one block, as wide at the shoulders as at the shins. The outline was measured off the
+  owner's sheets, height by height, and both children built to it: shoulders sloping from under the hood, sleeves narrow
+  at the top and full over the cuff, the jacket and the hoodie fullest just above the hem, trousers lying loose on a
+  turned-up cuff with the sock showing, low sneakers, the feet a hand's breadth apart with the toes turned out. A few
+  big folds, each put in its place (dents over a cuff or a hem, creases at the elbow and the knee); drawn as waves they
+  came out as rings.
+  - `core/sculpt.js` gained `tube` (one skin of cloth through rings), `ribbon` (a strap or a lace laid on a surface; as
+    a layer of the sculpture it is thinner than the cells, and torn), `join` and `flipped` (one arm and one leg are made,
+    the others are their mirror images), and clean corners where three colours meet;
+  - the seat of the trousers turns with each thigh by degrees, in the shader (`hipped` in `characters/kid.js`): rigid, it
+    stood out behind a leg that swung forward, like shorts;
+  - the arms are 36 cm from shoulder to hand, as drawn, not 49, so every pose that touches something was fitted again:
+    his hands go into his jacket's pockets (not his trousers'), hands lie on the thighs when they sit and on the tummy
+    when you watch the stars; climbing, gliding (the wing higher, clear of the hair), waving, cheering, and the
+    journey's look-out, thinking and stretch. The bouquet is in the hand, in front of the chest. Petting puts the hand
+    on the animal's own head (`reach` in `characters/couple.js`, whose shoulder now gives up to 4 cm);
+  - in both dances the pair stand 5 to 9 cm nearer so their hands meet; their hair stays 3 cm clear or more;
+  - the skipper is made of the same parts, and now has both hands on his pole; the inline skates fit the smaller shoe,
+    their straps round the ankles.
+  Triangles: 156,000 for him, 155,000 for her, 56,000 for the skipper. The pair cost the graphics chip what they did
+  before (3.9 ms at 1080p on the owner's computer, both ways), and are built a little sooner.
 - **Performance** (2026-11-23, milestone 7, on the owner's own computer: Intel Iris Xe integrated graphics,
   a 1080p screen; `tools/bench.mjs` measures fps, slow frames and draw calls per place and preset, uncapped,
   with a CPU profile (PROFILE=1) or as a slow phone (PHONE=1)). Found, by A/B in one page:

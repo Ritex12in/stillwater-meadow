@@ -1,11 +1,12 @@
 // Stargazing: lie down (Z) and the view tilts up to the sky. Shooting stars cross clear night
 // skies, far more often while you're lying down.
 import * as THREE from 'three';
-import { clamp, lerp, damp, rnd, TAU } from '../core/math.js';
+import { clamp, damp, rnd, TAU } from '../core/math.js';
 import { walkable } from '../core/shape.js';
 import { hooks } from '../core/state.js';
 import { camera } from '../core/render.js';
 import { player, hero } from '../characters/player.js';
+import { poseExtras } from '../characters/kidpose.js';
 import { activity } from '../systems/activity.js';
 import { registerAction, moving } from '../systems/actions.js';
 import { camState } from '../systems/input.js';
@@ -29,15 +30,7 @@ export function initStargaze() {
 
   hooks.pose.push((dt) => {
     player.lieAmt = damp(player.lieAmt, activity.is('lie') ? 1 : 0, 4, dt);
-    const la = player.lieAmt;
-    if (la < 0.001) return;
-    hero.body.rotation.x = lerp(hero.body.rotation.x, -1.52, la);
-    hero.body.position.y = lerp(hero.body.position.y, 0.2, la);
-    hero.legs.forEach((l, i) => { l.rotation.x = lerp(l.rotation.x, i ? 0.05 : -0.08, la); });
-    hero.knees.forEach((k, i) => { k.rotation.x = lerp(k.rotation.x, i ? 0.4 : 0, la); });
-    hero.arms.forEach((a, i) => { a.rotation.x = lerp(a.rotation.x, -2.7, la); a.rotation.z = lerp(a.rotation.z, i ? -0.5 : 0.5, la); hero.elbows[i].rotation.x = lerp(hero.elbows[i].rotation.x, -1.6, la); }); // hands behind the head
-    hero.chest.rotation.x = lerp(hero.chest.rotation.x, 0, la); hero.chest.rotation.y = lerp(hero.chest.rotation.y, 0, la);
-    hero.head.rotation.x = lerp(hero.head.rotation.x, -0.2, la); hero.head.rotation.y = lerp(hero.head.rotation.y, 0, la);
+    poseExtras(hero, { lie: player.lieAmt });
   });
 
   // the view looks up from just above your face (and above the grass tips)

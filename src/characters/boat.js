@@ -6,6 +6,8 @@ import { lakeT, lakePoint, dockAt, DOCK_A, DOCK_LEN, DOCK_Y, KIT } from '../core
 import { std, weatherize, glowTex, mergeStatic } from '../core/materials.js';
 import { seasonState, hooks } from '../core/state.js';
 import { makeKid, KIDS, KID_DIMS } from './kid.js';
+import { armTo, gesture } from './kidpose.js';
+import { reach } from './couple.js';
 import { player, sitDown, standUp } from './player.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
@@ -91,10 +93,10 @@ export function buildBoat() {
   const hat = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.3, 14).translate(0, 0.6, -0.02), weatherize(std('#d9c07e'), 'std'));
   hat.castShadow = true;
   skipper.head.add(hat);
-  const pm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 4.6, 6).translate(0, -1.3, 0), std('#a8924e'));
+  const pm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 4.2, 6).translate(0, -1.5, 0), std('#a8924e')); // (its top under the brim of his hat)
   pm.castShadow = true;
   skPole.add(pm);
-  skPole.position.set(0.1, 0.9, 0.42); // (where his hands are, the arms raised to pole)
+  skPole.position.set(0.02, 0.9, 0.3); // (within his hands' reach, clear of his belly)
   skipper.body.add(skPole);
   skipper.root.position.set(0, BOAT_DECK, -1.85);
   boat.add(skipper.root);
@@ -224,18 +226,19 @@ function poseSkipper(push, t, dt) {
   S.knees[1].rotation.x = lerp(0.18, 1.45, s);
   S.body.position.y = lerp(-0.03 * pp * push, 0.40 + 0.07 - KID_DIMS.hip, s);
   S.body.rotation.x = lerp(0.06 + pp * (0.1 + push * 0.22), -0.04, s);
-  S.arms[0].rotation.x = lerp(lerp(-0.25, -1.25 + push * 0.55, sk.pole), -0.55, s);
-  S.arms[1].rotation.x = lerp(lerp(-0.2, -0.95 + push * 0.55, sk.pole), -0.5, s);
-  S.arms[0].rotation.z = lerp(-0.06, 0.38, sk.pole * st);
-  S.arms[1].rotation.z = lerp(0.06, -0.3, sk.pole * st);
-  if (sk.wave > 0.01) {
-    S.arms[1].rotation.x = lerp(S.arms[1].rotation.x, -2.75, sk.wave);
-    S.arms[1].rotation.z = lerp(S.arms[1].rotation.z, -0.2 + Math.sin(t * 9) * 0.45, sk.wave);
-  }
   skPole.visible = st > 0.5;
-  skPole.rotation.x = 0.12 + push * 0.5 * sk.pole;
-  S.head.rotation.x = sk.nod > 0 ? Math.sin(((0.9 - sk.nod) / 0.9) * TAU) * 0.35 : 0;
-  S.head.rotation.y = sk.look;
+  skPole.rotation.x = 0.02 + push * 0.32 * sk.pole;
+  // arms: at his sides; seated, the hands on his thighs; poling, both hands on the pole, the right above the left
+  for (const i of [0, 1]) {
+    S.arms[i].position.set((i ? 1 : -1) * S.dims.shoulderX, S.dims.shoulder - S.dims.hip, 0);
+    armTo(S, i, [-0.2, 0, 0.24, -0.15], 1); armTo(S, i, [-0.36, -0.62, 0.1, -0.7], s);
+  }
+  if (pp > 0.001) {
+    S.root.updateWorldMatrix(true, true);
+    for (const i of [0, 1]) reach(S, i, skPole.localToWorld(tmpV.set(0, i ? 0.06 : -0.08, 0)), pp);
+  }
+  S.head.rotation.set(sk.nod > 0 ? Math.sin(((0.9 - sk.nod) / 0.9) * TAU) * 0.35 : 0, sk.look, 0);
+  gesture(S, 'wave', sk.wave, t);
   S.face.update(dt, t); // (blinking; his face stays kindly)
   S.sway(dt, t, 0);      // his hair after the head
 }

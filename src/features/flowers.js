@@ -11,6 +11,7 @@ import { flowerHeadGeos, flowerCentreGeo, FLOWER_KINDS, FLOWER_CENTRE, BOUQUET_S
 import { clock } from '../core/clock.js';
 import { hooks, seats, seasonState, world } from '../core/state.js';
 import { player, hero } from '../characters/player.js';
+import { armTo } from '../characters/kidpose.js';
 import { boat, sk } from '../characters/boat.js';
 import { hasRod, judgeBouquet, nearSkipper, giveRod } from './rod.js';
 import { friendNear, giftFriend } from './friend.js';
@@ -118,10 +119,10 @@ export function initFlowers() {
   const rebuildHand = () => {
     const h = held(), want = h && h.type === 'bouquet' ? h : null;
     if ((want ? want.uid : null) === inHandUid) return;
-    if (inHand) hero.arms[1].remove(inHand);
+    if (inHand) hero.hands[1].remove(inHand);
     inHand = want ? buildBouquet(want.list) : null;
     inHandUid = want ? want.uid : null;
-    if (inHand) { inHand.position.set(0, -hero.dims.arm + 0.03, 0.03); inHand.scale.setScalar(0.8); inHand.rotation.order = 'ZYX'; hero.arms[1].add(inHand); }
+    if (inHand) { inHand.scale.setScalar(0.8); hero.hands[1].add(inHand); }
   };
   onPack(rebuildHand);
   rebuildHand();
@@ -312,7 +313,8 @@ export function initFlowers() {
     if (scanIn <= 0) { scan(); scanIn = 0.1; }
   });
 
-  // crouch to pick; hold the bouquet in front while walking
+  // crouch to pick; hold the bouquet out in front of your chest, clear of the sleeve
+  const HELD = [-0.279, -0.801, 0.31, -0.882], LEAN = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.28, 0, -0.1)), QH = new THREE.Quaternion(), QR = new THREE.Quaternion();
   hooks.pose.push((dt) => {
     if (player.pickT > 0) {
       player.pickT = Math.max(0, player.pickT - dt);
@@ -320,16 +322,14 @@ export function initFlowers() {
       hero.body.rotation.x += 0.7 * e;
       hero.body.position.y -= 0.14 * e;
       hero.elbows[1].rotation.x = lerp(hero.elbows[1].rotation.x, -0.15, e);
-      hero.arms[1].rotation.x = lerp(hero.arms[1].rotation.x, -1.3, e);
+      hero.arms[1].rotation.x = lerp(hero.arms[1].rotation.x, -1.3, e); hero.arms[1].rotation.y *= 1 - e;
     }
     if (inHand) {
       inHand.visible = !activity.is('fish');
-      if (inHand.visible && !player.seat && player.petAmt < 0.05) {
-        hero.arms[1].rotation.x = lerp(hero.arms[1].rotation.x, -0.55, 0.85);
-        hero.arms[1].rotation.z = -0.15;
-        hero.elbows[1].rotation.x = lerp(hero.elbows[1].rotation.x, 0, 0.85); // the bouquet arm stays straight so the flowers stand upright
-      }
-      inHand.rotation.set(-(hero.arms[1].rotation.x + hero.body.rotation.x + hero.chest.rotation.x) - 0.25, 0, -hero.arms[1].rotation.z);
+      if (inHand.visible && !player.seat && player.petAmt < 0.05) armTo(hero, 1, HELD, 0.92);
+      // (upright whatever the arm and the body do, leaning a little away from you)
+      hero.hands[1].getWorldQuaternion(QH); hero.root.getWorldQuaternion(QR);
+      inHand.quaternion.copy(QH.invert()).multiply(QR).multiply(LEAN);
     }
   });
 }

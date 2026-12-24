@@ -1,7 +1,10 @@
 // Petting (F): walk up, kneel, stroke. Hearts, purring or happy panting, and a growing bond.
+import * as THREE from 'three';
 import { damp, turnTo, rnd } from '../core/math.js';
 import { walkable, groundAt } from '../core/shape.js';
-import { player } from './player.js';
+import { hooks } from '../core/state.js';
+import { player, hero } from './player.js';
+import { reach } from './couple.js';
 import { animals } from './animals.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
@@ -110,9 +113,9 @@ export function updatePetting(dt, mag) {
   a.bond = Math.min(1, a.bond + dt * 0.06);
   const ang = Math.atan2(a.x - player.x, a.z - player.z);
   player.rot = turnTo(player.rot, ang, dt * 6);
-  const reach = a.kind === 'dog' ? 0.74 : 0.62; // a child's arm
-  if (d > reach + 0.04) {
-    const stepLen = Math.min(d - reach, dt * 1.6);
+  const near = a.kind === 'dog' ? 0.61 : 0.56; // as near as the hand needs to be to reach its head (see strokingHand)
+  if (d > near + 0.04) {
+    const stepLen = Math.min(d - near, dt * 1.6);
     const nx = player.x + Math.sin(ang) * stepLen, nz = player.z + Math.cos(ang) * stepLen;
     if (walkable(nx, nz)) { player.x = nx; player.z = nz; }
     player.move = damp(player.move, 1.4, 8, dt);
@@ -120,13 +123,28 @@ export function updatePetting(dt, mag) {
     player.move = damp(player.move, 0, 8, dt);
   }
   player.y = damp(player.y, groundAt(player.x, player.z), 14, dt);
-  player.petAmt = damp(player.petAmt, d < reach + 0.3 ? 1 : 0, 5, dt);
+  player.petAmt = damp(player.petAmt, d < near + 0.3 ? 1 : 0, 5, dt);
   player.heartT -= dt;
   if (player.heartT <= 0 && player.petAmt > 0.6) { spawnHeart(a); player.heartT = rnd(0.35, 0.6); }
   return true;
 }
 
+const HEADS = { dog: [0.1, 0.155], cat: [0.08, 0.118] }; // (how high the middle of its head is above the neck, and how big round it is)
+let stroked = null;
+const at = new THREE.Vector3();
+/** The hand that strokes lies on the animal's own head, on your side of it, however big it is and however it holds it. */
+function strokingHand() {
+  if (player.petting) stroked = player.petting;
+  if (!stroked || player.petAmt < 0.01) return;
+  const [up, r] = HEADS[stroked.kind], s = r * (stroked.scale || 1) + 0.025, sn = Math.sin(player.rot), cs = Math.cos(player.rot), k = 0.035 * Math.sin(player.t * 4.2);
+  stroked.head.updateWorldMatrix(true, false); stroked.head.localToWorld(at.set(0, up, 0));
+  at.x += cs * 0.62 * s + sn * k; at.y += 0.78 * s; at.z += -sn * 0.62 * s + cs * k;
+  hero.root.updateMatrixWorld(true);
+  reach(hero, 1, at, player.petAmt);
+}
+
 export function registerPetting() {
+  hooks.pose.push(strokingHand);
   registerAction({
     id: 'pet-more', key: 'KeyF', keyLabel: 'F',
     available: () => activity.is('pet'),

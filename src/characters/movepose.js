@@ -90,11 +90,11 @@ export function poseMoves(k, m, t) {
   if (m.climb > 0.001) {
     const w = m.climb, s = Math.sin(m.cphase), c = Math.cos(m.cphase), mv = m.cmove, side = m.cside, up = 1 - Math.abs(side);
     // the reach: one hand high as the other pulls down past the shoulder; the knee on the pulling hand's side lifts high and out
-    const reach = (sgn) => -2.35 - sgn * s * 0.55 * mv * up, bend = (sgn) => -0.4 + sgn * s * 0.32 * mv * up;
+    const reach = (sgn) => -2.2 - sgn * s * 0.5 * mv * up, bend = (sgn) => -0.3 + sgn * s * 0.25 * mv * up;
     const hang = m.hang * (1 - mv); // (resting: arms long, the body hanging off them)
-    to(A[0], 'x', lerp(reach(1), -2.75, hang), w); to(A[1], 'x', lerp(reach(-1), -2.75, hang), w);
+    to(A[0], 'x', lerp(reach(1), -2.6, hang), w); to(A[1], 'x', lerp(reach(-1), -2.6, hang), w);
     to(E[0], 'x', lerp(bend(1), -0.12, hang), w); to(E[1], 'x', lerp(bend(-1), -0.12, hang), w);
-    to(A[0], 'z', -0.55 - Math.max(0, -side) * 0.55 * Math.max(0, c) * mv, w); to(A[1], 'z', 0.55 + Math.max(0, side) * 0.55 * Math.max(0, c) * mv, w);
+    to(A[0], 'z', -0.45 - Math.max(0, -side) * 0.65 * Math.max(0, c) * mv, w); to(A[1], 'z', 0.45 + Math.max(0, side) * 0.65 * Math.max(0, c) * mv, w);
     // (the knees turned out to the sides, frog-wise, so the body can lie close to the face)
     to(L[0], 'x', -0.7 + s * 0.5 * mv * up, w); to(L[1], 'x', -0.7 - s * 0.5 * mv * up, w);
     to(K[0], 'x', 0.95 - s * 0.5 * mv * up, w); to(K[1], 'x', 0.95 + s * 0.5 * mv * up, w);
@@ -116,7 +116,7 @@ export function poseMoves(k, m, t) {
     const w = 1 - sstep(0.85, 1, p);
     B.position.y -= (0.55 * heave + 0.3 * knee) * w;
     to(B, 'x', lerp(0.25, 0.95, heave), w);
-    for (const i of [0, 1]) { to(A[i], 'x', lerp(0.25, -1.75, heave), w); to(E[i], 'x', lerp(-0.2, -1.35, heave), w); to(A[i], 'z', (i ? 1 : -1) * 0.3, w); }
+    for (const i of [0, 1]) { to(A[i], 'x', lerp(0.25, -1.75, heave), w); to(E[i], 'x', lerp(-0.1, -1.35, heave * heave), w); to(A[i], 'z', (i ? 1 : -1) * 0.3, w); }
     to(L[0], 'x', lerp(0.25 * heave, -1.6, knee), w); to(K[0], 'x', lerp(0.3 * heave, 1.75, knee), w); to(L[0], 'z', -0.35 * knee, w);
     to(L[1], 'x', 0.3 * heave + 0.15 * knee, w); to(K[1], 'x', 0.25 * heave + 0.9 * knee, w);
     to(H, 'x', -0.35 * heave, w);
@@ -139,7 +139,7 @@ export function poseMoves(k, m, t) {
   if (m.glide > 0.001) {
     const w = m.glide, swing = Math.sin(clamp(m.open, 0, 1) * Math.PI) * (1 - m.open) * 1.6; // (the wing snaps open: the body swings under it, the legs kick forward once)
     const p = m.pitch, dive = Math.max(0, p), flare = Math.max(0, -p), sway = Math.sin(t * 1.3) * 0.03;
-    for (const i of [0, 1]) { const sd = i ? 1 : -1; to(A[i], 'x', -2.85 + dive * 0.25 - flare * 0.15, w); to(A[i], 'z', sd * (0.2 + (m.bank * sd > 0 ? 0 : 0.12 * Math.abs(m.bank))), w); to(E[i], 'x', -0.18 - (m.bank * sd > 0 ? 0.55 * Math.abs(m.bank) : 0), w); } // (the inside arm pulls down in a turn)
+    for (const i of [0, 1]) { const sd = i ? 1 : -1; to(A[i], 'x', -2.85 + dive * 0.25 - flare * 0.15, w); to(A[i], 'z', sd * (0.5 + (m.bank * sd > 0 ? 0 : 0.12 * Math.abs(m.bank))), w); to(E[i], 'x', -0.1 - (m.bank * sd > 0 ? 0.55 * Math.abs(m.bank) : 0), w); A[i].position.y += 0.035 * w; } // (out to the handles beside the head, the shoulders drawn up by the hanging; the inside arm pulls down in a turn)
     to(B, 'x', 0.5 + dive * 0.45 - flare * 0.75 - swing + sway, w);
     to(B, 'z', -m.bank * 0.5, w); to(B, 'y', 0, w);
     to(L[0], 'x', 0.3 + dive * 0.25 - flare * 0.85 - swing * 0.9, w); to(L[1], 'x', 0.42 + dive * 0.25 - flare * 0.7 - swing * 0.7, w);

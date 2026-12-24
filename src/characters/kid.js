@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { TAU, damp } from '../core/math.js';
 import { makeMarks } from './marks.js';
-import { sculpt, sphere, ellipsoid, capsule, rbox, strand, ring, blend, union, carve, both, grow, mirror, turned, above, frontOf } from '../core/sculpt.js';
+import { sculpt, join, flipped, ribbon, sphere, ellipsoid, capsule, rbox, strand, ring, tube, smin, smax, blend, union, carve, both, grow, once, mirror, turned, above, frontOf } from '../core/sculpt.js';
 
 /** Soft, drawn-looking shading: a warm glow round the edges and lifted shadows, on any standard material. */
 function soft(m) {
@@ -80,9 +80,11 @@ KIDS.skipper = Object.assign({}, KIDS.boy, { winter: true, coat: '#5d6b4c', coat
   hair: '#c9c3ba', skin: '#e0ab86', hairStyle: 'old', badge: null, pocket: false, eyeScale: 0.72, browScale: 1.35, nose: 0.024, beard: '#ece7df', detail: 0.6 });
 
 // sizes, in metres (the figure stands about 1.6 m to the top of its hair)
-// (proportions after the owner's character sheets: the head about a third of the height, longer legs)
-const HIP = 0.63, THIGH = 0.3, SHIN = 0.33, SHOULDER = 1.04, UPPER = 0.23, FORE = 0.215, HAND = 0.045, NECK = 1.19, HEAD = 0.92;
-export const KID_DIMS = { hip: HIP, thigh: THIGH, shin: SHIN, shoulder: SHOULDER, arm: UPPER + FORE + HAND, handY: -(FORE + HAND), eye: NECK + 0.25, top: NECK + 0.56 * HEAD };
+// (proportions after the owner's character sheets: the head about a third of the height, longer legs; and the body measured off them from
+// chin to sole, 2026-12-24: the shoulders low and close under the hood, the arms reaching the hips, the feet a hand's breadth apart)
+const HIP = 0.63, THIGH = 0.3, SHIN = 0.33, SHOULDER = 1.0, UPPER = 0.17, FORE = 0.155, HAND = 0.034, NECK = 1.19, HEAD = 0.92;
+const HIPX = 0.088, KNEEX = 0.036, SHOULDX = 0.163, TOE = 0.14; // out from the middle: the hip, the knee from the hip, the shoulder; how far the toes turn out (radians)
+export const KID_DIMS = { hip: HIP, thigh: THIGH, shin: SHIN, shoulder: SHOULDER, shoulderX: SHOULDX, arm: UPPER + FORE + HAND, handY: -(FORE + HAND), toe: TOE, eye: NECK + 0.25, top: NECK + 0.56 * HEAD };
 
 // ───────────── the face ─────────────
 // Expressions are sets of targets the face eases toward: how open each eye is (0 shut .. 1, above 1
@@ -225,7 +227,7 @@ const BUMP = `
 /**
  * Cloth that reads as cloth close up: a fine relief worked into the shading and, faintly, the colour,
  * by the vertex's kind (see sculpt: 0 smooth, as skin and rubber; 1 a plain weave; 2 knitted ribs
- * round the part's own upright; 3 a twill's diagonal). It fades out as the threads get smaller than
+ * round the part's own upright, 2.3 the same on a wide band, as a hem; 3 a twill's diagonal). It fades out as the threads get smaller than
  * a few pixels, so at play distance nothing shimmers. (The idea of relief made in the shader and
  * faded by its size on screen is from the film at github.com/ChetasLua/crimson-loong; the code is ours.)
  */
@@ -239,7 +241,7 @@ function cloth(m) {
     vec3 kp = vObjP, kw = pow(abs(normalize(vObjN)), vec3(4.0)); kw /= kw.x + kw.y + kw.z;
     float kpx = length(fwidth(kp)), kh, kcyc, kamp;
     if (vKind > 2.5) { float F = 900.0; kh = kw.z * sin((kp.x + kp.y) * F) + kw.x * sin((kp.z + kp.y) * F) + kw.y * sin((kp.x + kp.z) * F); kcyc = kpx * F / 6.283; kamp = 0.0003; }
-    else if (vKind > 1.5) { float a = atan(kp.x, kp.z) * 30.0; kh = sin(a); kcyc = fwidth(a) / 6.283; kamp = 0.0011; }
+    else if (vKind > 1.5) { float a = atan(kp.x, kp.z) * (vKind > 2.2 ? 90.0 : 30.0); kh = sin(a); kcyc = fwidth(a) / 6.283; kamp = 0.0011; }
     else { float F = 800.0; kh = kw.z * sin(kp.x * F) * sin(kp.y * F) + kw.x * sin(kp.z * F) * sin(kp.y * F) + kw.y * sin(kp.x * F) * sin(kp.z * F); kcyc = kpx * F / 6.283; kamp = 0.00034; }
     float kfade = 1.0 - smoothstep(0.2, 0.44, kcyc);
     diffuseColor.rgb *= 1.0 + 0.07 * kh * kfade;
@@ -303,17 +305,71 @@ function irisPaint(m) {
   return m;
 }
 const painted = (extra) => cloth(soft(new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.92, metalness: 0 }, extra || {}))));
+/**
+ * Trousers that give at the hips: the points of their seat say how much of each thigh's turn they take (`aLegs`: the left's, the right's;
+ * none at the belt, all of it at the lower edge, half of each over the crotch), so that seat and thighs stay one skin in any step. (Rigid,
+ * the seat stood out behind a leg that swung forward, like shorts worn over the trousers.) `legs`: the hip joints; their matrices are read as they stand.
+ */
+function hipped(m, legs, key) {
+  const prev = m.onBeforeCompile, h = (sd) => 'vec3(' + (sd * HIPX).toFixed(4) + ', ' + HIP.toFixed(4) + ', 0.0)';
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r);
+    sh.uniforms.uLegs = { value: legs.map((l) => l.matrix) };
+    sh.vertexShader = 'attribute vec2 aLegs;\nuniform mat4 uLegs[2];\n' + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  objectNormal = normalize(objectNormal * (1.0 - aLegs.x - aLegs.y) + mat3(uLegs[0]) * objectNormal * aLegs.x + mat3(uLegs[1]) * objectNormal * aLegs.y);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = transformed * (1.0 - aLegs.x - aLegs.y) + (uLegs[0] * vec4(transformed - ' + h(-1) + ', 1.0)).xyz * aLegs.x + (uLegs[1] * vec4(transformed - ' + h(1) + ', 1.0)).xyz * aLegs.y;');
+  };
+  m.customProgramCacheKey = () => key;
+  return m;
+}
 /** Which kind of surface a colour is (see cloth), for layers that do not say: filled in by makeKid from the figure's colours. */
 const KIND = new Map();
 const shade = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
 let DETAIL = 1; // how finely the figure being built is sculpted (its spec's `detail`; the skipper, seen far off on his boat, is coarser)
-function part(parent, layers, box, n, k = 0.02, o = {}) {
+/** A sculpture's shape, its layers told apart as cloth, ribs or skin (see KIND). */
+function shape(layers, box, n, k = 0.02, o = {}) {
   const L = layers.map((l) => Object.assign({}, l, { kind: o.plain ? 0 : l.kind !== undefined ? l.kind : typeof l.color === 'string' && KIND.has(l.color) ? KIND.get(l.color) : 1 }));
-  const m = new THREE.Mesh(sculpt(L, box, Math.max(12, Math.round(n * DETAIL)), k, { ao: o.ao === undefined ? 0.32 : o.ao }), painted());
-  m.castShadow = m.receiveShadow = true;
-  parent.add(m);
-  return m;
+  return sculpt(L, box, Math.max(12, Math.round(n * DETAIL)), k, { ao: o.ao === undefined ? 0.32 : o.ao });
 }
+function laid(parent, geo) { const m = new THREE.Mesh(geo, painted()); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+const part = (parent, layers, box, n, k, o) => laid(parent, shape(layers, box, n, k, o));
+
+// ───────────── cloth ─────────────
+/** 0 at `a` and before it .. 1 at `b` and past it. */
+const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** A trouser leg from the hip down, seen from the front: [height, half-width, half-depth, how far out from the hip]. One table for the thigh and
+ *  the shin. It puffs out over the turned-up cuff and is drawn in to it. */
+const LEGS = {
+  slim: [[0.07, 0.074, 0.094, -0.002], [0, 0.083, 0.102, 0], [-0.1, 0.088, 0.101, 0.003], [-0.19, 0.0915, 0.1, 0.014], [-0.25, 0.0945, 0.104, 0.027], [-THIGH, 0.0975, 0.108, KNEEX], [-0.33, 0.099, 0.11, KNEEX], [-0.352, 0.093, 0.103, KNEEX], [-0.372, 0.082, 0.09, KNEEX]],
+  wide: [[0.07, 0.074, 0.094, -0.002], [0, 0.084, 0.103, 0], [-0.1, 0.09, 0.103, 0.003], [-0.19, 0.0945, 0.104, 0.014], [-0.25, 0.0985, 0.108, 0.027], [-THIGH, 0.102, 0.112, KNEEX], [-0.328, 0.103, 0.113, KNEEX], [-0.348, 0.097, 0.106, KNEEX], [-0.368, 0.088, 0.096, KNEEX]],
+};
+/** Folds drawn one by one, each a furrow with the cloth swelling on its lower side: [height, where round the limb it is deepest, how far round
+ *  it runs (radians), how steeply it slants, depth, width]. Angles: 0 the front, + outward. */
+const creases = (list) => (a, y) => {
+  let d = 0;
+  for (const [y0, a0, w, slant, deep, h] of list) {
+    let t = a - a0; t -= TAU * Math.round(t / TAU); if (Math.abs(t) >= w) continue;
+    const c = Math.cos((t / w) * Math.PI / 2), u = (y - y0 - slant * t) / h; if (Math.abs(u) > 3.4) continue;
+    d += deep * c * c * (0.55 * Math.exp(-(u + 1.7) * (u + 1.7)) - Math.exp(-u * u));
+  }
+  return d;
+};
+/** Where cloth is drawn into a band it dents: `at` the angles, `w` half as wide, `deep` at `y1` by the band, gone by `y0`. */
+const dents = (at, w, deep, y0, y1) => (a, y) => {
+  const t = ease(y0, y1, y); if (!t) return 0;
+  let d = 0; for (const a0 of at) { let q = a - a0; q -= TAU * Math.round(q / TAU); q /= w * (0.45 + 0.55 * t); if (Math.abs(q) < 1) { const c = 1 - q * q; d += c * c; } }
+  return deep * t * (0.3 - d);
+};
+const both2 = (f, g, k) => (a, y) => k * (f(a, y) + g(a, y));
+/** The trousers': dents over the cuff, a long crease from the outside of the knee to the shin, one behind the knee, one down from the crotch. */
+const legFolds = (k) => both2(dents([0.15, 1.35, 2.5, 3.7, 4.95], 0.5, 0.0085, -0.285, -0.352), creases([[-0.262, 0.75, 1.5, 0.034, 0.0065, 0.017], [-0.275, 3.3, 1.2, -0.02, 0.006, 0.016], [-0.075, -0.75, 1.0, -0.04, 0.005, 0.02], [-0.2, -1.9, 0.9, 0.03, 0.0045, 0.018]]), k);
+/** A sleeve's: dents over the cuff, two creases inside the elbow, one slanting down the outside. */
+const sleeveFolds = both2(dents([0.4, 1.7, 2.9, 4.2, 5.4], 0.5, 0.0075, -UPPER - 0.035, -UPPER - 0.112), creases([[-0.15, 0.1, 1.5, 0.012, 0.0055, 0.014], [-0.2, -0.2, 1.4, -0.016, 0.0055, 0.014], [-0.09, 2.2, 1.2, -0.03, 0.004, 0.018]]), 1);
+/** The jacket's and the hoodie's: dents over the hem, a long drape from under each arm (the same on both sides). */
+const bodyFolds = (() => { const g = both2(dents([0.55, 1.25, 2.1, 2.75], 0.33, 0.0065, 0.19, 0.095), creases([[0.24, 1.1, 0.8, 0.07, 0.006, 0.02], [0.16, 1.9, 0.9, -0.03, 0.005, 0.018], [0.3, 2.5, 0.7, -0.05, 0.005, 0.02]]), 1); return (a, y) => (y < 0.07 ? 0 : g(Math.abs(a), y) * ease(0.07, 0.1, y)); })();
+/** The round end of a limb at its joint, in the same cloth with the same folds: two parts that end so share one skin at rest and turn in each other when bent. `end`: which way
+ *  the limb ends, -1 down, 1 up; the folds die out toward the end (on a bent knee they came out as a star). */
+const knob = (cx, cy, rx, rz, folds, end) => { const e = ellipsoid(cx, cy, 0, rx, rz, rz); return (x, y, z) => { const d = e(x, y, z), t = ease(cy + 0.045 * end, cy + 0.01 * end, y); return !t || d > 0.03 || d < -0.03 ? d : d - t * folds(Math.atan2(x - cx, z), y); }; };
 
 /**
  * The head's skin: oval (the owner asked for the oval back after the round, full-cheeked head made
@@ -635,70 +691,113 @@ export function makeKid(spec = KIDS.boy) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const scalp = shade(C.hair, C.hairStyle === 'bun' ? 0.94 : 0.84); // (the cap under the locks: darker, so the gaps between them read as depth; hers nearly their own tone, as it shows at the nape)
   KIND.clear(); [C.skin, '#f6f1e6', '#d8b25a', C.badge, scalp].forEach((c) => c && KIND.set(c, 0)); [C.pants, C.cuff, shade(C.pants, 0.92)].forEach((c) => c && KIND.set(c, 3)); // (skin, rubber and metal smooth; the trousers a twill)
-  const dims = Object.assign({}, KID_DIMS), outer = C.coat || C.jacket || C.top, wide = C.wideLegs ? 1.3 : 1.14; // (baggy trousers, as the sheets draw them)
+  const dims = Object.assign({}, KID_DIMS), outer = C.coat || C.jacket || C.top;
 
-  // legs: baggy trousers with a rolled cuff, a sock, and a chunky sneaker
-  const legs = [], knees = [];
+  // legs: trousers lying loose on a turned-up cuff, a sock, and a chunky sneaker with its toes turned out a little. One leg is made; the
+  // other is its mirror image. (Narrow at the hip, and drawn apart from there down: as wide as they were, the legs touched and made one block.)
+  const legs = [], knees = [], F = -SHIN, LEG = C.wideLegs ? LEGS.wide : LEGS.slim, atKnee = LEG.findIndex(([y]) => y === -THIGH), [, kx, kz] = LEG[atKnee];
+  const folds = legFolds(C.wideLegs ? 0.7 : 1); // (denim is stiffer)
+  const legSkin = tube(LEG.slice(0, atKnee + 1), { folds });
+  const thighF = union((x, y, z) => legSkin(x, y, z) + 0.028 * ease(-0.062, -0.005, y), ellipsoid(0, 0, -0.002, 0.052, 0.07, 0.07), knob(KNEEX, -THIGH, kx, kz, folds, -1)); // (its top slimmer: there the seat is the skin)
+  let thighG = shape([{ f: thighF, color: C.pants }], [-0.11, -0.41, -0.13, 0.13, 0.1, 0.13], 42);
+  if (C.pocket) thighG = join([thighG, // the cargo pocket and its flap, and the flap's button (pieces of their own: in the trousers' cells their edges came out torn)
+    shape([{ f: rbox(0.104, -0.16, 0, 0.02, 0.064, 0.064, 0.016), color: shade(C.pants, 0.92) }, { f: rbox(0.109, -0.112, 0, 0.02, 0.024, 0.07, 0.01), color: shade(C.pants, 0.82) }], [0.08, -0.226, -0.072, 0.13, -0.086, 0.072], 24, 0.004),
+    shape([{ f: ellipsoid(0.129, -0.12, 0, 0.007, 0.0115, 0.0115), color: '#d8b25a' }], [0.12, -0.133, -0.013, 0.138, -0.107, 0.013], 12)]);
+  const low = (a, y) => folds(a, y - THIGH), shinT = tube(LEG.slice(atKnee).map(([y, rx, rz]) => [y + THIGH, rx - 0.0006, rz - 0.0006]), { folds: low }), shinF = union(shinT, knob(0, 0, kx - 0.0006, kz - 0.0006, low, 1)); // (a hair inside the thigh, or the two would flicker)
+  let shinG, patchG = null;
+  if (C.winter) {
+    // tights or trousers, then a winter boot: a shaft to mid-shin with a soft cuff, a rounded foot, a dark sole
+    shinG = shape([
+      { f: blend(0.02, shinF, capsule([0, -0.05, 0], [0, -0.12, 0.004], 0.09, 0.088)), color: C.pants },
+      { f: blend(0.03, capsule([0, -0.07, 0.004], [0, F + 0.1, 0.01], 0.086, 0.09), ellipsoid(0.008, F + 0.085, 0.06, 0.095, 0.08, 0.16)), color: C.boot },
+      { f: ring(0, -0.06, 0.004, 0.085, 0.03), color: C.bootTrim },                                              // the cuff
+      { f: both(ellipsoid(0.008, F + 0.03, 0.062, 0.103, 0.045, 0.178), above(() => F + 0.002)), color: shade(C.boot, 0.45) }, // sole
+    ], [-0.2, F - 0.01, -0.19, 0.2, 0.13, 0.3], 44, 0.012);
+  } else {
+    // the turned-up cuff: a flat band, hollow underneath
+    const [y0, y1, cr] = C.wideLegs ? [-0.054, -0.138, 0.1035] : [-0.058, -0.122, 0.0955], cz = cr + 0.008;
+    const cuff = carve(tube([[y0, cr - 0.002, cz - 0.002], [(y0 + y1) / 2, cr, cz], [y1, cr - 0.002, cz - 0.002]], { k: 0.01 }), ellipsoid(0, y1, 0, cr - 0.02, 0.022, cz - 0.02), 0.008);
+    const cloth = shape([{ f: shinF, color: C.pants }, { f: cuff, color: C.cuff }, { f: capsule([0, -0.1, 0], [0, F + 0.14, 0], 0.048), color: '#f6f1e6' }], [-0.13, F + 0.1, -0.14, 0.13, 0.12, 0.14], 34, 0.008);
+    // the sneaker: a thick flat-sided sole, a rounded upper with a padded collar, a white toe cap, laces and a stripe
+    const plan = capsule([0, 0, -0.012], [0.003, 0, 0.122], 0.07, 0.086), foot = (x, y, z) => plan(x, 0, z), lift = (z) => (z > 0.09 ? 0.4 * (z - 0.09) * (z - 0.09) : 0);
+    const sole = both(foot, (x, y, z) => Math.abs(y - F - 0.025 - lift(z)) - 0.023, 0.014);
+    const upper = once(blend(0.03, both(grow(foot, -0.007), (x, y, z) => Math.abs(y - F - 0.055 - lift(z)) - 0.03, 0.045), capsule([0, F + 0.09, 0.01], [0, F + 0.068, 0.105], 0.058, 0.05), ellipsoid(0, F + 0.085, -0.014, 0.061, 0.06, 0.068)));
+    const over = (g, on) => { const u = grow(upper, g); return (x, y, z) => { const d = u(x, y, z); return d > 0.03 || d < -0.03 ? Math.abs(d) : Math.max(d, on(x, y, z)); }; }; // (a thin piece laid on the upper, where `on` says)
+    const white = '#f6f1e6';
+    const shoe = shape([
+      { f: upper, color: C.shoe }, { f: sole, color: white },
+      { f: turned(ring(0, F + 0.134, -0.008, 0.05, 0.014), 0.12, 0, 0, 0, F + 0.134, 0), color: shade(C.shoe, 0.92) },   // the collar
+      { f: rbox(0, F + 0.142, 0.056, 0.027, 0.034, 0.011, 0.011), color: C.shoe },                                // the tongue
+      { f: over(0.002, (x, y, z) => 0.132 - z + 0.9 * x * x / 0.08), color: white },                             // the toe cap
+      { f: over(0.002, (x, y, z) => { const t = Math.min(1, Math.max(0, (z + 0.03) / 0.08)); return Math.max(Math.abs(y - F - 0.06 - 0.022 * t * t) - 0.012 * (0.55 + 0.6 * t), -0.03 - z, z - 0.05); }), color: white }, // the stripe
+    ], [-0.1, F - 0.004, -0.095, 0.1, F + 0.215, 0.22], 38, 0.007);
+    const laces = [0.052, 0.075, 0.098].map((z) => ribbon(upper, [-0.038, -0.02, 0, 0.02, 0.038].map((x) => [x, F + 0.15 - 0.5 * z - 7 * x * x, z]), { w: 0.0065, t: 0.0065, seg: 12, color: white, kind: 0 }));
+    shinG = join([cloth, join([shoe, ...laces]).rotateY(TOE)]);
+    if (C.patch) patchG = shape([{ f: both(grow(shinT, 0.004), rbox(0.045, -0.024, 0.09, 0.024, 0.023, 0.05, 0.006)), color: C.patch }], [-0.01, -0.06, 0.03, 0.1, 0.02, 0.15], 20, 0.004);
+  }
   [-1, 1].forEach((sd) => {
-    const hip = pivot(body, sd * 0.09, HIP, 0);
-    // (narrow at the hip, baggy from there down: as wide at the hip as at the knee, they stood out through the jacket's hem)
-    const thigh = [{ f: blend(0.03, capsule([0, 0, 0], [0, -THIGH, 0], 0.094, 0.104 * wide), sphere(0, -0.01, -0.03, 0.09)), color: C.pants }];
-    if (C.pocket) thigh.push({ f: rbox(sd * 0.109, -0.215, 0, 0.022, 0.065, 0.07, 0.02), color: shade(C.pants, 0.92) }, { f: rbox(sd * 0.112, -0.165, 0, 0.02, 0.024, 0.076, 0.01), color: shade(C.pants, 0.82) }, { f: sphere(sd * 0.134, -0.175, 0, 0.012), color: '#d8b25a' }); // cargo pocket, its flap and button
-    part(hip, thigh, [-0.21, -0.38, -0.21, 0.21, 0.14, 0.21], 28, 0.012);
-    const knee = pivot(hip, 0, -THIGH, 0), F = -SHIN;
-    if (C.winter) {
-      // tights or trousers, then a winter boot: a shaft to mid-shin with a soft cuff, a rounded foot, a dark sole
-      part(knee, [
-        { f: capsule([0, 0, 0], [0, -0.12, 0.004], 0.1 * wide, 0.096 * wide), color: C.pants },
-        { f: blend(0.03, capsule([0, -0.07, 0.004], [0, F + 0.1, 0.01], 0.086, 0.09), ellipsoid(sd * 0.008, F + 0.085, 0.06, 0.095, 0.08, 0.16)), color: C.boot },
-        { f: ring(0, -0.06, 0.004, 0.085, 0.03), color: C.bootTrim },                                              // the cuff
-        { f: both(ellipsoid(sd * 0.008, F + 0.03, 0.062, 0.103, 0.045, 0.178), above(() => F + 0.002)), color: shade(C.boot, 0.45) }, // sole
-      ], [-0.2, F - 0.01, -0.19, 0.2, 0.13, 0.3], 44, 0.012);
-    } else {
-      part(knee, [
-        { f: both(capsule([0, 0, 0], [0, -0.1, 0.004], 0.104 * wide, 0.114 * wide), above(() => -0.11)), color: C.pants }, // (ends inside the cuff)
-        { f: ring(0, -0.1, 0.004, 0.09 * wide, 0.042), color: C.cuff },                                         // the fat rolled cuff, well above the shoe
-        { f: capsule([0, -0.1, 0], [0, -0.22, 0.005], 0.06, 0.062), color: '#f6f1e6' },                          // the sock, showing below it
-        { f: blend(0.03, ellipsoid(sd * 0.01, F + 0.1, 0.055, 0.108, 0.09, 0.18), ellipsoid(sd * 0.01, F + 0.11, -0.04, 0.09, 0.06, 0.09)), color: C.shoe }, // the sneaker's upper, low at the ankle
-        { f: both(union(ellipsoid(sd * 0.01, F + 0.028, 0.058, 0.118, 0.06, 0.208), ellipsoid(sd * 0.01, F + 0.08, 0.195, 0.098, 0.072, 0.078)), above(() => F + 0.002)), color: '#f6f1e6' }, // a thick sole and a big toe cap
-        { f: union(capsule([-0.04, F + 0.168, 0.105], [0.06, F + 0.168, 0.105], 0.013), capsule([-0.04, F + 0.182, 0.06], [0.06, F + 0.182, 0.06], 0.013), capsule([sd * 0.108, F + 0.08, 0.0], [sd * 0.106, F + 0.1, 0.12], 0.014)), color: '#f6f1e6' }, // laces and side stripe
-      ].concat(C.patch && sd > 0 ? [{ f: rbox(0.03, -0.07, 0.1 * wide, 0.026, 0.026, 0.012, 0.008), color: C.patch }] : []),
-      [-0.2, F - 0.01, -0.19, 0.2, 0.13, 0.3], 44, 0.012);
-    }
+    const hip = pivot(body, sd * HIPX, HIP, 0), knee = pivot(hip, sd * KNEEX, -THIGH, 0);
+    laid(hip, sd < 0 ? flipped(thighG) : thighG); laid(knee, sd < 0 ? flipped(shinG) : patchG ? join([shinG, patchG]) : shinG);
     legs.push(hip); knees.push(knee);
   });
 
-  part(body, [{ f: ellipsoid(0, HIP - 0.005, 0, 0.165 * (C.wideLegs ? 1.1 : 1), 0.085, 0.13), color: C.pants }], [-0.22, HIP - 0.12, -0.17, 0.22, HIP + 0.1, 0.17], 22); // pelvis
+  // the seat: from the belt to below the crotch in the thighs' own shape, a hair outside them, and dipping under their skin at its lower edge; it
+  // turns with each thigh by degrees (see hipped)
+  const belly = ellipsoid(0, HIP + 0.045, -0.002, 0.15, 0.075, 0.108), seatG = shape([{ f: (x, y, z) => {
+    const h = y - HIP; if (h < -0.17) return -0.12 - h;
+    const d = smin(legSkin(x - HIPX, h, z), legSkin(-x - HIPX, h, z), 0.004 + 0.046 * ease(-0.1, -0.02, h)) - 0.0006 + 0.0026 * ease(-0.06, -0.12, h);
+    return smax(smin(d, belly(x, y, z), 0.05), -0.125 - h, 0.008);
+  }, color: C.pants }], [-0.2, HIP - 0.13, -0.15, 0.2, HIP + 0.13, 0.15], 30);
+  { const P = seatG.attributes.position.array, W = new Float32Array((P.length / 3) * 2); // how much of each thigh's turn every point takes
+    for (let i = 0; i < W.length / 2; i++) { const x = P[i * 3], h = P[i * 3 + 1] - HIP, w = ease(0.05, -0.075, h), b = 0.0005 + 0.04 * ease(-0.1, -0.03, h), r = ease(-b, b, x); W[i * 2] = w * (1 - r); W[i * 2 + 1] = w * r; }
+    seatG.setAttribute('aLegs', new THREE.BufferAttribute(W, 2)); seatG.boundingSphere.radius += 0.1; }
+  const seat = laid(body, seatG); hipped(seat.material, legs, 'kidhips'); seat.customDepthMaterial = hipped(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), legs, 'kidhipsdepth');
   // torso: a hoodie, with (for the boy) an open jacket over it; the hood, and the backpack's straps
+  // (narrow and sloping at the shoulders, fullest just above the hem, which draws it in: the sheets' outline; it was a box)
   const chest = pivot(body, 0, HIP, 0); // bends a little at the waist
-  const trunk = both(blend(0.05, rbox(0, 0.17, 0, 0.165, 0.245, 0.135, 0.11), ellipsoid(0, 0.36, -0.005, 0.165, 0.13, 0.125), capsule([-0.15, 0.4, 0], [0.15, 0.4, 0], 0.075)), (x, y) => 0.012 - y, 0.03);
-  const T = [];
+  const trunk = once(blend(0.045,
+    tube([[0.5, 0.045, 0.05], [0.45, 0.066, 0.068], [0.4, 0.096, 0.087], [0.34, 0.124, 0.105], [0.27, 0.142, 0.117], [0.19, 0.156, 0.126], [0.125, 0.165, 0.132], [0.09, 0.161, 0.128], [0.055, 0.15, 0.118]], { square: 0.55, folds: bodyFolds }),
+    mirror(capsule([0.045, 0.43, -0.004], [0.122, 0.39, -0.002], 0.054, 0.052))));
+  const T = [], coatF = grow(trunk, C.winter || !C.jacket ? 0.022 : 0.02), front = (x, y) => frontOf(coatF, x, y, 0.3) || 0.14;
+  const hem = (y0, y1, g) => both(grow(trunk, g), (x, y) => Math.abs(y - (y0 + y1) / 2) - (y1 - y0) / 2, 0.01);
   if (C.winter) {
     // a coat buttoned to the neck: for her a long one, red, with toggles; for him a navy jacket with a zip and collar
-    const coat = grow(trunk, 0.022);
-    T.push({ f: coat, color: (x, y, z) => (y < 0.05 ? C.coatTrim : z > 0.12 && Math.abs(x) < 0.012 && !C.skirt ? shade(C.coat, 0.7) : C.coat) });
+    T.push({ f: coatF, color: (x, y, z) => (y < 0.05 ? C.coatTrim : z > 0.12 && Math.abs(x) < 0.012 && !C.skirt ? shade(C.coat, 0.7) : C.coat) });
     T.push({ f: blend(0.03, ring(0, 0.455, 0.0, 0.098, 0.048)), color: C.coatTrim });                                    // collar
-    if (C.skirt) T.push({ f: union(...[0.33, 0.24, 0.15].map((y) => ellipsoid(0, y, 0.16, 0.016, 0.022, 0.012))), color: '#f3e9d8' }); // toggles
+    if (C.skirt) T.push({ f: union(...[0.33, 0.24, 0.15].map((y) => ellipsoid(0, y, front(0, y) + 0.004, 0.016, 0.022, 0.012))), color: '#f3e9d8' }); // toggles
   } else if (C.jacket) {
-    // the jacket: the trunk grown a little, open down the front in a V that widens toward the collar
-    const open = (x, y, z) => Math.max(Math.abs(x) - (0.035 + 0.07 * Math.max(0, y) / 0.45), -z);
-    const jacket = carve(grow(trunk, 0.02), open, 0.012);
-    T.push({ f: grow(trunk, 0.004), color: (x, y) => (y < 0.13 && y > 0.03 ? shade(C.top, 0.94) : C.top) });         // hoodie, its pocket a shade darker
-    T.push({ f: jacket, color: (x, y) => (y < 0.035 ? shade(C.jacket, 0.82) : C.jacket) });                            // jacket and its hem
-    if (C.badge) T.push({ f: union(both(ellipsoid(0.083, 0.225, 0.153, 0.024, 0.034, 0.012), ellipsoid(0.099, 0.225, 0.153, 0.024, 0.034, 0.012), 0.004), capsule([0.091, 0.197, 0.156], [0.087, 0.184, 0.156], 0.005)), color: C.badge }); // a leaf: two arcs meeting in points, and a stem
+    // the jacket: the trunk grown a little, hanging open down the front, its ribbed hem with it and the hoodie's a finger below
+    const open = (x, y, z) => Math.max(Math.abs(x) - 0.066 + 0.035 * Math.max(0, y), -z), zb = front(0.092, 0.33);
+    T.push({ f: grow(trunk, 0.004), color: (x, y) => (y < 0.18 && y > 0.1 ? shade(C.top, 0.94) : C.top) });         // hoodie, its pocket a shade darker
+    T.push({ f: hem(0.028, 0.075, 0.013), kind: 2.3, color: shade(C.top, 0.92) });                                        // its hem
+    T.push({ f: carve(both(coatF, (x, y) => 0.05 - y, 0.01), open, 0.012), color: (x, y, z) => (y > 0.4 && Math.hypot(x, z) < 0.1 ? shade(C.top, 0.86) : C.jacket) }); // (inside the hood the hoodie shows)
+    T.push({ f: carve(hem(0.042, 0.09, 0.025), open, 0.01), kind: 2.3, color: shade(C.jacket, 0.82) });
+    // two patch pockets, cut slanting where the hands go in
+    T.push({ f: both(grow(coatF, 0.009), (x, y, z) => { const ax = Math.abs(x); return Math.max(0.082 - ax, 0.08 - y, y - 0.2, (ax - 0.125) * 0.78 + (y - 0.2) * 0.62, 0.03 - z); }, 0.006), color: (x, y) => ((Math.abs(x) - 0.125) * 0.78 + (y - 0.2) * 0.62 > -0.014 ? shade(C.jacket, 0.72) : shade(C.jacket, 0.95)) });
+    if (C.badge) T.push({ f: union(both(ellipsoid(0.08, 0.33, zb + 0.003, 0.024, 0.034, 0.012), ellipsoid(0.096, 0.33, zb + 0.003, 0.024, 0.034, 0.012), 0.004), capsule([0.088, 0.302, zb + 0.006], [0.084, 0.289, zb + 0.006], 0.005)), color: C.badge }); // a leaf: two arcs meeting in points, and a stem
   } else {
-    const hoodie = grow(trunk, 0.022);
-    T.push({ f: hoodie, color: (x, y) => (y < 0.04 ? shade(C.top, 0.9) : C.top) });
-    T.push({ f: rbox(0, 0.11, 0.162, 0.1, 0.056, 0.046, 0.034), color: shade(C.top, 0.95) });                         // pouch pocket: deep enough to take her hands
-    if (C.motif === 'cat') T.push({ f: union(ellipsoid(0, 0.3, 0.158, 0.034, 0.026, 0.012), capsule([-0.022, 0.318, 0.158], [-0.028, 0.34, 0.156], 0.012, 0.004), capsule([0.022, 0.318, 0.158], [0.028, 0.34, 0.156], 0.012, 0.004)), color: '#9a8f8a' });
+    T.push({ f: coatF, color: C.top });
+    T.push({ f: hem(0.036, 0.086, 0.024), kind: 2.3, color: shade(C.top, 0.9) });
+    T.push({ f: both(grow(coatF, 0.012), (x, y, z) => { const ax = Math.abs(x), t = y - 0.215; return Math.max(ax - 0.148, 0.076 - y, t, (ax - 0.095) * 0.9 + t * 0.43, 0.02 - z); }, 0.008), color: (x, y) => ((Math.abs(x) - 0.095) * 0.9 + (y - 0.215) * 0.43 > -0.013 ? shade(C.top, 0.84) : shade(C.top, 0.96)) }); // the front pouch, wide at the bottom, its two openings at the sides
+    const zm = front(0, 0.32);
+    if (C.motif === 'cat') T.push({ f: union(ellipsoid(0, 0.32, zm, 0.034, 0.026, 0.008), capsule([-0.022, 0.338, zm], [-0.028, 0.358, zm - 0.004], 0.011, 0.004), capsule([0.022, 0.338, zm], [0.028, 0.358, zm - 0.004], 0.011, 0.004)), color: '#9a8f8a' });
   }
-  if (!C.winter) T.push({ f: blend(0.03, ring(0, 0.432, 0.0, 0.108, 0.048), ellipsoid(0, 0.43, -0.135, 0.17, 0.11, 0.1)), color: C.top });  // hood: a roll round the neck, the hood hanging behind
-  if (!C.winter) T.push({ f: union(capsule([-0.035, 0.42, 0.15], [-0.04, 0.31, 0.162], 0.008), capsule([0.035, 0.42, 0.15], [0.04, 0.33, 0.162], 0.008)), color: C.scrunchie || '#f6f1e6' }); // drawstrings
-  if (!C.winter) T.push({ f: both(grow(trunk, 0.032), (x, y) => y - 0.05, 0.012), kind: 2, color: shade(outer, C.jacket ? 0.82 : 0.9) });                      // hem band
+  if (!C.winter) {
+    // the hood, down: a thick roll standing up behind the neck and falling to a V at the front, the hood itself hanging under it at the back
+    const R = [[0.012, 0.428, 0.124, 0.031], [0.082, 0.468, 0.088, 0.035], [0.122, 0.497, 0.01, 0.038], [0.098, 0.512, -0.085, 0.04], [0, 0.516, -0.125, 0.041]];
+    const roll = mirror(union(...R.slice(1).map((q, i) => capsule(R[i].slice(0, 3), q.slice(0, 3), R[i][3], q[3]))));
+    T.push({ f: blend(0.018, roll, ellipsoid(0, 0.425, -0.128, 0.158, 0.078, 0.088)), color: C.top });
+    const zs = [0.41, 0.38, 0.345].map((y) => [y, Math.max(front(0.05, y), y > 0.4 ? 0.128 : 0) + 0.006]); // drawstrings, lying on the chest
+    const string = (sd, y1) => union(capsule([sd * 0.042, 0.432, 0.146], [sd * 0.05, zs[0][0], zs[0][1] + 0.01], 0.0075), capsule([sd * 0.05, zs[0][0], zs[0][1] + 0.01], [sd * 0.053, y1, front(0.053, y1) + 0.006], 0.0075), sphere(sd * 0.053, y1 - 0.004, front(0.053, y1) + 0.008, 0.0105));
+    T.push({ f: union(string(-1, 0.318), string(1, 0.33)), color: C.scrunchie || '#f6f1e6' });
+  }
   T.push({ f: capsule([0, 0.44, 0], [0, 0.6, 0], 0.047), color: C.skin });                                               // neck
-  // straps: from the top of the pack, over the shoulder, down the chest and back under the arm to the foot of the pack
-  if (!C.winter) T.push({ f: mirror(union(strand([0.11, 0.4, -0.14], [0.115, 0.5, 0.0], [0.115, 0.36, 0.14], 0.026, 0.026), strand([0.115, 0.36, 0.14], [0.13, 0.2, 0.175], [0.175, 0.1, 0.02], 0.026, 0.026), strand([0.175, 0.1, 0.02], [0.195, 0.075, -0.08], [0.11, 0.13, -0.2], 0.026, 0.024, 4))), color: C.packTrim });
-  part(chest, T, [-0.3, -0.07, -0.25, 0.3, 0.55, 0.23], 64, 0.012);
+  const torso = [shape(T, [-0.27, -0.03, -0.25, 0.27, 0.6, 0.21], 64, 0.01)];
+  if (!C.winter) { // the backpack's straps: out from under the hood, down the chest, back under the arm to the foot of the pack
+    const strap = ribbon(coatF, [[0.1, 0.36, -0.13], [0.118, 0.45, -0.06], [0.126, 0.47, 0], [0.128, 0.43, 0.07], [0.128, 0.36, 0.115], [0.132, 0.29, 0.125], [0.142, 0.23, 0.112], [0.165, 0.185, 0.05], [0.172, 0.165, -0.03], [0.13, 0.15, -0.13]], { w: (t) => 0.024 - 0.009 * ease(0.5, 0.75, t), t: 0.011, color: C.packTrim });
+    torso.push(strap, flipped(strap));
+  }
+  laid(chest, join(torso));
 
   // the skirt: flared below the coat, swinging on its own pivot; the scarf, its ends hanging down the front
   let skirt = null, scarfEnds = null;
@@ -712,23 +811,23 @@ export function makeKid(spec = KIDS.boy) {
     scarfEnds = pivot(chest, 0.05, 0.43, 0.16);
     part(scarfEnds, [{ f: union(strand([0, 0, 0], [0.01, -0.1, 0.04], [0.02, -0.21, 0.035], 0.04, 0.034), strand([0.03, -0.01, -0.01], [0.06, -0.08, 0.03], [0.07, -0.16, 0.03], 0.036, 0.03)), color: (x, y) => (y < -0.17 ? shade(C.scarf, 0.9) : C.scarf) }], [-0.08, -0.27, -0.06, 0.15, 0.06, 0.1], 26, 0.006);
   }
-  // arms: shoulder and elbow, a baggy sleeve with a cuff, a mitten hand
-  const arms = [], elbows = [], hands = [];
+  // arms: a sleeve that fills toward the wrist and is gathered into a ribbed cuff, a mitten hand. One arm is made; the other is its mirror image.
+  const arms = [], elbows = [], hands = [], sleeve = [[0.025, 0.056, 0.058], [-0.03, 0.0665, 0.069], [-0.09, 0.0695, 0.075], [-UPPER, 0.0745, 0.081], [-0.215, 0.079, 0.086], [-0.25, 0.0815, 0.088], [-0.278, 0.077, 0.083], [-0.298, 0.06, 0.064]];
+  const [, ex, ez] = sleeve[3], fore = (a, y) => sleeveFolds(a, y - UPPER);
+  const upperG = shape([{ f: union(tube(sleeve.slice(0, 4), { folds: sleeveFolds }), knob(0, -UPPER, ex, ez, sleeveFolds, -1), sphere(0, 0, 0, 0.066)), color: outer }], [-0.1, -0.26, -0.1, 0.1, 0.09, 0.1], 28, 0.01);
+  const W = -FORE - HAND, foreG = shape([
+    { f: union(tube(sleeve.slice(3).map(([y, rx, rz]) => [y + UPPER, rx - 0.0006, rz - 0.0006]), { folds: fore }), knob(0, 0, ex - 0.0006, ez - 0.0006, fore, 1)), color: outer },
+    { f: tube([[-0.114, 0.05, 0.054], [-0.134, 0.054, 0.058], [-FORE + 0.002, 0.052, 0.056]], { k: 0.01 }), kind: 2, color: C.winter ? C.coatTrim : C.jacket ? shade(C.jacket, 0.82) : shade(C.top, 0.9) }, // cuff: ribbed, the garment's own colour
+    { f: blend(0.018, ellipsoid(0, W + 0.006, 0, 0.041, 0.046, 0.036), ellipsoid(0, W - 0.022, 0.009, 0.034, 0.027, 0.031), capsule([-0.028, W + 0.018, 0.022], [-0.037, W - 0.008, 0.033], 0.0175, 0.015)), color: C.skin }, // hand and thumb
+  ], [-0.1, -0.25, -0.1, 0.1, 0.1, 0.1], 36, 0.008);
   [-1, 1].forEach((sd) => {
-    const sh = pivot(chest, sd * 0.2, SHOULDER - HIP, 0);
-    part(sh, [{ f: capsule([0, 0, 0], [0, -UPPER, 0], 0.074, 0.07), color: outer }], [-0.1, -0.3, -0.1, 0.1, 0.1, 0.1], 20);
-    const el = pivot(sh, 0, -UPPER, 0);
-    part(el, [
-      { f: capsule([0, 0, 0], [0, -FORE + 0.045, 0], 0.07, 0.078), color: outer },
-      { f: ring(0, -FORE + 0.035, 0, 0.056, 0.03), kind: 2, color: C.winter ? C.coatTrim : C.jacket ? shade(C.jacket, 0.82) : shade(C.top, 0.9) }, // cuff: ribbed, the garment's own colour
-      { f: blend(0.025, ellipsoid(0, -FORE - HAND + 0.008, 0, 0.058, 0.066, 0.05), ellipsoid(0, -FORE - HAND - 0.035, 0.014, 0.046, 0.036, 0.04), capsule([-sd * 0.04, -FORE - HAND + 0.03, 0.03], [-sd * 0.05, -FORE - HAND - 0.01, 0.045], 0.024, 0.02)), color: C.skin }, // hand and thumb
-    ], [-0.12, -0.36, -0.11, 0.12, 0.1, 0.11], 38, 0.01);
-    const hand = pivot(el, 0, -(FORE + HAND), 0);
+    const sh = pivot(chest, sd * SHOULDX, SHOULDER - HIP, 0), el = pivot(sh, 0, -UPPER, 0), hand = pivot(el, 0, W, 0);
+    laid(sh, sd < 0 ? flipped(upperG) : upperG); laid(el, sd < 0 ? flipped(foreG) : foreG);
     arms.push(sh); elbows.push(el); hands.push(hand);
   });
 
   // backpack: hangs from the shoulders, bobs a beat behind the body (left at home in winter)
-  const pack = pivot(chest, 0, 0.27, -0.175);
+  const packY = 0.245, pack = pivot(chest, 0, packY, -0.165);
   pack.visible = !C.winter;
   const bag = rbox(0, -0.02, -0.065, 0.165, 0.19, 0.09, 0.075);
   part(pack, [
@@ -809,7 +908,7 @@ export function makeKid(spec = KIDS.boy) {
     head.updateWorldMatrix(true, false); inv.copy(head.matrixWorld).invert();
     head.getWorldQuaternion(qW); gW.set(0, -1, 0).applyQuaternion(qW).multiplyScalar(-9.8).add(e.set(0, -9.8, 0)); // gravity, less the pull the hair was shaped under
     hq.copy(head.quaternion).invert();
-    inHead(cA, -0.2, SHOULDER - HIP - 0.02, 0); inHead(cB, 0.2, SHOULDER - HIP - 0.02, 0); inHead(cH, 0, 0.44, -0.06); seg.subVectors(cB, cA);
+    inHead(cA, -SHOULDX + 0.01, SHOULDER - HIP, 0); inHead(cB, SHOULDX - 0.01, SHOULDER - HIP, 0); inHead(cH, 0, 0.45, -0.08); seg.subVectors(cB, cA);
     const steps = Math.max(1, Math.ceil(dt / 0.012)), h = Math.min(dt, 0.05) / steps, off = hairU.uLockOff.value;
     for (let j = 0; j < sims.length; j++) {
       const s = sims[j];
@@ -821,8 +920,8 @@ export function makeKid(spec = KIDS.boy) {
       e.subVectors(l, s.tip); if (e.length() > s.max) { l.copy(s.tip).addScaledVector(e.setLength(s.max), 1); hit = true; }    // (a lock is only so long)
       e.subVectors(l, HCv).divide(HRv); const ql = e.length(); if (ql < s.th) { l.copy(e.multiplyScalar(s.th / (ql || 1e-6)).multiply(HRv)).add(HCv); hit = true; } // the head
       cp.copy(cA).addScaledVector(seg, Math.min(1, Math.max(0, e.subVectors(l, cA).dot(seg) / seg.lengthSq())));
-      if (ball(cp, 0.105 / HEAD)) hit = true;                                                                                   // the shoulders
-      if (ball(cH, 0.14 / HEAD)) hit = true;                                                                                    // the hood
+      if (ball(cp, 0.095 / HEAD)) hit = true;                                                                                   // the shoulders
+      if (ball(cH, 0.15 / HEAD)) hit = true;                                                                                    // the hood
       if (hit) { s.p.copy(l).applyMatrix4(head.matrixWorld); s.v.multiplyScalar(0.5); }
       off[j + 1].subVectors(l, s.tip);
     }
@@ -842,7 +941,7 @@ export function makeKid(spec = KIDS.boy) {
     pack.rotation.x = lag.z * 1.6 - lag.y * 1.2;
     if (skirt) skirt.rotation.set(lag.z * 2.6 - lag.y, 0, -lag.x * 2.6);   // the skirt flares and swings out after a turn
     if (scarfEnds) scarfEnds.rotation.set(lag.z * 5 + lag.y * 2, 0, -lag.x * 5);
-    pack.position.y = 0.27 + lag.y * 0.35;
+    pack.position.y = packY + lag.y * 0.35;
   }
   const own = new Set(); root.traverse((o) => own.add(o)); // the child's own parts (anything added later is carried, see moveAttachments)
   return { pocketPose: C.pocketPose || 'side', root, body, chest, legs, knees, arms, elbows, hands, head, hair, bun, pack, skirt, face, eyes: face.eyes.map((q2) => q2.ball), dims, sway, own, winter: !!C.winter, kid: true };

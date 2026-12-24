@@ -51,7 +51,7 @@ function makeRoll() {
   g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 7).rotateZ(Math.PI / 2), std('#f3ead6')));
   for (const x of [-0.12, 0.12]) g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.035, 7).rotateZ(Math.PI / 2).translate(x, 0, 0), std('#c8553a')));
   g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.5, 5).rotateZ(Math.PI / 2), std('#6b4a30')));
-  g.position.set(0, 0.46, -0.2);
+  g.position.set(0, 0.465, -0.255);
   return g;
 }
 
@@ -150,7 +150,7 @@ export function initGlider() {
       const e = openT < 1 ? 1 + 0.18 * Math.sin(openT * Math.PI) * (1 - openT) - (1 - openT) ** 2 : 1, h = [0, 1].map((i) => hero.root.worldToLocal(hero.hands[i].getWorldPosition(new THREE.Vector3())));
       const mid = h[0].clone().add(h[1]).multiplyScalar(0.5);
       wing.g.visible = true;
-      wing.g.position.set(0, mid.y + 0.62, mid.z + 0.05);
+      wing.g.position.set(0, mid.y + 0.76, mid.z + 0.14); // (well clear of your hair)
       wing.g.rotation.set(-0.14 - mv.pitch * 0.2, 0, mv.bank * 0.42);
       wing.sail.scale.x = wing.spar.scale.x = Math.max(0.05, e);
       const p = wing.sail.geometry.attributes.position, b = wing.base;

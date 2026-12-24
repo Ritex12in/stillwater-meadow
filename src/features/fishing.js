@@ -516,7 +516,7 @@ export function initFishing() {
     rodWorld = F.state === 'cast' ? wantRod : damp(rodWorld, wantRod, 8, dt);
     if (F.state === 'fight') hero.face.flash(F.pull ? 'wow' : 'grit', 0.25); // straining at the rod
     hero.arms[1].rotation.x = armX;
-    hero.arms[1].rotation.z = 0;
+    hero.arms[0].rotation.y = hero.arms[1].rotation.y = 0; hero.arms[1].rotation.z = 0;
     hero.elbows[0].rotation.x = hero.elbows[1].rotation.x = 0; // both arms straight on the rod
     hero.chest.rotation.y = 0;
     hero.arms[0].rotation.x = armX * 0.75; hero.arms[0].rotation.z = 0.28;

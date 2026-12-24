@@ -16,7 +16,7 @@ import { clamp, lerp } from '../core/math.js';
 import { poseKid } from './kidpose.js';
 
 export const BEAT = 60 / 84, BAR = BEAT * 3, BARS = 16, DANCE_LENGTH = BAR * BARS;
-export const SEP = 0.74, APART = 1.95; // between the two (root to root) in a two-hand hold: the hair just clears
+export const SEP = 0.69, APART = 1.95; // between the two (root to root) in a two-hand hold: as far as their arms join, the hair well clear
 
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const inBars = (t, a, b) => sstep(a * BAR, b * BAR, t);       // 0 before bar a, 1 after bar b
@@ -61,18 +61,20 @@ export function routine(t) {
 }
 
 // ───────────── a two-bone arm solver ─────────────
-const _t = new THREE.Vector3(), _s = new THREE.Vector3(), _u = new THREE.Vector3(), _b = new THREE.Vector3(), _z = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _m = new THREE.Matrix4(), _p = new THREE.Vector3();
+const GIVE = 0.04, _t = new THREE.Vector3(), _s = new THREE.Vector3(), _u = new THREE.Vector3(), _b = new THREE.Vector3(), _z = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _m = new THREE.Matrix4(), _p = new THREE.Vector3();
 /**
  * Put arm i of kid k so its hand is at `target` (world space), the elbow pointing toward `pole`
- * (a direction in the chest's frame). `w` blends from the current pose to the solved one.
+ * (a direction in the chest's frame). `w` blends from the current pose to the solved one. Toward something a little out of
+ * reach the shoulder gives, up to GIVE metres.
  */
 export function reach(k, i, target, w = 1, pole = null) {
   if (w < 0.001) return;
   const sh = k.arms[i], el = k.elbows[i], L1 = k.dims.arm - (k.dims.handY ? -k.dims.handY : 0), L2 = -k.dims.handY;
   sh.parent.updateMatrixWorld(true);
   _t.copy(target); sh.parent.worldToLocal(_t);                  // the target in the chest's frame
-  _s.copy(sh.position);
+  _s.set((i ? 1 : -1) * k.dims.shoulderX, k.dims.shoulder - k.dims.hip, 0);
   _t.sub(_s);
+  const over = clamp(_t.length() - (L1 + L2 - 1e-3), 0, GIVE); sh.position.copy(_s).addScaledVector(_u.copy(_t).normalize(), over * w); _t.addScaledVector(_u, -over);
   const d = clamp(_t.length(), Math.abs(L1 - L2) + 1e-3, L1 + L2 - 1e-3);
   _t.normalize();
   // angle at the shoulder between the upper arm and the line to the target, and the elbow's bend
@@ -136,13 +138,13 @@ export function poseCouple(boy, girl, frame, t, sb, sg, dt, ground = () => 0) {
   // her lean back at the end, and his lean in to hold her
   girl.body.rotation.x -= R.dipK * 0.2; boy.body.rotation.x += R.dipK * 0.14;
   boy.root.updateMatrixWorld(true); girl.root.updateMatrixWorld(true);
-  // joined hands meet half way between them at chest height; as she leans back the meeting point follows her
-  const hy = Math.min(boy.root.position.y, girl.root.position.y) + 0.72 - R.dipK * 0.05;
+  // joined hands meet half way between them, a little under the shoulders; as she leans back the meeting point follows her
+  const hy = Math.min(boy.root.position.y, girl.root.position.y) + 0.86 - R.dipK * 0.05;
   const F = new THREE.Vector3(fx, 0, fz), toward = R.dipK * 0.06;
   const pair = (bi, gi, w) => {
     if (w < 0.001) return;
     const side = bi ? 1 : -1; // his arm 1 sits on the +x side of his own frame, which is `r` in the pair's frame (and her arm 0 lands there too, facing him)
-    _mid.set(cx + rx * side * 0.17, hy, cz + rz * side * 0.17).addScaledVector(F, toward);
+    _mid.set(cx + rx * side * 0.163, hy, cz + rz * side * 0.163).addScaledVector(F, toward);
     _h.copy(_mid).addScaledVector(F, -0.035);      // his hand a little on his side of the meeting point, hers on hers
     _g.copy(_mid).addScaledVector(F, 0.035);
     reach(boy, bi, _h, w);
@@ -152,7 +154,7 @@ export function poseCouple(boy, girl, frame, t, sb, sg, dt, ground = () => 0) {
   pair(0, 1, R.holdB);
   if (R.raise > 0.01) {
     // he lifts his right hand toward her, over her head; she turns with both arms raised and curved
-    _h.set(gx, hy + 0.62, gz).addScaledVector(F, -0.25);
+    _h.set(gx, hy + 0.48, gz).addScaledVector(F, -0.25);
     reach(boy, 1, _h, R.raise);
     girl.arms.forEach((a, i) => { const sd = i ? 1 : -1; a.rotation.set(lerp(a.rotation.x, -0.25, R.raise), 0, lerp(a.rotation.z, sd * 2.5, R.raise)); girl.elbows[i].rotation.set(lerp(girl.elbows[i].rotation.x, -0.55, R.raise), 0, 0); });
     girl.face.flash('happy', 0.3);

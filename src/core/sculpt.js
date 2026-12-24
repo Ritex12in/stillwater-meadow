@@ -61,6 +61,40 @@ export function strand(A, B, C, r0, r1, seg = 7) {
   let R = 0; for (const P of [A, B, C]) R = max(R, Math.hypot(P[0] - cx, P[1] - cy, P[2] - cz));
   return bounded(f, cx, cy, cz, R + max(r0, r1));
 }
+/**
+ * A tube of cloth (a sleeve, a trouser leg, a jacket): one smooth skin through rings given from the top down, each
+ * [y, rx, rz, cx = 0, cz = 0]. `o.square`: 0 the rings are ovals .. 1 nearly boxes. `o.folds(a, y)`: how far the cloth stands out
+ * (metres) at the angle `a` round it (0 the front, + the figure's left) and the height y. Its ends are flat, rounded by `o.k`.
+ */
+export function tube(rings, o = {}) {
+  const N = 48, n = rings.length, top = rings[0][0], low = rings[n - 1][0], step = (top - low) / N, inv = 1 / step, k = o.k || 0.015, sq = o.square || 0, folds = o.folds;
+  // the rings' numbers read off even steps once, by a curve through them that does not swing past them
+  const [RX, RZ, CX, CZ] = [1, 2, 3, 4].map((c) => {
+    const v = rings.map((r) => r[c] || 0), h = [], m = [], t = [], out = new Float64Array(N + 2);
+    for (let i = 0; i < n - 1; i++) { h[i] = rings[i][0] - rings[i + 1][0]; m[i] = (v[i + 1] - v[i]) / h[i]; }
+    for (let i = 0; i < n; i++) t[i] = i === 0 ? m[0] : i === n - 1 ? m[n - 2] : m[i - 1] * m[i] <= 0 ? 0 : (2 * m[i - 1] * m[i]) / (m[i - 1] + m[i]);
+    for (let j = 0, i = 0; j <= N; j++) {
+      const q = j * step; let q0 = rings[0][0] - rings[i][0]; while (i < n - 2 && q > q0 + h[i]) { q0 += h[i]; i++; }
+      const u = min(1, (q - q0) / h[i]), u2 = u * u, u3 = u2 * u;
+      out[j] = v[i] * (2 * u3 - 3 * u2 + 1) + v[i + 1] * (3 * u2 - 2 * u3) + h[i] * (t[i] * (u3 - 2 * u2 + u) + t[i + 1] * (u3 - u2));
+    }
+    out[N + 1] = out[N]; return out;
+  });
+  const C = new Float64Array(N + 2).fill(1); // (where the skin leans, its nearest point is nearer than straight across)
+  for (let j = 0; j < N; j++) { const a = (max(abs(RX[j + 1] - RX[j]), abs(RZ[j + 1] - RZ[j])) + max(abs(CX[j + 1] - CX[j]), abs(CZ[j + 1] - CZ[j]))) * inv; C[j] = 1 / sqrt(1 + a * a); }
+  C[N] = C[N + 1] = C[N - 1];
+  return (x, y, z) => {
+    const q = (top - y) * inv, i = q <= 0 ? 0 : q >= N ? N : q | 0, g = q <= 0 || q >= N ? 0 : q - i;
+    const rx = RX[i] + (RX[i + 1] - RX[i]) * g, rz = RZ[i] + (RZ[i + 1] - RZ[i]) * g;
+    x -= CX[i] + (CX[i + 1] - CX[i]) * g; z -= CZ[i] + (CZ[i + 1] - CZ[i]) * g;
+    const u = (x * x) / (rx * rx), w = (z * z) / (rz * rz), r2 = u + w, m = sqrt(sq ? r2 - (sq * u * w) / (r2 + 1e-9) : r2);
+    let d; if (m > 1e-3) { const rho = sqrt(x * x + z * z); d = rho - rho / m; } else d = -min(rx, rz);
+    if (folds && d > -0.03 && d < 0.03) d -= folds(Math.atan2(x, z), y);
+    d *= C[i];
+    const e = max(y - top, low - y);
+    return e > -k ? smax(d, e, k) : d;
+  };
+}
 /** A ring (torus) lying flat round the y axis at height cy: ring radius R, thickness r. */
 export const ring = (cx, cy, cz, R, r) => (x, y, z) => { const q = sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz)) - R; return sqrt(q * q + (y - cy) * (y - cy)) - r; };
 
@@ -74,6 +108,8 @@ export const carve = (a, b, k = 0) => (k ? (x, y, z) => smax(a(x, y, z), -b(x, y
 export const both = (a, b, k = 0) => (k ? (x, y, z) => smax(a(x, y, z), b(x, y, z), k) : (x, y, z) => max(a(x, y, z), b(x, y, z)));
 /** Grow (d > 0) or shrink a shape by d. */
 export const grow = (f, d) => (x, y, z) => f(x, y, z) - d;
+/** A shape that remembers its last answer: for one that several layers are made from (a body, under its jacket, hem and straps). */
+export const once = (f) => { let X = NaN, Y = NaN, Z = NaN, D = 0; return (x, y, z) => { if (x !== X || y !== Y || z !== Z) { D = f(x, y, z); X = x; Y = y; Z = z; } return D; }; };
 /** The same shape on both sides: built for x >= 0, mirrored to x < 0. */
 export const mirror = (f) => (x, y, z) => f(abs(x), y, z);
 /** Turn a shape by (rx, ry, rz) about a pivot. */
@@ -162,14 +198,67 @@ export function sculpt(layers, box, n = 40, k = 0.02, o = {}) {
   return creases(geo, f, o.ao);
 }
 
+/** Several sculptures as one thing to draw. */
+export function join(geos) {
+  const out = new THREE.BufferGeometry(), n = geos.reduce((a, g) => a + g.attributes.position.count, 0), ni = geos.reduce((a, g) => a + g.index.count, 0);
+  for (const [name, size] of [['position', 3], ['normal', 3], ['color', 3], ['aKind', 1]]) {
+    const v = new Float32Array(n * size); let o = 0; for (const g of geos) { v.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
+    out.setAttribute(name, new THREE.BufferAttribute(v, size));
+  }
+  const I = new Uint32Array(ni); let o = 0, at = 0; for (const g of geos) { const a = g.index.array; for (let i = 0; i < a.length; i++) I[o + i] = a[i] + at; o += a.length; at += g.attributes.position.count; }
+  out.setIndex(new THREE.BufferAttribute(I, 1)); out.computeBoundingBox(); out.computeBoundingSphere();
+  return out;
+}
+/**
+ * A strap lying on a sculpture: a flat band along the points `pts`, moved onto the surface of `f` all across its width. `o.w`: half its
+ * width (a number, or a function of how far along it is, 0..1); `o.t`: how far it stands out; `o.color`, `o.kind` as a layer's.
+ * (As a layer of the sculpture a strap is thinner than the cells it is meshed in, and its edges come out torn.)
+ */
+export function ribbon(f, pts, o) {
+  const seg = o.seg || 40, w = typeof o.w === 'function' ? o.w : () => o.w, t = o.t || 0.01, e = 0.004;
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])), false, 'centripetal'), P = curve.getSpacedPoints(seg);
+  const slope = (v, g) => g.set(f(v.x + e, v.y, v.z) - f(v.x - e, v.y, v.z), f(v.x, v.y + e, v.z) - f(v.x, v.y - e, v.z), f(v.x, v.y, v.z + e) - f(v.x, v.y, v.z - e)).normalize();
+  const onto = (v, g) => { for (let i = 0; i < 6; i++) v.addScaledVector(slope(v, g), -f(v.x, v.y, v.z)); return slope(v, g); };
+  const g = new THREE.Vector3(), q = new THREE.Vector3(), along = new THREE.Vector3(), side = new THREE.Vector3(), section = [[-1, -0.6], [-1, 0.6], [-0.84, 1], [0, 1.05], [0.84, 1], [1, 0.6], [1, -0.6]], n = section.length;
+  P.forEach((p) => onto(p, g));
+  const pos = [], I = [];
+  for (let i = 0; i <= seg; i++) {
+    along.subVectors(P[Math.min(seg, i + 1)], P[Math.max(0, i - 1)]).normalize(); side.crossVectors(along, slope(P[i], g)).normalize();
+    for (const [s, up] of section) { q.copy(P[i]).addScaledVector(side, s * w(i / seg)); onto(q, g); q.addScaledVector(g, up * t); pos.push(q.x, q.y, q.z); }
+    if (i) for (let j = 0; j < n - 1; j++) { const a = (i - 1) * n + j, b = i * n + j; I.push(a, a + 1, b, b, a + 1, b + 1); }
+  }
+  const geo = new THREE.BufferGeometry(), c = new THREE.Color(o.color), m = pos.length / 3;
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1)); geo.computeVertexNormals();
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: m }, () => [c.r, c.g, c.b]).flat(), 3)); geo.setAttribute('aKind', new THREE.Float32BufferAttribute(new Float32Array(m).fill(o.kind === undefined ? 1 : o.kind), 1));
+  return geo;
+}
+/** A sculpture's mirror image: the other arm, the other leg. */
+export function flipped(geo) {
+  const g = geo.clone();
+  for (const name of ['position', 'normal']) { const v = g.attributes[name].array; for (let i = 0; i < v.length; i += 3) v[i] = -v[i]; }
+  const I = g.index.array; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; }
+  g.computeBoundingBox(); g.computeBoundingSphere();
+  return g;
+}
+
 /**
  * Clean edges between colours: a triangle whose corners belong to two layers is cut along the line
  * where the two layers meet (found on its edges, then laid on the surface), each side taking its own
  * colour, so a sleeve ends at its cuff on a clean line instead of fading into it across a triangle.
- * (Corners of three layers: the triangle takes its middle's.)
+ * (Corners of three layers, where a jacket's edge meets its hem: first cut in three from its middle, so each piece has two layers
+ * to part. Taking one corner's colour for all of it left specks there.)
  */
 function crispColours({ f, fs, colors, kinds, pos, nor, lab, I, h }) {
   const P = [], N = [], Cc = [], K = [], C = new THREE.Color(), e = h * 0.5;
+  const nearest = (x, y, z) => { let best = 0, bd = Infinity; for (let i = 0; i < fs.length; i++) { const d = fs[i](x, y, z); if (d < bd) { bd = d; best = i; } } return best; };
+  const mixed = (a, b, c) => lab[a] !== lab[b] && lab[b] !== lab[c] && lab[a] !== lab[c];
+  for (let t = 0, n = I.length, own = false; t < n; t += 3) {
+    const a = I[t], b = I[t + 1], c = I[t + 2]; if (!mixed(a, b, c)) continue;
+    if (!own) { pos = Array.from(pos); nor = Array.from(nor); lab = Array.from(lab); I = I.slice(); own = true; }
+    const m = lab.length, q = [0, 1, 2].map((j) => (pos[a * 3 + j] + pos[b * 3 + j] + pos[c * 3 + j]) / 3), g = [0, 1, 2].map((j) => nor[a * 3 + j] + nor[b * 3 + j] + nor[c * 3 + j]), l = Math.hypot(...g) || 1;
+    pos.push(...q); nor.push(g[0] / l, g[1] / l, g[2] / l); lab.push(nearest(...q));
+    I[t + 2] = m; I.push(b, c, m, c, a, m);
+  }
   const colourOf = (L, x, y, z) => { const c = colors[L]; if (typeof c === 'function') C.set(c(x, y, z)); else C.copy(c); return C; };
   const put = (x, y, z, nx, ny, nz, L) => { P.push(x, y, z); N.push(nx, ny, nz); const c = colourOf(L, x, y, z); Cc.push(c.r, c.g, c.b); K.push(kinds[L]); };
   const corner = (i, L) => put(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], L);
@@ -195,7 +284,7 @@ function crispColours({ f, fs, colors, kinds, pos, nor, lab, I, h }) {
   for (let t = 0; t < I.length; t += 3) {
     const v = [I[t], I[t + 1], I[t + 2]], L = [lab[v[0]], lab[v[1]], lab[v[2]]];
     if (L[0] === L[1] && L[1] === L[2]) { for (let k = 0; k < 3; k++) corner(v[k], L[k]); continue; }
-    if (L[0] !== L[1] && L[1] !== L[2] && L[0] !== L[2]) { const mid = L[1]; for (let k = 0; k < 3; k++) corner(v[k], mid); continue; }
+    if (L[0] !== L[1] && L[1] !== L[2] && L[0] !== L[2]) { const j = v.map((i) => i * 3), mid = nearest(...[0, 1, 2].map((q) => (pos[j[0] + q] + pos[j[1] + q] + pos[j[2] + q]) / 3)); for (let k = 0; k < 3; k++) corner(v[k], mid); continue; }
     // the odd corner first, keeping the triangle's turn
     const o = L[0] !== L[1] && L[0] !== L[2] ? 0 : L[1] !== L[0] && L[1] !== L[2] ? 1 : 2;
     const vo = v[o], va = v[(o + 1) % 3], vb = v[(o + 2) % 3], B = lab[vo], A = lab[va];

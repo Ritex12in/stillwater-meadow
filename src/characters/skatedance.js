@@ -46,8 +46,8 @@ export function snowRoutine(t) {
   r.side = during(t, 5, 12) + during(t, 36, 44) + r.hug;
   r.closed = during(t, 20, 36);
   r.face = clamp(1 - r.side - r.closed, 0, 1);
-  // meeting: they glide in from apart
-  r.sep = lerp(2.4, 0.78, sstep(0.5, 4.5, t));
+  // meeting: they glide in from apart (not quite as near as when they hold: leaning in, their heads would touch)
+  r.sep = lerp(2.4, 0.8, sstep(0.5, 4.5, t));
   r.hands = sstep(3.5, 4.8, t);
   r.twirl = during(t, 12, 20, 0.8) + during(t, 44, 52, 0.8);
   r.spin = sstep(13, 19, t) * Math.PI * 4 + sstep(45, 51, t) * Math.PI * 6; // she turns clockwise: twice, then three times
@@ -66,7 +66,7 @@ const bladeGeo = new THREE.BoxGeometry(0.014, 0.035, 0.27), bladeMat = new THREE
 /** Fit skate blades under a child's boots (once). They lift the child 4 cm. */
 export function addSkates(k) {
   if (k.skates) return;
-  k.skates = k.knees.map((kn) => { const b = new THREE.Mesh(bladeGeo, bladeMat); b.position.set(0, -k.dims.shin - 0.017, 0.055); b.castShadow = true; kn.add(b); if (k.own) k.own.add(b); return b; });
+  k.skates = k.knees.map((kn, i) => { const b = new THREE.Mesh(bladeGeo, bladeMat); b.rotation.y = (i ? 1 : -1) * k.dims.toe; b.position.set(0.055 * Math.sin(b.rotation.y), -k.dims.shin - 0.017, 0.055); b.castShadow = true; kn.add(b); if (k.own) k.own.add(b); return b; });
 }
 export const BLADE = 0.035;
 
@@ -85,7 +85,7 @@ function skatePose(k, w, phase) {
   k.body.rotation.z = lerp(k.body.rotation.z, s * 0.08, w);
 }
 
-export const CLOSE = 0.78;   // body distance when close: as near as the two big heads allow
+export const CLOSE = 0.69;   // body distance when close: as far as their arms join (their heads clear down to 0.57)
 /**
  * Where each of them stands at time t, and which way they face: { R, B: {x, z, rot}, G: {x, z, rot}, cx, cz }.
  * `frame` = { x, z, heading } is where the loop starts on the ice and which way it sets off.
@@ -100,7 +100,7 @@ export function snowSpots(frame, t, R = snowRoutine(t)) {
   // (she is on his right, as when side by side, so going from one to the other they never cross)
   const A = H - Math.PI / 2 + R.embraceSpin, ax = Math.sin(A), az = Math.cos(A);
   const lb = { x: Math.cos(A), z: -Math.sin(A) };                    // the boy's left when facing A
-  let sepF = lerp(R.sep, CLOSE, R.closed) - 0.12 * R.dip;
+  let sepF = lerp(R.sep, CLOSE, R.closed) - 0.07 * R.dip;
   sepF = lerp(sepF, 0.98, R.twirl);
   const sw0 = 0.05 * R.sway;                                         // the sway carries them both a little sideways
   const face = {
@@ -116,7 +116,7 @@ export function snowSpots(frame, t, R = snowRoutine(t)) {
   const w = R.side, mix = (p, q) => ({ x: lerp(p.x, q.x, w), z: lerp(p.z, q.z, w), rot: lerpAngle(p.rot, q.rot, w) });
   const B = mix(face.b, side.b), G = mix(face.g, side.g);
   // while turning from one to the other they are half facing, leaning in: a little more room then
-  const apart = 0.13 * Math.sin(Math.PI * clamp(w, 0, 1)), dx = G.x - B.x, dz = G.z - B.z, dl = Math.hypot(dx, dz) || 1;
+  const apart = 0.18 * Math.sin(Math.PI * clamp(w, 0, 1)), dx = G.x - B.x, dz = G.z - B.z, dl = Math.hypot(dx, dz) || 1;
   B.x -= dx / dl * apart; B.z -= dz / dl * apart; G.x += dx / dl * apart; G.z += dz / dl * apart;
   G.rot += R.spin;
   return { R, B, G, cx, cz, H };
@@ -179,7 +179,7 @@ export function poseSnow(boy, girl, frame, t, sb, sg, dt, ground = () => 0) {
       at(boy, bi, _a); at(girl, gi, _b); _c.addVectors(_a, _b).multiplyScalar(0.5);
       _c.x = lerp(_c.x, (boy.root.position.x + girl.root.position.x) / 2, 0.3 * R.closed);
       _c.z = lerp(_c.z, (boy.root.position.z + girl.root.position.z) / 2, 0.3 * R.closed);
-      _c.y = hy + 0.14 * lean - 0.04 * R.dip;
+      _c.y = hy + 0.14 + 0.04 * lean;
       reach(boy, bi, _c, fw); reach(girl, gi, _c, fw);
     }
   }
@@ -187,7 +187,7 @@ export function poseSnow(boy, girl, frame, t, sb, sg, dt, ground = () => 0) {
   const sw = hold * R.side;
   if (sw > 0.001) {
     const fx = Math.sin(H), fz = Math.cos(H);
-    at(boy, 0, _a); at(girl, 1, _b); _c.addVectors(_a, _b).multiplyScalar(0.5); _c.y = hy - 0.08 + 0.1 * R.hug; _c.x += fx * 0.06; _c.z += fz * 0.06;
+    at(boy, 0, _a); at(girl, 1, _b); _c.addVectors(_a, _b).multiplyScalar(0.5); _c.y = hy + 0.02 + 0.1 * R.hug; _c.x += fx * 0.06; _c.z += fz * 0.06;
     reach(boy, 0, _c, sw); reach(girl, 1, _c, sw);
     const out = sw * (1 - R.hug);
     boy.arms[1].rotation.z = lerp(boy.arms[1].rotation.z, 0.75, out); boy.elbows[1].rotation.x = lerp(boy.elbows[1].rotation.x, -0.2, out);

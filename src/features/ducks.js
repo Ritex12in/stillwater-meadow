@@ -81,7 +81,7 @@ export function initDucks() {
     if (!player.throwT) return;
     player.throwT = Math.max(0, player.throwT - dt);
     const e = Math.sin((1 - player.throwT / 0.5) * Math.PI);
-    hero.arms[1].rotation.x = lerp(hero.arms[1].rotation.x, -2.2 + (1 - player.throwT / 0.5) * 1.4, e);
+    hero.arms[1].rotation.x = lerp(hero.arms[1].rotation.x, -2.2 + (1 - player.throwT / 0.5) * 1.4, e); hero.arms[1].rotation.y *= 1 - e;
     hero.elbows[1].rotation.x = lerp(hero.elbows[1].rotation.x, -0.9 * (player.throwT / 0.5), e); // wound up, then flung straight
   });
 

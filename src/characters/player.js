@@ -172,10 +172,13 @@ export function updatePlayer(dt, petting) {
   const gy = Math.max(groundAt(player.x, player.z), onIce(player.x, player.z) ? ICE_Y : -99, floor);
   // (a slope, not a step, is ground that changed no more than walking up or down a slope can change it, for how far you went this frame)
   const went = Math.hypot(player.x - (player.lastGX ?? player.x), player.z - (player.lastGZ ?? player.z));
-  const slope = Math.abs(gy - (player.lastGY ?? gy)) <= went * 1.3 + 0.05; // (1.3: just over the steepest walkable slope, MAX_SLOPE)
+  const was = player.lastGY ?? gy, slope = Math.abs(gy - was) <= went * 1.3 + 0.05; // (1.3: just over the steepest walkable slope, MAX_SLOPE)
+  // (and you stood on it a frame ago. Asked of the ground come to, the slope itself counted: in one slow frame at a high speed that was over the 0.6 m, and you
+  // floated 0.4 m above a hill for the first strides down it)
+  const stood = Math.abs(player.y - was) < 0.6;
   player.lastGX = player.x; player.lastGZ = player.z; player.lastGY = gy;
   const eased = damp(player.y, gy, 14 * Math.max(1, player.move / 5.4), dt);
-  player.y = slope && Math.abs(player.y - gy) < 0.6 ? Math.min(Math.max(eased, gy - 0.03), gy + 0.03) : Math.max(eased, gy - 0.03);
+  player.y = slope && stood ? Math.min(Math.max(eased, gy - 0.03), gy + 0.03) : Math.max(eased, gy - 0.03);
   poseHero(dt);
 }
 

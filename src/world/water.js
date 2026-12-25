@@ -8,6 +8,7 @@ import { LAKE, lakesNear, lakeIce, seaAt } from '../core/shape.js';
 import { skyU, DUSK_GLSL } from './sky.js';
 import { CLOUD_MIRROR_GLSL, cloudU, cloudNoise } from './skyclouds.js';
 import { GRADE_GLSL, HAZE_GLSL, brightEnd } from '../core/atmosphere.js';
+import { iceTexture, ICE_TILE } from './icetex.js';
 
 export const waterU = {
   brightEnd: { value: brightEnd }, // (GRADE_GLSL's own; the rivers and tarns take it from here)
@@ -34,6 +35,7 @@ export const waterU = {
   uIce: { value: 0 },
   uIceLight: { value: 1 },
   uSnowIce: { value: 0 },
+  tIce: { value: null },         // the cracks in the ice (made when the first ice comes into sight)
   uLight: { value: 1 },
   lampW: { value: [] },          // lamp lanterns, world space (set in main.js)
   lampAmt: { value: 0 },
@@ -120,7 +122,7 @@ export function buildWater() {
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: GRADE_GLSL + HAZE_GLSL + `
-      uniform float uTime; uniform float uRain; uniform float uIce; uniform float uIceLight; uniform float uSnowIce; uniform float uLight;
+      uniform float uTime; uniform float uRain; uniform float uIce; uniform float uIceLight; uniform float uSnowIce; uniform float uLight; uniform sampler2D tIce;
       uniform vec3 deep; uniform vec3 shallow; uniform vec3 skyTop; uniform vec3 skyHorizon;
       uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun;
       uniform float fogNear; uniform float fogFar; uniform vec2 lakeC; uniform vec4 lakeShape; uniform vec3 lakePhase; uniform vec2 lakeStretch; uniform vec3 lakeTint; uniform vec4 lakeIsle; uniform vec2 lakeIsleP;
@@ -275,13 +277,17 @@ export function buildWater() {
         }
         #endif
         foam *= 1.0 - uIce; c = mix(c, vec3(0.93, 0.95, 0.96) * uLight, foam); A = mix(A, 1.0, foam);
-        // winter: pale ice, dusted with snow
-        vec3 ice = mix(vec3(0.7, 0.8, 0.88), vec3(0.84, 0.9, 0.96), 0.45 + 0.18 * sin(p.x * 0.21 + sin(p.y * 0.13) * 2.0) + 0.12 * sin(p.y * 0.37 + p.x * 0.11)) * uIceLight;
-        ice = mix(ice, vec3(0.94, 0.96, 1.0) * uIceLight, uSnowIce * (0.2 + 0.6 * smoothstep(0.3, 0.7, hash21(floor(p * 0.9)))));
-        ice += sunColor * pow(max(dot(r, normalize(sunDir)), 0.0), 60.0) * 0.5;
-        // ice is a dull mirror: it takes on the sky and far shore, and the lamps glow on it
-        ice = mix(ice * vec3(0.82, 0.93, 1.18), skyc * vec3(0.9, 1.0, 1.2), 0.12 + 0.3 * fres) + lampGlint * 0.7;
-        c = mix(c, ice, uIce); A = mix(A, 1.0, uIce);
+        // winter: clear blue ice, white cracks where its plates meet, and snow blown over it in streaks (until 2026-12-25 the snow lay on it in squares, like tiles)
+        if (uIce > 0.002) {
+          vec3 ice = mix(vec3(0.44, 0.62, 0.74), vec3(0.74, 0.85, 0.92), vn(p * 0.13) * 0.6 + vn(p * 0.4 + 5.0) * 0.4);
+          ice = mix(ice, vec3(0.93, 0.97, 1.0), 0.9 * texture2D(tIce, p / ${ICE_TILE.toFixed(1)}).r); // (great plates, and finer cracks across them: world/icetex.js)
+          float lies = min(1.0, uSnowIce * 1.1 * smoothstep(0.34, 0.52, vn(p * vec2(0.15, 0.32) + 9.0) * 0.55 + vn(p * vec2(0.7, 1.2) - 3.0) * 0.3 + vn(p * 3.1) * 0.15));
+          ice = mix(ice * vec3(0.82, 0.93, 1.18), vec3(0.93, 0.96, 1.03), lies) * uIceLight;
+          // (ice is a dull mirror: it takes on the sky and far shore, and the lamps glow on it; snow does not)
+          ice += sunColor * pow(max(dot(r, normalize(sunDir)), 0.0), 60.0) * 0.5 * (1.0 - lies);
+          ice = mix(ice, skyc * vec3(0.9, 1.0, 1.2), (0.12 + 0.3 * fres) * (1.0 - 0.7 * lies)) + lampGlint * 0.7;
+          c = mix(c, ice, uIce); A = mix(A, 1.0, uIce);
+        }
         float dist = length(cameraPosition - vWP);
         c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun) * A, smoothstep(fogNear, fogFar, dist));
         A = clamp(max(A, dot(c, vec3(0.34))), 0.0, 1.0); // (a glint is as bright over clear water as over deep)
@@ -337,7 +343,7 @@ export function updateWater(x, z, now = false) {
     s.u.lakeTint.value.fromArray(L.tint);
     if (L.isle) { s.u.lakeIsle.value.set(L.isle.x, L.isle.z, L.isle.r, L.isle.shore); s.u.lakeIsleP.value.set(L.isle.p1, L.isle.p2); } else s.u.lakeIsle.value.set(0, 0, 0, 1);
   }
-  for (const s of sheets) { s.mesh.visible = !!s.lake; if (s.lake) s.u.uIce.value = lakeIce(s.lake); }
+  for (const s of sheets) { s.mesh.visible = !!s.lake; if (s.lake && (s.u.uIce.value = lakeIce(s.lake)) > 0) waterU.tIce.value = iceTexture(); }
 }
 /** For tests: which lakes have water drawn just now. */
 export const seaShown = () => !!(sea && sea.visible);
@@ -353,6 +359,6 @@ export const waterLakes = () => sheets.filter((s) => s.lake).map((s) => s.lake.i
  * sea's does) and its own ice (`frozen` 0..1: a tarn in snow country is frozen, as a lake there is).
  */
 export function tarnMaterial(frozen = 0) {
-  const m = sea.material;
+  const m = sea.material; if (frozen) waterU.tIce.value = iceTexture();
   return asWater(new THREE.ShaderMaterial({ uniforms: Object.assign({}, m.uniforms, { isSea: { value: 0 }, uIce: { value: frozen }, lakeTint: { value: new THREE.Vector3(0.86, 1.0, 1.05) } }), vertexShader: m.vertexShader, fragmentShader: m.fragmentShader }));
 }

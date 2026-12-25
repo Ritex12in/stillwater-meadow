@@ -108,6 +108,9 @@ function tuftGeo(blades, segs, width, spread, seed = 7) {
 const GROUND_GLSL = `
       // (the cell is wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gh(vec2 p) { return fract(sin(dot(mod(p, 512.0), vec2(127.1, 311.7))) * 43758.5453); }
+      // a tuft's own numbers (where in its cell it stands, whether it is one of those left out): not by sin(), which in places falls into rows. On Low, where two
+      // tufts in five are left out, the heath's straw stood like a sown field
+      float pick(vec2 p) { vec3 a = fract(vec3(mod(p, 512.0).xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
       // smooth noise (0..1) for patches that flow into each other, not squares
       float vn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(gh(i), gh(i + vec2(1.0, 0.0)), f.x), mix(gh(i + vec2(0.0, 1.0)), gh(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -145,13 +148,13 @@ function grassMaterial(map) {
         {
           // which world cell this copy stands in, and where in it
           vec2 cell = floor(uCamG.xz / uSpacing) + aCell;
-          float h1 = gh(cell), h2 = gh(cell + 17.13), h3 = gh(cell + 31.71);
+          float h1 = pick(cell), h2 = pick(cell + 17.13), h3 = pick(cell + 31.71);
           vec2 base = (cell + vec2(h1, h2)) * uSpacing;
           float d = distance(base, uCamG.xz);
           // thin out with distance (each tuft at its own distance), and leave the middle to the dense field
           float cut = mix(uFade.x, uFade.y, sqrt(h3));
           float k = (1.0 - smoothstep(cut - 5.0, cut, d)) * smoothstep(uInner - 3.0, uInner, d);
-          k *= step(gh(cell + 53.7), uDensity); // the settings keep this share of the tufts (by the tier: setGrassTier)
+          k *= step(pick(cell + 53.7), uDensity); // the settings keep this share of the tufts (by the tier: setGrassTier)
           vec4 g = vec4(0.0); float chill = 0.0;
           if (k > 0.0) {
             g = groundAt(base);
@@ -430,11 +433,11 @@ function plantMaterial(map, kind, K, fade) {
     ` + GROUND_GLSL + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           vec2 cell = floor(uCamG.xz / uSpacing) + aCell;
-          float h1 = gh(cell + uSeed), h2 = gh(cell + uSeed + 17.13), h3 = gh(cell + uSeed + 31.71);
+          float h1 = pick(cell + uSeed), h2 = pick(cell + uSeed + 17.13), h3 = pick(cell + uSeed + 31.71);
           vec2 base = (cell + vec2(h1, h2)) * uSpacing;
           float d = distance(base, uCamG.xz);
           // (of the flowers, only as many as are out where you are)
-          float k = (1.0 - smoothstep(uFade * 0.6, uFade, d)) * step(gh(cell + uSeed + 53.7), ${dens}) * step(h3, uBloom) * uShow;
+          float k = (1.0 - smoothstep(uFade * 0.6, uFade, d)) * step(pick(cell + uSeed + 53.7), ${dens}) * step(h3, uBloom) * uShow;
           vec4 g = vec4(0.0);
           if (k > 0.0) {
             g = groundAt(base);
@@ -442,7 +445,7 @@ function plantMaterial(map, kind, K, fade) {
             // its patches (and a few strays), more or fewer by the country (g.w: how dry)
             float drift = vn2(base / uPatch.x + uSeed) * 0.75 + vn2(base / (uPatch.x * 0.37) + uSeed + 9.0) * 0.25;
             ${stand}
-            k *= max(smoothstep(uPatch.y, uPatch.y + 0.08, drift + (g.w - 0.35) * uPatch.w), step(gh(cell + uSeed + 91.3), uPatch.z));
+            k *= max(smoothstep(uPatch.y, uPatch.y + 0.08, drift + (g.w - 0.35) * uPatch.w), step(pick(cell + uSeed + 91.3), uPatch.z));
             // none where it is cold enough for snow
             k *= 1.0 - smoothstep(0.36, 0.5, chillNow(g.z, uYearHere) + (h1 - 0.5) * 0.1);
           }
@@ -462,7 +465,7 @@ function plantMaterial(map, kind, K, fade) {
           // its own colours, or (blue over 1.5) one of the kind's three, chosen per clump
           // (which of the kind's four colours: by the field it stands in, a broad noise of its own; a clump in twelve is a stray of another)
           float fld = vn2(base / 74.0 + uSeed * 1.7 + 5.0) * 0.7 + vn2(base / 31.0 + uSeed * 2.3 + 41.0) * 0.3;
-          int fi = int(clamp(floor((fld - 0.26) / 0.48 * 4.0 + step(0.92, gh(cell + uSeed + 7.7)) * (1.0 + floor(h3 * 3.0))), 0.0, 7.0));
+          int fi = int(clamp(floor((fld - 0.26) / 0.48 * 4.0 + step(0.92, pick(cell + uSeed + 7.7)) * (1.0 + floor(h3 * 3.0))), 0.0, 7.0));
           if (fi > 3) fi -= 4;
           int pi = fi * 3 + (h2 < 0.34 ? 0 : h2 < 0.67 ? 1 : 2);
           vec3 pc = uPal[pi];

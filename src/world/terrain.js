@@ -419,9 +419,10 @@ function groundDetail(mat, textured) {
       vLook = look;
       vGrove = grove.x; vSheer = grove.y; vWoods = grove.z;
       ${textured ? 'vSplat = splat;' : ''}`);
-    sh.fragmentShader = 'varying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
+    sh.fragmentShader = 'varying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0;\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { return fract(sin(dot(mod(p, 1024.0), vec2(127.1, 311.7))) * 43758.5453); }
+      float gPick(vec2 p) { vec3 a = fract(vec3(mod(p, 1024.0).xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); } // (for one cell in a hundred: sin()'s numbers in places fall into rows)
       // the meadow's sunlit golden stretches and deep green ones, broad (the same noise the grass's tufts take: world/grassfield.js MEADOW_WARM)
       float mwH(vec2 p) { return fract(sin(dot(mod(p, 512.0), vec2(127.1, 311.7))) * 43758.5453); }
       float meadowWarm(vec2 p) { p = p / 46.0 + 11.0; vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -470,20 +471,25 @@ function groundDetail(mat, textured) {
         ${textured ? `// rock: a picture made in code (world/rocktex.js), laid on from above and from the sides, whichever way the face looks (from above alone it smeared
         // down every slope), and larger the further off, so that a mountain a mile away still shows its crags. Grass gives way to it stone by stone
         vec3 rockC = vec3(0.0);
-        if (vSplat.w > 0.01 || vLook.w > 0.2) {
-          vec3 fn = inverseTransformDirection(vNormal, viewMatrix), fw = fn * fn; fw *= fw; fw = max(fw / (fw.x + fw.y + fw.z) - (uMix < 0.2 ? 0.3 : 0.1), 0.0); // (Low: from one side nearly everywhere)
-          float lv = max(0.0, 0.8 * log2(max(d, 1.0) / 30.0) + 1.2 * (broad - 0.5)), sum = 0.0, k; vec4 rk = vec4(0.0), r1;
+        // (rock is reckoned at the corners of the ground's cells. Where a cliff's line steps over by a cell, a strip of its face hangs between corners that all lie level,
+        // and wore the meadow's grass from top to bottom: so how sheer the face itself is counts too, and such a strip is lit as the wall it is)
+        vec3 face = cross(g3y, g3x); float fl = max(length(face), 1e-9), wall = smoothstep(0.45, 0.28, abs(face.y) / fl), sheer = max(vSplat.w, 0.85 * wall);
+        if (sheer > 0.01 || vLook.w > 0.2) {
+          vec3 fn = inverseTransformDirection(vNormal, viewMatrix), fw;
+          gWall = wall * smoothstep(0.35, 0.7, fn.y); gFace = face / (dot(face, vGround - uCam) > 0.0 ? -fl : fl); fn = normalize(mix(fn, gFace, gWall)); fw = fn * fn; fw *= fw; fw = max(fw / (fw.x + fw.y + fw.z) - (uMix < 0.2 ? 0.3 : 0.1), 0.0); // (Low: from one side nearly everywhere)
+          // (never smaller than 24 m a picture: at 12 a crag nearby looked like a roof, shingle on shingle)
+          float lv = max(1.0, 0.8 * log2(max(d, 1.0) / 30.0) + 1.2 * (broad - 0.5)), sum = 0.0, k; vec4 rk = vec4(0.0), r1;
           if (fw.x > 0.0) { r1 = laidFar(tRock, vGround.zy, g3x.zy, g3y.zy, 12.0, lv, 0.0); k = fw.x * (0.25 + r1.a); rk += r1 * k; sum += k; }
           if (fw.z > 0.0) { r1 = laidFar(tRock, vGround.xy, g3x.xy, g3y.xy, 12.0, lv, 0.0); k = fw.z * (0.25 + r1.a); rk += r1 * k; sum += k; }
           if (fw.y > 0.0) { r1 = laidFar(tRock, q, qx, qy, 12.0, lv, 2.4); k = fw.y * (0.25 + r1.a); rk += r1 * k; sum += k; }
           rk /= sum; stands = rk.a; level = smoothstep(0.6, 0.85, fn.y);
           if (d < 40.0) { // (close by, the same picture small over it, from the side it looks to most: else a slab a stride wide has nothing on it)
             vec2 pu = q, pux = qx, puy = qy; if (fw.x > max(fw.y, fw.z)) { pu = vGround.zy; pux = g3x.zy; puy = g3y.zy; } else if (fw.z > fw.y) { pu = vGround.xy; pux = g3x.xy; puy = g3y.xy; }
-            rk.rgb *= mix(1.0, 0.52 + 0.8 * SLOPED(tRock, pu / 2.6, pux / 2.6, puy / 2.6).g, 1.0 - smoothstep(12.0, 40.0, d));
+            rk.rgb *= mix(1.0, 0.62 + 0.65 * SLOPED(tRock, pu / 2.6, pux / 2.6, puy / 2.6).g, 1.0 - smoothstep(12.0, 40.0, d));
           }
           // (on a slope a goat could climb, in country neither cold nor dry, grass holds on in the clefts and on the ledges)
           float hold = smoothstep(0.26, 0.58, fn.y * fn.y) * (1.0 - smoothstep(0.08, 0.3, vClime.x)) * (1.0 - 0.7 * clamp(vClime.y, 0.0, 1.0)) * (0.35 + 1.3 * broad);
-          rockK = clamp((vSplat.w / 0.85 * (1.0 - 0.42 * hold) - 0.75 * (1.0 - stands)) * 12.0, 0.0, 1.0);
+          rockK = clamp((sheer / 0.85 * (1.0 - 0.42 * hold) - 0.75 * (1.0 - stands)) * 12.0, 0.0, 1.0);
           rockK = max(rockK, smoothstep(0.2, 0.6, vLook.w)); gStone = stands; // (a volcano's country is crust all over, level or not)
           // (beds of stone a dozen metres deep, paler and darker; and warm sandstone in dry country)
           float beds = gNoise(vec2(vGround.y * 0.085 + 0.6 * broad, dot(q, vec2(0.011, 0.007))));
@@ -492,7 +498,7 @@ function groundDetail(mat, textured) {
         // the season's snow, by this spot's own chill today (core/year.js), or fresh snow from the sky
         float seasonIn = chillNow(vClime.x, vYear) + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14;
         gSnowAmt = max(uFreshSnow, 0.79 * smoothstep(0.47, 0.6, seasonIn)) * (1.0 - smoothstep(0.2, 0.6, vLook.w)); // (no snow lies on the volcano's warm black rock)
-        float snowK = smoothstep(0.47, 0.6, vClime.x + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14 + (stands - 0.5) * 0.4 * rockK - vLook.w); // (the snowfields of cold country, laid over everything at the end)
+        float snowK = smoothstep(0.47, 0.6, vClime.x + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14 + (stands - 0.5) * 0.4 * rockK - vLook.w) * (1.0 - gWall); // (the snowfields of cold country, laid over everything at the end)
         ${textured ? "gSnowAmt *= 1.0 - 0.15 * smoothstep(0.3, 0.7, vSplat.z); // (a path is trodden: its snow packed, drawn below as trodSnow, so it shows through the snowfields)" : ''}
         ${textured ? `
         float deserted = clamp(vLook.x / max(1.0 - vSplat.z, 0.15), 0.0, 1.0); // (the desert's weight is taken off the path: put back)
@@ -539,9 +545,9 @@ function groundDetail(mat, textured) {
           float drift = gNoise(q * 0.08 + 7.0) * 0.6 + gNoise(q * 0.3) * 0.4;
           float ripple = sin(q.x * 1.7 + q.y * 0.6 + gNoise(q * 0.5) * 4.0) * 0.5 + 0.5;
           gSnow = mix(vec3(0.74, 0.82, 0.95), vec3(0.97, 0.98, 1.0), smoothstep(0.2, 0.75, drift)) * (0.95 + 0.05 * ripple);
-          vec2 cell = floor(q * 22.0);
-          float glint = step(0.993, gHash(cell)) * (1.0 - smoothstep(4.0, 22.0, d));
-          gSnow += vec3(0.5) * glint * (0.5 + 0.5 * sin(dot(uCam.xz, vec2(3.1, 2.3)) + gHash(cell + 3.0) * 30.0));
+          vec2 cell = floor(q * 22.0), spot = fract(q * 22.0) - 0.5;
+          float glint = step(0.99, gPick(cell)) * smoothstep(0.42, 0.12, length(spot)) * (1.0 - smoothstep(4.0, 22.0, d));
+          gSnow += vec3(0.8) * glint * (0.5 + 0.5 * sin(dot(uCam.xz, vec2(3.1, 2.3)) + gPick(cell + 3.0) * 30.0));
           if (vSplat.z > 0.3) gSnow = mix(gSnow, trodSnow(q, soil), smoothstep(0.3, 0.7, vSplat.z)); // (on a trail: trodden)
         }
         // the colour textures carry their own colour; the lake bed is the soil, paled
@@ -685,6 +691,8 @@ function groundDetail(mat, textured) {
           gSnowAmt *= 1.0 - 0.6 * stand;
         }
       }`);
+    if (textured) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      if (gWall > 0.0) normal = normalize(mix(normal, normalize((viewMatrix * vec4(gFace, 0.0)).xyz), gWall));`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {
         // (a heart's falls glow by night: their light on the rock beside them and the ground about the pool)
@@ -693,8 +701,11 @@ function groundDetail(mat, textured) {
           float fallGlow = 0.0;
           for (int i = 0; i < 3; i++) { float fd = length(vGround.xz - uFalls[i].xy); fallGlow += uFalls[i].z * (1.0 - smoothstep(1.5, 24.0, fd)) * (1.0 - smoothstep(1.5, 24.0, fd)); }
           totalEmissiveRadiance += vec3(0.05, 0.13, 0.27) * min(fallGlow, 1.6) * uNightGlow;
-          float speck = step(0.985, fract(sin(dot(floor(vGround.xz * 1.7), vec2(12.9898, 78.233))) * 43758.5453));
-          totalEmissiveRadiance += vec3(0.3, 0.9, 1.0) * speck * smoothstep(0.4, 0.9, vLook.z) * uNightGlow * 1.6;
+          float wide = clamp(length(fwidth(vGround.xz)) * 1.2, 0.0, 0.4); // (how much ground a dot of the screen covers)
+          if (vLook.z > 0.4) { // (the enchanted wood's moss: small round lights with a soft ring about them, in two of a hundred patches. Until 2026-12-25 they were lit squares)
+            vec2 sc = vGround.xz * 1.7, si = floor(sc); float sr = length(fract(sc) - 0.5 - (vec2(gPick(si + 3.1), gPick(si + 7.7)) - 0.5) * 0.45);
+            totalEmissiveRadiance += vec3(0.3, 0.9, 1.0) * step(0.975, gPick(si)) * (smoothstep(0.1 + wide, 0.03, sr) / (1.0 + wide * wide * 60.0) + 0.16 * smoothstep(0.5, 0.05, sr)) * smoothstep(0.4, 0.9, vLook.z) * uNightGlow * 1.6 * (1.0 - smoothstep(0.2, 0.6, vLook.x))${textured ? ' * (1.0 - vSplat.x) * (1.0 - vSplat.y) * (1.0 - vSplat.z)' : ''}; // (not on a beach, a lake's sand or bed, or a path)
+          }
         }
         // and the lava's glow in the cracks of volcanic rock
         if (vLook.w > 0.5) {

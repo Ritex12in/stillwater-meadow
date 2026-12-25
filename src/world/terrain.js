@@ -36,9 +36,9 @@ import { waterU } from './water.js';
  * mountains show through as pale shapes; 1 in fog, when they are lost). `woods`: how far off the last
  * trees are drawn (m), and how much of a wood's colour the land takes nearer than that (world/farwoods.js).
  * `mix`: over how much of the way from one size of a far picture to the next both are drawn (groundDetail's laidFar; little on Low).
- * `flowers`: how far out the field flowers are drawn one by one (m; world/grassfield.js).
+ * `flowers`: how far out the field flowers are drawn one by one (m; world/grassfield.js). `grass`: from where to where (m) the ground stops being the floor under blades of grass.
  */
-export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, haze: { value: 0.62 }, woods: { value: new THREE.Vector2(235, 1) }, mix: { value: 0.5 }, flowers: { value: 0 } };
+export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, haze: { value: 0.62 }, woods: { value: new THREE.Vector2(235, 1) }, mix: { value: 0.5 }, flowers: { value: 0 }, grass: { value: new THREE.Vector2(18, 75) } };
 
 // ── the grid every tile shares ──
 export const TILE_N = 48, CELL = 1.2;                 // 48 cells a side; the finest are 1.2 m
@@ -411,7 +411,7 @@ function groundDetail(mat, textured) {
     sh.uniforms.uFalls = fallsU; sh.uniforms.uShade = shadeU;
     sh.uniforms.uSeason = seasonU;
     sh.uniforms.uFreshSnow = wxU.fresh; sh.uniforms.uWoods = groundU.woods;
-    sh.uniforms.uFieldAt = groundU.flowers; sh.uniforms.uFieldOut = groundU.bloom;
+    sh.uniforms.uFieldAt = groundU.flowers; sh.uniforms.uGrass = groundU.grass; sh.uniforms.uFieldOut = groundU.bloom;
     if (textured) {
       Object.assign(sh.uniforms, {
         tLush: { value: kit.tex.grass_lush }, tFlowers: { value: kit.tex.grass_flowers }, tFine: { value: kit.tex.grass_fine },
@@ -429,7 +429,7 @@ function groundDetail(mat, textured) {
       vLook = look;
       vGrove = grove.x; vSheer = grove.y; vWoods = grove.z;
       ${textured ? 'vSplat = splat;' : ''}`);
-    sh.fragmentShader = 'uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0;\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
+    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0;\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { return fract(sin(dot(mod(p, 1024.0), vec2(127.1, 311.7))) * 43758.5453); }
       float gPick(vec2 p) { vec3 a = fract(vec3(mod(p, 1024.0).xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); } // (for one cell in a hundred: sin()'s numbers in places fall into rows)
@@ -540,7 +540,7 @@ function groundDetail(mat, textured) {
           if (farK > 0.0) grass = mix(grass, laidFar(tFine, q, qx, qy, 7.0, max(0.0, 0.5 * log2(d / 45.0) + 1.4 * (broad - 0.5)), 2.4).rgb * mix(vec3(0.9, 0.96, 0.93), vec3(1.17, 1.05, 0.82), meadowWarm(q) * 0.5 + gNoise(q * 0.0075 + 3.0) * 0.5), farK);
           // under the grass's blades (out to their reach) the ground is the deep grass's floor: darker, greener and less mottled, so
           // what shows between the blades reads as grass in its own shade, not bare turf (the owner, 2026-12-04: "grasses need rework")
-          grass = mix(grass, mix(grass, vec3(dot(grass, vec3(0.299, 0.587, 0.114))), 0.35) * vec3(0.68, 0.74, 0.5), 0.75 * (1.0 - smoothstep(18.0, 75.0, d))
+          grass = mix(grass, mix(grass, vec3(dot(grass, vec3(0.299, 0.587, 0.114))), 0.35) * vec3(0.68, 0.74, 0.5), 0.75 * (1.0 - smoothstep(uGrass.x, uGrass.y, d))
             * (1.0 - vGrove) * (1.0 - smoothstep(0.42, 0.65, chillNow(vClime.x, vYear))) * (1.0 - vLook.x) * (1.0 - vLook.y)); // (not where the grass is thin by design: a grove's moss, the tundra, the desert, the swamp)
           // autumn: drifts of fallen leaves over the grass, thickest in hollows of a broad noise
           if (uAutumn > 0.01) {

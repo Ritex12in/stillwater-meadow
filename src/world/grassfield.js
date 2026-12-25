@@ -10,10 +10,10 @@ import { smooth } from '../core/math.js';
 import { SEASON_GLSL, seasonU, yearHereU } from '../core/year.js';
 import { biomesAt } from '../core/biome.js';
 import { countryTint, fieldAt, FIELDS } from '../core/fields.js';
-import { cliffsAt, lushOf, groveAt, heightAt, slopeAt, lakeAt, trailAt, riverBank, isleQ, nearReserved, onDock, BENCH_SPOT, SPAWN, coldBase, coldAt, dryOf, slopeLook, feltHeight, ASPECT, moistAt, snowCold, snowOf } from '../core/shape.js';
+import { cliffsAt, lushOf, groveAt, heightAt, slopeAt, lakeAt, trailAt, riverBank, isleQ, nearReserved, onDock, BENCH_SPOT, coldBase, coldAt, dryOf, slopeLook, feltHeight, ASPECT, moistAt, snowCold, snowOf } from '../core/shape.js';
 import { weatherize, bothSides, timeU, windU, camU, gustU, wxU } from '../core/materials.js';
 import { onShrineGround } from './shrine.js';
-import { rockAmt, groundU } from './terrain.js';
+import { rockAmt, groundU, farHaze } from './terrain.js';
 import { waterU } from './water.js';
 
 const TAU = Math.PI * 2;
@@ -25,9 +25,11 @@ export const grassU = { density: { value: 1 } };
 // ── the ground map: height, how grassy each spot is, and its climate (cold, dry), on the ground's own 1.2 m grid ──
 // A window onto the endless ground, MAP_N texels square, that keeps itself round the camera: once
 // the camera has moved a few texels the window shifts, keeping what it already knows and working
-// out only the strip that has come into it.
-const MAP_N = 144, MAP_STEP = 1.2, MAP_SHIFT = 6;
-const mapU = { origin: waterU.uMapOrigin }; // (the water reads the map too, for how deep it is: world/water.js)
+// out only the strip that has come into it, a few spots each frame; until it is done the blades read the window before it (it is wider than the grass reaches).
+// (Until 2026-12-25 the whole strip in one frame: 8 to 16 ms gone every 7 m you walked, and with Ultra's wider map 13 to 27.)
+const MAP_STEP = 1.2, MAP_SHIFT = 6, MAPS = [144, 144, 144, 204]; // (as wide as the grass reaches: 86 m to either side, 122 on Ultra)
+let MAP_N = MAPS[0];
+const mapU = { origin: waterU.uMapOrigin, size: waterU.uMap }; // (the water reads the map too, for how deep it is: world/water.js)
 let mapTex = null, mapData = new Float32Array(MAP_N * MAP_N * 4), mapNext = new Float32Array(MAP_N * MAP_N * 4), mapIx = null, mapIz = 0;
 // (and a second one of the same spots: the country's own green, half of it so it fits a byte, and the field of flowers that lies here: which, times 32, and how much of it, 0 to 31. core/fields.js)
 let lookTex = null, lookData = new Uint8Array(MAP_N * MAP_N * 4), lookNext = new Uint8Array(MAP_N * MAP_N * 4);
@@ -41,8 +43,17 @@ function grassy(x, z, h, north, base) {
 }
 /** How much grass a biome lets grow: none on the desert's sand, sparse in the swamp's peat (its pools show). */
 const biomeGrass = (b) => (1 - 0.9 * Math.max(b.desert, b.beach)) * (1 - 0.65 * b.swamp);
+/** How wide the map is, in texels. */
+function setMapSize(n) {
+  if (n === MAP_N) return;
+  MAP_N = n; mapData = new Float32Array(n * n * 4); mapNext = new Float32Array(n * n * 4); lookData = new Uint8Array(n * n * 4); lookNext = new Uint8Array(n * n * 4);
+  mapTex.image = { data: mapData, width: n, height: n }; lookTex.image = { data: lookData, width: n, height: n };
+  mapU.size.value.set(n, MAP_STEP);
+  resetGrassMap(); // (filled at the next frame, before it is drawn)
+}
+let job = null, todo = new Int32Array(0); // (the next window, while it is being worked out: where it begins, how many of its spots are new (`todo`), and how many of those are done)
 /** Work the whole map out again at the next update (the jetty, the fire or the bench has moved, and it remembers where they were). */
-export function resetGrassMap() { mapIx = null; }
+export function resetGrassMap() { mapIx = null; job = null; }
 // what stands on the grass and has it trodden down about it (world/curios.js): `{ x, z, r }` each
 let trod = [];
 function trodden(x, z) {
@@ -67,6 +78,7 @@ export function treadGrass(list) {
   const was = trod, changed = [...list.filter((t) => !was.includes(t)), ...was.filter((t) => !list.includes(t))];
   trod = list;
   if (!mapTex || mapIx === null || !changed.length) return;
+  job = null; // (begun with what stood there before)
   for (const t of changed) {
     const r = t.r + 1.3, i0 = Math.max(0, Math.ceil((t.x - r) / MAP_STEP) - mapIx), i1 = Math.min(MAP_N - 1, Math.floor((t.x + r) / MAP_STEP) - mapIx), j0 = Math.max(0, Math.ceil((t.z - r) / MAP_STEP) - mapIz), j1 = Math.min(MAP_N - 1, Math.floor((t.z + r) / MAP_STEP) - mapIz);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) spotAt(mapData, lookData, (j * MAP_N + i) * 4, (mapIx + i) * MAP_STEP, (mapIz + j) * MAP_STEP);
@@ -77,16 +89,30 @@ export function treadGrass(list) {
 export function updateGrassMap(cx, cz) {
   if (!mapTex) return;
   const ix = Math.round(cx / MAP_STEP) - MAP_N / 2, iz = Math.round(cz / MAP_STEP) - MAP_N / 2;
-  const first = mapIx === null;
-  if (!first && Math.abs(ix - mapIx) < MAP_SHIFT && Math.abs(iz - mapIz) < MAP_SHIFT) return;
-  const dx = first ? MAP_N : ix - mapIx, dz = first ? MAP_N : iz - mapIz;
-  for (let j = 0; j < MAP_N; j++) {
-    for (let i = 0; i < MAP_N; i++) {
-      const o = (j * MAP_N + i) * 4, oi = i + dx, oj = j + dz;
-      if (oi >= 0 && oi < MAP_N && oj >= 0 && oj < MAP_N) { const q = (oj * MAP_N + oi) * 4; mapNext[o] = mapData[q]; mapNext[o + 1] = mapData[q + 1]; mapNext[o + 2] = mapData[q + 2]; mapNext[o + 3] = mapData[q + 3]; for (let k = 0; k < 4; k++) lookNext[o + k] = lookData[q + k]; }
-      else spotAt(mapNext, lookNext, o, (ix + i) * MAP_STEP, (iz + j) * MAP_STEP);
-    }
+  const off = mapIx === null ? MAP_N : Math.max(Math.abs(ix - mapIx), Math.abs(iz - mapIz));
+  if (!job || off > MAP_N / 4) { if (off < MAP_SHIFT) return; beginMap(ix, iz); }
+  // (a millisecond and a bit each frame; the further you have got ahead of it, the more; after a journey all at once)
+  const until = off > MAP_N / 4 ? Infinity : performance.now() + 1.2 * Math.max(1, (off / 8) ** 3);
+  while (job.done < job.count) {
+    for (const end = Math.min(job.count, job.done + 12); job.done < end; job.done++) { const n = todo[job.done], i = n % MAP_N; spotAt(mapNext, lookNext, n * 4, (job.ix + i) * MAP_STEP, (job.iz + (n - i) / MAP_N) * MAP_STEP); }
+    if (job.done < job.count && performance.now() > until) return;
   }
+  finishMap();
+}
+/** Begin on the window from texel (ix, iz) on: what it shares with the one before is copied, row by row, and the rest listed. */
+function beginMap(ix, iz) {
+  const first = mapIx === null, dx = first ? MAP_N : ix - mapIx, dz = first ? MAP_N : iz - mapIz, i0 = Math.min(MAP_N, Math.max(0, -dx)), i1 = Math.max(i0, Math.min(MAP_N, MAP_N - dx)); let count = 0;
+  if (todo.length !== MAP_N * MAP_N) todo = new Int32Array(MAP_N * MAP_N);
+  for (let j = 0; j < MAP_N; j++) {
+    const known = j + dz >= 0 && j + dz < MAP_N, a = known ? i0 : MAP_N, b = known ? i1 : MAP_N;
+    if (b > a) { const o = (j * MAP_N + a) * 4, q = ((j + dz) * MAP_N + a + dx) * 4, n = (b - a) * 4; mapNext.set(mapData.subarray(q, q + n), o); lookNext.set(lookData.subarray(q, q + n), o); }
+    for (let i = 0; i < a; i++) todo[count++] = j * MAP_N + i; for (let i = b; i < MAP_N; i++) todo[count++] = j * MAP_N + i;
+  }
+  job = { ix, iz, count, done: 0 };
+}
+/** The window that was being worked out is the one the blades read from now on. */
+function finishMap() {
+  const { ix, iz } = job; job = null;
   [mapData, mapNext] = [mapNext, mapData]; [lookData, lookNext] = [lookNext, lookData];
   mapIx = ix; mapIz = iz;
   mapU.origin.value.set(ix * MAP_STEP, iz * MAP_STEP);
@@ -98,8 +124,7 @@ function groundMap() {
   mapTex = new THREE.DataTexture(mapData, MAP_N, MAP_N, THREE.RGBAFormat, THREE.FloatType);
   mapTex.magFilter = mapTex.minFilter = THREE.NearestFilter; // filtered by hand in the shader (float filtering isn't everywhere)
   lookTex = new THREE.DataTexture(lookData, MAP_N, MAP_N, THREE.RGBAFormat); lookTex.magFilter = lookTex.minFilter = THREE.NearestFilter;
-  updateGrassMap(SPAWN.x, SPAWN.z);
-  waterU.tGround.value = mapTex; waterU.uMap.value.set(MAP_N, MAP_STEP);
+  waterU.tGround.value = mapTex; mapU.size.value.set(MAP_N, MAP_STEP);
   return mapTex;
 }
 
@@ -144,18 +169,21 @@ const GROUND_GLSL = `
       // smooth noise (0..1) for patches that flow into each other, not squares
       float vn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(gh(i), gh(i + vec2(1.0, 0.0)), f.x), mix(gh(i + vec2(0.0, 1.0)), gh(i + vec2(1.0, 1.0)), f.x), f.y); }
+      uniform vec2 uMap; // (the map's width in texels, and a texel's in metres)
+      vec2 groundTilt = vec2(0.0); // (how steeply the ground rises to +x and to +z where it was last asked)
       vec4 groundAt(vec2 p) {
-        vec2 f = (p - uMapOrigin) / ${MAP_STEP.toFixed(4)};
+        vec2 f = (p - uMapOrigin) / uMap.y;
         vec2 i = floor(f), u = f - i;
-        float px = 1.0 / ${MAP_N.toFixed(1)};
+        float px = 1.0 / uMap.x;
         vec4 a = texture2D(tGround, (i + vec2(0.5, 0.5)) * px), b = texture2D(tGround, (i + vec2(1.5, 0.5)) * px);
         vec4 c = texture2D(tGround, (i + vec2(0.5, 1.5)) * px), d = texture2D(tGround, (i + vec2(1.5, 1.5)) * px);
+        groundTilt = vec2(b.x - a.x + d.x - c.x, c.x - a.x + d.x - b.x) * 0.5 / uMap.y;
         return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
       }
       // the country's own green there (rgb), and the field of flowers it lies in (core/fields.js): how much of it, and which
       uniform sampler2D tLook;
       vec3 countryAt(vec2 p, out float field, out int which) {
-        vec4 l = texture2D(tLook, ((p - uMapOrigin) / ${MAP_STEP.toFixed(4)} + 0.5) / ${MAP_N.toFixed(1)});
+        vec4 l = texture2D(tLook, ((p - uMapOrigin) / uMap.y + 0.5) / uMap.x);
         float f = floor(l.a * 255.0 + 0.5); which = int(floor(f / 32.0)); field = mod(f, 32.0) / 31.0; return l.rgb * 2.0;
       }
 `;
@@ -164,10 +192,11 @@ const GROUND_GLSL = `
 function grassMaterial(map) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { tGround: { value: map }, tLook: { value: lookTex }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU, uFreshSnow: wxU.fresh });
+    Object.assign(sh.uniforms, { tGround: { value: map }, tLook: { value: lookTex }, uMapOrigin: mapU.origin, uMap: mapU.size, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU, uFreshSnow: wxU.fresh, uFieldAt: groundU.flowers, uFieldOut: groundU.bloom, uFieldCol: { value: FIELDS.map((f) => new THREE.Vector3(...f[3])) } });
     sh.vertexShader = SEASON_GLSL + 'uniform vec2 uYearHere;\n' + `
       uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform float uGusts; uniform vec3 uCamG;
-      uniform float uSpacing; uniform float uInner; uniform vec2 uFade; uniform float uScale; uniform float uDensity;
+      uniform float uFieldAt; uniform float uFieldOut; uniform vec3 uFieldCol[${FIELDS.length}];
+      uniform float uSpacing; uniform float uInner; uniform vec2 uFade; uniform float uScale; uniform float uDensity; uniform float uCalm;
       attribute vec2 aCell;
       varying float vGust;
       uniform float uFreshSnow; varying float vSnowy;
@@ -194,6 +223,7 @@ function grassMaterial(map) {
           vec4 g = vec4(0.0); float chill = 0.0, field = 0.0; vec3 own3 = vec3(1.0); int which = 0;
           if (k > 0.0) {
             g = groundAt(base); own3 = countryAt(base, field, which);
+            transformedNormal = normalMatrix * vec3(-groundTilt.x, 1.0, -groundTilt.y); // (lit as the slope it grows on; as level ground until 2026-12-25, and where the tufts ended the hill changed its tone)
             k *= smoothstep(0.25, 0.6, g.y); // (keep off paths, sand and rock)
             // the climate (g.z cold, g.w dry): grass thins out where snow lies, tuft by tuft, and is gone under a snowfield
             chill = coldOf(g.z, base); k *= 1.0 - smoothstep(0.4, 0.62, chill + (h1 - 0.5) * 0.16);
@@ -240,6 +270,7 @@ function grassMaterial(map) {
           bc *= mix(vec3(0.9, 1.0, 1.08), vec3(1.12, 1.04, 0.8), own);
           bc = mix(bc, vec3(0.62, 0.56, 0.3) * (0.55 + 0.6 * bt), step(0.94, own) * 0.8);
           bc = mix(bc, vec3(0.66, 0.6, 0.36) * (0.5 + 0.62 * bt), dryK * 0.55); // (dry country's blades are straw themselves: a green blade under a gold tint came out lime, most of all on Low's thin grass)
+          bc = mix(bc, mix(vec3(0.4, 0.5, 0.16), vec3(0.62, 0.52, 0.25), dryK), uCalm);
           vColor.rgb = bc * tuftTint;
           // (the tints multiply: a warm tip, the meadow's warmth and the heath's gold together went lemon yellow; keep a blade's
           // colour no more saturated than a ripe straw, and no brighter than white)
@@ -247,12 +278,18 @@ function grassMaterial(map) {
             if (sat > 0.68) vColor.rgb = mx - (mx - vColor.rgb) * (0.68 / sat);
             vColor.rgb *= min(1.0, 1.0 / max(mx, 0.001)); }
           vColor.rgb = mix(vec3(dot(vColor.rgb, vec3(0.299, 0.587, 0.114))), vColor.rgb, 0.86); // (a little softer, as the ground under it)
+          // (in a field of flowers, further off than they are drawn one by one, nearly every tuft carries their colour: plain green ones hid the field that the ground wears from there on)
+          if (field > 0.02) {
+            float bl = field * uFieldOut * smoothstep(uFieldAt * 0.6, uFieldAt + 4.0, d) * step(pick(cell + 71.9), 0.9) * smoothstep(-0.1, 0.3, bt);
+            vColor.rgb = mix(vColor.rgb, uFieldCol[which] * (0.8 + 0.3 * own), bl); leafThin *= 1.0 - bl;
+          }
           }
         }`);
     sh.fragmentShader = 'varying float vGust;\nvarying float vSnowy;\n#define SNOW_AMOUNT vSnowy\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 1.0 + vGust * 0.2;`);
+    farHaze(sh); // (the same haze as the ground it grows on: until 2026-12-25 it had more, the haze that pools in low ground, and from 50 m off it stood pale on a deep green or golden hill)
     sh.uniforms.uSpacing = { value: mat.userData.spacing };
-    sh.uniforms.uDensity = mat.userData.keep;
+    sh.uniforms.uDensity = mat.userData.keep; sh.uniforms.uCalm = { value: mat.userData.calm || 0 };
     sh.uniforms.uInner = { value: mat.userData.inner };
     sh.uniforms.uFade = { value: new THREE.Vector2(...mat.userData.fade) };
     sh.uniforms.uScale = { value: mat.userData.scale };
@@ -314,31 +351,34 @@ function field(map, color, F) {
   return { meshes: [], mat, F };
 }
 
-// The two fields: thick grass near you (a tuft every 0.32 m, each spread over its own cell and its neighbours', out to about 17 m), and further tufts out to 70 m, broader
-// bladed so they do not shimmer. By the settings (0 Low .. 3 Ultra), more blades to a tuft and more bends in a blade;
+// The fields: thick grass near you (a tuft every 0.32 m, each spread over its own cell and its neighbours', out to about 17 m), further tufts out to 70 m, broader
+// bladed so they do not shimmer, and on Ultra a third, broader still, out to 110 m: the slopes across a valley have grass on them, not a picture of it. By the settings (0 Low .. 3 Ultra), more blades to a tuft and more bends in a blade;
 // broader blades on the lower settings, drawn at a lower resolution (thin ones fell between the pixels and were lost).
 // (The kit's grass clump, broad textured blades, is no longer drawn: the owner asked for thin ones, 2026-12-04.)
 const NEAR = { spacing: 0.32, inner: -10, fade: [8, 17], scale: 1.2, width: [0.017, 0.012, 0.0085, 0.0085], spread: 0.17, blades: [8, 12, 16, 20], segs: [3, 3, 4, 4] };
 const FAR = { spacing: 0.85, inner: 12, fade: [30, 70], scale: 1.45, width: [0.028, 0.02, 0.016, 0.016], spread: 0.3, blades: [5, 6, 8, 10], segs: [2, 2, 3, 3] };
+const OUTER = { spacing: 1.25, inner: 46, fade: [74, 110], scale: 1.9, width: [0, 0, 0, 0.036], spread: 0.42, blades: [0, 0, 0, 8], segs: [2, 2, 2, 2], calm: 0.6 }; // (calm: how far its blades keep to one colour from foot to tip. Pale tips over a dark floor, a hundred metres off, looked like frost)
 // (the share of the tufts kept: on Low more than the old sparse setting's third, as each has fewer blades; the gaps showed)
 const KEEP = [0.6, 0.8, 1, 1];
 const fields = [];
 let tier = -1;
-/** Build both fields; returns the material whose colour the seasons tint. */
+/** Build the fields; returns the material whose colour the seasons tint. */
 export function buildGrassField() {
   const map = groundMap(), color = new THREE.Color(1, 1, 1);
-  fields.push(field(map, color, NEAR), field(map, color, FAR));
+  fields.push(field(map, color, NEAR), field(map, color, FAR), field(map, color, OUTER));
   setGrassTier(3);
   return fields[0].mat;
 }
 /** The grass's detail by the settings: 0 (Low, or drawn without a graphics card) to 3 (Ultra). */
 export function setGrassTier(t) {
   if (t === tier || !fields.length) return;
-  tier = t;
+  tier = t; setMapSize(MAPS[t]);
+  groundU.grass.value.set(...(OUTER.blades[t] ? [26, 95] : [18, 75])); // (how far out the ground is the grass's own dark floor: world/terrain.js)
   for (const f of fields) {
     const { F, mat, meshes } = f;
     F.keep.value = KEEP[t];
-    takeUp(meshes);
+    takeUp(meshes); f.tuft = null;
+    if (!F.blades[t]) continue;
     f.tuft = tuftGeo(F.blades[t], F.segs[t], F.width[t], F.spread, 7 + t);
     meshes.push(...layOut(f.tuft, mat, { spacing: F.spacing, inner: Math.max(0, F.inner - 3), reach: F.fade[1], grow: 1.3 * F.scale, lean: 1 }));
   }
@@ -349,7 +389,7 @@ export function grassLookAt(x, z) {
   return i >= 0 && j >= 0 && i < MAP_N && j < MAP_N ? { green: [0, 1, 2].map((k) => lookData[o + k] / 127.5), kind: lookData[o + 3] >> 5, amount: (lookData[o + 3] & 31) / 31, grass: mapData[o + 1] } : null;
 }
 /** For tests and tools: the grass's tier, and each field's copies, blades and points. */
-export const grassView = () => ({ tier, fields: fields.map(({ meshes, tuft, F }) => ({ spacing: F.spacing, copies: meshes.reduce((n, m) => n + m.userData.copies, 0), drawn: meshes.reduce((n, m) => n + m.geometry.instanceCount, 0), blades: F.blades[tier], points: tuft.attributes.position.count })) });
+export const grassView = () => ({ tier, map: MAP_N, fields: fields.filter((f) => f.tuft).map(({ meshes, tuft, F }) => ({ spacing: F.spacing, copies: meshes.reduce((n, m) => n + m.userData.copies, 0), drawn: meshes.reduce((n, m) => n + m.geometry.instanceCount, 0), blades: F.blades[tier], points: tuft.attributes.position.count })) });
 
 // ── the meadow's plants: flowers and herbs among the grass, everywhere it grows ──
 // (the owner's meadow picture, 2026-12-04: daisies, buttercups, purple and pink spikes, broad-leaved weeds and long grass in
@@ -486,7 +526,7 @@ function plantMaterial(map, kind, K, fade) {
   const dens = K.flower ? 'max(uDensity, 0.85)' : 'uDensity';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
-      tGround: { value: map }, tLook: { value: lookTex }, uMapOrigin: mapU.origin, uTime: timeU, uMine: { value: FIELDS.map((f) => (f[1] === kind ? f[2] : -1)) }, uWith: { value: FIELDS.map((f) => (f[4][0] === kind ? f[4][1] + f[4][2] : -1)) }, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU, uFreshSnow: wxU.fresh,
+      tGround: { value: map }, tLook: { value: lookTex }, uMapOrigin: mapU.origin, uMap: mapU.size, uTime: timeU, uMine: { value: FIELDS.map((f) => (f[1] === kind ? f[2] : -1)) }, uWith: { value: FIELDS.map((f) => (f[4][0] === kind ? f[4][1] + f[4][2] : -1)) }, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU, uFreshSnow: wxU.fresh,
       uSpacing: { value: K.spacing }, uDensity: grassU.density, uFade: fade, uBloom: K.flower ? plantU.bloom : { value: 1 }, uShow: K.flower ? plantU.flowers : { value: 1 },
       uPatch: { value: new THREE.Vector4(K.patch, K.cut, K.stray, K.dry) }, uSize: { value: new THREE.Vector2(K.size[0], K.size[1]) },
       uSeed: { value: Object.keys(KINDS).indexOf(kind) * 41.7 + 3.3 }, uPal: { value: pal },
@@ -542,6 +582,7 @@ function plantMaterial(map, kind, K, fade) {
           vColor.rgb = color.b > 1.5 ? pc * color.r : color.rgb * (0.9 + 0.2 * h2);
           }
         }`);
+    farHaze(sh);
     sh.fragmentShader = 'uniform float uFreshSnow;\n#define SNOW_AMOUNT uFreshSnow\n' + sh.fragmentShader; // (none grow where the season's snow lies)
   };
   mat.customProgramCacheKey = () => 'meadowplant-' + kind;

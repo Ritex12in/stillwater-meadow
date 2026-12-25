@@ -3,10 +3,11 @@
 // moon with faint seas on its face; and over the cold country, the northern lights.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
-import { GRADE_GLSL } from '../core/atmosphere.js';
+import { GRADE_GLSL, brightEnd } from '../core/atmosphere.js';
 import { CLOUD_GLSL, cloudU, cloudNoise } from './skyclouds.js';
 
 export const skyU = {
+  brightEnd: { value: brightEnd }, // (GRADE_GLSL's own)
   topColor: { value: new THREE.Color() },
   horizonColor: { value: new THREE.Color() },
   sunColor: { value: new THREE.Color() },
@@ -127,7 +128,8 @@ export function buildSky() {
           if (stars > 0.01) c += nightSky(d) * stars * smoothstep(0.0, 0.12, h);
           if (aurora > 0.01) c += auroraSky(d) * aurora * stars;
           c += sunColor * (pow(s, 5.0) * 0.16 + pow(s, 40.0) * 0.3 + pow(s, 2.0) * 0.08) * (1.0 - 0.4 * max(h, 0.0)); // same glow as meadowHaze (core/atmosphere.js)
-          c = mix(c, vec3(1.0, 0.97, 0.9) * (0.6 + 0.6 * sunColor), smoothstep(0.99935, 0.9997, s) * above * sunDisc);
+          c += sunColor * pow(s, 700.0) * 0.5 * above * sunDisc; // (the light close about the disc)
+          c = mix(c, vec3(1.0, 0.97, 0.9) * (0.6 + 0.6 * sunColor) * mix(1.05, 2.6, smoothstep(0.03, 0.25, sunDir.y)), smoothstep(0.99935, 0.9997, s) * above * sunDisc); // (blinding high up; near the horizon a disc you can look at, in its own orange)
           // moon: a disc lit from one side according to its phase
           vec3 md = normalize(moonDir);
           float m = max(dot(d, md), 0.0);

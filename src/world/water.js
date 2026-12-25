@@ -4,9 +4,10 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { LAKE, lakesNear, lakeIce, seaAt } from '../core/shape.js';
 import { skyU } from './sky.js';
-import { GRADE_GLSL, HAZE_GLSL } from '../core/atmosphere.js';
+import { GRADE_GLSL, HAZE_GLSL, brightEnd } from '../core/atmosphere.js';
 
 export const waterU = {
+  brightEnd: { value: brightEnd }, // (GRADE_GLSL's own; the rivers and tarns take it from here)
   uTime: { value: 0 },
   deep: { value: new THREE.Color() },
   shallow: { value: new THREE.Color() },

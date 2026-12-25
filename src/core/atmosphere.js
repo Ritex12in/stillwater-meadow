@@ -13,18 +13,33 @@ const hfog = { x: 0, y: 0.08, z: 0, w: 0 };
 // the path lamps: positions in view space, and how brightly they burn (x)
 export const MAX_LAMPS = 12;
 const lampView = new Float32Array(MAX_LAMPS * 3), lampInfo = { x: 0, y: 0 };
-const extra = { fogSunView: { value: sunView }, fogGlow: { value: glow }, fogCool: { value: cool }, fogHeight: { value: hfog }, lampView: { value: lampView }, lampInfo: { value: lampInfo } };
+/** Who rolls off the bright end (END_GLSL): x 1, each material for itself; 0, the last pass, once the glow is in (systems/post.js, on Ultra). */
+export const brightEnd = { x: 1, y: 0 };
+const extra = { brightEnd: { value: brightEnd }, fogSunView: { value: sunView }, fogGlow: { value: glow }, fogCool: { value: cool }, fogHeight: { value: hfog }, lampView: { value: lampView }, lampInfo: { value: lampInfo } };
 Object.assign(THREE.UniformsLib.fog, extra);
 Object.values(THREE.ShaderLib).forEach((s) => { if (s.uniforms && s.uniforms.fogColor) Object.assign(s.uniforms, extra); });
 
-/** GLSL: the colour grade. Custom shaders (sky, lake) prepend this and call meadowGrade() last. */
-export const GRADE_GLSL = `
+/**
+ * GLSL: the bright end. The screen cuts off all that is over full brightness, and sunlit snow lay there whole: a flat white, without a
+ * dune or a shade of blue in it. So it is eased in from 0.8 up, reaching full white at 1.2 (extended Reinhard, bent only above 0.8; the
+ * brightest snow comes to 1.17). Keyed halfway between a colour's brightness and its weakest part, so on what is white: the desert's
+ * sand, whose red alone is over the limit, keeps its yellow and its ripples, as grass and lamplight keep theirs.
+ */
+export const END_GLSL = `
+vec3 meadowEnd( vec3 g ) {
+  float w = 0.5 * ( dot( g, vec3( 0.299, 0.587, 0.114 ) ) + min( g.r, min( g.g, g.b ) ) ), x = ( w - 0.8 ) / 0.2;
+  return x <= 0.0 ? g : g * ( 0.8 + 0.2 * x * ( 1.0 + x * 0.25 ) / ( 1.0 + x ) ) / w;
+}
+`;
+/** GLSL: the colour grade. Custom shaders (sky, lake) prepend this, call meadowGrade() last and hold `brightEnd` among their uniforms. */
+export const GRADE_GLSL = END_GLSL + `
+uniform vec2 brightEnd;
 vec3 meadowGrade( vec3 g ) {
   float l = dot( g, vec3( 0.299, 0.587, 0.114 ) );
   g = mix( vec3( l ), g, 1.08 );                         // a touch richer
   g = g / ( 1.0 + 0.3 * g ) * 1.2;                      // soft shoulder on the brightest greens
   g += vec3( 0.018, 0.010, -0.004 ) * ( 1.0 - smoothstep( 0.0, 0.6, l ) ); // warm, lifted shade
-  return g;
+  return brightEnd.x > 0.5 ? meadowEnd( g ) : g;
 }
 `;
 /** GLSL: the haze colour toward a direction (world or view space, matching `sunD`). */

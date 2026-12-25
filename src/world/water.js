@@ -1,10 +1,12 @@
 // The lakes' water: sky reflection with Fresnel, layered waves, rain rings, lacy shoreline foam, stars
 // glinting in it at night, and winter ice.
+// Where the sea shoals its waves break and run up the sand, and on some coasts they glow blue by night (glowCoast).
 // On better settings (docs/beauty-and-discovery.md U7) it mirrors the sky that is there, its clouds, a sunset's bands and the glow
 // toward the sun, and its shallows are clear: you see the bed, with light nets running over it, going under as the water deepens.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { LAKE, lakesNear, lakeIce, seaAt } from '../core/shape.js';
+import { fbm, smooth } from '../core/math.js';
 import { skyU, DUSK_GLSL } from './sky.js';
 import { CLOUD_MIRROR_GLSL, cloudU, cloudNoise } from './skyclouds.js';
 import { GRADE_GLSL, HAZE_GLSL, brightEnd } from '../core/atmosphere.js';
@@ -47,10 +49,11 @@ export const waterU = {
   tGround: { value: null },      // the ground's heights round the camera, and where that map begins (world/grassfield.js keeps it): how deep the water is
   uMapOrigin: { value: new THREE.Vector2() },
   uMap: { value: new THREE.Vector2(144, 1.2) }, // (its size in dots, and a dot's in metres)
+  uGlow: { value: 0 },           // how brightly the sea glows of itself (lightSea)
 };
 
 // ── what a setting asks of all the water there is (lakes, sea, tarns, rivers): one set of defines, shared by their materials ──
-const LOOK = { MIRROR: 0, CLOUDS: 0, MSTEPS: 3, CLEAR: 0 }, kin = new Set();
+const LOOK = { MIRROR: 0, CLOUDS: 0, MSTEPS: 3, CLEAR: 0, SURF: 0 }, kin = new Set();
 /** Make a material one of the water's: it takes the look of the setting, and changes with it. */
 export function asWater(mat) {
   mat.defines = LOOK; kin.add(mat); dress(mat); mat.addEventListener('dispose', () => kin.delete(mat));
@@ -63,9 +66,9 @@ function dress(mat) {
   mat.blending = LOOK.CLEAR ? THREE.CustomBlending : THREE.NormalBlending;
   mat.blendSrc = THREE.SrcAlphaFactor; mat.blendDst = THREE.OneMinusSrcAlphaFactor; mat.blendSrcAlpha = THREE.ZeroFactor; mat.blendDstAlpha = THREE.OneFactor;
 }
-/** How the water looks: `clouds` in its mirror (0 none, and then two sky colours only; 1 the painted layer; 2 the slab, in `steps`), and whether its shallows are `clear`. Says whether they are (for the ground under them: world/terrain.js setGroundClear). */
-export function setWaterLook(clouds, steps, clear) {
-  const want = { MIRROR: clouds > 0 ? 1 : 0, CLOUDS: Math.min(clouds, 2), MSTEPS: steps, CLEAR: clear && waterU.tGround.value ? 1 : 0 };
+/** How the water looks: `clouds` in its mirror (0 none, and then two sky colours only; 1 the painted layer; 2 the slab, in `steps`), whether its shallows are `clear`, and whether waves break on the sea's shore (`surf`: wherever a picture can be read dot by dot). Says whether they are (for the ground under them: world/terrain.js setGroundClear). */
+export function setWaterLook(clouds, steps, clear, surf) {
+  const want = { MIRROR: clouds > 0 ? 1 : 0, CLOUDS: Math.min(clouds, 2), MSTEPS: steps, CLEAR: clear && waterU.tGround.value ? 1 : 0, SURF: surf && waterU.tGround.value ? 1 : 0 };
   if (Object.keys(want).every((k) => LOOK[k] === want[k])) return !!want.CLEAR;
   if (clouds > 0) cloudU.cNoise.value = cloudNoise();
   Object.assign(LOOK, want);
@@ -130,7 +133,8 @@ export function buildWater() {
       uniform float isSea; uniform sampler2D seaMask; uniform vec4 seaBox;
       varying vec3 vWP;
       ` + MIRROR_GLSL + `
-      #if CLEAR > 0
+      uniform float uGlow;
+      #if CLEAR > 0 || SURF > 0
       // how high the ground lies at a spot, on the drawn ground's own triangles (each cell split as world/terrain.js splits it); and how sure that is, 0 past the map's edge
       uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform vec2 uMap;
       vec2 groundH(vec2 p) {
@@ -150,6 +154,7 @@ export function buildWater() {
         float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
       }
+      vec2 turned(vec2 q) { return vec2(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8); }
       vec2 ripH(vec2 q) { // x: the broad ripples, a metre or two across; y: the small ones on them
         return vec2(vn(q * 0.55 + vec2(uTime * 0.11, uTime * 0.05)) * 0.5
              + vn(q * 1.3 - vec2(uTime * 0.09, -uTime * 0.13)) * 0.3,
@@ -218,6 +223,8 @@ export function buildWater() {
         // (the way through it is longer than the depth, the flatter you look, but never by more than half: light bends down as it goes in. Murkier in lush country)
         seen = gh.y * exp(-depth / sqrt(1.0 - (1.0 - v.y * v.y) * 0.565) * (0.75 + 4.0 * max(1.0 - lakeTint.x, 0.0))) * (1.0 - uIce);
         k = clamp(fres * 0.85 + mix(0.12, 0.03, seen), 0.0, 1.0); A = 1.0 - seen * (1.0 - k);
+        #elif SURF > 0
+        if (isSea > 0.5) { vec2 gh = groundH(p); depth = mix(9.0, max(vWP.y - gh.x, 0.0), gh.y); }
         #endif
         vec3 c = base * (1.0 - seen) * (1.0 - k) + skyc * k;
         #if MIRROR > 0
@@ -268,15 +275,26 @@ export function buildWater() {
           band = max(band, smoothstep(1.32, 1.06, qi) * (1.0 - smoothstep(1.0, 0.94, qi)));
         }
         float foam = band * clamp(lap * 0.45 + lace * 0.8, 0.0, 1.0) * 0.4;
-        #if CLEAR > 0
+        float lit = 0.0; // (how much of the sea's own light by night there is here)
+        #if CLEAR > 0 || SURF > 0
         // surf: where the sea shoals, waves break and run up the sand in lines, one after another, and leave lace behind them
         if (isSea > 0.5 && depth < 1.4) {
           float run = depth * 5.5 + uTime * 0.75 + vn(p * 0.11) * 5.0, roll = pow(0.5 + 0.5 * sin(run), 6.0) * smoothstep(1.3, 0.3, depth);
-          float froth = smoothstep(0.28, 0.72, vn(p * 2.1 + vec2(uTime * 0.16, -uTime * 0.12)) * 0.5 + vn(p * 6.3 - vec2(uTime * 0.2, uTime * 0.17)) * 0.5); // (froth in patches: lace alone drew white rings)
+          vec2 fp = turned(p) + 0.4 * vec2(vn(p * 1.3 + 3.7), vn(p * 1.3 - 8.1)); // (bent, and the finer noise turned against the coarser: both square with the land, they drew a chequered shore)
+          float froth = smoothstep(0.28, 0.72, vn(fp * 2.1 + vec2(uTime * 0.16, -uTime * 0.12)) * 0.5 + vn(turned(fp) * 6.3 - vec2(uTime * 0.2, uTime * 0.17)) * 0.5); // (froth in patches: lace alone drew white rings)
           foam = max(foam, max(roll * (0.2 + 0.6 * froth + 0.3 * lace), 0.9 * smoothstep(0.18, 0.03, depth) * (0.4 + 0.6 * froth)) * 0.9);
+          lit = roll * (0.25 + 0.75 * froth) + 0.5 * smoothstep(0.16, 0.02, depth) * froth;
         }
+        // the sea that glows (on some coasts, by night): what lives in it lights up blue where the water is stirred, in the breakers and in sparks on the ripples
+        if (uGlow > 0.002 && isSea > 0.5) {
+          vec2 q = turned(p) * 2.6 + 1.5 * vec2(vn(p * 0.7), vn(p * 0.7 + 4.0)) + vec2(uTime * 0.1, -uTime * 0.07), id = floor(q); float h = hash21(id);
+          vec2 o = fract(q) - 0.5 - (vec2(hash21(id + 3.1), hash21(id + 7.7)) - 0.5) * 0.7;
+          float spark = step(0.5, h) * pow(max(sin(uTime * (0.7 + h) + h * 60.0), 0.0), 5.0) * exp(-dot(o, o) * 45.0);
+          lit = min(1.4, lit + 1.3 * spark * (0.25 + 0.75 * smoothstep(3.0, 0.3, depth)) * smoothstep(60.0, 18.0, length(cameraPosition - vWP))) * uGlow;
+        } else lit = 0.0;
         #endif
         foam *= 1.0 - uIce; c = mix(c, vec3(0.93, 0.95, 0.96) * uLight, foam); A = mix(A, 1.0, foam);
+        c += mix(vec3(0.02, 0.34, 0.95), vec3(0.35, 0.95, 1.0), min(lit, 1.0)) * lit;
         // winter: clear blue ice, white cracks where its plates meet, and snow blown over it in streaks (until 2026-12-25 the snow lay on it in squares, like tiles)
         if (uIce > 0.002) {
           vec3 ice = mix(vec3(0.44, 0.62, 0.74), vec3(0.74, 0.85, 0.92), vn(p * 0.13) * 0.6 + vn(p * 0.4 + 5.0) * 0.4);
@@ -317,6 +335,10 @@ export function buildWater() {
   updateWater(LAKE.x, LAKE.z);
 }
 let sea = null, seaIn = 0;
+/** Does the sea glow by night on this stretch of coast (0..1)? One stretch in three or so, a kilometre or two long: something to come upon after dark. */
+export const glowCoast = (x, z) => smooth(0.54, 0.62, fbm(x * 0.00083 + 11.4, z * 0.00083 - 6.2));
+/** Once a frame: how brightly the sea glows where you are; `night` 0..1. */
+export function lightSea(night, x, z) { waterU.uGlow.value = sea && sea.visible && night > 0.02 ? night * glowCoast(x, z) : 0; }
 /** Whether there is sea within about 3 km of a spot. */
 function seaNear(x, z) {
   for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (seaAt(x + i * 900, z + j * 900) > 0.08) return true;

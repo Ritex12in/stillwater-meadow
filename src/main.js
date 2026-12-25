@@ -16,7 +16,7 @@ import { setCherryPetals, updateCherryPetals, resizeCherryPetals } from './world
 import { buildLights, hemi, ambient, sun, placeSun, aimShadows } from './world/lights.js';
 import { setCloudShade } from './world/cloudshade.js';
 import { buildGround, updateGround, pumpGround, settleGround, groundStats, groundU, setGroundClear } from './world/terrain.js';
-import { buildWater, updateWater, waterLakes, waterU, setWaterLook, seaShown, seaDrawnAt } from './world/water.js';
+import { buildWater, updateWater, waterLakes, waterU, setWaterLook, seaShown, seaDrawnAt, lightSea, glowCoast } from './world/water.js';
 import { updateRivers, riversShown, resizeRivers, riversView } from './world/rivers.js';
 import { updateCrossings, crossingsShown } from './world/crossings.js';
 import { updateTrailside, lightTrailside, trailsideShown, lanternSpots } from './world/trailside.js';
@@ -255,7 +255,7 @@ onQualityChange((o) => {
   world.wildAllowed = o.flowers; world.wildOn = null; // re-applied with the season below
   const cl = renderer.capabilities.isWebGL2 ? o.clouds : 0; // (the sky's own clouds need 3D textures)
   setSkyClouds(cl); setCloudShade(cl); showPuffs(!cl);
-  { const full = o.grass >= 1 && !(SOFTWARE && quality.setting === 'auto'), best = full && o.view >= 2; setGroundClear(setWaterLook(full ? cl : 0, best ? 5 : 3, best && renderer.capabilities.isWebGL2)); } // (the water mirrors the clouds on High and up; clear shallows on Ultra: world/water.js)
+  { const full = o.grass >= 1 && !(SOFTWARE && quality.setting === 'auto'), best = full && o.view >= 2; setGroundClear(setWaterLook(full ? cl : 0, best ? 5 : 3, best && renderer.capabilities.isWebGL2, renderer.capabilities.isWebGL2)); } // (the water mirrors the clouds on High and up; clear shallows on Ultra: world/water.js)
 });
 window.addEventListener('resize', resize);
 
@@ -444,7 +444,7 @@ function applySky() {
   scene.fog.near = cur.fogNear; scene.fog.far = cur.fogFar;
   waterU.fogColor.value.copy(cur.horizon);
   waterU.fogGlow.value.copy(cur.glow); waterU.fogSun.value.copy(sunDir);
-  waterU.lampAmt.value = cur.eve;
+  waterU.lampAmt.value = cur.eve; lightSea(neonU.value * (1 - wx.rain * 0.5), player.x, player.z); // (on some coasts the surf glows by night)
   if (world.bloomMesh) world.bloomMesh.material.emissiveIntensity = 1 + cur.eve * 4; // lilies glow softly at night
   waterU.fogNear.value = cur.fogNear; waterU.fogFar.value = cur.fogFar;
   waterU.deep.value.copy(cur.deep); waterU.shallow.value.copy(cur.shallow);
@@ -664,7 +664,7 @@ window.__meadow = {
   // the trees beyond the valley: what is loaded, a way to bring it up to date, and one square's trees
   /** The shrine sites within `r` metres of you (the shrine stands at `shrine`, one of them). */
   shrines: (r = 1500) => shrineSitesNear(player.x, player.z, r), rawHeight,
-  seaShown, seaDrawnAt, riversShown, riversView, crossingsShown, trailsideShown, lanternSpots,
+  seaShown, seaDrawnAt, glowCoast, riversShown, riversView, crossingsShown, trailsideShown, lanternSpots,
   wild: () => wildView(),
   trailStones: () => trailStonesShown(),
   characters: () => ({ heroShown: hero.root.visible, friendShown: !!(friend && friend.k && friend.k.root.visible) }),

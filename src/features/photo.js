@@ -127,8 +127,9 @@ export function initPhoto(renderNow) {
     target.x += (fx * mf + rx * mr) * sp;
     target.z += (fz * mf + rz * mr) * sp;
     target.y += ((lift.up ? 1 : 0) - (lift.down ? 1 : 0)) * sp;
-    const r = Math.hypot(target.x, target.z);
-    if (r > 140) { target.x *= 140 / r; target.z *= 140 / r; }
+    // (no further than 140 m from you. It was from the middle of the old valley, so anywhere else photo mode looked at that, over a kilometre off)
+    const dx = target.x - player.x, dz = target.z - player.z, r = Math.hypot(dx, dz);
+    if (r > 140) { target.x = player.x + (dx * 140) / r; target.z = player.z + (dz * 140) / r; }
     target.y = clamp(target.y, Math.max(heightAt(target.x, target.z), 0) + 0.3, 60);
     const cp = Math.cos(camState.pitch), d = camState.dist, cam = camera.position;
     cam.set(target.x + Math.sin(yaw) * cp * d, target.y + Math.sin(camState.pitch) * d, target.z + Math.cos(yaw) * cp * d);

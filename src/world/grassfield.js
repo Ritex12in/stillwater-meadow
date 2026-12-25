@@ -289,10 +289,10 @@ function grassMaterial(map) {
       diffuseColor.rgb *= 1.0 + vGust * 0.2;`);
     farHaze(sh); // (the same haze as the ground it grows on: until 2026-12-25 it had more, the haze that pools in low ground, and from 50 m off it stood pale on a deep green or golden hill)
     sh.uniforms.uSpacing = { value: mat.userData.spacing };
-    sh.uniforms.uDensity = mat.userData.keep; sh.uniforms.uCalm = { value: mat.userData.calm || 0 };
+    sh.uniforms.uDensity = mat.userData.keep; sh.uniforms.uCalm = mat.userData.even;
     sh.uniforms.uInner = { value: mat.userData.inner };
     sh.uniforms.uFade = { value: new THREE.Vector2(...mat.userData.fade) };
-    sh.uniforms.uScale = { value: mat.userData.scale };
+    sh.uniforms.uScale = mat.userData.size;
   };
   return mat;
 }
@@ -345,7 +345,7 @@ const takeUp = (list) => { for (const m of list) { scene.remove(m); m.geometry.d
 function field(map, color, F) {
   const mat = bothSides(weatherize(grassMaterial(map), 'lam'));
   mat.userData = F;
-  F.keep = { value: 1 };
+  F.keep = { value: 1 }; F.size = { value: 1 }; F.even = { value: 0 };
   mat.color = color; // shared, so the seasons tint both fields at once
   mat.customProgramCacheKey = () => 'grassfield-' + F.spacing;
   return { meshes: [], mat, F };
@@ -353,11 +353,12 @@ function field(map, color, F) {
 
 // The fields: thick grass near you (a tuft every 0.32 m, each spread over its own cell and its neighbours', out to about 17 m), further tufts out to 70 m, broader
 // bladed so they do not shimmer, and on Ultra a third, broader still, out to 110 m: the slopes across a valley have grass on them, not a picture of it. By the settings (0 Low .. 3 Ultra), more blades to a tuft and more bends in a blade;
-// broader blades on the lower settings, drawn at a lower resolution (thin ones fell between the pixels and were lost).
+// broader blades on the lower settings, drawn at a lower resolution (thin ones fell between the pixels and were lost), and on Low broader, taller tufts too: with
+// a third of the blades, the same number has to cover the ground.
 // (The kit's grass clump, broad textured blades, is no longer drawn: the owner asked for thin ones, 2026-12-04.)
-const NEAR = { spacing: 0.32, inner: -10, fade: [8, 17], scale: 1.2, width: [0.017, 0.012, 0.0085, 0.0085], spread: 0.17, blades: [8, 12, 16, 20], segs: [3, 3, 4, 4] };
-const FAR = { spacing: 0.85, inner: 12, fade: [30, 70], scale: 1.45, width: [0.028, 0.02, 0.016, 0.016], spread: 0.3, blades: [5, 6, 8, 10], segs: [2, 2, 3, 3] };
-const OUTER = { spacing: 1.25, inner: 46, fade: [74, 110], scale: 1.9, width: [0, 0, 0, 0.036], spread: 0.42, blades: [0, 0, 0, 8], segs: [2, 2, 2, 2], calm: 0.6 }; // (calm: how far its blades keep to one colour from foot to tip. Pale tips over a dark floor, a hundred metres off, looked like frost)
+const NEAR = { spacing: 0.32, inner: -10, fade: [8, 17], scale: [1.35, 1.25, 1.2, 1.2], width: [0.021, 0.014, 0.0085, 0.0085], spread: [0.24, 0.2, 0.17, 0.17], blades: [8, 12, 16, 20], segs: [3, 3, 4, 4], calm: [0, 0, 0, 0] };
+const FAR = { spacing: 0.85, inner: 12, fade: [30, 70], scale: [1.75, 1.55, 1.45, 1.45], width: [0.042, 0.026, 0.016, 0.016], spread: [0.46, 0.38, 0.3, 0.3], blades: [5, 6, 8, 10], segs: [2, 2, 3, 3], calm: [0.35, 0.2, 0, 0] };
+const OUTER = { spacing: 1.25, inner: 46, fade: [74, 110], scale: [1, 1, 1, 1.9], width: [0, 0, 0, 0.036], spread: [0, 0, 0, 0.42], blades: [0, 0, 0, 8], segs: [2, 2, 2, 2], calm: [0, 0, 0, 0.6] }; // (calm: how far its blades keep to one colour from foot to tip. Pale tips over a dark floor, a hundred metres off, looked like frost)
 // (the share of the tufts kept: on Low more than the old sparse setting's third, as each has fewer blades; the gaps showed)
 const KEEP = [0.6, 0.8, 1, 1];
 const fields = [];
@@ -376,11 +377,11 @@ export function setGrassTier(t) {
   groundU.grass.value.set(...(OUTER.blades[t] ? [26, 95] : [18, 75])); // (how far out the ground is the grass's own dark floor: world/terrain.js)
   for (const f of fields) {
     const { F, mat, meshes } = f;
-    F.keep.value = KEEP[t];
+    F.keep.value = KEEP[t]; F.size.value = F.scale[t]; F.even.value = F.calm[t];
     takeUp(meshes); f.tuft = null;
     if (!F.blades[t]) continue;
-    f.tuft = tuftGeo(F.blades[t], F.segs[t], F.width[t], F.spread, 7 + t);
-    meshes.push(...layOut(f.tuft, mat, { spacing: F.spacing, inner: Math.max(0, F.inner - 3), reach: F.fade[1], grow: 1.3 * F.scale, lean: 1 }));
+    f.tuft = tuftGeo(F.blades[t], F.segs[t], F.width[t], F.spread[t], 7 + t);
+    meshes.push(...layOut(f.tuft, mat, { spacing: F.spacing, inner: Math.max(0, F.inner - 3), reach: F.fade[1], grow: 1.3 * F.scale[t], lean: 1 }));
   }
 }
 /** For tests: what the grass knows of a spot: its country's green (red, green, blue, each round 1), which field of flowers it lies in and how much (0..1), and how well grass grows there (0..1); null off the map. */
@@ -389,7 +390,7 @@ export function grassLookAt(x, z) {
   return i >= 0 && j >= 0 && i < MAP_N && j < MAP_N ? { green: [0, 1, 2].map((k) => lookData[o + k] / 127.5), kind: lookData[o + 3] >> 5, amount: (lookData[o + 3] & 31) / 31, grass: mapData[o + 1] } : null;
 }
 /** For tests and tools: the grass's tier, and each field's copies, blades and points. */
-export const grassView = () => ({ tier, map: MAP_N, fields: fields.filter((f) => f.tuft).map(({ meshes, tuft, F }) => ({ spacing: F.spacing, copies: meshes.reduce((n, m) => n + m.userData.copies, 0), drawn: meshes.reduce((n, m) => n + m.geometry.instanceCount, 0), blades: F.blades[tier], points: tuft.attributes.position.count })) });
+export const grassView = () => ({ tier, map: MAP_N, fields: fields.filter((f) => f.tuft).map(({ meshes, tuft, F }) => ({ spacing: F.spacing, copies: meshes.reduce((n, m) => n + m.userData.copies, 0), drawn: meshes.reduce((n, m) => n + m.geometry.instanceCount, 0), blades: F.blades[tier], wide: F.spread[tier], points: tuft.attributes.position.count })) });
 
 // ── the meadow's plants: flowers and herbs among the grass, everywhere it grows ──
 // (the owner's meadow picture, 2026-12-04: daisies, buttercups, purple and pink spikes, broad-leaved weeds and long grass in

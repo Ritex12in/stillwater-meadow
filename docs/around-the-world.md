@@ -1,0 +1,211 @@
+# Plan: Around the World in 80 Days
+
+Planned 2026-12-25, nothing built. It takes the place of the endless world ([endless-world.md](endless-world.md)). What was left
+of the earlier work is in [left-to-do.md](left-to-do.md).
+
+**The game in short.** You wake on a small round planet. An asteroid will hit it in 80 days. No one land has everything a
+rocket needs, so you go round the world for it, build faster and faster ways to travel, put the rocket together and leave.
+
+## What the owner has decided (2026-12-25)
+
+- The world is round and finite, made from a seed. Go straight on and you come back to where you began.
+- The land stays smooth, with today's look. ("Block world" was a slip for "round world".) Machines and the rocket are built from
+  parts that snap together.
+- A game day lasts 20 minutes, so 80 days are about 27 hours of play, less with nights slept through.
+- Starving, freezing or a bad fall costs time, not the game: you faint and wake at your camp hours later.
+- One player first, made so that friends can join the same world later.
+- The world is 80 km round. The number of continents is not fixed: it comes out of the seed.
+- Seasons, weather, temperature, winds and the shape of the land work as on Earth ([earth-study.md](earth-study.md)).
+- The old rules for endless land and for seasons no longer hold. The planet has a grid of latitude and longitude, and climate and
+  season follow from how far you are from the equator and the poles. Each season has a character of its own, and the rules must be
+  easy to explain.
+
+Everything below is our pick, and the owner may overturn any of it.
+
+## 1. The world
+
+### Size: 80 km round (the owner, 2026-12-25)
+
+Running round it takes 4 hours, or 12 game days; at the speed of sound, 4 minutes. A hill 1 km off has sunk 39 m behind the curve and
+one 2 km off 157 m, so high mountains still show from there. From a pole to the equator is 20 km.
+
+### The grid
+
+- **Latitude** runs from 0° at the equator to 90° at the poles, north and south. One degree is 222 m.
+- **Longitude** runs 180° east and west of home, which lies at 0°. At the equator a degree is 222 m as well; the lines meet at the poles.
+- **Latitude tells you the climate, longitude tells you the hour.** Each 15° east is one hour later.
+- The compass, the map and the journal show it ("34° N, 12° E"), so a place can be written down and found again.
+
+### Land, climate and seasons: as on Earth
+
+How it works and how it was tested is in [earth-study.md](earth-study.md). In short:
+
+1. **Plates make the land.** Where they meet, mountains and volcanoes; in their middles, plains. Continents: as many as come.
+2. **The sun makes the warmth.** Hot at the equator, cold at the poles and on heights; the middle of a continent swings between both.
+3. **Warmth makes the wind.** Trade winds, westerlies and polar winds, in belts.
+4. **Wind and mountains share out the rain,** and rain and warmth together decide what grows: rainforest, savanna, desert, plains,
+   woods, tundra or ice.
+
+**The planet goes round its sun once in the 80 days**, so a game holds one whole year, 20 days a season, opposite in north and south.
+
+| Days | North | South | What it means for you |
+|---|---|---|---|
+| 1 to 20 | spring | autumn | you wake in the north, in blossom |
+| 21 to 40 | summer | winter | the far north thaws: polar ice within reach by ship |
+| 41 to 60 | autumn | spring | harvest in the north; storms at sea |
+| 61 to 80 | winter | summer | the north freezes over; deserts are cooler |
+
+- **Each season has its own character:** spring blossom and showers; summer long days, thunder and drought; autumn red woods, mist and
+  harvest; winter snow, ice you can walk on, short days and northern lights.
+- **Planning is the game.** When to cross a sea, a desert or the ice matters as much as where.
+- **Wind** helps sailors and balloons: west on the trade winds, home on the westerlies.
+
+### What is on it
+
+- **Land for a quarter to two fifths of the globe,** in a few great continents and many islands. A continent may be 20 km across.
+- **Climates in Earth's proportions,** more or less: about a third dry, a fifth tropical, the rest mild, cold or ice.
+- **Every place has its own hour.** The sun lights one side of the ball. Fly west at 67 m/s along the equator and the sun stands
+  still; faster, and it goes backwards. The 80 days are counted by one calendar for the whole world.
+- **From the rocket's window you see this very planet**, with the lands you walked.
+
+### How to build it from what we have
+
+The land's rules (hills, rivers, trails, lakes, castles; 2,700 lines in `core/shape.js`) work on a flat map, and 33 files work with
+the player's flat position. Bending all of that would mean writing most of the game again. It need not be:
+
+- **The planet decides first** what each spot is: its height, warmth, rain and rivers, from the model on a coarse grid (about 10 seconds
+  now for a world; it can run once and be kept).
+- **The land's fine detail is asked by the place on the ball**, not on a flat plane, so it has no edge and no seam.
+- **Near you the ball is unrolled flat**, about 3 km each way. The game goes on working with a flat position, and the sheet is laid anew as
+  you travel.
+- **What is drawn sinks with distance**, as a ball does, so hulls vanish before masts.
+- **Far lands and the view from above** are drawn as a true globe, by the same rules.
+
+Continents are now too large for a flat map each, which was the first idea. Laying the sheet anew on land, under your feet, is harder
+than at sea: every tree, animal and house near you must pass over without a jump. That is the riskiest part, so it is built first.
+
+## 2. The 80 days
+
+| Days | What drives you | You travel by | The sky |
+|---|---|---|---|
+| 1 to 10 | Food, warmth, a camp, first tools; find the old observatory that shows what is coming | foot, skates, glider | a new star |
+| 11 to 25 | Iron and coal; a workshop; the first crossing | cart, sailing boat | a star by day |
+| 26 to 45 | The far lands: rubber, aluminium, titanium, crystals | balloon, buggy, seaplane | a small disc; meteor showers |
+| 46 to 65 | Heavy loads and fuel; the first rocket sections stand | jet | as big as the moon; quakes, high tides |
+| 66 to 80 | The last parts, a test firing, the launch | supersonic plane | it fills the sky; days turn red |
+
+- **Launch early if you are ready.** What you bring (animals, seeds, friends, the journal) is counted at the end.
+- **If day 80 comes first**, you watch it fall. You may then try the same world again or take a new one.
+- **A calm mode without the asteroid**, for those who only want to wander.
+
+## 3. Survival
+
+One rule: **everything costs time**, and time is the only thing you can run out of.
+
+| Need | When it is low | How you meet it |
+|---|---|---|
+| Food | you run slower, then faint | fish, berries, fields, cooked meals |
+| Water | the same, sooner in heat | lakes, rivers, a flask; melted snow |
+| Warmth | cold lands, storms and nights slow you, then you faint | fire, clothes, shelter; shade in the desert |
+| Sleep | work and travel go slower | a tent, a bed; the night passes at once |
+| Air | high peaks and high flight | a mask, later a closed cabin |
+
+Fainting costs 6 hours. What you carried stays with you.
+
+## 4. Resources and the rocket
+
+Each land's kind decides what lies in it, so the map tells you where to look. Veins and trees are gathered with tools and marked
+on the map once found.
+
+| Where, as on Earth | What it gives |
+|---|---|
+| Anywhere with woods or rock | wood, stone, clay |
+| Old, flat middles of continents | iron |
+| Lowlands that were once swamp | coal, oil |
+| Young mountains and volcanoes | copper, titanium, sulphur, black glass |
+| Desert | glass sand |
+| Rainforest | rubber, aluminium ore |
+| Grassland and mild lands | grain, flax |
+| Polar ice | clean ice, split into hydrogen and oxygen |
+| Deep caves in the mountains | crystals for electronics |
+
+| Rocket section | Made mostly of | What it takes besides |
+|---|---|---|
+| 1. Launch pad and tower | stone, iron | flat ground of your choice |
+| 2. Hull | aluminium, rubber seals | a smelter |
+| 3. Tanks | aluminium, copper | a welding bench |
+| 4. Engine | titanium, copper | a test stand; a failed test costs a day |
+| 5. Heat shield | clay, black glass | a kiln |
+| 6. Guidance | crystals, copper, glass | an electronics bench |
+| 7. Cabin and suits | glass, flax, rubber | food and water for the journey |
+| 8. Fuel | ice, oil, much electricity | windmills or water wheels, and days of running |
+
+Each section stands on the pad as you finish it, so the rocket is seen growing. Home lies in a mild northern land, a long way from rainforest, desert and ice,
+and **every new world is checked before you get it**: each resource must lie in at least two places that can be reached. A seed that fails is passed over.
+
+## 5. Getting faster
+
+| Way to travel | Speed | Once round the world | Opens |
+|---|---|---|---|
+| Running | 5.4 m/s | 12 game days | your own land |
+| Skates, bicycle | 12 to 20 m/s | 3 to 6 days | trails |
+| Sailing boat | 10 m/s, by the wind | 7 days | the next continents |
+| Hot-air balloon | 15 m/s, by the wind | 4 days | mountains, first look from above |
+| Buggy | 25 m/s | 3 days, on land only | heavy loads |
+| Seaplane | 70 m/s | 1 day | any coast; keeps up with the sun |
+| Jet | 200 m/s | 7 minutes | any flat ground |
+| Supersonic plane | 340 m/s and more | under 4 minutes | the whole world in one afternoon |
+
+Fast travel is high travel: from the air no grass or bushes need drawing, which is what makes the speed of sound possible. How fast
+the land can be made ready on the owner's computer has not been measured; step 2 does that. Travelling at once by waystone goes,
+because it would make all of this pointless. The stones stay as marks on the map.
+
+## 6. What stays and what changes
+
+| Stays | Changes | Goes or waits |
+|---|---|---|
+| The look, trees, grass, water, weather, animals, castles, trails | Map: a globe you turn, with its grid | Endless land |
+| The children, the friend who travels with you, pets | Clock: 20-minute days, not the real time | Travelling at once by waystone |
+| Backpack, journal, compass, camp, fishing, glider, saves by seed | Backpack: materials, weight, storage chests | The story of the swapped bodies (waits) |
+| Graphics levels from Low to Ultra | Harbours: you sail yourself; seasons and weather: as on Earth | Seasons fixed by place |
+
+The live site keeps showing Stillwater Meadow until the owner says otherwise. The new game grows on a branch of its own,
+`around-the-world`, made from `next`.
+
+For friends later: a world is its seed plus a list of what players changed. Keeping it so from the first day is all that is needed now.
+
+## 7. The order of work
+
+The riskiest things come first. Each step ends with something to play or look at.
+
+| Step | What | Done when |
+|---|---|---|
+| 1. The ball | One seed's planet with today's grass and trees on it, plain; latitude and longitude shown | you go straight on, over land and sea, come back to the same spot, and see no seam or jump |
+| 2. The speed | A bare test plane at 70, 200 and 340 m/s | the land is ready before you reach it on the owner's computer; if not, we know the top speed |
+| 3. The whole world | Rivers, lakes, every climate dressed with its plants, seasons, winds and weather, local hours, globe map, seed check | ten seeds pass the check |
+| 4. The clock and the needs | 20-minute days, asteroid in the sky, food, water, warmth, sleep, fainting | a first ten days can be played |
+| 5. Gather and make | Tools, veins, workshop, storage; iron from rock to part | rocket section 1 stands |
+| 6. Across the sea | Sailing boat, balloon | a second continent's resource comes home |
+| 7. The rocket | All eight sections, plain at first; launch and ending | **the game can be won from start to end** |
+| 8. The fast machines | Buggy, seaplane, jet, supersonic plane | round the world in under 4 minutes |
+| 9. The end of days | Meteors, quakes, tides, red sky, the impact | the last ten days feel like the last |
+| 10. Balance and beauty | Whole games played through; every machine and part finished in detail | a first-time player can win, and can lose |
+
+## 8. What could go wrong
+
+- **A jump when the flat sheet is laid anew, or a seam at the horizon.** Step 1 exists to find out.
+- **Today's trails, rivers and castles** were made for a flat plane; moving them onto the ball is the largest piece of work in step 3.
+- **The land cannot keep up at 340 m/s** on a weak computer. Then such flight goes higher, or the top speed is lower on Low.
+- **Too much to gather.** A chore is not an adventure: one trip should bring enough for a whole section.
+- **27 hours is long for one run that can be lost.** The calm mode, saving at any time, and a retry on the same world soften it.
+- **The name is taken by others.** At least two games on Steam already have it, and "80 Days" (inkle, 2014) is well known. The novel's title
+  may be free to use, but the game would be hard to find by it. Not legal advice, and not checked further.
+
+Games with a like idea: Subnautica (a rocket built section by section to leave the planet) and Eco (a meteor falls after 30 days).
+
+## Open, for the owner
+
+1. **The year:** the planet's year is 80 days, so all four seasons pass in one game. Our pick, in place of seasons that stand still.
+2. **After the asteroid hits:** may you try the same world again, or always a new one? Our pick: either.
+3. **Where the rocket goes:** a new planet with a new seed, so the game goes on? Our pick: yes.
+4. **The name:** keep it in spite of the other games?

@@ -10,7 +10,7 @@ import * as THREE from 'three';
 const sunView = { x: 0, y: 1, z: 0 }, glow = { x: 0, y: 0, z: 0 }, cool = { x: 0, y: 0, z: 0, w: 0 };
 // height haze (docs/beauty-and-discovery.md step 4): x its density at the base, y how fast it thins with height (per metre), z the base's height, w on (1) or off
 const hfog = { x: 0, y: 0.08, z: 0, w: 0 };
-// the path lamps: positions in view space, and how brightly they burn (x)
+// the path lamps: positions in view space, and how brightly they burn (x); y: how high the camera stands, for the height haze
 export const MAX_LAMPS = 12;
 const lampView = new Float32Array(MAX_LAMPS * 3), lampInfo = { x: 0, y: 0 };
 /** Who rolls off the bright end (END_GLSL): x 1, each material for itself; 0, the last pass, once the glow is in (systems/post.js, on Ultra). */
@@ -85,10 +85,12 @@ C.aomap_fragment = C.aomap_fragment + `
 `;
 // haze that pools in the low ground (Quílez's height fog): denser the lower the line of sight runs, added to the fog
 // over the same distance, in the same sun-tinted colour. The fragment's world place from its view place (the view
-// matrix's turning is orthonormal, so its transpose undoes it).
+// matrix's turning is orthonormal, so its transpose undoes it). The camera's height comes in lampInfo.y, not from cameraPosition: three hands
+// that to Standard materials and to shaders of our own, but not to Lambert ones, where it read 0. So until 2026-12-25 grass, flowers, leaves
+// and animals on high ground were hazed as if seen from the bottom of the sea of haze, and stood white on a green hill.
 C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `if ( fogHeight.w > 0.5 ) {
 		vec3 hwRel = vec3( dot( viewMatrix[ 0 ].xyz, vFogPos ), dot( viewMatrix[ 1 ].xyz, vFogPos ), dot( viewMatrix[ 2 ].xyz, vFogPos ) );
-		float hDist = length( hwRel ), hRy = hwRel.y / max( hDist, 0.001 ), hRo = cameraPosition.y - fogHeight.z, hb = fogHeight.y;
+		float hDist = length( hwRel ), hRy = hwRel.y / max( hDist, 0.001 ), hRo = lampInfo.y - fogHeight.z, hb = fogHeight.y;
 		float hAmt = fogHeight.x / hb * exp( - hRo * hb ) * ( abs( hRy ) > 0.0005 ? ( 1.0 - exp( - hDist * hRy * hb ) ) / hRy : hDist * hb );
 		fogFactor = 1.0 - ( 1.0 - fogFactor ) * exp( - max( hAmt, 0.0 ) );
 	}
@@ -113,7 +115,7 @@ export function updateAtmosphere(camera, sunDir, glowColor, amount, lamps = [], 
     if (lamps[i]) v.copy(lamps[i]).applyMatrix4(camera.matrixWorldInverse); else v.set(0, 0, 1e5);
     lampView[i * 3] = v.x; lampView[i * 3 + 1] = v.y; lampView[i * 3 + 2] = v.z;
   }
-  lampInfo.x = lampAmt;
+  lampInfo.x = lampAmt; lampInfo.y = camera.matrixWorld.elements[13];
   v.copy(sunDir).transformDirection(camera.matrixWorldInverse);
   sunView.x = v.x; sunView.y = v.y; sunView.z = v.z;
   glow.x = glowColor.r * amount; glow.y = glowColor.g * amount; glow.z = glowColor.b * amount;

@@ -1,7 +1,8 @@
 # Plan: a world worth discovering (moods, logic, beauty, discovery)
 
-Planned 2026-12-06, nothing built. A living plan: new ideas are brainstormed with the owner and added ("keep adding in
-plan, we will brainstorm new ideas and add in plan"); ideas not yet placed in the steps are under "Ideas" at the end. From the owner: "every scene, every movement, everywhere seems so beautiful and
+Planned 2026-12-06; most of it is built since (see "State"), and what is left is on one page: [left-to-do.md](left-to-do.md).
+A living plan: new ideas are brainstormed with the owner and added ("keep adding in plan, we will brainstorm new ideas and add in
+plan"); ideas not yet placed in the steps are under "Ideas" at the end. From the owner: "every scene, every movement, everywhere seems so beautiful and
 calm ... currently every place looks the same. It should give the vibe of discovering a new place."
 
 Sources:

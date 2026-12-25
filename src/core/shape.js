@@ -263,12 +263,18 @@ export let LAKE = HOME, lakeR = HOME.r;
  * shape of the mountain beneath them.
  */
 export const EROSION = 1.0;
+/**
+ * How far to either side of its line a mountain's crest is rounded, in metres. The crests are folds in the noise, sharp as knives, and the ground's points fell now on
+ * such an edge, now beside it: every ridge stood against the sky as a row of teeth (until 2026-12-25). For ground drawn coarser than you walk on (`cell`: metres
+ * from point to point) the crest is drawn as broad as a cell is from corner to corner, so that points lie on it all the way along: it keeps its height and its line.
+ */
+const CREST = 4;
 const gH = [0, 0, 0], gC = [0, 0, 0];
-function land(x, z, open) {
-  const sea = seaAt(x, z), h = landShape(x, z, open);
+function land(x, z, open, cell) {
+  const sea = seaAt(x, z), h = landShape(x, z, open, cell);
   return sea > 0 ? h * (1 - sea) - sea * SEA_DEPTH : h; // (the hills too go under the open sea: only the islands stand out of it)
 }
-function landShape(x, z, open) {
+function landShape(x, z, open, cell) {
   const u = x + SX * 31, v = z + SZ * 31;
   const meadow = 0.6 + fbm(u * 0.018 + 3.1, v * 0.018 - 7.4) * 7.5;
   if (open <= 0) return meadow;
@@ -278,10 +284,11 @@ function landShape(x, z, open) {
   // the mountains: broad hills and ridged crests (with their slopes, in metres per metre)...
   fbmD(u * 0.0055 - 9.2, v * 0.0055 + 23.6, gH);
   fbmD(u * 0.0038 + 71.1, v * 0.0038 + 5.5, gC);
-  const hills = gH[0], f = gC[0], sgn = 2 * f - 1 >= 0 ? 1 : -1;
-  const crest = 1 - Math.abs(2 * f - 1); // ridged: sharp along the tops
-  const kx = 2 * hills * 46 * gH[1] * 0.0055 - range * 2 * crest * 205 * 2 * sgn * gC[1] * 0.0038;
-  const kz = 2 * hills * 46 * gH[2] * 0.0055 - range * 2 * crest * 205 * 2 * sgn * gC[2] * 0.0038;
+  const hills = gH[0], w = 2 * gC[0] - 1, per = 2 * 0.0038 * Math.hypot(gC[1], gC[2]), e = per * CREST; // (`w` runs through 0 at a crest, `per` a metre)
+  const off = Math.max(0, Math.abs(w) - per * 0.7 * cell), round = off < e;
+  const crest = 1 - (round ? (off * off + e * e) / (2 * e) : off), fall = 2 * (w < 0 ? -1 : 1) * (round ? off / e : 1); // ridged: long narrow tops, rounded over a few metres
+  const kx = 2 * hills * 46 * gH[1] * 0.0055 - range * 2 * crest * 205 * fall * gC[1] * 0.0038;
+  const kz = 2 * hills * 46 * gH[2] * 0.0055 - range * 2 * crest * 205 * fall * gC[2] * 0.0038;
   // ...and their fine relief, worn off where that broad shape is steep
   const wear = 1 / (1 + EROSION * (kx * kx + kz * kz) * open * open);
   const detail = 0.5 + (fbm(u * 0.021 - 3.3, v * 0.021 + 8.8) - 0.5) * wear;
@@ -541,7 +548,7 @@ let shaped = false; // (did the last rawHeight() land on a lake's own shaped gro
  * valley is a smooth factor and the bowls never overlap, so the land has no seam where "the
  * nearest lake" changes from one to another.) Where a shrine may stand is decided from this.
  */
-export function rawHeight(x, z) {
+export function rawHeight(x, z, cell = 0) {
   const list = lakesAround(x, z);
   let open = 1, lake = null, t = 99;
   for (let i = 0; i < list.length; i++) {
@@ -551,7 +558,7 @@ export function rawHeight(x, z) {
     open *= smooth(2.4, 7.5, lt);
     if (lt < t) { t = lt; lake = L; }
   }
-  const base = land(x, z, open);
+  const base = land(x, z, open, cell);
   shaped = !!lake && t < lake.bowl + 0.1;
   if (!shaped) return base; // (beyond the bowl and the path)
   let floor = t < 1 ? -3.2 * (1 - t * t) : (t - 1) * 2.0;
@@ -563,22 +570,23 @@ export function rawHeight(x, z) {
 /**
  * Exact terrain height: the land, with the ground under each shrine made level (flat for PAD_FLAT
  * metres round its middle, easing back into the lie of the land by PAD_OUT). The ground's tiles
- * are built from it. A shrine never stands on a lake's own ground, so that is left as it is.
+ * are built from it (those drawn coarser than you walk on give the metres between their points: see CREST). A shrine never stands on a lake's own ground, so that is
+ * left as it is.
  */
-export function height(x, z) {
-  const h = heightBeforePaths(x, z);
+export function height(x, z, cell = 0) {
+  const h = heightBeforePaths(x, z, cell);
   return sitesReady ? pathShaped(x, z, h) : h; // (the land shaped to the paths: see "Paths")
 }
 /** The height, but for the paths (see height()). */
-function heightBeforePaths(x, z) {
-  const h = heightBeforeRivers(x, z);
+function heightBeforePaths(x, z, cell) {
+  const h = heightBeforeRivers(x, z, cell);
   if (!sitesReady) return h;
   const r = riverNear(x, z);
   return r ? Math.min(h, riverBed(r)) : h;
 }
 /** The height, but for the rivers (see height()). */
-function heightBeforeRivers(x, z) {
-  let h = rawHeight(x, z);
+function heightBeforeRivers(x, z, cell) {
+  let h = rawHeight(x, z, cell);
   if (shaped) return h;
   if (sitesReady) h += peakRise(x, z); // (the snow peak behind a grove's heart)
   const s = shrineSiteAt(x, z, PAD_OUT);

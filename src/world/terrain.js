@@ -150,7 +150,7 @@ function* fill(t) {
   // heights, one cell beyond the tile on every side: normals then come from the land itself, not
   // from this tile's triangles, so light runs unbroken across the joins
   for (let j = 0; j < W; j++) {
-    for (let i = 0; i < W; i++) hs[j * W + i] = height(x0 + (i - 1) * cs, z0 + (j - 1) * cs);
+    for (let i = 0; i < W; i++) hs[j * W + i] = height(x0 + (i - 1) * cs, z0 + (j - 1) * cs, t.lv ? cs : 0);
     if (j % 5 === 4) yield;
   }
   let lo = Infinity, hi = -Infinity;

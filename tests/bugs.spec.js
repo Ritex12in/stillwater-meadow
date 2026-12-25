@@ -61,6 +61,23 @@ test('photo mode and stargazing no longer fight over movement', async ({ page })
   noErrors(errors);
 });
 
+test('photo mode looks from where you are, however far from home, and lets you go about 140 m from there', async ({ page }) => {
+  const errors = await open(page, 'weather=clear');
+  const away = () => page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).filter((x) => x.includes('/src/core/render.js')).pop(), { camera } = await import(url), p = window.__meadow.player; return Math.hypot(camera.position.x - p.x, camera.position.z - p.z); });
+  await page.evaluate(() => window.__meadow.travelTo(-979, -810, -1029, -810));
+  await step(page, 0.5);
+  await page.keyboard.press('KeyP');
+  await step(page, 0.5);
+  expect(await away()).toBeLessThan(45); // (it was held within 140 m of the old valley's middle: here it looked from over a kilometre away)
+  await page.keyboard.down('KeyW');
+  await step(page, 40);
+  await page.keyboard.up('KeyW');
+  const far = await away();
+  expect(far).toBeGreaterThan(95);
+  expect(far).toBeLessThan(185);
+  noErrors(errors);
+});
+
 test('Enter on the focused Save button saves one photo, not two', async ({ page }) => {
   const errors = await open(page);
   await step(page, 0.5);

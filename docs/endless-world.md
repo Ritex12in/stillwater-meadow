@@ -577,6 +577,47 @@ budgets checked on the owner's machine. The scope is many milestones; each lands
   Triangles: 149,000 for him, 146,000 for her, 52,000 for the skipper. From where you play it costs the graphics chip
   nothing that can be measured (the pair 5.8 ms a frame at 1080p on the owner's computer, before and now), close up 0.2 ms;
   a child takes as long to build as before, within 50 ms (just under a second).
+- **Her own shape** (2026-12-25, the owner: "start with her own body shape"): she had his body in other clothes, and as black
+  shapes the two differed by only 3% of their area below the neck. On the owner's sheets it is 10 to 13%. Now it is 9% from
+  the front and the back, 14% from the side, 11% half turned. One skeleton as before, so every pose and dance fits both; the
+  clothes round it are cut twice (`TOPS` and `LEGS` in `characters/kid.js`), and a child's spec names its cut (`build`):
+  - he is broad at the shoulder and the chest, as he was;
+  - she is a bell: narrow, sloping shoulders, and a hoodie and sleeves that widen all the way down, the sleeves fullest where
+    they hang over the cuff; jeans that fall straight and wide into a deep turn-up over the shoe (they had been drawn in above
+    it, like his); smaller shoes;
+  - her pack is her own (`schoolBag`): a small domed school bag lying close to her back, with a piped edge, a pocket with two
+    zip pulls and her cat, where she had his satchel in pink. His is unchanged.
+  Triangles and draws as before (146,000 and 17). A child in a winter coat no longer builds the pack it hides (two draws
+  fewer for the skipper and for the two in their skating clothes).
+- **Two forms of every sculpted figure** (2026-12-25, by the owner's rule that good machines get the full look and weak ones a
+  cheaper one). A child is 146,000 triangles, drawn twice, into the picture and into the shadow. Now:
+  - points are shared. Where a sculpture is cut at its colour borders every triangle had points of its own (278,000 a child);
+    now a point is made once for each colour that meets there (85,000). The same picture, and a child is made in 0.6 s, not 0.85.
+  - each has a lighter form over the same points (`lighter` and `twoForms`, `core/sculpt.js`): cells of two edge lengths, colour
+    borders and small pieces kept, about a quarter of the triangles; a lock of hair gives its own (every second row). The shadow
+    always takes it. The picture takes the full form when a metre of the figure covers more than `forms.full` pixels, set by
+    level in `main.js`: at play distance on Ultra, nearer than that on High and Medium, only close up on Low.
+  Cost of a child, picture and shadow together: 296,000 triangles before, 183,000 near you, 72,000 in the lighter form; a dog
+  34,700 and 14,400. The pair at play distance on the owner's graphics chip: 4.3 ms before, 1.3 in the lighter form.
+- **A lighter frame, the same picture** (2026-12-25; the first half of step U8 in docs/beauty-and-discovery.md, taken wider).
+  Nothing was removed that shows: only work whose result was hidden, off the screen or known beforehand. The graphics
+  chip's time for a frame, Iris Xe, 1920x1080, each against the game without it, taking turns in one page:
+
+  | | Low, home | High, lush wood |
+  |---|---|---|
+  | The ground drawn after what stands on it, nearest tile first; then the water, then the sky (`updateGround`, `world/terrain.js`). three drew in the order the shaders were made: the ground first, and most of it was covered again | 29.0 to 25.9 ms | 72.1 to 59.3 |
+  | Each layer of the ground worked out only where it has weight (`groundDetail`). A picture looked up in such a branch must be told its slope on the screen (`LAID`, textureGrad), or the graphics card looks it up everywhere | 28.3 to 23.7 | |
+  | Grass and field flowers only in the slice of the circle you look at (`layOut`, `world/grassfield.js`): cells sorted by direction and listed twice, so any slice is one run and one draw | 17.9 to 14.8 | 70.0 to 57.0 |
+  | Leaves lay down their depth first, then only the nearest is lit (`depthFirst`, `core/materials.js`); trees out of view go into the shadow map only; the shadow read at four points, not sixteen, on leaves and blades | 13.7 to 11.2 | 51.2 to 40.9 |
+  | Lamps that are out, and the shadow map beyond its square, are not worked out (`spare`, `world/lights.js`) | 19.0 to 18.7 | |
+
+  (The rows were timed as they were made, each with the ones above it already in: compare within a row.)
+  All together with the lighter figures above, the last commit against this, two tabs taking turns: Low at home 31.8 ms to
+  14.7, in the lush wood 37.7 to 21.5; High at home 69.5 to 30.1, in the wood about 77 to 41 (few frames were timed there).
+  The picture against the last commit's, at eight spots and a campfire by night: the same to the eye. Measured: the ground
+  differs by 1 to 4 of 255, but for single pixels along tile edges; 0.1 to 0.2% of the pixels where two blades tie in
+  depth; slightly crisper shadow edges on leaves. The field flowers stand up to half a cell (about 25 cm) from where
+  they stood, on every level alike: the old grid moved by half a cell with its size.
 - **Performance** (2026-11-23, milestone 7, on the owner's own computer: Intel Iris Xe integrated graphics,
   a 1080p screen; `tools/bench.mjs` measures fps, slow frames and draw calls per place and preset, uncapped,
   with a CPU profile (PROFILE=1) or as a slow phone (PHONE=1)). Found, by A/B in one page:
@@ -709,6 +750,9 @@ budgets checked on the owner's machine. The scope is many milestones; each lands
   `winterHere` (with separate in and out chills), the snow on trees, rocks and things
   (`coverFloor`), the share of flowers out (`flowerFrac`), the leaves, insects, falling leaves or
   petals, the grass tint, clothes, music; the snowman by the home lake's own winter.
+- **Two kinds of snow, kept apart** (2026-12-25): the season's, which lies where the chill of a spot says so, and snow fallen
+  from the sky (`wx.fresh`), which lies on all ground alike and melts by degrees. The first was counted as the second, so a
+  step into snow country whitened all the land in sight. `wx.cover` is what lies where you stand (footprints, steps).
 - **Weather** (`systems/weatherfield.js`): `weatherAt(x, z, ms, hour)`, pure. Banks of cloud 6 km
   across drift on a 3 m/s wind from the west (turned by the seed), reshaping over 90 minutes; rain
   where thick, more in wet country (`moistAt`) and on windward slopes; snow where today's chill is
@@ -730,6 +774,11 @@ were the cheapest with the most to show, plus Minecraft-style biomes the owner a
   1 / (1 + EROSION * slope^2), the slope being that of the broad mountain shape beneath it (from
   `fbmD`, noise with its slope, which gives the very same values as `fbm`). Steep flanks come out
   smooth, ridges and flats keep their detail. Only the mountains change.
+- **Rounded crests** (2026-12-25, `CREST` in core/shape.js, `WORLD_GEN` 7): the ridges are folds in the noise, sharp as
+  knives. The ground's points fell now on the edge, now beside it, and every ridge stood against the sky as a row of teeth.
+  The fold is rounded over 4 m to either side, and `height(x, z, cell)` can be told how far apart the points of the ground
+  drawn are: coarse ground has the crest as broad as its own cells, at the same height. Whatever stands or walks on the
+  land asks without `cell`.
 - **One temperature: treeline, alpine meadow, rock, snow.** `feltHeight` is the height a spot feels:
   its height, + `TREE_COLD` m times the country's cold (`coldBase`), + `ASPECT` m per unit of
   north-facing rise (north is -z). Trees thin, shrink and turn to pines over the 16 m below
@@ -827,6 +876,9 @@ were the cheapest with the most to show, plus Minecraft-style biomes the owner a
 - `world/water.js` lends four sheets of water to the nearest lakes (`updateWater`); each sheet has
   its own outline, tint and ice uniforms and shares the rest. Lakes further off are painted as
   water on the coarse ground tiles (third component of the tiles' `clime` attribute).
+- What a setting asks of the water (`setWaterLook`: the sky mirrored in it, its clouds, clear shallows) is one set
+  of defines shared by the lakes, the sea, the tarns and the rivers (`asWater`). The depth of clear water is read
+  from the grass's map of the ground (`tGround`, 86 m round the camera): past it the water is as thick as before.
 - The save holds `where` (seed, x, z); `?at=x,z` starts anywhere. The World popover lists the
   lakes about (`initPlaces`), and `window.__meadow` has `lakes()`, `visitLake(id)`, `travelTo`.
 - HOME is the lake of the square the valley stands in, and the single-lake names still mean it.
@@ -855,6 +907,8 @@ were the cheapest with the most to show, plus Minecraft-style biomes the owner a
   the square's seed gives candidate spots, kept where there is a wood (broad noise patches), not
   on rock or cliffs (`rockAmt`, the same test the grass and ground texture use), with more pines
   higher up. Squares within `WILD.load` of the camera are kept, two new ones a frame.
+- Past the kept squares, on High and Ultra (2026-12-25): `world/farwoods.js` grows the same squares out to 500 and 1200 m,
+  sixteen at a time, and keeps only the cards of their trees (docs/beauty-and-discovery.md, U5).
 - Every tree in a kept square has a card (`world/farforest.js`: one mesh of 6,000 slots, refilled).
   Cards grow in with distance in the vertex shader (`CARD_IN`), so nothing pops.
 - Squares near the camera also hand their trees to the real tree sets: `setWildTrees` in
@@ -1065,6 +1119,9 @@ It is on `endless-world` only; it does not go to `main` until the owner says so.
   now drawn in the ground shader as stone in level beds, each its own shade, with dark seams and
   upright cracks, and carries no moss or petals. **This applies everywhere** but on desert sand and a
   volcano's black rock, so the steepest mountain faces change too (no clear picture of one was got).
+  (Since 2026-12-25 all bare rock, these faces too, wears a picture of crags made in code, laid on from the sides as
+  well: `world/rocktex.js`, docs/beauty-and-discovery.md U6. The beds drawn here are left only for a world without the
+  nature models.)
   No boulder is set on such a face (`world/wilds.js`). Far off, where the ground is drawn too coarse
   to measure a 3 m wide cliff as steep, a heart's cliff is told by the drop from one point to the
   next: counted, with the ground in 4.8 m squares (500 m off), 24 of the 35 points along the rim

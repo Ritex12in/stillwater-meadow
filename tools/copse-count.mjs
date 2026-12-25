@@ -12,7 +12,7 @@ console.log(JSON.stringify(await p.evaluate(async (o) => {
   const S = 57.6, all = [], open = [], t0 = performance.now();
   for (let i = -o.N; i < o.N; i++) for (let j = -o.N; j < o.N; j++) for (const t of W.growSquare(Math.floor(o.X / S) + i, Math.floor(o.Z / S) + j)) {
     all.push(t);
-    const isOpen = W.woodAt(t.x, t.z) < 0.5 && SH.groveAt(t.x, t.z) < 0.05 && Math.hypot(t.x - SH.HOME.x, t.z - SH.HOME.z) > 260; if (isOpen) open.push(t);
+    const isOpen = SH.woodAt(t.x, t.z) < 0.5 && SH.groveAt(t.x, t.z) < 0.05 && Math.hypot(t.x - SH.HOME.x, t.z - SH.HOME.z) > 260; if (isOpen) open.push(t);
   }
   const ms = performance.now() - t0, near = (a, r) => open.filter((c) => c !== a && Math.hypot(a.x - c.x, a.z - c.z) < r).length;
   const nn = open.map((a) => Math.min(...open.filter((c) => c !== a).map((c) => Math.hypot(a.x - c.x, a.z - c.z)))).sort((a, b) => a - b);

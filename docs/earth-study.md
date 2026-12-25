@@ -1,8 +1,8 @@
 # How Earth makes its climates, and how our planet copies it
 
 Studied 2026-12-25 for [around-the-world.md](around-the-world.md) (the owner: "simulate the season and weather system just like Earth").
-The rules below are written as a small model, `tools/planet/`, that takes a globe's land and gives temperature, wind and rain for
-each month. The game does not use it yet.
+The rules below are the game's own model: `src/core/globe.js` makes a globe's land, `src/core/climate.js` gives it temperature, wind
+and rain for each month, and `src/core/planet.js` puts both together for a seed.
 
 ## Is it right? Tried on Earth itself
 
@@ -12,17 +12,17 @@ rainforests, Siberia's cold woods, Tibet and Antarctica among them.
 
 | Climate, share of land | Model | Earth (from memory, not looked up) |
 |---|---|---|
-| Tropical | 17% | 19% |
+| Tropical | 20% | 19% |
 | Dry | 32% | 30% |
-| Mild | 10% | 13% |
-| Cold | 19% | 25% |
-| Polar | 21% | 13% |
+| Mild | 8% | 13% |
+| Cold | 18% | 25% |
+| Polar | 22% | 13% |
 
 - **Wrong:** Arabia (dry grassland, not desert), the Atacama and Nevada (not dry enough), middle India (too dry), Paris (a little too
   cold), Buenos Aires (too dry). The polar lands come out too large.
 - The model's strengths of rain, rain shadow and return of water by plants were set on this same test, so 24 of 30 is a good fit, not proof.
 - Pictures: `e:/Games/_assets/previews/planet/earth-test.png`, `four-planets.png`. Remake them with
-  `node tools/planet/map.mjs out.png 1 2 3 4`.
+  `node tools/planet/map.mjs out.png 1 2 3 4`, or `earth <land.geojson>` for the test on Earth.
 
 ## The rules
 

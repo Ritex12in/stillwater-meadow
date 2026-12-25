@@ -44,6 +44,8 @@ import { reveal, CELL } from '../systems/explored.js';
 import { gliderView } from './glider.js';
 import { hereText } from '../ui/world-panel.js';
 import { nearestCurio } from '../world/wilds.js';
+import { callWhale } from './whales.js';
+import { callStag } from './whitestag.js';
 import { CURIOS, CURIO_KINDS } from '../world/curios.js';
 
 const far = (m) => (m < 60 ? 'here' : m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
@@ -116,6 +118,10 @@ export function initCommands({ go, visitLake, report }) {
     if (t.lake) visitLake(t.lake); else go(t.x, t.z, t.faceX, t.faceZ);
     return `${t.name}.`;
   });
+
+  // the rare creatures, called up now
+  registerCommand('whale', 'whale [leap]: one comes up off the shore before you', (a) => (callWhale((a[0] || '').toLowerCase() === 'leap' ? 'leap' : 'roll') ? 'There, out at sea.' : 'No deep water before you: go to a beach and look out to sea.'));
+  registerCommand('stag', 'the white stag, before you', () => (callStag() ? 'Between the trees.' : 'No place for it here.'));
 
   const lakes = () => lakesNear(player.x, player.z, 1500).slice(0, 9);
   registerCommand('lakes', 'the lakes about you', () => lakes().map((L, i) => `${i + 1}  ${L.name} · ${far(Math.hypot(L.x - player.x, L.z - player.z))}${L.frozen ? ' · frozen' : ''}`));

@@ -20,10 +20,10 @@ import { pointFor, travelToPoint } from './waypoints.js';
 
 /** How often each kind of place is met: common within the first hour or so, uncommon by the end of a long walk, rare
  * ones tens of hours apart (by how wide each kind's square is and how often a square holds one: shape.js SITE_KINDS). */
-export const RARITY = { lake: 'common', shrine: 'common', ruin: 'common', hut: 'common', beachhut: 'common', windmill: 'common', pagoda: 'common', tower: 'common', camp: 'common', harbour: 'uncommon', castle: 'uncommon', circle: 'uncommon', cairn: 'uncommon', spring: 'uncommon', ship: 'uncommon', icecastle: 'rare', palace: 'rare', lavabridge: 'rare', grotto: 'rare', heart: 'rare', volcano: 'rare', golden: 'rare', misty: 'rare', autumn: 'rare' };
+export const RARITY = { lake: 'common', shrine: 'common', ruin: 'common', hut: 'common', beachhut: 'common', windmill: 'common', pagoda: 'common', tower: 'common', camp: 'common', harbour: 'uncommon', castle: 'uncommon', circle: 'uncommon', cairn: 'uncommon', spring: 'uncommon', ship: 'uncommon', whale: 'rare', whitestag: 'rare', icecastle: 'rare', palace: 'rare', lavabridge: 'rare', grotto: 'rare', heart: 'rare', volcano: 'rare', golden: 'rare', misty: 'rare', autumn: 'rare' };
 /** The album's pages: one for each kind of place, in this order. */
-const ALBUM = ['lake', 'shrine', 'ruin', 'windmill', 'pagoda', 'tower', 'hut', 'beachhut', 'harbour', 'castle', 'circle', 'cairn', 'spring', 'ship', 'icecastle', 'palace', 'lavabridge', 'grotto', 'heart', 'volcano', 'golden', 'misty', 'autumn'];
-export const KIND_LABEL = { heart: 'Blossom terrace', lake: 'Lake', shrine: 'Shrine', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', tower: 'Lookout', palace: 'Oasis kasbah', lavabridge: 'Ember bridge', golden: 'Golden valley', misty: 'Misty valley', autumn: 'Autumn valley', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', beachhut: 'Beach hut', ship: 'Ship', camp: 'Camp' };
+const ALBUM = ['lake', 'shrine', 'ruin', 'windmill', 'pagoda', 'tower', 'hut', 'beachhut', 'harbour', 'castle', 'circle', 'cairn', 'spring', 'ship', 'icecastle', 'palace', 'lavabridge', 'grotto', 'heart', 'volcano', 'golden', 'misty', 'autumn', 'whale', 'whitestag'];
+export const KIND_LABEL = { whale: 'Whale', whitestag: 'White stag', heart: 'Blossom terrace', lake: 'Lake', shrine: 'Shrine', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', tower: 'Lookout', palace: 'Oasis kasbah', lavabridge: 'Ember bridge', golden: 'Golden valley', misty: 'Misty valley', autumn: 'Autumn valley', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', beachhut: 'Beach hut', ship: 'Ship', camp: 'Camp' };
 
 /** The places near a spot that can be found: { id, kind, name, x, z, reach }. */
 function placesNear(x, z) {
@@ -36,6 +36,12 @@ function placesNear(x, z) {
   return out;
 }
 const found = () => store.found || (store.found = []);
+/** A rare creature seen (features/whales.js, features/whitestag.js): the first of its kind in this world goes in the journal, at the spot you saw it from. */
+export function foundCreature(kind, name) {
+  if (found().some((f) => f.kind === kind)) return;
+  found().push({ id: kind, kind, name, x: Math.round(player.x), z: Math.round(player.z), rarity: RARITY[kind] || 'rare', season: seasonState.nameHere || phaseName(seasonState.phaseHere ?? 0.5) });
+  saveSoon(); toast(`A rare sight: ${name.charAt(0).toLowerCase() + name.slice(1)}! It is in your journal (J).`, 4);
+}
 /** For tests: the places found in this world. */
 export const foundView = () => found().slice();
 

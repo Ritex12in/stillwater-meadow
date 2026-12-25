@@ -43,6 +43,36 @@ function grassy(x, z, h, north, base) {
 const biomeGrass = (b) => (1 - 0.9 * Math.max(b.desert, b.beach)) * (1 - 0.65 * b.swamp);
 /** Work the whole map out again at the next update (the jetty, the fire or the bench has moved, and it remembers where they were). */
 export function resetGrassMap() { mapIx = null; }
+// what stands on the grass and has it trodden down about it (world/curios.js): `{ x, z, r }` each
+let trod = [];
+function trodden(x, z) {
+  let k = 1;
+  for (const t of trod) { const d = (x - t.x) ** 2 + (z - t.z) ** 2, far = t.r + 1.3; if (d < far * far) k = Math.min(k, 0.05 + 0.95 * smooth(t.r * 0.75, far, Math.sqrt(d))); }
+  return k;
+}
+/** One spot of the two maps worked out, into `map` and `look` at `o`. */
+function spotAt(map, look, o, x, z) {
+  const h = heightAt(x, z), base = coldBase(x, z), lie = slopeLook(x, z, h, base), north = lie.north, scree = lie.scree, wet = moistAt(x, z), chill = coldAt(x, z, h + ASPECT * north, base), cold = snowCold(chill, wet);
+  // (on the tundra, cold country too dry for snow, the grass is sparse, low and tawny)
+  const tundra = smooth(0.42, 0.65, chill) * (1 - snowOf(cold)), B = biomesAt(x, z, h, base, wet);
+  // (and little grass on scree)
+  map[o] = h; map[o + 1] = grassy(x, z, h, north, base) * (1 - 0.55 * tundra) * (1 - 0.85 * scree) * biomeGrass(B) * (1 - 0.7 * groveAt(x, z)) * trodden(x, z); // (in a blossom grove the grass is thin: moss and petals show)
+  map[o + 2] = cold; map[o + 3] = Math.max(dryOf(wet), tundra * 0.85); // (the climate: these went unwritten behind the comment above from a93329c to 2026-12-04, so cold and dry read 0)
+  countryTint(green, lushOf(wet) * (1 - B.enchanted), B.plains, cliffsAt(x, z), B.swamp); const f = fieldAt(x, z);
+  for (let k = 0; k < 3; k++) look[o + k] = Math.min(255, Math.round(green[k] * 127.5));
+  look[o + 3] = f.amount > 0 ? f.kind * 32 + Math.round(f.amount * 31) : 0;
+}
+/** These things stand on the grass now, and no others: the map's spots round each that came or went are worked out again. */
+export function treadGrass(list) {
+  const was = trod, changed = [...list.filter((t) => !was.includes(t)), ...was.filter((t) => !list.includes(t))];
+  trod = list;
+  if (!mapTex || mapIx === null || !changed.length) return;
+  for (const t of changed) {
+    const r = t.r + 1.3, i0 = Math.max(0, Math.ceil((t.x - r) / MAP_STEP) - mapIx), i1 = Math.min(MAP_N - 1, Math.floor((t.x + r) / MAP_STEP) - mapIx), j0 = Math.max(0, Math.ceil((t.z - r) / MAP_STEP) - mapIz), j1 = Math.min(MAP_N - 1, Math.floor((t.z + r) / MAP_STEP) - mapIz);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) spotAt(mapData, lookData, (j * MAP_N + i) * 4, (mapIx + i) * MAP_STEP, (mapIz + j) * MAP_STEP);
+  }
+  mapTex.needsUpdate = true; lookTex.needsUpdate = true;
+}
 /** Keep the map round (cx, cz). Call once a frame; it only does work when the camera has moved on. */
 export function updateGrassMap(cx, cz) {
   if (!mapTex) return;
@@ -54,16 +84,7 @@ export function updateGrassMap(cx, cz) {
     for (let i = 0; i < MAP_N; i++) {
       const o = (j * MAP_N + i) * 4, oi = i + dx, oj = j + dz;
       if (oi >= 0 && oi < MAP_N && oj >= 0 && oj < MAP_N) { const q = (oj * MAP_N + oi) * 4; mapNext[o] = mapData[q]; mapNext[o + 1] = mapData[q + 1]; mapNext[o + 2] = mapData[q + 2]; mapNext[o + 3] = mapData[q + 3]; for (let k = 0; k < 4; k++) lookNext[o + k] = lookData[q + k]; }
-      else { const x = (ix + i) * MAP_STEP, z = (iz + j) * MAP_STEP, h = heightAt(x, z), base = coldBase(x, z), lie = slopeLook(x, z, h, base), north = lie.north, scree = lie.scree, wet = moistAt(x, z), chill = coldAt(x, z, h + ASPECT * north, base), cold = snowCold(chill, wet);
-        // (on the tundra, cold country too dry for snow, the grass is sparse, low and tawny)
-        const tundra = smooth(0.42, 0.65, chill) * (1 - snowOf(cold)), B = biomesAt(x, z, h, base, wet);
-        // (and little grass on scree)
-        mapNext[o] = h; mapNext[o + 1] = grassy(x, z, h, north, base) * (1 - 0.55 * tundra) * (1 - 0.85 * scree) * biomeGrass(B) * (1 - 0.7 * groveAt(x, z)); // (in a blossom grove the grass is thin: moss and petals show)
-        mapNext[o + 2] = cold; mapNext[o + 3] = Math.max(dryOf(wet), tundra * 0.85); // (the climate: these went unwritten behind the comment above from a93329c to 2026-12-04, so cold and dry read 0)
-        countryTint(green, lushOf(wet) * (1 - B.enchanted), B.plains, cliffsAt(x, z), B.swamp); const f = fieldAt(x, z);
-        for (let k = 0; k < 3; k++) lookNext[o + k] = Math.min(255, Math.round(green[k] * 127.5));
-        lookNext[o + 3] = f.amount > 0 ? f.kind * 32 + Math.round(f.amount * 31) : 0;
-      }
+      else spotAt(mapNext, lookNext, o, (ix + i) * MAP_STEP, (iz + j) * MAP_STEP);
     }
   }
   [mapData, mapNext] = [mapNext, mapData]; [lookData, lookNext] = [lookNext, lookData];
@@ -322,10 +343,10 @@ export function setGrassTier(t) {
     meshes.push(...layOut(f.tuft, mat, { spacing: F.spacing, inner: Math.max(0, F.inner - 3), reach: F.fade[1], grow: 1.3 * F.scale, lean: 1 }));
   }
 }
-/** For tests: what the grass knows of a spot: its country's green (red, green, blue, each round 1), which field of flowers it lies in and how much (0..1); null off the map. */
+/** For tests: what the grass knows of a spot: its country's green (red, green, blue, each round 1), which field of flowers it lies in and how much (0..1), and how well grass grows there (0..1); null off the map. */
 export function grassLookAt(x, z) {
   const i = Math.round(x / MAP_STEP) - mapIx, j = Math.round(z / MAP_STEP) - mapIz, o = (j * MAP_N + i) * 4;
-  return i >= 0 && j >= 0 && i < MAP_N && j < MAP_N ? { green: [0, 1, 2].map((k) => lookData[o + k] / 127.5), kind: lookData[o + 3] >> 5, amount: (lookData[o + 3] & 31) / 31 } : null;
+  return i >= 0 && j >= 0 && i < MAP_N && j < MAP_N ? { green: [0, 1, 2].map((k) => lookData[o + k] / 127.5), kind: lookData[o + 3] >> 5, amount: (lookData[o + 3] & 31) / 31, grass: mapData[o + 1] } : null;
 }
 /** For tests and tools: the grass's tier, and each field's copies, blades and points. */
 export const grassView = () => ({ tier, fields: fields.map(({ meshes, tuft, F }) => ({ spacing: F.spacing, copies: meshes.reduce((n, m) => n + m.userData.copies, 0), drawn: meshes.reduce((n, m) => n + m.geometry.instanceCount, 0), blades: F.blades[tier], points: tuft.attributes.position.count })) });

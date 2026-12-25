@@ -8,7 +8,8 @@
 //   tp <x> <z> | tp home      go to a spot
 //   goto                      the kinds of country and things there are to go to, and how far each is
 //   goto <kind>               go to the nearest: a kind of country (desert, swamp, snow ...), or
-//                             waystone, harbour, cairn, castle (any building), glider, lake
+//                             waystone, harbour, cairn, castle (any building), glider, lake; or a small thing
+//                             to come upon (hives, well, igloo ... within 1500 m; "curio" for any of them)
 //   lakes | lake <n>          the lakes about you; go to one of them
 //   give <item> [n] | take <item>     glider, rod, tent, lantern, cone
 //   map | map <km>            show the map of the continent you are on, or that far about you
@@ -42,6 +43,8 @@ import { add as addToPack, count as countInPack, takeAll, kindOf } from '../syst
 import { reveal, CELL } from '../systems/explored.js';
 import { gliderView } from './glider.js';
 import { hereText } from '../ui/world-panel.js';
+import { nearestCurio } from '../world/wilds.js';
+import { CURIOS, CURIO_KINDS } from '../world/curios.js';
 
 const far = (m) => (m < 60 ? 'here' : m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
 let lastReport = null;
@@ -101,12 +104,13 @@ export function initCommands({ go, visitLake, report }) {
     if (kind === 'glider') { const s = gliderView().spot; return s && { name: 'the glider, by the ' + s.name, x: s.x + 1.2, z: s.z, faceX: s.x, faceZ: s.z }; }
     if (kind === 'lake') { const L = lakesNear(x, z, 3000).filter((q) => Math.hypot(q.x - x, q.z - z) > q.rmax + 20)[0]; return L && { name: L.name, lake: L.id }; }
     if (SITES.includes(kind) && !['grotto', 'volcano'].includes(kind)) { const s = sitesNear(x, z, 6000, kind).filter((q) => Math.hypot(q.x - x, q.z - z) > 12)[0]; if (!s) return null; if (kind === 'heart') { const L = heartLayout(s); return { name: placeName(s), x: L.view.x, z: L.view.z, faceX: L.fall.x, faceZ: L.fall.z }; } /* (a heart: to its front door, looking up at the fall) */ const r = (s.out || 2) + 3, d = Math.hypot(x - s.x, z - s.z) || 1; return { name: placeName(s), x: s.x + (x - s.x) / d * r, z: s.z + (z - s.z) / d * r, faceX: s.x, faceZ: s.z }; }
+    if (kind === 'curio' || CURIO_KINDS.includes(kind)) { const q = nearestCurio(x, z, kind === 'curio' ? null : kind); if (!q) return null; const r = q.r + 4; return { name: CURIOS[q.kind].name, x: q.x + Math.sin(q.ry) * r, z: q.z + Math.cos(q.ry) * r, faceX: q.x, faceZ: q.z }; } // (to its front)
     const c = nearestCountries(x, z).find((q) => q.id === kind);
     return c && c.far !== null ? { name: c.name, x: c.x, z: c.z, faceX: c.faceX, faceZ: c.faceZ } : null;
   };
   registerCommand('goto', 'goto (lists what there is) | goto <kind>', (a) => {
     const kind = (a[0] || '').toLowerCase();
-    if (!kind) return [...nearestCountries(player.x, player.z).map((c) => `${c.id.padEnd(10)} ${c.name} · ${c.far === null ? 'none within 6 km' : far(c.far)}`), 'also: ' + ['lake', 'harbour', 'glider', ...SITES.filter((s) => !['grotto', 'volcano'].includes(s))].join(' ')];
+    if (!kind) return [...nearestCountries(player.x, player.z).map((c) => `${c.id.padEnd(10)} ${c.name} · ${c.far === null ? 'none within 6 km' : far(c.far)}`), 'also: ' + ['lake', 'harbour', 'glider', ...SITES.filter((s) => !['grotto', 'volcano'].includes(s))].join(' '), 'small things: curio (any) ' + CURIO_KINDS.join(' ')];
     const t = nearest(kind);
     if (!t) return `Nothing of that kind within reach: ${kind}.`;
     if (t.lake) visitLake(t.lake); else go(t.x, t.z, t.faceX, t.faceZ);

@@ -54,7 +54,8 @@ import { quality, initQuality, tickQuality, onQualityChange, loadingStarted, loa
 import { grassU, updateGrassMap, resetGrassMap, plantU, setMeadowReach, setGrassTier, grassView } from './world/grassfield.js';
 import { farForest } from './world/farforest.js';
 import { setWoodReach, updateFarWoods, farWoodsStats } from './world/farwoods.js';
-import { updateWilds, settleWilds, wildStats, growSquare, growRocks, growLogs, growSmall, growMiddle, growPicks, picksNear, growBiome } from './world/wilds.js';
+import { updateWilds, settleWilds, wildStats, growSquare, growRocks, growLogs, growSmall, growMiddle, growPicks, picksNear, growBiome, curioOf, nearestCurio } from './world/wilds.js';
+import { setCuriosLow, curiosView, curioTris, CURIO_KINDS } from './world/curios.js';
 import { buildMiddleLayer, setMiddleLayerLow, middleLayerView } from './world/undergrowth.js';
 import { mossU } from './world/kitplants.js';
 import { buildBiomeThings } from './world/biomethings.js';
@@ -236,7 +237,7 @@ const SOFTWARE = quality.software; // (drawn by the processor: systems/quality.j
 onQualityChange((o) => {
   grassU.density.value = o.grass;
   forms.full = o.grass >= 1 ? (o.view >= 2 ? 110 : 180) : o.grass >= 0.65 ? 220 : 330; // (the figures' full form: from where you play on Ultra, nearer to them on High, close up only on Low; core/sculpt.js)
-  setMiddleLayerLow(o.grass < 0.65); setPathsideLow(o.grass < 0.65); setTarnsLow(o.grass < 0.65); hazeOn = o.grass >= 0.65; // (the height haze from Medium up) // (and the fences and lantern posts: boxes on Low) // (the middle layer: cheaper shapes and half as many on Low)
+  setMiddleLayerLow(o.grass < 0.65); setPathsideLow(o.grass < 0.65); setCuriosLow(o.grass < 0.65); setTarnsLow(o.grass < 0.65); hazeOn = o.grass >= 0.65; // (the height haze from Medium up) // (and the fences and lantern posts: boxes on Low) // (the middle layer: cheaper shapes and half as many on Low)
   setGrassTier(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0); // (the grass's blades: fewer on lower settings, and drawn by the processor)
   setMeadowReach(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings; none drawn by the processor, below)
   plantU.flowers.value = o.flowers ? 1 : 0;
@@ -629,7 +630,9 @@ window.__meadow = {
     near: scene.fog.near, far: scene.fog.far, weights: Object.assign({}, moodW) }),
   camView, // (step D: how far the camera has come to rest)
   herd: { view: herdView, at: herdAt }, butterflies: butterflyView, critters: critterView, mist: mistView, footprints: footprintsView, heightHaze: heightHazeView, tarns: { view: tarnsView, near: tarnsNear, depth: tarnDepth }, discovery: { view: discoveryView, heard: heardOf, findsNear, card: showCard }, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), rainShadow: (x, z) => rainShadow(x, z), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
-  wilds: { stats: wildStats, beyond: farWoodsStats, growBeyond: updateFarWoods, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome },
+  wilds: { stats: wildStats, beyond: farWoodsStats, growBeyond: updateFarWoods, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome,
+    /** The small things to come upon (world/curios.js): those about you, one square's, the nearest of a kind, the kinds and their triangles. */
+    curios: curiosView, curio: curioOf, nearestCurio, curioKinds: CURIO_KINDS, curioTris },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),
   /** How many objects the scene holds (it must not creep up as you travel). */

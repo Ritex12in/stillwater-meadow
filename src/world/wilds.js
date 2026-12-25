@@ -30,6 +30,7 @@ import { setFarTrees } from './farforest.js';
 import { treeFamily } from './kitplants.js';
 import { biomesAt } from '../core/biome.js';
 import { TREE_HEIGHT } from './kitplants.js';
+import { growCurio, setCurios, underCurio, curioSquare } from './curios.js';
 import { store } from '../systems/save.js';
 
 // The kinds of tree grown from code since (world/newtrees.js GROWN; the owner, 2026-12-03: "add them where you
@@ -107,7 +108,7 @@ const S = TILE_N * CELL;
  */
 export const WILD = { load: 235, drop: 265, nearIn: MODEL_FAR + 8, nearOut: MODEL_FAR + 30, closeIn: 66, closeOut: 86, tries: 96 };
 const squares = new Map();
-let logBlocks = [], logCount = 0, lostLogs = 0;
+let logBlocks = [], logCount = 0, lostLogs = 0, curioBlocks = [], curioCount = 0, lostCurios = 0;
 let biomeCount = 0, cards = 0, lost = 0, near = 0, stale = false, rockCount = 0, smallCount = 0, middleCount = 0, pickCount = 0, lostRocks = 0, lostSmall = 0, rockBlocks = [];
 /** The cards show each tree's season colour: ask for them to be redone when the season has turned. */
 world.refreshFarTrees = () => { stale = true; };
@@ -643,7 +644,7 @@ export function updateWilds(cx, cz, all = false) {
     const d = away(q, cx, cz);
     if (d > WILD.drop) { squares.delete(key); if (q.trees.length) cardsDirty = true; if (q.near) modelsDirty = true; if (q.close) smallDirty = true; return; }
     const isNear = q.near ? d < WILD.nearOut : d < WILD.nearIn;
-    if (isNear !== q.near) { q.near = isNear; modelsDirty = true; if (isNear && !q.rocks) { q.rocks = growRocks(q.ix, q.iz, q.trees); q.logs = growLogs(q.ix, q.iz, q.trees); q.biome = growBiome(q.ix, q.iz); } }
+    if (isNear !== q.near) { q.near = isNear; modelsDirty = true; if (isNear && !q.rocks) { q.rocks = growRocks(q.ix, q.iz, q.trees); q.logs = growLogs(q.ix, q.iz, q.trees); q.biome = growBiome(q.ix, q.iz); q.curio = growCurio(q.ix, q.iz, q.trees, q.rocks, q.logs, onSaved); } }
     const isClose = q.close ? d < WILD.closeOut : d < WILD.closeIn;
     if (isClose !== q.close) { q.close = isClose; smallDirty = true; if (isClose && !q.small && kit) q.small = growSmall(q.ix, q.iz, q.trees); if (isClose && !q.middle && kit) q.middle = growMiddle(q.ix, q.iz, q.trees, q.rocks || growRocks(q.ix, q.iz, q.trees)); if (isClose && !q.picks) q.picks = growPicks(q.ix, q.iz); }
   });
@@ -680,6 +681,14 @@ export function updateWilds(cx, cz, all = false) {
     }
     logCount = logs.length;
     lostLogs = setWildLogs(logs);
+    // the small things to come upon: drawn, and in the way where they are solid
+    const curios = [];
+    squares.forEach((q) => { if (q.near && q.curio) curios.push(q.curio); });
+    curioBlocks.forEach((b) => { const i = obstacles.indexOf(b); if (i >= 0) obstacles.splice(i, 1); });
+    curioBlocks = [];
+    for (const c of curios) for (const b of c.blocks) { obstacles.push(b); curioBlocks.push(b); }
+    curioCount = curios.length;
+    lostCurios = setCurios(curios);
     lostRocks = world.setWildRocks ? world.setWildRocks(rocks) : 0;
     // the biomes' own things, with the boulders
     const things = { palms: [], cacti: [], crystals: [], mushrooms: [], pools: [], lotus: [] };
@@ -692,15 +701,15 @@ export function updateWilds(cx, cz, all = false) {
     const mid = { heather: [], berry: [], berrySnow: [], shrub: [], snowgrass: [], reeds: [] };
     squares.forEach((q) => {
       if (!q.close) return;
-      if (q.small) for (const k in all4) for (const it of q.small[k]) all4[k].push(it);
-      if (q.middle) for (const k in q.middle) { const to = all4[k] || mid[k]; for (const it of q.middle[k]) to.push(it); }
+      if (q.small) for (const k in all4) for (const it of q.small[k]) if (!underCurio(q.curio, it)) all4[k].push(it);
+      if (q.middle) for (const k in q.middle) { const to = all4[k] || mid[k]; for (const it of q.middle[k]) if (!underCurio(q.curio, it)) to.push(it); }
     });
     smallCount = all4.bushes.length + all4.ferns.length + all4.shrooms.length + all4.clover.length + all4.flowers.length;
     middleCount = Object.values(mid).reduce((a, l) => a + l.length, 0);
     lostSmall = (world.setWildUndergrowth ? world.setWildUndergrowth(all4) : 0) + (world.setWildFlowers ? world.setWildFlowers(all4.flowers) : 0) + (world.setMiddleLayer ? world.setMiddleLayer(mid) : 0);
     // the flowers to pick: features/flowers.js keeps them, and says which are drawn
     const picks = [];
-    squares.forEach((q) => { if (q.close && q.picks) for (const f of q.picks) picks.push(f); });
+    squares.forEach((q) => { if (q.close && q.picks) for (const f of q.picks) if (!underCurio(q.curio, f)) picks.push(f); });
     pickCount = picks.length;
     world.picks = picks;
     if (world.setPicks) world.setPicks(picks);
@@ -711,8 +720,19 @@ export function updateWilds(cx, cz, all = false) {
 /** Grow everything within reach of (x, z) now (at load, and after being moved a long way). */
 export function settleWilds(x, z) { updateWilds(x, z, true); }
 
+/** The nearest small thing to a spot (of a kind, if one is named; world/curios.js) within `r` metres, or null: for the `goto` command and tests. Looks square by square, so a rare kind takes a while. */
+export function nearestCurio(x, z, kind = null, r = 1500) {
+  const cx = Math.floor(x / S), cz = Math.floor(z / S), n = Math.ceil(r / S), list = [];
+  for (let iz = cz - n; iz <= cz + n; iz++) for (let ix = cx - n; ix <= cx + n; ix++) { const d = Math.hypot((ix + 0.5) * S - x, (iz + 0.5) * S - z); if (d < r) list.push([d, ix, iz]); }
+  list.sort((a, b) => a[0] - b[0]);
+  for (const [, ix, iz] of list) { if (!curioSquare(ix, iz)) continue; const c = curioOf(ix, iz); if (c && (!kind || c.kind === kind)) return c; }
+  return null;
+}
+/** The small thing of one square, or null, worked out afresh. */
+export function curioOf(ix, iz) { if (!curioSquare(ix, iz)) return null; const trees = growSquare(ix, iz); return growCurio(ix, iz, trees, growRocks(ix, iz, trees), growLogs(ix, iz, trees), onSaved); }
+
 /**
  * For tests and the debug panel: squares kept, trees with a card, trees drawn as models, boulders,
  * small plants and flowers to pick set out. `dropped` is things that found no free slot to be drawn in: it should stay 0.
  */
-export const wildStats = () => ({ squares: squares.size, cards, near, rocks: rockCount, things: biomeCount, small: smallCount, middle: middleCount, picks: pickCount, logs: logCount, dropped: lost + lostRocks + lostLogs + lostSmall + (world.picksDropped || 0) + ((world.roundTop && world.roundTop.dropped) || 0) });
+export const wildStats = () => ({ squares: squares.size, cards, near, rocks: rockCount, things: biomeCount, small: smallCount, middle: middleCount, picks: pickCount, logs: logCount, curios: curioCount, dropped: lost + lostRocks + lostLogs + lostCurios + lostSmall + (world.picksDropped || 0) + ((world.roundTop && world.roundTop.dropped) || 0) });

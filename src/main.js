@@ -34,6 +34,7 @@ import { buildClouds, showPuffs, buildFireflies, buildPollen, buildBirds, birds,
 import { buildButterflies, updateButterflies, setButterflyCount, setButterflyCountry, butterflyView } from './world/butterflies.js';
 import { buildCritters, updateCritters, setCritterTier, critterView } from './world/critters.js';
 import { buildMist, updateMist, setMistOn, mistView } from './world/mist.js';
+import { buildSunShafts, updateSunShafts, setSunShafts, sunShaftsView } from './world/sunshafts.js';
 import { buildFootprints, updateFootprints, setFootprintsLow, footprintsView } from './world/footprints.js';
 import { fencePostsNear } from './world/pathside.js';
 import { buildHerd, setHerdSize, herdView, herdAt } from './features/herd.js';
@@ -151,7 +152,7 @@ buildClouds();
 buildFireflies();
 buildButterflies();
 buildCritters(fencePostsNear); // (rabbits, songbirds on the fence posts, lizards: step E)
-buildMist(); buildFootprints(); // (mist in the hollows, prints in the snow: step 1)
+buildMist(); buildSunShafts(); buildFootprints(); // (mist in the hollows, prints in the snow: step 1)
 let butterfliesOut = false;
 buildPollen();
 buildBirds();
@@ -244,6 +245,7 @@ onQualityChange((o) => {
   { const tier = o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0; setButterflyCount([8, 14, 20, 24][tier]); setHerdSize([2, 3, 4, 4][tier]); setCritterTier(tier); }
   { const full = !(SOFTWARE && quality.setting === 'auto') && o.grass >= 1; post.grade = full; post.ao = !!o.ao; post.dayGlow = o.ao ? 0.28 : 0; setMistOn(full); gustU.value = o.grass >= 0.65 ? 1 : 0; // (one wind: rolling gusts from Medium up, a plain sway on Low)
     setFootprintsLow(o.grass < 0.65); post.moteShare = [0.4, 0.65, 1, 1][o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0]; } // (the grade and the mist banks are the full form, High and up; fewer motes on Low) // (the meadow's life: butterflies, and a herd of deer, fewer on lower settings)
+  setSunShafts(!o.shadows || (SOFTWARE && quality.setting === 'auto') ? 0 : o.grass >= 1 ? 26 : o.grass >= 0.65 ? 20 : 14); // (shafts of light in a wood: as far as 36 m, less far on lower settings: world/sunshafts.js)
   groundU.mix.value = o.grass >= 0.65 ? 0.5 : 0.12; // (the far ground's pictures: two sizes at a time from Medium up, mostly one on Low)
   leafU.value.set(0.5, 0.9, o.grass >= 1 ? 0.1 : 0.14, o.grass >= 1 ? 1 : 0); // (light through blades and leaves: core/materials.js; how thick a crown is, read from the shadow map for each leaf, on High and up)
   setCherryPetals(o.grass >= 1 ? (o.view >= 2 ? 40 : 28) : o.grass >= 0.65 ? 18 : 10); // (petals falling from the wild cherries, a tree's at once)
@@ -329,6 +331,17 @@ const GRADES = {
   volcanic: { sat: 0.9, con: 1.1, lift: '#200a04', gain: '#ffdcc4', mote: '#ffa060', size: 0.08, motes: 1.4 }, // embers and ash
   enchanted: { sat: 1.05, con: 1.02, lift: '#140a24', gain: '#f0e6ff', mote: '#d8b8ff', size: 0.12, motes: 1.4 }, // glitter of the wood
 };
+/** How much of the light falling through a wood shows in its air, by country (the meadow's: 1), more than there or less. */
+const AIR = { lush: 0.4, swamp: 0.7, enchanted: 0.7, heath: 0.3, tundra: 0.1, snow: -0.2, desert: -0.5 }, shaftC = new THREE.Color(), MOONLIT = new THREE.Color('#a9c4ff');
+let airIn = 0, airTo = 0, airNow = 0;
+/** Shafts of light between the trees, where there are trees between you and the sun or the moon; none under a closed sky. */
+function lightInWood() {
+  if (--airIn <= 0) { airIn = 24; let n = 0; const x = player.x + lightDir.x * 14, z = player.z + lightDir.z * 14; for (const t of treeSpots) if ((t.x - x) ** 2 + (t.z - z) ** 2 < 1156) n++; airTo = smooth(3, 26, n); }
+  airNow += (airTo - airNow) * 0.03;
+  let thick = 1; for (const id in AIR) thick += AIR[id] * (moodW[id] || 0);
+  const amount = airNow * thick * (1 - wx.cloud * 0.9) * (1 - wx.rain) * (1 - wx.snow * 0.8) * (1 - wx.fog * 0.6) * cur.lightI * 1.2;
+  updateSunShafts(clock.elapsed, player.x, player.z, amount, shaftC.copy(cur.glow).lerp(cur.light, 0.6).lerp(MOONLIT, 1 - cur.day), lightDir);
+}
 const gradeC = new THREE.Color(), moteC = new THREE.Color();
 let moteSize = 0.11, moteAmt = 1; // (and post.moteShare: fewer motes on lower settings, set with the quality)
 /** Blend the grade and the motes from the moods as they stand (eased with the air). */
@@ -437,6 +450,7 @@ function applySky() {
   post.rays = onScreen ? cur.day * (1 - wx.cloud * 0.85) * (1 - wx.fog) * (1 - wx.rain) * (0.45 + 0.55 * (1 - smooth(8, 35, solar.sunElev))) * (1 - smooth(1.0, 1.4, Math.max(Math.abs(sunScreen.x), Math.abs(sunScreen.y)))) : 0;
   post.sunPos.set(sunScreen.x * 0.5 + 0.5, sunScreen.y * 0.5 + 0.5);
   post.raysTint.copy(cur.glow).lerp(cur.light, 0.4);
+  lightInWood();
   setClockLabel(periodName(timeCtl.hour) + ' · ' + formatHour(timeCtl.hour) + (timeCtl.live ? ' · live' : '') + (seasonState.nameHere ? ' · ' + seasonState.nameHere : '') + (WX_LABEL[wx.type] ? ' · ' + WX_LABEL[wx.type] : ''));
 }
 
@@ -629,7 +643,7 @@ window.__meadow = {
   moods: (x = player.x, z = player.z) => moodsAtSpot(x, z), air: () => ({ horizon: '#' + scene.fog.color.getHexString(), rgb: [scene.fog.color.r, scene.fog.color.g, scene.fog.color.b], // (rgb: the haze can be brighter than white in a channel, and the hex string then wraps)
     near: scene.fog.near, far: scene.fog.far, weights: Object.assign({}, moodW) }),
   camView, // (step D: how far the camera has come to rest)
-  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, critters: critterView, mist: mistView, footprints: footprintsView, heightHaze: heightHazeView, tarns: { view: tarnsView, near: tarnsNear, depth: tarnDepth }, discovery: { view: discoveryView, heard: heardOf, findsNear, card: showCard }, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), rainShadow: (x, z) => rainShadow(x, z), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
+  herd: { view: herdView, at: herdAt }, butterflies: butterflyView, critters: critterView, mist: mistView, sunShafts: sunShaftsView, footprints: footprintsView, heightHaze: heightHazeView, tarns: { view: tarnsView, near: tarnsNear, depth: tarnDepth }, discovery: { view: discoveryView, heard: heardOf, findsNear, card: showCard }, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), rainShadow: (x, z) => rainShadow(x, z), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
   wilds: { stats: wildStats, beyond: farWoodsStats, growBeyond: updateFarWoods, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome,
     /** The small things to come upon (world/curios.js): those about you, one square's, the nearest of a kind, the kinds and their triangles. */
     curios: curiosView, curio: curioOf, nearestCurio, curioKinds: CURIO_KINDS, curioTris },

@@ -272,15 +272,88 @@ export function flipped(geo) {
   return g;
 }
 
+// ───────────── two forms of one mesh ─────────────
+/**
+ * A lighter list of triangles over a sculpture's own points, for its shadow and for when it is small on the screen. The points are gathered
+ * into cells `k` times as long as its edges (those facing another way apart, or a thin edge would be pinched flat, and those of another
+ * colour, or a painted stripe would break up); a cell keeps one of them, and a triangle left without three corners goes. Where two colours
+ * meet both keep the same point, or a crack would open; where three meet, and in patches and pieces too small to spare any (a zip pull, a
+ * lace), all are kept.
+ */
+export function lighter(geo, k = 2) {
+  const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array, I = geo.index.array, n = P.length / 3, T = I.length, PIECE = 500, PATCH = 260; // (triangles)
+  // the places: points of different colours that lie at one place are one place
+  const place = new Int32Array(n).fill(-1), at = [], next = new Int32Array(n).fill(-1), seen = new Map(), q = (v) => Math.round(v * 5e4) + 65536;
+  for (let t = 0; t < T; t++) {
+    const v = I[t]; if (place[v] >= 0) continue;
+    const key = (q(P[v * 3]) * 131072 + q(P[v * 3 + 1])) * 131072 + q(P[v * 3 + 2]); let p = seen.get(key);
+    if (p === undefined) { seen.set(key, p = at.length); at.push(v); } else { next[v] = at[p]; at[p] = v; }
+    place[v] = p;
+  }
+  // what hangs together: pieces (by place), and in them patches of one colour (by point)
+  const sets = (m) => { const up = new Int32Array(m); for (let i = 0; i < m; i++) up[i] = i; const find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }; return { find, tie: (a, b) => { up[find(b)] = find(a); } }; };
+  const piece = sets(at.length), patch = sets(n);
+  for (let t = 0; t < T; t += 3) for (let j = 1; j < 3; j++) { patch.tie(I[t], I[t + j]); piece.tie(place[I[t]], place[I[t + j]]); }
+  const inPatch = new Int32Array(n), inPiece = new Int32Array(at.length), edges = new Float64Array(at.length);
+  for (let t = 0; t < T; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, s = piece.find(place[I[t]]); inPatch[patch.find(I[t])]++; inPiece[s]++; edges[s] += Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]); }
+  const cells = new Map(), groups = [];
+  for (let p = 0; p < at.length; p++) {
+    const s = piece.find(p); if (inPiece[s] < PIECE) continue;
+    let few = false; for (let v = at[p]; v >= 0; v = next[v]) if (inPatch[patch.find(v)] < PATCH) few = true; if (few) continue;
+    const v = at[p] * 3, c = inPiece[s] / (k * edges[s]), key = ((s * 512 + Math.floor(P[v] * c + 256)) * 512 + Math.floor(P[v + 1] * c + 256)) * 512 + Math.floor(P[v + 2] * c + 256);
+    let L = cells.get(key); if (!L) cells.set(key, L = []);
+    let g = L.find(({ v: e }) => N[e] * N[v] + N[e + 1] * N[v + 1] + N[e + 2] * N[v + 2] > 0.25 && abs(C[e] - C[v]) + abs(C[e + 1] - C[v + 1]) + abs(C[e + 2] - C[v + 2]) < 0.4); if (!g) { g = { v, places: [] }; L.push(g); groups.push(g); }
+    g.places.push(p);
+  }
+  // which point each goes to: the one nearest the middle of its group, in its own colour
+  const to = new Int32Array(n); for (let v = 0; v < n; v++) to[v] = v;
+  const middle = (list) => {
+    let x = 0, y = 0, z = 0, best = -1, bd = Infinity; const m = list.length;
+    for (const p of list) { const v = at[p] * 3; x += P[v] / m; y += P[v + 1] / m; z += P[v + 2] / m; }
+    for (const p of list) { const v = at[p] * 3, d = (P[v] - x) ** 2 + (P[v + 1] - y) ** 2 + (P[v + 2] - z) ** 2; if (d < bd) { bd = d; best = p; } }
+    return best;
+  };
+  const send = (list, r) => { for (const p of list) for (let v = at[p]; v >= 0; v = next[v]) { const f = patch.find(v); for (let w = at[r]; w >= 0; w = next[w]) if (patch.find(w) === f) { to[v] = w; break; } } };
+  for (const g of groups) {
+    const colours = new Set(), border = []; for (const p of g.places) { for (let v = at[p]; v >= 0; v = next[v]) colours.add(patch.find(v)); if (next[at[p]] >= 0) border.push(p); }
+    if (colours.size === 1) send(g.places, middle(g.places));
+    else if (colours.size === 2 && border.length) send(g.places, middle(border));
+    else for (const f of colours) { const own = g.places.filter((p) => next[at[p]] < 0 && patch.find(at[p]) === f); if (own.length) send(own, middle(own)); }
+  }
+  const out = []; for (let t = 0; t < T; t += 3) { const a = to[I[t]], b = to[I[t + 1]], c = to[I[t + 2]]; if (place[a] !== place[b] && place[b] !== place[c] && place[c] !== place[a]) out.push(a, b, c); }
+  return out;
+}
+/** `full`: how many pixels a metre of a figure must take on the screen for its full form (the graphics level sets it: main.js). */
+export const forms = { full: 110 };
+const eye = new THREE.Vector3(), here = new THREE.Vector3(), screen = new THREE.Vector2();
+/**
+ * Give a mesh its lighter form as well (`few`: triangles over the same points, if it knows them itself). Both lie one after the other in one
+ * list, and which part is drawn is set just before each draw, so changing over costs nothing. The shadow map always takes the lighter one: a
+ * draw into it asks nobody. (Nothing for a mesh too small to be worth it.)
+ */
+export function twoForms(mesh, few = null) {
+  const g = mesh.geometry, I = g.index ? g.index.array : []; if (I.length < 1500) return;
+  const light = few || lighter(g), all = new Uint32Array(I.length + light.length), full = { start: 0, count: I.length }, less = { start: I.length, count: light.length };
+  all.set(I); all.set(light, I.length); g.setIndex(new THREE.BufferAttribute(all, 1)); g.drawRange = less;
+  let near = false;
+  mesh.onBeforeRender = (r, _s, cam) => {
+    const px = r.getDrawingBufferSize(screen).y * cam.projectionMatrix.elements[5] / 2 / Math.max(0.01, eye.setFromMatrixPosition(cam.matrixWorld).distanceTo(here.setFromMatrixPosition(mesh.matrixWorld)));
+    near = px > forms.full * (near ? 0.9 : 1); g.drawRange = near ? full : less; // (once near, near a little longer: no flicker at the change)
+  };
+  mesh.onAfterRender = () => { g.drawRange = less; };
+}
+
 /**
  * Clean edges between colours: a triangle whose corners belong to two layers is cut along the line
  * where the two layers meet (found on its edges, then laid on the surface), each side taking its own
  * colour, so a sleeve ends at its cuff on a clean line instead of fading into it across a triangle.
  * (Corners of three layers, where a jacket's edge meets its hem: first cut in three from its middle, so each piece has two layers
  * to part. Taking one corner's colour for all of it left specks there.)
+ * A point is made once for each colour that meets there, and shared by all its triangles: made anew for every triangle, a figure had
+ * five times the points, each worked out again for the picture and for the shadow.
  */
 function crispColours({ f, fs, colors, kinds, pos, nor, lab, I, h }) {
-  const P = [], N = [], Cc = [], K = [], C = new THREE.Color(), e = h * 0.5;
+  const P = [], N = [], Cc = [], K = [], out = [], C = new THREE.Color(), e = h * 0.5;
   const nearest = (x, y, z) => { let best = 0, bd = Infinity; for (let i = 0; i < fs.length; i++) { const d = fs[i](x, y, z); if (d < bd) { bd = d; best = i; } } return best; };
   const mixed = (a, b, c) => lab[a] !== lab[b] && lab[b] !== lab[c] && lab[a] !== lab[c];
   for (let t = 0, n = I.length, own = false; t < n; t += 3) {
@@ -291,8 +364,9 @@ function crispColours({ f, fs, colors, kinds, pos, nor, lab, I, h }) {
     I[t + 2] = m; I.push(b, c, m, c, a, m);
   }
   const colourOf = (L, x, y, z) => { const c = colors[L]; if (typeof c === 'function') C.set(c(x, y, z)); else C.copy(c); return C; };
-  const put = (x, y, z, nx, ny, nz, L) => { P.push(x, y, z); N.push(nx, ny, nz); const c = colourOf(L, x, y, z); Cc.push(c.r, c.g, c.b); K.push(kinds[L]); };
-  const corner = (i, L) => put(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], L);
+  const put = (x, y, z, nx, ny, nz, L) => { P.push(x, y, z); N.push(nx, ny, nz); const c = colourOf(L, x, y, z); Cc.push(c.r, c.g, c.b); return K.push(kinds[L]) - 1; };
+  const made = new Map(), cuts = new Map(), many = lab.length;
+  const corner = (i, L) => { const key = i * fs.length + L; let n = made.get(key); if (n === undefined) made.set(key, n = put(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], L)); out.push(n); };
   // the point on edge i->j where layers A and B are equally near, laid on the surface: [x, y, z, nx, ny, nz]
   const meet = (i, j, A, B) => {
     const ax = pos[i * 3], ay = pos[i * 3 + 1], az = pos[i * 3 + 2], bx = pos[j * 3], by = pos[j * 3 + 1], bz = pos[j * 3 + 2];
@@ -311,7 +385,8 @@ function crispColours({ f, fs, colors, kinds, pos, nor, lab, I, h }) {
     }
     return [x, y, z, gx, gy, gz];
   };
-  const at = (q, L) => put(q[0], q[1], q[2], q[3], q[4], q[5], L);
+  const border = (i, j, A, B) => { const key = i < j ? i * many + j : j * many + i; let c = cuts.get(key); if (!c) cuts.set(key, c = { q: meet(i, j, A, B), n: {} }); return c; }; // (an edge is cut once for both its triangles)
+  const at = (c, L) => { if (c.n[L] === undefined) c.n[L] = put(...c.q, L); out.push(c.n[L]); };
   for (let t = 0; t < I.length; t += 3) {
     const v = [I[t], I[t + 1], I[t + 2]], L = [lab[v[0]], lab[v[1]], lab[v[2]]];
     if (L[0] === L[1] && L[1] === L[2]) { for (let k = 0; k < 3; k++) corner(v[k], L[k]); continue; }
@@ -319,7 +394,7 @@ function crispColours({ f, fs, colors, kinds, pos, nor, lab, I, h }) {
     // the odd corner first, keeping the triangle's turn
     const o = L[0] !== L[1] && L[0] !== L[2] ? 0 : L[1] !== L[0] && L[1] !== L[2] ? 1 : 2;
     const vo = v[o], va = v[(o + 1) % 3], vb = v[(o + 2) % 3], B = lab[vo], A = lab[va];
-    const p1 = meet(va, vo, A, B), p2 = meet(vb, vo, A, B);
+    const p1 = border(va, vo, A, B), p2 = border(vb, vo, A, B);
     corner(vo, B); at(p1, B); at(p2, B);
     at(p1, A); corner(va, A); corner(vb, A);
     at(p1, A); corner(vb, A); at(p2, A);
@@ -329,8 +404,7 @@ function crispColours({ f, fs, colors, kinds, pos, nor, lab, I, h }) {
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
   geo.setAttribute('aKind', new THREE.Float32BufferAttribute(K, 1));
-  const n = P.length / 3, idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i;
-  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(out), 1));
   geo.computeBoundingBox(); geo.computeBoundingSphere();
   return geo;
 }

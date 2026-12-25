@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { TAU, damp, lerp } from '../core/math.js';
 import { makeMarks } from './marks.js';
-import { sculpt, join, flipped, ribbon, sphere, ellipsoid, capsule, rbox, strand, ring, tube, smin, smax, blend, union, carve, both, grow, once, mirror, turned, above, frontOf } from '../core/sculpt.js';
+import { sculpt, join, flipped, ribbon, twoForms, sphere, ellipsoid, capsule, rbox, strand, ring, tube, smin, smax, blend, union, carve, both, grow, once, mirror, turned, above, frontOf } from '../core/sculpt.js';
 
 // What a surface of the figure is, for the way it takes light (see soft): cloth, rubber and the rest 0, skin -1, hair -2.
 const SKIN = -1, HAIR = -2;
@@ -385,7 +385,7 @@ const offHead = (d, k = 1) => new THREE.Vector3(HC[0] + d.x * HR[0] * k, HC[1] +
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const MAXL = 72; // how many locks of one head can swing on their own (a shader's list of offsets is this long)
 class Locks {
-  constructor(color, free = []) { this.p = []; this.c = []; this.i = []; this.k = []; this.h = []; this.t = []; this.d = []; this.n = 0; this.base = new THREE.Color(color); this.free = free; } // (`free`: the locks with a loose end, shared by a head's meshes: see the kid's `sway`)
+  constructor(color, free = []) { this.p = []; this.c = []; this.i = []; this.few = []; this.k = []; this.h = []; this.t = []; this.d = []; this.n = 0; this.base = new THREE.Color(color); this.free = free; } // (`free`: the locks with a loose end, shared by a head's meshes: see the kid's `sway`)
   /**
    * One lock through control points `pts` (smoothed), `W` wide at its broadest, arched `thick` high.
    * `centre` is what "outward" is measured from. `shape` is 'leaf' (pointed tip) or 'band' (even width).
@@ -427,6 +427,12 @@ class Locks {
     for (let side = 0; side < sides; side++) for (let i = 0; i < seg; i++) for (let j = 0; j < nu; j++) {
       const a = base + side * (seg + 1) * row + i * row + j, b = a + row;
       if (side === 0) this.i.push(a, a + 1, b, b, a + 1, b + 1); else this.i.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    // the same lock with a sixth of the triangles, for its shadow and from far off (see twoForms): every second row, three or four across
+    const down = Array.from({ length: Math.ceil(seg / 2) + 1 }, (_, i) => Math.min(seg, i * 2)), n4 = nu % 4 ? 3 : 4, across = Array.from({ length: n4 + 1 }, (_, j) => Math.round((j * nu) / n4));
+    for (let side = 0; side < sides; side++) for (let i = 1; i < down.length; i++) for (let j = 1; j <= n4; j++) {
+      const at = (r, c) => base + side * (seg + 1) * row + r * row + c, a = at(down[i - 1], across[j - 1]), a1 = at(down[i - 1], across[j]), b = at(down[i], across[j - 1]), b1 = at(down[i], across[j]);
+      if (side === 0) this.few.push(a, a1, b, b, a1, b1); else this.few.push(a, b, a1, b, b1, a1);
     }
   }
   /** A lock lying over the head from elevation e0 down to e1 at azimuth az, sweeping sideways and flicking out at the tip. */
@@ -475,7 +481,7 @@ class Locks {
     g.setAttribute('aLockId', new THREE.Float32BufferAttribute(this.d, 1));
     g.setAttribute('aHair', new THREE.Float32BufferAttribute(this.h, 2));
     g.setAttribute('aTan', new THREE.Float32BufferAttribute(this.t, 3));
-    g.setIndex(this.i); g.computeVertexNormals(); g.computeBoundingSphere();
+    g.setIndex(this.i); g.computeVertexNormals(); g.computeBoundingSphere(); g.userData.few = this.few;
     return g;
   }
 }
@@ -1031,6 +1037,7 @@ export function makeKid(spec = KIDS.boy) {
     pack.position.y = packY + lag.y * 0.35;
   }
   const own = new Set(); root.traverse((o) => own.add(o)); // the child's own parts (anything added later is carried, see moveAttachments)
+  own.forEach((o) => { if (o.isMesh) twoForms(o, o.geometry.userData.few); }); // (a quarter of the triangles, for the shadow and from far off)
   return { pocketPose: C.pocketPose || 'side', root, body, chest, legs, knees, arms, elbows, hands, head, hair, bun, pack, skirt, face, dims, sway, own, winter: !!C.winter, kid: true };
 }
 

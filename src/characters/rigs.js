@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { TAU } from '../core/math.js';
 import { std, mergeGeos } from '../core/materials.js';
-import { sculpt, sphere, ellipsoid, capsule, rbox, strand, ring, blend, both, mirror, turned, frontOf } from '../core/sculpt.js';
+import { sculpt, twoForms, sphere, ellipsoid, capsule, rbox, strand, ring, blend, both, mirror, turned, frontOf } from '../core/sculpt.js';
 
 export function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
 export function box(parent, w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); parent.add(m); return m; }
@@ -102,7 +102,7 @@ function furMat() {
 /** One sculpted piece on a pivot. */
 function carved(parent, layers, bx6, n, k = 0.02) {
   const m = new THREE.Mesh(sculpt(layers, bx6, n, k, { ao: 0.3 }), furMat());
-  parent.add(m);
+  parent.add(m); twoForms(m);
   return m;
 }
 let EYE_MAT = null;

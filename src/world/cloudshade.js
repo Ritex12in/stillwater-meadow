@@ -50,12 +50,12 @@ const cover = { value: 0 }, square = new THREE.Vector2(), lean = new THREE.Vecto
       #if CLOUDS >= 2
       float k = 0.0; // (six steps through the lower three quarters of the clouds' height, where they are thick; the small ones as much lower as they are narrower)
       for (int i = 0; i < 6; i++) {
-        float y = mix(CB, CT, 0.05 + 0.7 * (float(i) + 0.5) / 6.0); vec2 c = at + lean * y, s = (at + lean * mix(1750.0, y, 1.0 / ${SMALL.toFixed(1)}) + cOff) * ${SMALL.toFixed(1)} - cOff + 900.0;
-        k += cDens(vec3(c.x, y, c.y), true) + 1.2 * cDens(vec3(s.x, y, s.y), true);
+        float y = mix(cKind.x, cKind.y, 0.05 + 0.7 * (float(i) + 0.5) / 6.0);
+        k += cDensAt(cAt(at + lean * y), y, true) + 1.2 * cDensAt(cAt(at + lean * mix(0.5 * (cKind.x + cKind.y), y, 1.0 / ${SMALL.toFixed(1)})) * ${SMALL.toFixed(1)} + 900.0, y, true);
       }
-      float light = exp(-k / 6.0 * 0.7 * (CT - CB) * 0.012);
+      float light = exp(-k / 6.0 * 0.7 * (cKind.y - cKind.x) * 0.012);
       #else
-      vec2 c = at + lean * (CB + 500.0) + cOff;
+      vec2 c = cAt(at + lean * (cKind.x + 500.0));
       float light = (1.0 - smoothstep(0.0, 0.3, cFlat(c) - 0.1)) * (1.0 - smoothstep(0.0, 0.3, cFlat(c * ${SMALL.toFixed(1)} + 900.0) - 0.1));
       #endif
       gl_FragColor = packDepthToRGBA(light);

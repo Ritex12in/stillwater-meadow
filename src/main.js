@@ -342,6 +342,36 @@ function lightInWood() {
   const amount = airNow * thick * (1 - wx.cloud * 0.9) * (1 - wx.rain) * (1 - wx.snow * 0.8) * (1 - wx.fog * 0.6) * cur.lightI * 1.2;
   updateSunShafts(clock.elapsed, player.x, player.z, amount, shaftC.copy(cur.glow).lerp(cur.light, 0.6).lerp(MOONLIT, 1 - cur.day), lightDir);
 }
+/**
+ * Each country's clouds (world/skyclouds.js; docs/beauty-and-discovery.md, "Clouds by region"): how much more of the sky they cover than the weather alone
+ * has it, how high their bellies and tops lie (metres), how frayed their edges are, how big they are, how drawn out along the wind (under 1: across it) and how light their bellies.
+ * As the weather closes in, all come to be alike.
+ */
+const CLOUDS = {
+  meadow: [0.03, 1100, 2140, 0.4, 1, 1, 1], // white heaps
+  plains: [0.08, 1150, 2800, 0.34, 1.5, 1, 1], // towering ones, over wide land
+  lush: [0.12, 1000, 2000, 0.42, 0.8, 1, 1], // many, soft
+  heath: [0.7, 800, 1450, 0.5, 1.1, 1.5, 0.7], // a low grey lid with gaps in it
+  desert: [-0.14, 1900, 2150, 0.75, 1.6, 3, 1], // a few high streaks
+  snow: [0.02, 1300, 1800, 0.06, 0.9, 0.5, 1], // smooth ones, like lenses, over the peaks
+  tundra: [0.26, 1700, 2100, 0.8, 1.2, 4, 1], // mares' tails
+  swamp: [0.7, 850, 1750, 0.36, 1, 1, 0.8], // a heavy ceiling
+  cliffs: [0.06, 1100, 1900, 0.62, 0.9, 1.7, 1], // torn by the wind
+  coast: [0, 1050, 1650, 0.45, 0.55, 1, 1.05], // small ones, far apart
+  volcanic: [0.36, 1000, 2200, 0.28, 1.2, 1, 0.66], // heavy, like smoke
+  enchanted: [0.1, 1100, 2000, 0.16, 0.7, 1, 1], // like cotton
+};
+const STORMY = [0, 1100, 2400, 0.4, 1, 1, 1], cloudsHere = STORMY.slice(), cloudsAt = { x: 1e6, z: 0, jump: false };
+/** The clouds of where you are, by its moods; after a journey, at once (`cloudsAt.jump`). */
+function cloudsOfPlace() {
+  cloudsAt.jump = Math.hypot(player.x - cloudsAt.x, player.z - cloudsAt.z) > 300; cloudsAt.x = player.x; cloudsAt.z = player.z;
+  let sum = 0; cloudsHere.fill(0); const moods = cloudsAt.jump || !seasonState.moodHere ? moodsAtSpot(player.x, player.z) : seasonState.moodHere;
+  for (const id in CLOUDS) { const w = moods[id] || 0; sum += w; for (let k = 0; k < 7; k++) cloudsHere[k] += CLOUDS[id][k] * w; }
+  const rest = Math.max(0, 1 - sum); // (the blossom grove's share: as over the meadow)
+  for (let k = 0; k < 7; k++) cloudsHere[k] = (cloudsHere[k] + CLOUDS.meadow[k] * rest) * (1 - wx.cloud) + STORMY[k] * wx.cloud;
+  if (cloudsHere[0] > 0) cloudsHere[0] *= 0.35 + 0.65 * cur.day; // (by night the lids open: there are stars to be seen)
+  return cloudsHere;
+}
 const gradeC = new THREE.Color(), moteC = new THREE.Color();
 let moteSize = 0.11, moteAmt = 1; // (and post.moteShare: fewer motes on lower settings, set with the quality)
 /** Blend the grade and the motes from the moods as they stand (eased with the air). */
@@ -491,7 +521,7 @@ export function tick(dt) {
   safe('sound', () => updateBeds(dt, { nearWater: 1 - smooth(1.0, 1.9, lakeT(player.x, player.z)), day: cur.day, eve: cur.eve, rain: wx.rain, storm: wx.storm, snow: wx.snow, wind: wx.wind, bugs: seasonState.bugs, moods: moodW })); // (moods: each country's own bed and voices, step 2)
   runHooks(hooks.frame, 'a feature', dt, clock.elapsed, camera);
   sky.position.copy(camera.position);
-  updateSkyClouds(dt, camera.position, wx.wind, Math.min(1, 0.18 + wx.cloud * 0.95), cur.cloud, cur.top, cur.horizon);
+  updateSkyClouds(dt, camera.position, wx.wind, 0.18 + wx.cloud * 0.95, cur.cloud, cur.top, cur.horizon, cloudsOfPlace(), cloudsAt.jump);
   safe('cherry petals', () => updateCherryPetals(clock.elapsed, camera.position, Math.max(0.35 + 0.65 * Math.max(cur.day, 0.2), 0.4 + 0.6 * neonU.value), wx.wind, wx.rain));
   sunAim.set(camTarget.x, camTarget.y - 1.55, camTarget.z);
   placeSun(sunAim, lightDir);

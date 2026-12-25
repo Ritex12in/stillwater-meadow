@@ -10,7 +10,24 @@ export function createRenderer() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false; // the quality system decides when shadows refresh
+  floatDepths(renderer);
   return renderer;
+}
+
+/** Are the shadow maps one float channel (world/lights.js makes them so)? */
+export let floatShadows = false;
+/**
+ * three packs a shadow map's depths into the four bytes of a colour. As one float they need no unpacking, and, what counts more, an Intel Iris Xe
+ * wipes such a picture in a tenth of the time (4096 square: 0.4 ms, not 3.9; it is wiped each time it is drawn). Where float pictures cannot be
+ * drawn into, three's way stays. (Before the first material is made: it changes the two functions every one of them writes and reads depths with.)
+ */
+function floatDepths(renderer) {
+  if (!renderer.capabilities.isWebGL2 || !renderer.extensions.get('EXT_color_buffer_float')) return;
+  const C = THREE.ShaderChunk, was = C.packing, put = /vec4 packDepthToRGBA\( const in float v \) \{[^}]*\}/, get = /return dot\( v, UnpackFactors \);/;
+  if (!put.test(was) || !get.test(was)) { console.warn('Shadow depths: shader code not as expected.'); return; }
+  C.packing = was.replace(put, 'vec4 packDepthToRGBA( const in float v ) { return vec4( v, 0.0, 0.0, 1.0 ); }').replace(get, 'return v.x;');
+  C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.split('sampler2D ').join('highp sampler2D ');
+  floatShadows = true;
 }
 
 export const scene = new THREE.Scene();

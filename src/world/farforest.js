@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { hash } from '../core/math.js';
-import { weatherize, camU, softEdges, neonU } from '../core/materials.js';
+import { weatherize, camU, softEdges, neonU, farCasters, farShade } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
 import { world } from '../core/state.js';
 import { TREE_HEIGHT, cherryShape } from './kitplants.js';
@@ -84,14 +84,15 @@ function bakeAtlas(renderer) {
   return { texture: rt.texture, fams, aspects };
 }
 
-function cardMaterial(atlas, cells, distant) {
+function cardMaterial(atlas, cells, distant, aspects) {
   const mat = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide, fog: !distant });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uCamF = camU;
     sh.uniforms.uAutumn = groundU.autumn;
-    sh.vertexShader = `uniform vec3 uCamF; uniform float uAutumn;
+    sh.uniforms.uTall = { value: aspects };
+    sh.vertexShader = `uniform vec3 uCamF; uniform float uAutumn; uniform float uTall[${cells}];
       attribute vec3 aPos; attribute vec2 aSize; attribute float aCell; attribute float aRand; attribute float aLeafy;
-      varying float vBloss;
+      varying float vBloss; varying vec3 vFarAt; varying vec3 vLit; varying vec2 vOnCrown;
       ${distant ? 'varying vec3 vMW;' : ''}
     ` + sh.vertexShader
       .replace('#include <beginnormal_vertex>', `vec3 toCam = uCamF - aPos; toCam.y = 0.0; toCam = normalize(toCam + vec3(1e-4, 0.0, 0.0));
@@ -101,6 +102,15 @@ function cardMaterial(atlas, cells, distant) {
         // near, where the real tree stands (each at its own distance, so a wood doesn't change as one)
         float grow = smoothstep(${CARD_IN[0].toFixed(1)}, ${CARD_IN[1].toFixed(1)}, distance(aPos.xz, uCamF.xz) + (aRand - 0.5) * 8.0);
         vec3 transformed = aPos + (right * position.x * aSize.x + vec3(0.0, position.y * aSize.y, 0.0)) * grow;
+        // for the far shadows (Ultra, world/lights.js). The light as the card sees it: from the right, from above, from your side.
+        #if NUM_DIR_LIGHTS > 0
+        vLit = vec3(dot(directionalLights[0].direction, normalMatrix * right), dot(directionalLights[0].direction, normalMatrix * vec3(0.0, 1.0, 0.0)), dot(directionalLights[0].direction, normalMatrix * toCam));
+        #endif
+        // A place on the card asks for its shade where the card turned to the light stands (cardShadow), so that a tree never lies in its own, and one just behind another does so a little (all those cards are parallel: a sharp line between lit and shaded came out as dots);
+        // the crown's own light and dark side come from its roundness (below)
+        float flat2 = max(length(vLit.xz), 0.05), ahead = position.x * aSize.x * grow * vLit.x / flat2;
+        vFarAt = (viewMatrix * vec4(transformed - ahead * vec3((right.x * vLit.x + toCam.x * vLit.z) / flat2, min(vLit.y / flat2, 4.0), (right.z * vLit.x + toCam.z * vLit.z) / flat2), 1.0)).xyz;
+        vOnCrown = vec2(position.x * 2.0, position.y * uTall[int(aCell + 0.5)] * 2.0 - 1.16);
         ${distant ? 'vMW = transformed;' : ''}`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         vUv = vec2((aCell + uv.x) / ${cells.toFixed(1)}, uv.y);`)
@@ -109,7 +119,13 @@ function cardMaterial(atlas, cells, distant) {
         vBloss = aLeafy < -0.5 ? 1.0 : 0.0; // (a blossom tree: its card glows by night as the tree does)
         if (aLeafy > 0.5) vColor.rgb = mix(vColor.rgb, mix(vec3(0.85, 0.36, 0.14), vec3(0.95, 0.72, 0.26), aRand), uAutumn * 0.85);`);
     sh.uniforms.uNeon = neonU;
-    sh.fragmentShader = 'uniform float uNeon; varying float vBloss;\n' + sh.fragmentShader.replace('#include <fog_fragment>', `if (uNeon * vBloss > 0.001) {
+    sh.fragmentShader = 'uniform float uNeon; varying float vBloss; varying vec3 vFarAt; varying vec3 vLit; varying vec2 vOnCrown;\n#define FAR_AT vFarAt\n#define FAR_GAP( g ) smoothstep( 1.0, 5.0, g )\n' + sh.fragmentShader.replace('getShadowMask();', `getShadowMask();
+      #ifdef USE_SHADOWMAP
+      if (farLook.z > 0.5) { // (its clumps of leaves break the line between the two sides)
+        float side = dot(vec3(vOnCrown, sqrt(max(0.0, 1.0 - dot(vOnCrown, vOnCrown)))), vLit) + (texelColor.g - 0.55) * 0.9;
+        reflectedLight.directDiffuse *= mix(0.25, 1.0, smoothstep(-0.25, 0.4, side));
+      }
+      #endif`).replace('#include <fog_fragment>', `if (uNeon * vBloss > 0.001) {
         // (as the tree itself glows, core/materials.js blossomGlow: the owner found a far blossom tree glowing bright, then
         // dimmer as it came near and its card gave way to the tree; the card had kept the old, strong glow)
         vec3 bc = diffuseColor.rgb, soft = mix(bc, vec3(dot(bc, vec3(0.3333))), 0.35);
@@ -128,11 +144,25 @@ function cardMaterial(atlas, cells, distant) {
   return mat;
 }
 
+/** The cards as the far shadow map sees them (Ultra, world/lights.js): each turned to the light, so that it casts the whole tree. */
+function cardShadow(atlas, cells) {
+  const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uCamF = camU; sh.uniforms.uToSun = { value: farShade.toSun }; sh.uniforms.uAtlas = { value: atlas };
+    sh.vertexShader = 'uniform vec3 uCamF; uniform vec2 uToSun; attribute vec3 aPos; attribute vec2 aSize; attribute float aCell; attribute float aRand; varying vec2 vCard;\n' + sh.vertexShader.replace('#include <begin_vertex>', `float grow = smoothstep(${CARD_IN[0].toFixed(1)}, ${CARD_IN[1].toFixed(1)}, distance(aPos.xz, uCamF.xz) + (aRand - 0.5) * 8.0);
+      vec3 transformed = aPos + (vec3(uToSun.y, 0.0, -uToSun.x) * position.x * aSize.x + vec3(0.0, position.y * aSize.y, 0.0)) * grow;
+      vCard = vec2((aCell + uv.x) / ${cells.toFixed(1)}, uv.y);`);
+    sh.fragmentShader = 'uniform sampler2D uAtlas; varying vec2 vCard;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (texture2D(uAtlas, vCard).a < 0.4) discard;');
+  };
+  mat.customProgramCacheKey = () => 'farforest-shadow';
+  return mat;
+}
+
 const SIZES = { aPos: 3, aSize: 2, aCell: 1, aRand: 1, aLeafy: 1, color: 3 };
 let set = null;
 
 /** One mesh of CARD_SLOTS cards, all its buffers made once at full size (their contents are rewritten as trees come and go). */
-function cards(atlas, cells) {
+function cards(atlas, cells, aspects) {
   const base = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index;
@@ -140,8 +170,10 @@ function cards(atlas, cells) {
   const arr = {};
   for (const k in SIZES) { arr[k] = new Float32Array(CARD_SLOTS * SIZES[k]); g.setAttribute(k, new THREE.InstancedBufferAttribute(arr[k], SIZES[k])); }
   g.instanceCount = 0;
-  const m = new THREE.Mesh(g, softEdges(weatherize(cardMaterial(atlas, cells, false), 'lam')));
+  const m = new THREE.Mesh(g, softEdges(weatherize(cardMaterial(atlas, cells, false, aspects), 'lam')));
   m.frustumCulled = false;
+  m.customDepthMaterial = cardShadow(atlas, cells); m.userData.castsFar = true; farCasters.add(m);
+  m.receiveShadow = true;
   scene.add(m);
   return { mesh: m, geo: g, arr };
 }
@@ -183,7 +215,7 @@ export function setFarTrees(trees) {
 export function buildFarForest(renderer) {
   if (!kit) return;
   const { texture, fams, aspects } = bakeAtlas(renderer);
-  set = cards(texture, fams.length);
+  set = cards(texture, fams.length, aspects);
   set.idx = Object.fromEntries(fams.map((f, i) => [f.name, i]));
   set.aspects = aspects;
   farForest.push(set.mesh);

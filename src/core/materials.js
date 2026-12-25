@@ -202,6 +202,7 @@ export function instancedChunks(geo, mat, items, opts = {}) {
     mesh.receiveShadow = opts.receive !== false;
     if (opts.depthMat) mesh.customDepthMaterial = opts.depthMat;
     if (!opts.cast) mesh.layers.set(1); // small plants live on layer 1
+    if (opts.shadowRange) mesh.userData.castsFar = false; // (its shadow is wanted near you only: world/lights.js)
     scene.add(mesh);
     meshes.push(mesh);
   }
@@ -294,6 +295,13 @@ export function slotSet(geos, mat, capacity, opts = {}) {
 
 // ───────────── distance: what gets drawn, and what casts shadows ─────────────
 const ranged = [], lodSets = [];
+/**
+ * What the second, wider shadow map of Ultra (world/lights.js) treats unlike the first: each says by `userData.castsNear` and `castsFar` in
+ * which of the two it casts. (The trees' far forms and the cards beyond them only in the far one, their near forms and the ground only in the near one.)
+ * `farShade`: whether that map is on; where a tall tree's shadow falls from its foot (the middle of it, x and z, and half its length r); how far
+ * from you (squared) a tree must stand for its shadow to reach beyond the near map; the way to the light over the ground (`toSun`, y for z).
+ */
+export const farCasters = new Set(), farShade = { on: false, x: 0, z: 0, r: 0, from2: 0, toSun: { x: 0, y: 1 } };
 const faded = new WeakMap(); // materials already given a cross-fade (several sets share one)
 const FR = new THREE.Frustum(), FM = new THREE.Matrix4(), SPH = new THREE.Sphere();
 
@@ -319,7 +327,11 @@ export function lodFade(mat, band) {
     sh.fragmentShader = 'varying float vLodT;\nvarying float vLodSide;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       {
         float lodD = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        #ifdef DEPTH_PACKING
+        if (vLodSide < 0.5 && lodD < vLodT) discard; // (the far shape casts in Ultra's far shadow map only, and whole at every distance)
+        #else
         if (vLodSide > 0.5 ? lodD >= vLodT : lodD < vLodT) discard;
+        #endif
       }`);
   };
   mat.customProgramCacheKey = () => baseKey + '|lod' + band.join('-');
@@ -348,7 +360,9 @@ function depthFirst(mat) {
 
 /**
  * Trees and other big things with two shapes: the detailed one near the camera (casting
- * shadows; one out of view goes into the shadow map only), a cheaper one further away (no shadow, and skipped when off screen). Across
+ * shadows; one out of view goes into the shadow map only), a cheaper one further away (skipped when off screen; it casts on Ultra alone, in the
+ * far shadow map, and is then kept, for that map only, also for a tree just out of view whose shadow falls into it and for a near one whose shadow
+ * reaches far). Across
  * `opts.band` both are drawn and cross-fade (see lodFade). Instances are re-sorted only when
  * something crosses a boundary. The handle edits by index in `items`; `variantOf` may return -1
  * for items this set doesn't draw.
@@ -385,9 +399,10 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
   fade(mat);
   if (opts.farMat) fade(opts.farMat);
   farGeos.forEach((g) => { if (!g.attributes.lodSide) g.setAttribute('lodSide', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); });
-  const mk = (geo, cap, cast, material = mat) => {
+  const mk = (geo, cap, cast, material = mat, castsFar = false) => {
     const m = new THREE.InstancedMesh(geo, material, Math.max(cap, 1));
-    if (cast) m.customDepthMaterial = depth;
+    if (cast || castsFar) m.customDepthMaterial = depth;
+    if (cast || castsFar) { m.userData.castsNear = cast; m.userData.castsFar = castsFar; farCasters.add(m); }
     if (colored) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(cap, 1) * 3), 3);
     m.userData.cap = Math.max(cap, 1);
     m.count = 0; m.visible = false;
@@ -406,8 +421,8 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
   };
   const wide = nearGeos.map((g) => { g.computeBoundingBox(); const b = g.boundingBox; return Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z), Math.max(b.max.y - lift, lift - b.min.y)) + 1.5; }); // (with room for its lean: treeWarp)
   const nearM = nearGeos.map((g, v) => mk(g, counts[v], !!opts.cast));
-  const farM = farGeos.map((g, v) => mk(g, counts[v], false, opts.farMat || mat));
-  // state per item: bit 1 = near shape drawn, bit 2 = far shape drawn (both inside the band), bit 4 = near and in view
+  const farM = farGeos.map((g, v) => mk(g, counts[v], false, opts.farMat || mat, !!opts.cast));
+  // state per item: bit 1 = near shape drawn, bit 2 = far shape drawn (both inside the band), bit 4 = near and in view, bit 8 = far shape for its shadow only
   const fill = new Int32Array(nearGeos.length * 2);
   let on = true;
   const set = {
@@ -425,7 +440,12 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
         let st = 0;
         if (on && kind[i] >= 0) {
           if (d2 < out2) { SPH.center.set(it.x, it.y + lift * sc, it.z); SPH.radius = wide[kind[i]] * sc; st |= FR.intersectsSphere(SPH) ? 5 : 1; }
-          if (d2 > in2 && d2 < max2) { SPH.center.set(it.x, it.y + lift * sc, it.z); SPH.radius = radius * sc; if (FR.intersectsSphere(SPH)) st |= 2; }
+          const shade = farShade.on && opts.cast && d2 > farShade.from2;
+          if ((d2 > in2 || shade) && d2 < max2) {
+            SPH.center.set(it.x, it.y + lift * sc, it.z); SPH.radius = radius * sc;
+            if (d2 > in2 && FR.intersectsSphere(SPH)) st |= 2;
+            else if (shade) { SPH.center.x += farShade.x; SPH.center.z += farShade.z; SPH.radius += farShade.r; if (FR.intersectsSphere(SPH)) st |= 8; }
+          }
         }
         if (st !== state[i]) { state[i] = st; changed = true; }
       }
@@ -433,21 +453,20 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
       dirty = false;
       dropped = 0;
       fill.fill(0);
-      for (const part of [5, 1, 2]) { // near and in view, then near and out of it, then far
-        const f = part === 2 ? 1 : 0;
+      for (const part of [5, 1, 2, 8]) { // near and in view, then near and out of it, then far, then far for the shadow only
+        const f = part === 2 || part === 8 ? 1 : 0;
         for (let i = 0; i < n; i++) {
-          if (part === 2 ? !(state[i] & 2) : (state[i] & 5) !== part) continue;
+          if (f ? !(state[i] & part) : (state[i] & 5) !== part) continue;
           const m = f === 0 ? nearM[kind[i]] : farM[kind[i]], k = fill[kind[i] * 2 + f];
-          if (k >= m.userData.cap) { dropped++; continue; }
+          if (k >= m.userData.cap) { if (part !== 8) dropped++; continue; }
           fill[kind[i] * 2 + f]++;
           m.instanceMatrix.array.set(mats.subarray(i * 16, i * 16 + 16), k * 16);
           if (colors[i] && m.instanceColor) colors[i].toArray(m.instanceColor.array, k * 3);
         }
-        if (part === 5) nearM.forEach((m, v) => { m.userData.seen = fill[v * 2]; });
+        if (part === 5) nearM.forEach((m, v) => { m.userData.seen = fill[v * 2]; }); else if (part === 2) farM.forEach((m, v) => { m.userData.seen = fill[v * 2 + 1]; });
       }
       [nearM, farM].forEach((list, f) => list.forEach((m, v) => {
         m.count = m.userData.all = fill[v * 2 + f];
-        if (f) m.userData.seen = m.count;
         m.visible = m.count > 0;
         const first = m.userData.first; if (first) { first.count = m.userData.seen; first.visible = first.count > 0; }
         if (!m.count) return;

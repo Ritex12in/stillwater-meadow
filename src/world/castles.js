@@ -99,7 +99,7 @@ class Bag {
     const mid = [0, 1, 2].map((k) => cs.reduce((m, c) => m + c[k], 0) / 8);
     for (const f of [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]) this.quad(mat, cs[f[0]], cs[f[1]], cs[f[2]], cs[f[3]], mid, col, uvOf ? f.map((i) => uvOf(cs[i], i)) : null);
   }
-  build(cast = true) {
+  build() {
     const g = new THREE.Group();
     for (const [mat, B] of this.parts) {
       if (!B.p.length) continue;
@@ -107,7 +107,7 @@ class Bag {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(B.u, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3));
       geo.computeBoundingSphere();
-      const m = new THREE.Mesh(geo, mat); m.castShadow = cast && mat !== MAT.banner; m.receiveShadow = true; g.add(m);
+      const m = new THREE.Mesh(geo, mat); m.castShadow = mat !== MAT.banner; m.receiveShadow = true; g.add(m);
     }
     return g;
   }
@@ -366,7 +366,7 @@ export function* castleSteps(variant, { ground, turn = 0, low = false, ice = fal
   yield;
   // far: plain
   const fb = new Bag(); slabForm(fb, m.far, plan, { ground, colour: render ? mul(wallCol, 0.88) : mul(stoneCol, 0.9), far: true, snow: ice, R: mulberry32(plan.seed) }); castlePartsInto(fb, plan, { low: true, far: true, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
-  const far = fb.build(false); far.visible = false; body.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
+  const far = fb.build(); far.visible = false; body.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
   yield;
   // what stands round it: windmills and a ruined arch round a meadow castle, cottages below a snow fortress
   if (ice) {
@@ -468,7 +468,7 @@ export function* millSteps(variant, { ground = () => 0, low = false, turn = 0 } 
   fb.geo(m.far, new THREE.CylinderGeometry(r1, r0, H, 8).translate(0, H / 2, 0), white ? wash : mul(stoneCol, 0.85));
   fb.geo(m.far, new THREE.ConeGeometry(r1 + 0.35, 2.6, 8).translate(0, H + 1.3, 0), capCol);
   fb.geo(m.far, new THREE.BoxGeometry(0.4, 2 * L, 0.2).translate(0, H + 0.9, hubZ), [0.85, 0.82, 0.75]); fb.geo(m.far, new THREE.BoxGeometry(2 * L, 0.4, 0.2).translate(0, H + 0.9, hubZ), [0.85, 0.82, 0.75]);
-  const far = fb.build(false); far.visible = false; group.add(far); lods.push({ obj: far, form: 'far' });
+  const far = fb.build(); far.visible = false; group.add(far); lods.push({ obj: far, form: 'far' });
   for (const e of lods) { e.x = e.x || 0; e.z = e.z || 0; }
   group.userData.lods = lods;
   return { group, sails, spin: [sails], radius: r0 + 0.3, height: H + 1 + L, blocks: [[0, 0, r0 + 0.2], [0, -(r0 + 3.4), 0.6]], lods, white, low };
@@ -571,7 +571,7 @@ export function* kasbahSteps(variant, { ground = () => 0, low = false } = {}) {
   for (const [x, z] of towers) battered(fb, m.far, x, foot, z, T, T, TH - foot, tin, fe);
   fb.box8(m.far, boxAt(AW, 4.5, AD, 0, 0, front + AD / 2), fe);
   fb.geo(m.far, new THREE.CircleGeometry(PR, 10).rotateX(-Math.PI / 2).translate(0, ground(0, PZc) + 0.1, PZc), [0.18, 0.62, 0.68]);
-  const far = fb.build(false); far.visible = false; group.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
+  const far = fb.build(); far.visible = false; group.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
   group.userData.lods = lods;
   const blocks = [];
   for (let x = -W / 2 + 1; x <= W / 2 - 1; x += 2) blocks.push([x, PZ - D / 2 + 1, 1.2], [x, front - 1, 1.2]);

@@ -22,7 +22,7 @@ import { quality } from '../systems/quality.js';
 import { biomesAt } from '../core/biome.js';
 import { wxU, neonU } from '../core/materials.js';
 import { peakRiseAt, heartSeat, height, lakeAt, setGroundSampler, trailAt, riverNear, riverBank, isleQ, coldBase, slopeLook, feltHeight, ASPECT, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, yearAt, seaAt, groveAt, heartAt, heartLayout, sitesNear } from '../core/shape.js';
-import { col, weatherize, camU } from '../core/materials.js';
+import { col, weatherize, camU, farCasters } from '../core/materials.js';
 import { world } from '../core/state.js';
 import { kit } from '../core/assets.js';
 import { sandTexture } from './sandtex.js';
@@ -132,6 +132,7 @@ function takePart() {
   geo.boundingSphere = new THREE.Sphere();
   part.mesh = new THREE.Mesh(geo, groundMat);
   part.mesh.receiveShadow = true;
+  farCasters.add(part.mesh); // (it casts in the near shadow map only: world/lights.js)
   part.mesh.visible = false;
   part.mesh.matrixAutoUpdate = false;
   scene.add(part.mesh);
@@ -226,7 +227,7 @@ function* fill(t) {
   geo.boundingSphere.radius = Math.hypot(s / 2, s / 2, (hi - lo + drop) / 2);
   mesh.position.set(x0, 0, z0);
   mesh.updateMatrix();
-  mesh.castShadow = t.lv === 0;   // only the ground near you is inside the shadow square
+  mesh.castShadow = mesh.userData.castsNear = t.lv === 0;   // only the ground near you is inside the shadow square
   t.part = part; t.built = true; t.queued = false;
   if (t.lv === 0) fine.set(fineKey(t.ix, t.iz), t);
   madeTotal++;

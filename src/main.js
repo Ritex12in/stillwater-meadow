@@ -13,7 +13,7 @@ import { clock } from './core/clock.js';
 import { buildSky, sky, skyU, setSkyClouds } from './world/sky.js';
 import { updateSkyClouds } from './world/skyclouds.js';
 import { setCherryPetals, updateCherryPetals, resizeCherryPetals } from './world/cherrypetals.js';
-import { buildLights, hemi, ambient, sun, placeSun } from './world/lights.js';
+import { buildLights, hemi, ambient, sun, placeSun, aimFarShadow } from './world/lights.js';
 import { buildGround, updateGround, pumpGround, settleGround, groundStats, groundU } from './world/terrain.js';
 import { buildWater, updateWater, waterLakes, waterU, seaShown, seaDrawnAt } from './world/water.js';
 import { updateRivers, riversShown, resizeRivers, riversView } from './world/rivers.js';
@@ -477,6 +477,7 @@ export function tick(dt) {
   safe('detail', () => updateDetail(camera, camTarget));
   safe('grass', () => updateGrassMap(camera.position.x, camera.position.z));
   updateAtmosphere(camera, sunDir, cur.glow, 1, lampSpots, cur.eve);
+  aimFarShadow();
   // haze pooling in the low ground (step 4): by country (most on the heath, over the swamp and by the sea, little in the
   // clear snow), thicker in the low sun of morning and evening and in fog; its base 8 m below where you stand, so the
   // valleys below you fill and the hilltops stand clear. Medium and up; on Low the plain sun-tinted haze.

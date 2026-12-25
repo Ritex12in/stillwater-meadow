@@ -11,6 +11,7 @@
 // Where the card has no WebGL 2 (no 3D textures), the old painted puffs (world/ambient.js) stay.
 import * as THREE from 'three';
 import { mulberry32 } from '../core/math.js';
+import { WIND_DIR } from '../core/materials.js';
 
 export const cloudU = {
   cNoise: { value: null },
@@ -147,8 +148,7 @@ export function cloudNoise() { if (!baked) baked = bake(); return baked; }
 export function updateSkyClouds(dt, camPos, wind, cover, lit, top, horizon) {
   const U = cloudU;
   U.cCam.value.copy(camPos);
-  U.cOff.value.x += dt * (4 + wind * 14);
-  U.cOff.value.y += dt * (1 + wind * 3);
+  const gone = dt * (4 + wind * 14); U.cOff.value.x -= WIND_DIR[0] * gone; U.cOff.value.y -= WIND_DIR[1] * gone; // (with the one wind, as the grass bends; until 2026-12-25 they went against it)
   U.cCover.value += (cover - U.cCover.value) * Math.min(1, dt * 0.5);
   U.cLit.value.copy(lit);
   U.cShade.value.copy(top).lerp(horizon, 0.6).multiplyScalar(0.8 - 0.25 * U.cCover.value * U.cCover.value); // (heavier bellies as it clouds over)

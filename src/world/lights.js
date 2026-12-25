@@ -2,13 +2,15 @@
 import * as THREE from 'three';
 import { scene, camera, floatShadows } from '../core/render.js';
 import { farCasters, farShade } from '../core/materials.js';
+import { SIZE, CLOUD_LIGHT_GLSL, placeCloudShade, wantCloudShade, drawCloudShade } from './cloudshade.js';
 
 // Shadows only cover a square around you; instead of stopping at its edge, they thin out over the
-// outer part of it, or on Ultra give way to a second, wider map (below). (Patches three's shadow lookup; the square is set in buildLights.)
+// outer part of it, or on Ultra give way to a second, wider map (below). Every lookup also asks for the clouds' shade (world/cloudshade.js). (Patches three's shadow lookup; the square is set in buildLights.)
 const EDGE = 0.15; // fade width, as a share of the square's side (0.15 × 120 m = the outer 18 m)
 const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
 THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(/return shadow;(\s*)\}(\s*)vec2 cubeToUV/, `float near = smoothstep( 0.0, ${EDGE.toFixed(3)}, min( min( shadowCoord.x, 1.0 - shadowCoord.x ), min( shadowCoord.y, 1.0 - shadowCoord.y ) ) ), far = farMapLight( shadowMap, shadowMapSize, near );
-\t\treturn mix( far, min( shadow, far ), near );$1}$2vec2 cubeToUV`);
+\t\tshadow = mix( far, min( shadow, far ), near );
+\t\treturn shadow > 0.0 ? shadow * cloudLight( shadowMap ) : 0.0;$1}$2vec2 cubeToUV`);
 if (THREE.ShaderChunk.shadowmap_pars_fragment === chunk) console.warn('Shadow edge fade: shadow shader code not as expected.');
 
 // Work whose answer is known beforehand is left out of three's light code, for every material (the picture stays the same):
@@ -66,7 +68,7 @@ spare('shadowmap_pars_fragment', 'float getShadow(', `#ifndef FAR_AT // (a place
 		return 1.0;
 		#endif
 	}
-	float getShadow(`);
+	${CLOUD_LIGHT_GLSL}float getShadow(`);
 
 export const hemi = new THREE.HemisphereLight(0xffffff, 0x556633, 0.6);
 export const ambient = new THREE.AmbientLight(0xffffff, 0.15);
@@ -83,19 +85,24 @@ export function buildLights() {
 }
 
 const nearCam = sun.shadow.camera, farCam = new THREE.OrthographicCamera(-FAR, FAR, FAR, -FAR, 1, 1 + DEEP), farAt = new THREE.Vector3(), farM = new THREE.Matrix4(), farP = new THREE.Matrix4(), farV = new THREE.Matrix4();
-const HALF = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), NEAR_VIEW = new THREE.Vector4(0, 0, 1, 1), FAR_VIEW = new THREE.Vector4(1, 0, 0.5, 0.5), ONE = new THREE.Vector2(1, 1), BOTH = new THREE.Vector2(1.5, 1);
-let farOn = false;
-/** The far shadows on (Ultra) or off. */
-export function setFarShadow(on) {
-  if (on === farOn) return;
-  farOn = farShade.on = on; farU.farLook.value.x = on ? 1 / 1.5 : 1; farU.farLook.value.z = on ? 1 : 0;
-  if (!on) farCasters.forEach((m) => { m.castShadow = !!m.userData.castsNear; });
+const HALF = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), NEAR_VIEW = new THREE.Vector4(0, 0, 1, 1), FAR_VIEW = new THREE.Vector4(1, 0, 0.5, 0.5), size = new THREE.Vector2(1, 1), NEAR_PART = new THREE.Vector4();
+let renderer = null, parts = 0, farOn = false; // (size: how many times the first map's width and height the picture is)
+/** What the picture holds beside the sun's own map: 0 nothing, 1 the clouds' shade (High), 2 that and the far map (Ultra). */
+export function setShadowParts(n, r) {
+  renderer = r; n = !r.capabilities.isWebGL2 ? 0 : r.capabilities.maxTextureSize < 8192 ? Math.min(n, 1) : n;
+  if (n === parts) return;
+  parts = n; farOn = farShade.on = n > 1; farU.farLook.value.z = farOn ? 1 : 0;
+  if (!farOn) farCasters.forEach((m) => { m.castShadow = !!m.userData.castsNear; });
   dropMap(); // (another size)
 }
-/** Once a frame, when the camera has its final place: where the far map lies as seen from it. */
-export function aimFarShadow() { if (farOn) farV.multiplyMatrices(farM, camera.matrixWorld).toArray(farU.farLight.value); }
+/** Once a frame, when the camera has its final place: where the far map and the clouds' shade lie as seen from it (`day` 0..1). */
+export function aimShadows(day) { aimFar(); if (parts) wantCloudShade(lz, day); }
+function aimFar() { if (farOn) farV.multiplyMatrices(farM, camera.matrixWorld).toArray(farU.farLight.value); }
 /** The picture thrown away: it is made anew, at the size now asked, when next drawn. */
-function dropMap() { if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+function dropMap() {
+  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  const n = sun.shadow.mapSize.x; size.x = farOn ? 1.5 : parts ? 1 + SIZE / n : 1; farU.farLook.value.x = 1 / size.x; placeCloudShade(n, farOn ? n / 2 : 0);
+}
 /** Does it cast in the far map? A thing that has not said so itself does if it is big. */
 function castsFar(o) {
   if (o.userData.castsFar !== undefined) return o.userData.castsFar;
@@ -105,9 +112,8 @@ function castsFar(o) {
 {
   const sh = sun.shadow, own = sh.updateMatrices, small = []; // (small: what casts in the first map only, set aside while the far one is drawn)
   sh.getFrameExtents = () => { // (asked before three makes the picture)
-    const e = farOn ? BOTH : ONE;
-    if (!sh.map && floatShadows) sh.map = new THREE.WebGLRenderTarget(sh.mapSize.x * e.x, sh.mapSize.y * e.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RedFormat, type: THREE.FloatType });
-    return e;
+    if (!sh.map && floatShadows) sh.map = new THREE.WebGLRenderTarget(sh.mapSize.x * size.x, sh.mapSize.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RedFormat, type: THREE.FloatType });
+    return size;
   };
   sh.getViewportCount = () => (farOn ? 2 : 1);
   sh.getViewport = (i) => (farOn && i === 0 ? FAR_VIEW : NEAR_VIEW); // (the far one first)
@@ -116,12 +122,13 @@ function castsFar(o) {
     if (farOn) farCasters.forEach((m) => { m.castShadow = !!(far ? m.userData.castsFar : m.userData.castsNear); });
     if (!far) {
       small.forEach((o) => { o.castShadow = true; }); small.length = 0;
+      if (parts) { drawCloudShade(renderer); renderer.state.viewport(NEAR_PART.set(0, 0, sh.mapSize.x, sh.mapSize.y)); }
       sh.camera = nearCam; own.call(sh, light); return;
     }
     scene.traverseVisible((o) => { if (o.castShadow && o.isMesh && !castsFar(o)) { o.castShadow = false; small.push(o); } });
     sh.camera = farCam; farCam.position.copy(farAt).addScaledVector(lz, DEEP / 2); farCam.lookAt(farAt); farCam.updateMatrixWorld();
     farP.multiplyMatrices(farCam.projectionMatrix, farCam.matrixWorldInverse); sh._frustum.setFromProjectionMatrix(farP);
-    farM.multiplyMatrices(HALF, farP); aimFarShadow();
+    farM.multiplyMatrices(HALF, farP); aimFar();
   };
 }
 

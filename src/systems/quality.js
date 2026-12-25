@@ -6,12 +6,12 @@
 // room to spare at full resolution, back up). It starts on a level suited to the device (phones
 // lower), remembers where it settled for the next visit, and after a load that crashed the tab or
 // lost the graphics card it starts a level lower. (Same approach as Abyssal Garden, MIT.)
-import { setShadowSize, setFarShadow, sun } from '../world/lights.js';
+import { setShadowSize, setShadowParts, sun } from '../world/lights.js';
 
 /** Every option, its choices (worst to best) and what each choice means. */
 export const OPTIONS = {
   resolution: { label: 'Resolution', choices: { low: ['Low', [1, 0.65]], medium: ['Medium', [1.5, 0.85]], high: ['High', [2, 1]], ultra: ['Full', [3, 1]] } },           // cap on device pixels per CSS pixel
-  shadows: { label: 'Shadows', choices: { off: ['Off', null], low: ['Low', [1024, 4]], medium: ['Medium', [1536, 3]], high: ['High', [2048, 2]], ultra: ['Ultra', [4096, 1, true]] } }, // [map size, refresh every n frames, a second map for the middle distance]
+  shadows: { label: 'Shadows', choices: { off: ['Off', null], low: ['Low', [1024, 4]], medium: ['Medium', [1536, 3]], high: ['High', [2048, 2, 1]], ultra: ['Ultra', [4096, 1, 2]] } }, // [map size, refresh every n frames, 1 the clouds' shade as well, 2 that and a second map for the middle distance]
   clouds: { label: 'Clouds', choices: { simple: ['Simple', 0], painted: ['Painted', 1], volume: ['Volumetric', 2], fine: ['Volumetric, fine', 3] } },
   effects: { label: 'Glow and sunbeams', choices: { off: ['Off', false], on: ['On', true] } },
   grass: { label: 'Grass', choices: { low: ['Sparse', 0.35], medium: ['Medium', 0.65], high: ['Dense', 1] } },
@@ -65,7 +65,7 @@ function apply(level, choice) {
   applyScale(true);
   sun.castShadow = !!o.shadows;
   if (o.shadows) setShadowSize(o.shadows[0]);
-  setFarShadow(!!(o.shadows && o.shadows[2]) && renderer.capabilities.isWebGL2 && renderer.capabilities.maxTextureSize >= 8192);
+  setShadowParts((o.shadows && o.shadows[2]) || 0, renderer);
   renderer.shadowMap.needsUpdate = true;
   onResize();
   listeners.forEach((fn) => fn(o));

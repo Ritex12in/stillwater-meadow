@@ -53,7 +53,7 @@ function soft(m, kind = 0) {
     vec3 kSun = directionalLights[ 0 ].color, kOwn = material.diffuseColor, kS = KID_KIND < -1.5 ? uShade[ 2 ] : KID_KIND < -0.5 ? uShade[ 1 ] : uShade[ 0 ], kT = KID_KIND < -1.5 ? uShadeTint[ 2 ] : KID_KIND < -0.5 ? uShadeTint[ 1 ] : uShadeTint[ 0 ];
     float kTurn = dot(normal, directionalLights[ 0 ].direction), kHere = 1.0;
     #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-      kFar = farShadow();
+      kFar = farShadow() * cloudLight(directionalShadowMap[ 0 ]); // (a cloud in the sun's way too: world/cloudshade.js)
       kHere = receiveShadow ? dot(directLight.color, vec3(1.0)) / max(dot(kSun, vec3(1.0)), 1e-4) : kFar;
     #endif
     float kLit = max(kTurn, 0.0) * kHere, kLum = dot(kSun, vec3(0.3, 0.59, 0.11)), kDay = smoothstep(0.1, 0.8, kLum);

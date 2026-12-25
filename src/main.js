@@ -243,6 +243,7 @@ onQualityChange((o) => {
   { const tier = o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0; setButterflyCount([8, 14, 20, 24][tier]); setHerdSize([2, 3, 4, 4][tier]); setCritterTier(tier); }
   { const full = !(SOFTWARE && quality.setting === 'auto') && o.grass >= 1; post.grade = full; post.ao = !!o.ao; post.dayGlow = o.ao ? 0.28 : 0; setMistOn(full); gustU.value = o.grass >= 0.65 ? 1 : 0; // (one wind: rolling gusts from Medium up, a plain sway on Low)
     setFootprintsLow(o.grass < 0.65); post.moteShare = [0.4, 0.65, 1, 1][o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0]; } // (the grade and the mist banks are the full form, High and up; fewer motes on Low) // (the meadow's life: butterflies, and a herd of deer, fewer on lower settings)
+  groundU.mix.value = o.grass >= 0.65 ? 0.5 : 0.12; // (the far ground's pictures: two sizes at a time from Medium up, mostly one on Low)
   leafU.value.set(0.5, 0.9, o.grass >= 1 ? 0.1 : 0.14, o.grass >= 1 ? 1 : 0); // (light through blades and leaves: core/materials.js; how thick a crown is, read from the shadow map for each leaf, on High and up)
   setCherryPetals(o.grass >= 1 ? (o.view >= 2 ? 40 : 28) : o.grass >= 0.65 ? 18 : 10); // (petals falling from the wild cherries, a tree's at once)
   setWoodReach(o.forest && o.grass >= 1 && !(SOFTWARE && quality.setting === 'auto') ? (o.view >= 2 ? 1200 : 500) : 0); // (the woods out to the horizon: world/farwoods.js)

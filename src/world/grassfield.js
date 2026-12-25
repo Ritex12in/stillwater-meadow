@@ -10,7 +10,7 @@ import { smooth } from '../core/math.js';
 import { SEASON_GLSL, seasonU, yearHereU } from '../core/year.js';
 import { biomesAt } from '../core/biome.js';
 import { groveAt, heightAt, slopeAt, lakeAt, trailAt, riverBank, isleQ, nearReserved, onDock, BENCH_SPOT, SPAWN, coldBase, coldAt, dryOf, slopeLook, feltHeight, ASPECT, moistAt, snowCold, snowOf } from '../core/shape.js';
-import { weatherize, bothSides, timeU, windU, camU, gustU } from '../core/materials.js';
+import { weatherize, bothSides, timeU, windU, camU, gustU, wxU } from '../core/materials.js';
 import { onShrineGround } from './shrine.js';
 import { rockAmt } from './terrain.js';
 import { waterU } from './water.js';
@@ -125,13 +125,21 @@ const GROUND_GLSL = `
 function grassMaterial(map) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU });
+    Object.assign(sh.uniforms, { tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU, uFreshSnow: wxU.fresh });
     sh.vertexShader = SEASON_GLSL + 'uniform vec2 uYearHere;\n' + `
       uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform float uGusts; uniform vec3 uCamG;
       uniform float uSpacing; uniform float uInner; uniform vec2 uFade; uniform float uScale; uniform float uDensity;
       attribute vec2 aCell;
       varying float vGust;
+      uniform float uFreshSnow; varying float vSnowy;
     ` + GROUND_GLSL + `
+      // how cold a spot is as the ground's snow has it, in the same broad drifts (world/terrain.js, seasonIn): white tufts stand on white ground, green ones on green.
+      // (Until 2026-12-25 every tuft wore the snow of the spot where you stood: at the edge of the cold a green slope bore white grass)
+      float cn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 s = vec4(i, i + 1.0);
+        vec4 h = fract(sin(vec4(dot(mod(s.xy, 1024.0), vec2(127.1, 311.7)), dot(mod(s.zy, 1024.0), vec2(127.1, 311.7)), dot(mod(s.xw, 1024.0), vec2(127.1, 311.7)), dot(mod(s.zw, 1024.0), vec2(127.1, 311.7)))) * 43758.5453);
+        return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+      float coldOf(float c, vec2 p) { c = chillNow(c, uYearHere); return c < 0.25 ? c : c + (cn(p * 0.045) * 0.6 + cn(p * 0.11) * 0.4 - 0.5) * 0.3; }
+
     ` + sh.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
@@ -144,14 +152,14 @@ function grassMaterial(map) {
           float cut = mix(uFade.x, uFade.y, sqrt(h3));
           float k = (1.0 - smoothstep(cut - 5.0, cut, d)) * smoothstep(uInner - 3.0, uInner, d);
           k *= step(gh(cell + 53.7), uDensity); // the settings keep this share of the tufts (by the tier: setGrassTier)
-          vec4 g = vec4(0.0);
+          vec4 g = vec4(0.0); float chill = 0.0;
           if (k > 0.0) {
             g = groundAt(base);
             k *= smoothstep(0.25, 0.6, g.y); // (keep off paths, sand and rock)
             // the climate (g.z cold, g.w dry): grass thins out where snow lies, tuft by tuft, and is gone under a snowfield
-            k *= 1.0 - smoothstep(0.4, 0.62, chillNow(g.z, uYearHere) + (h1 - 0.5) * 0.16);
+            chill = coldOf(g.z, base); k *= 1.0 - smoothstep(0.4, 0.62, chill + (h1 - 0.5) * 0.16);
           }
-          vGust = 0.0;
+          vGust = 0.0; vSnowy = max(uFreshSnow, 0.79 * smoothstep(0.47, 0.6, chill));
           if (k <= 0.0) transformed = vec3(base.x, -1e4, base.y); // (does not show: nothing more to work out)
           else {
           // meadow patches that flow into each other: lush, dark, taller grass in drifts, sunlit shorter turf between, and
@@ -182,7 +190,7 @@ function grassMaterial(map) {
           { vec2 wq = base / 46.0 + 11.0; float wn = vn2(wq); tuftTint *= mix(vec3(0.86, 0.98, 0.9), vec3(1.24, 1.07, 0.66), smoothstep(0.3, 0.72, wn)); } // (MEADOW_WARM: as the ground under it, world/terrain.js meadowWarm)
           float dryK = smoothstep(0.2, 0.75, clamp(g.w + droughtNow(g.z, uYearHere), 0.0, 1.0));
           tuftTint *= mix(vec3(1.0), vec3(1.34, 1.1, 0.6), dryK); // gold on the heath (and in a warm country's drought); (by the ground's own curve, world/terrain.js: half-dry heath grew lime blades on gold ground)
-          tuftTint = mix(tuftTint, vec3(1.05, 1.1, 1.0), smoothstep(0.25, 0.5, chillNow(g.z, uYearHere)) * 0.5); // frosted pale toward the snow
+          tuftTint = mix(tuftTint, vec3(1.05, 1.1, 1.0), smoothstep(0.25, 0.5, chill) * 0.5); // frosted pale toward the snow
           // a blade: dark at its root, down in the shade of the others (the deeper the grass, the darker), a fresh green up its
           // length, sunlit at the tip; each blade a little its own hue, warmer or cooler, and here and there a dry one
           float bt = color.r, own = color.g;
@@ -202,7 +210,7 @@ function grassMaterial(map) {
           vColor.rgb = mix(vec3(dot(vColor.rgb, vec3(0.299, 0.587, 0.114))), vColor.rgb, 0.86); // (a little softer, as the ground under it)
           }
         }`);
-    sh.fragmentShader = 'varying float vGust;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = 'varying float vGust;\nvarying float vSnowy;\n#define SNOW_AMOUNT vSnowy\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 1.0 + vGust * 0.2;`);
     sh.uniforms.uSpacing = { value: mat.userData.spacing };
     sh.uniforms.uDensity = mat.userData.keep;
@@ -409,7 +417,7 @@ function plantMaterial(map, kind, K, fade) {
   const dens = K.flower ? 'max(uDensity, 0.85)' : 'uDensity';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
-      tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU,
+      tGround: { value: map }, uMapOrigin: mapU.origin, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU, uFreshSnow: wxU.fresh,
       uSpacing: { value: K.spacing }, uDensity: grassU.density, uFade: fade, uBloom: K.flower ? plantU.bloom : { value: 1 }, uShow: K.flower ? plantU.flowers : { value: 1 },
       uPatch: { value: new THREE.Vector4(K.patch, K.cut, K.stray, K.dry) }, uSize: { value: new THREE.Vector2(K.size[0], K.size[1]) },
       uSeed: { value: Object.keys(KINDS).indexOf(kind) * 41.7 + 3.3 }, uPal: { value: pal },
@@ -461,6 +469,7 @@ function plantMaterial(map, kind, K, fade) {
           vColor.rgb = color.b > 1.5 ? pc * color.r : color.rgb * (0.9 + 0.2 * h2);
           }
         }`);
+    sh.fragmentShader = 'uniform float uFreshSnow;\n#define SNOW_AMOUNT uFreshSnow\n' + sh.fragmentShader; // (none grow where the season's snow lies)
   };
   mat.customProgramCacheKey = () => 'meadowplant-' + kind;
   return mat;

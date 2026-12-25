@@ -121,7 +121,7 @@ function readHere(x, z) {
   // (in and out at different chills, so clothes and music do not flicker along a snow line)
   winterHere = winterHere ? now > 0.42 : now > 0.5;
   st.winterHere = winterHere;
-  st.coverFloor = COVER * snowFrom(c, st.season, y);
+  st.coverFloor = COVER * snowFrom(snowCold(c, moistAt(x, z)), st.season, y); // (as the ground has it: cold country too dry for snow has none on its trees and stones either)
   st.flowerFrac = flowersOut(c, st.season, st.cooling, y);
   st.leavesHere = leavesAt(c, st.season, st.cooling, y);
   // a rare place here (step 6): the golden valley holds the sun low (time.js), the misty one its mist (main.js), the autumn one its leaves turned
@@ -264,7 +264,7 @@ export function settleSeason(x, z) {
   world.grassMat.color.setRGB(...p.grass);
   if (world.grassKitMat) world.grassKitMat.color.setRGB(...p.grass);
   world.terrain.material.color.setRGB(...p.ground);
-  wx.cover = st.coverFloor; // (the snow lying on things: what the season gives here, no more)
+  wx.cover = st.coverFloor; wx.fresh = 0; // (the snow lying on things: what the season gives here, no more)
   recolourIn = 0; hereIn = 0.5;
 }
 /** The season by the calendar of the game year ('winter', 'spring', 'summer' or 'autumn'). */

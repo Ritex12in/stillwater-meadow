@@ -26,7 +26,7 @@ export const WX_LABEL = { clear: '', rain: 'Rain', storm: 'Thunderstorm', fog: '
 export const WX_ORDER = ['auto', 'clear', 'rain', 'storm', 'fog', 'snow'];
 const RAINBOW_SECONDS = 80;
 
-export const wx = { auto: true, type: 'clear', rate: 0.12, nextChange: rnd(240, 420), wet: 0, cover: 0, flash: 0, reflash: 0, nextBolt: 6, rainedRecently: false, rainbowT: 0, fromUrl: false };
+export const wx = { auto: true, type: 'clear', rate: 0.12, nextChange: rnd(240, 420), wet: 0, cover: 0, fresh: 0, flash: 0, reflash: 0, nextBolt: 6, rainedRecently: false, rainbowT: 0, fromUrl: false };
 WX_KEYS.forEach((k) => { wx[k] = WX_TYPES.clear[k]; });
 const urlWeather = query.get('weather');
 if (WX_TYPES[urlWeather]) { wx.auto = false; wx.type = urlWeather; wx.fromUrl = true; WX_KEYS.forEach((k) => { wx[k] = WX_TYPES[urlWeather][k]; }); }
@@ -201,10 +201,11 @@ export function updateWeather(dt, env) {
   const target = wx.auto && wx.field ? wx.field : WX_TYPES[wx.type];
   WX_KEYS.forEach((k) => { wx[k] = damp(wx[k], target[k], wx.rate, dt); });
   wx.wet = clamp(wx.wet + (wx.rain > 0.2 ? dt * 0.05 * wx.rain : -dt * 0.006), 0, 1);
-  wx.cover = clamp(wx.cover + (wx.snow > 0.4 ? dt * 0.012 * wx.snow : -dt * (0.005 + Math.max(0, env.sunElev) * 0.0003)), 0, 1);
-  wx.fresh = wx.cover; // (snow fallen from the sky: the ground takes this and works the season's own snow out spot by spot)
+  // snow fallen from the sky, melting by degrees: the ground and the grass take this, and work the season's own snow out spot by spot. (Until 2026-12-25 the season's
+  // snow where you stand was counted in with it: a step into the snow country turned all the ground in sight white, and it stayed so for two minutes after you left)
+  wx.fresh = clamp(wx.fresh + (wx.snow > 0.4 ? dt * 0.012 * wx.snow : -dt * (0.005 + Math.max(0, env.sunElev) * 0.0003)), 0, 1);
   wxU.fresh.value = smooth(0, 1, wx.fresh);
-  wx.cover = Math.max(wx.cover, seasonState.coverFloor); // (trees, rocks and things: the season's snow where you stand)
+  wx.cover = damp(wx.cover, Math.max(wx.fresh, seasonState.coverFloor), 0.6, dt); // (trees, rocks and things: the season's snow where you stand)
   waterU.uSnowIce.value = smooth(0, 1, wx.cover);
   wxU.wet.value = wx.wet * (1 - wx.cover);
   wxU.snow.value = smooth(0, 1, wx.cover);

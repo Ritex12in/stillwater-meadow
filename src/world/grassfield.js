@@ -184,6 +184,7 @@ function grassMaterial(map) {
           // a blade: dark at its root, down in the shade of the others (the deeper the grass, the darker), a fresh green up its
           // length, sunlit at the tip; each blade a little its own hue, warmer or cooler, and here and there a dry one
           float bt = color.r, own = color.g;
+          leafThin = bt * bt; // (light comes through the upper half of a blade)
           vec3 bc = mix(vec3(0.12, 0.2, 0.06), vec3(0.4, 0.54, 0.17), smoothstep(0.0, 0.5, bt));
           bc = mix(bc, vec3(0.86, 0.86, 0.38), smoothstep(0.4, 1.0, bt)); // (a warm, sunlit gold-green tip)
           bc = mix(bc, bc * vec3(0.62, 0.7, 0.6), (1.0 - smoothstep(0.0, 0.45, bt)) * smoothstep(0.15, 0.4, tall)); // (the deep grass's dark floor)

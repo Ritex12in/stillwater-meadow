@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { lerp } from '../core/math.js';
 
-import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, neonAtNight, blossomGlow, neonU } from '../core/materials.js';
+import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, leafLight, neonAtNight, blossomGlow, neonU } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
 import { variantAt } from './detail.js';
 import { world } from '../core/state.js';
@@ -20,7 +20,7 @@ const ROCK_SLOTS = 96; // how many wild boulders of one shape can be drawn at on
 
 const tex = (n) => kit.tex[n];
 /** Tree crowns: the leaf material, swaying a little at the top and rustling as gusts pass. */
-const crownStd = (map) => softEdges(weatherize(addWind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0022, null, null, 0.07), 'std'));
+const crownStd = (map) => leafLight(softEdges(weatherize(addWind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0022, null, null, 0.07), 'std')));
 const pieces = (name) => kit.models[name];
 const first = (parts, re) => Object.entries(parts).find(([k]) => re.test(k))[1];
 /** The kit keeps wind weights in its vertex colours; give small plants a root-to-tip shade instead. */

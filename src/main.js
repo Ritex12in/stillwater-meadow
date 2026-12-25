@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { clamp, smooth, rng } from './core/math.js';
 import { reduceMotion, debug, query } from './core/env.js';
 import { scene, camera, canvas, createRenderer } from './core/render.js';
-import { timeU, updateDetail, neonU, gustU } from './core/materials.js';
+import { timeU, updateDetail, neonU, gustU, leafU } from './core/materials.js';
 import { forms } from './core/sculpt.js';
 import { rareAt, rarePlacesNear, rainShadow, lakeT, lakePoint, walkable, dockAt, dockDir, onDock, FIRE_SPOT, SPAWN, WORLD, height, rawHeight, heightAt, shrineSitesNear, coldAt, moistAt, snowCold, dryOf, lushOf, snowOf, groveAt, lakesNear, groundAt, kitOf, KIT, BENCH_SPOT, HOME, landNear, riverNear, harbourById, slopeAt, continentAt, latitudeAt, beltOf, seaAt } from './core/shape.js';
 import { hooks, seasonState, seats, world, obstacles } from './core/state.js';
@@ -242,6 +242,7 @@ onQualityChange((o) => {
   { const tier = o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0; setButterflyCount([8, 14, 20, 24][tier]); setHerdSize([2, 3, 4, 4][tier]); setCritterTier(tier); }
   { const full = !(SOFTWARE && quality.setting === 'auto') && o.grass >= 1; post.grade = full; post.ao = !!o.ao; post.dayGlow = o.ao ? 0.28 : 0; setMistOn(full); gustU.value = o.grass >= 0.65 ? 1 : 0; // (one wind: rolling gusts from Medium up, a plain sway on Low)
     setFootprintsLow(o.grass < 0.65); post.moteShare = [0.4, 0.65, 1, 1][o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0]; } // (the grade and the mist banks are the full form, High and up; fewer motes on Low) // (the meadow's life: butterflies, and a herd of deer, fewer on lower settings)
+  leafU.value.set(0.5, 0.9, o.grass >= 1 ? 0.1 : 0.14, o.grass >= 1 ? 1 : 0); // (light through blades and leaves: core/materials.js; how thick a crown is, read from the shadow map for each leaf, on High and up)
   setCherryPetals(o.grass >= 1 ? (o.view >= 2 ? 40 : 28) : o.grass >= 0.65 ? 18 : 10); // (petals falling from the wild cherries, a tree's at once)
   farForest.forEach((m) => { m.visible = o.forest; });
   TREE_REACH.value = o.forest && farForest.length ? MODEL_FAR : Infinity; // (no cards to take over: keep the tree models at any distance)

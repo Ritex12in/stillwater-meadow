@@ -88,6 +88,18 @@ export function weatherize(mat, mode) {
   return mat;
 }
 
+/**
+ * Light through a leaf (docs/beauty-and-discovery.md U4): seen against the sun, blades, petals and leaves glow in a brighter colour of their
+ * own, green ones yellow-green. x: through blades and petals, y: through the crowns of trees, z: how far the shaded side of a crown is lifted from
+ * black (light that has come down through the leaves), w: 1 where a crown is asked how thick it is (High and Ultra; below, every leaf glows a little, alike).
+ * Set by the graphics level (main.js).
+ */
+export const leafU = { value: new THREE.Vector4(0, 0, 0, 0) };
+/** The colour light takes on its way through a leaf of colour `c`. */
+export const THROUGH_GLSL = `uniform vec4 uLeaf;
+  vec3 leafThrough(vec3 c) { float m = max(c.r, max(c.g, c.b)) + 1e-4, green = clamp((c.g - max(c.r * 0.9, c.b)) / m * 5.0, 0.0, 1.0); return c * mix(vec3(0.85, 0.75, 0.8), vec3(1.35, 1.3, 0.45), green); }
+`;
+
 /** For grass, leaves and petals: the shadow map read at four points, not sixteen (world/lights.js). A blade is too thin to show how soft a shadow's edge is. */
 const fewTaps = (mat) => { mat.defines = Object.assign({}, mat.defines, { FEW_TAPS: '' }); };
 /**
@@ -99,6 +111,20 @@ export function bothSides(mat) {
   mat.side = THREE.DoubleSide; fewTaps(mat);
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
+    sh.uniforms.uLeaf = leafU;
+    // (light through the blade: the more, the more you look toward the sun; none in a shadow, for the sun's light is kept out there. `leafThin`: how thin it is here, the grass sets it)
+    sh.vertexShader = 'float leafThin = 1.0;\n' + THROUGH_GLSL + sh.vertexShader.replace('#include <lights_lambert_vertex>', `#include <lights_lambert_vertex>
+      #if NUM_DIR_LIGHTS > 0
+      {
+        float toward = max(dot(normalize(mvPosition.xyz), directionalLights[0].direction), 0.0); toward *= toward;
+        #ifdef USE_MAP
+        vec3 lit = vec3(1.15, 1.05, 0.8);
+        #else
+        vec3 lit = leafThrough(vec3(vColor)) / max(vec3(vColor), vec3(0.04));
+        #endif
+        vLightFront += PI * directionalLights[0].color * lit * (uLeaf.x * leafThin * toward * toward);
+      }
+      #endif`);
     sh.fragmentShader = sh.fragmentShader.split(': vLightBack').join(': vLightFront').split(': vIndirectBack').join(': vIndirectFront');
   };
   mat.customProgramCacheKey = () => baseKey + '|both';
@@ -572,6 +598,35 @@ export function softEdges(mat) {
       #endif`);
   };
   mat.customProgramCacheKey = () => baseKey + '|soft';
+  return mat;
+}
+
+/** A tree's crown with light through its leaves (leafU). How much crown the light has come through is read from the shadow map: the metres between what it met first and this leaf. */
+export function leafLight(mat) {
+  const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r);
+    sh.uniforms.uLeaf = leafU;
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', THROUGH_GLSL + 'void main() {').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      {
+        vec3 toSun = directionalLights[0].direction, glow = leafThrough(material.diffuseColor) * directionalLights[0].color;
+        reflectedLight.indirectDiffuse += glow * (uLeaf.z * (1.0 - saturate(dot(geometry.normal, toSun))));
+        float toward = dot(-geometry.viewDir, toSun);
+        if (uLeaf.y > 0.0 && toward > 0.0) {
+          float deep = 2.5; // (metres of leaves, where no map says)
+          #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && __VERSION__ >= 300
+          vec3 at = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;
+          float inside = uLeaf.w * smoothstep(0.0, 0.1, min(min(at.x, 1.0 - at.x), min(at.y, 1.0 - at.y)));
+          if (inside > 0.0) deep = mix(deep, max(0.0, at.z - unpackRGBAToDepth(textureLod(directionalShadowMap[0], vec2(at.x * farLook.x, at.y), 0.0))) * 319.0, inside);
+          #endif
+          toward *= toward;
+          reflectedLight.directDiffuse += glow * (uLeaf.y * toward * toward * exp(-0.6 * deep));
+        }
+      }
+      #endif`);
+  };
+  mat.customProgramCacheKey = () => baseKey + '|leaflight';
   return mat;
 }
 

@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { hash } from '../core/math.js';
-import { weatherize, camU, softEdges, neonU, farCasters, farShade } from '../core/materials.js';
+import { weatherize, camU, softEdges, neonU, farCasters, farShade, leafU, THROUGH_GLSL } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
 import { world } from '../core/state.js';
 import { TREE_HEIGHT, cherryShape } from './kitplants.js';
@@ -118,12 +118,19 @@ function cardMaterial(atlas, cells, distant, aspects) {
         // autumn: the broadleaf trees (not pines) turn orange, red and gold
         vBloss = aLeafy < -0.5 ? 1.0 : 0.0; // (a blossom tree: its card glows by night as the tree does)
         if (aLeafy > 0.5) vColor.rgb = mix(vColor.rgb, mix(vec3(0.85, 0.36, 0.14), vec3(0.95, 0.72, 0.26), aRand), uAutumn * 0.85);`);
-    sh.uniforms.uNeon = neonU;
-    sh.fragmentShader = 'uniform float uNeon; varying float vBloss; varying vec3 vFarAt; varying vec3 vLit; varying vec2 vOnCrown;\n#define FAR_AT vFarAt\n#define FAR_GAP( g ) smoothstep( 1.0, 5.0, g )\n' + sh.fragmentShader.replace('getShadowMask();', `getShadowMask();
+    sh.uniforms.uNeon = neonU; sh.uniforms.uLeaf = leafU;
+    sh.fragmentShader = THROUGH_GLSL + 'uniform float uNeon; varying float vBloss; varying vec3 vFarAt; varying vec3 vLit; varying vec2 vOnCrown;\n#define FAR_AT vFarAt\n#define FAR_GAP( g ) smoothstep( 1.0, 5.0, g )\n' + sh.fragmentShader.replace('getShadowMask();', `1.0;
+      float lightHere = getShadowMask(); reflectedLight.directDiffuse *= lightHere;
       #ifdef USE_SHADOWMAP
       if (farLook.z > 0.5) { // (its clumps of leaves break the line between the two sides)
         float side = dot(vec3(vOnCrown, sqrt(max(0.0, 1.0 - dot(vOnCrown, vOnCrown)))), vLit) + (texelColor.g - 0.55) * 0.9;
         reflectedLight.directDiffuse *= mix(0.25, 1.0, smoothstep(-0.25, 0.4, side));
+      }
+      #endif
+      #if NUM_DIR_LIGHTS > 0
+      if (uLeaf.y > 0.0) { // (light through the crown toward the sun, as the trees near you have it: core/materials.js leafLight. The more the nearer its rim, where it is thin)
+        float toward = max(dot(normalize(vFogPos), directionalLights[0].direction), 0.0), deep = mix(2.5, 3.5 * sqrt(max(0.0, 1.0 - dot(vOnCrown, vOnCrown))), uLeaf.w); toward *= toward;
+        reflectedLight.directDiffuse += leafThrough(diffuseColor.rgb) * directionalLights[0].color * (lightHere * uLeaf.y * toward * toward * exp(-0.6 * deep));
       }
       #endif`).replace('#include <fog_fragment>', `if (uNeon * vBloss > 0.001) {
         // (as the tree itself glows, core/materials.js blossomGlow: the owner found a far blossom tree glowing bright, then

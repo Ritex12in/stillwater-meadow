@@ -20,7 +20,7 @@ import { smooth, fbm, mulberry32 } from '../core/math.js';
 import { SEASON_GLSL, seasonU } from '../core/year.js';
 import { quality } from '../systems/quality.js';
 import { biomesAt } from '../core/biome.js';
-import { countryTint, fieldAt, FIELDS } from '../core/fields.js';
+import { countryTint, fieldAt, FIELDS, turnedAt, TURNED } from '../core/fields.js';
 import { wxU, neonU } from '../core/materials.js';
 import { peakRiseAt, heartSeat, height, lakeAt, setGroundSampler, trailAt, riverNear, riverBank, isleQ, coldBase, slopeLook, feltHeight, ASPECT, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, yearAt, seaAt, groveAt, heartAt, heartLayout, sitesNear, woodAt, woodedOf, aboveTrees, cliffsAt } from '../core/shape.js';
 import { col, weatherize, camU, farCasters } from '../core/materials.js';
@@ -200,12 +200,13 @@ function* fill(t) {
       const grove = groveAt(x, z);
       grv[k * 3] = grove * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic)); grv[k * 3 + 1] = sheer;
       // (how thickly trees stand here, for the land a long way off: by the rule that grows them, world/wilds.js; none on rock, in water or on a path)
-      const lies = snowOf(cold);
-      grv[k * 3 + 2] = pond || h < 0.3 ? 0 : woodedOf(woodAt(x, z), dry, lushOf(rain), lies, grove * (1 - lies), aboveTrees(felt), bw) * (1 - smooth(0.12, 0.35, wRock)) * (1 - Math.max(wDirt, wSand));
+      const lies = snowOf(cold), tn = turnedAt(x, z), turned = tn.k * (1 - lies) * (1 - aboveTrees(felt));
+      grv[k * 3 + 2] = pond || h < 0.3 ? 0 : Math.max(turned * 0.9, woodedOf(woodAt(x, z), dry, lushOf(rain), lies, grove * (1 - lies), aboveTrees(felt), bw)) * (1 - smooth(0.12, 0.35, wRock)) * (1 - Math.max(wDirt, wSand));
       look[k * 4] = Math.max(bw.desert * (1 - smooth(170, 280, h)) /* (it stopped at 55 to 110 m: a desert higher up was drawn as a green meadow, 2026-12-06) */ * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach) * (1 - wDirt); // (a path shows through the sand: the harbours' paths cross the beach, and the sand was laid over them) // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow)
       look[k * 4 + 1] = bw.swamp; look[k * 4 + 2] = bw.enchanted; look[k * 4 + 3] = bw.volcanic; // (hidden behind the comments above from e3a9dbb to 2026-12-04: the swamp's peat, the enchanted wood's loam and the volcano's black rock were not drawn on the ground)
       countryTint(green, lushOf(rain) * (1 - bw.enchanted), bw.plains, cliffsAt(x, z), bw.swamp); // (each country its own green)
-      { const f = fieldAt(x, z), a = pond || f.amount <= 0 ? 0 : 255 * f.amount * (1 - smooth(0.1, 0.4, wRock)) * (1 - Math.max(wDirt, wSand, wBed)) * (1 - lies) * (1 - grove), hue = FIELDS[f.kind][3];
+      { const f = fieldAt(x, z), fallen = turned * 0.6 > f.amount, much = pond ? 0 : fallen ? turned * 0.6 : f.amount; // (or the fallen leaves of a stand of turned trees, whose crowns' colour this is too, from afar)
+        const a = much <= 0 ? 0 : 255 * much * (1 - smooth(0.1, 0.4, wRock)) * (1 - Math.max(wDirt, wSand, wBed)) * (1 - lies) * (1 - grove), hue = fallen ? TURNED[tn.kind][2] : FIELDS[f.kind][3];
         fld[k * 4] = a * hue[0]; fld[k * 4 + 1] = a * hue[1]; fld[k * 4 + 2] = a * hue[2]; fld[k * 4 + 3] = a; }
       if (textured) {
         // the grass patches become a tint around 1 (the texture brings the colour); weights go apart
@@ -704,6 +705,7 @@ function groundDetail(mat, textured) {
           float tops = n11 * 0.55 + gNoise(q * 0.3 + 7.0) * 0.45, soft = 0.07 + 0.25 * smoothstep(300.0, 1200.0, d), least = 0.9 - 0.75 * vWoods;
           vec3 crown = mix(vec3(0.24, 0.38, 0.13), vec3(0.17, 0.3, 0.18), smoothstep(0.1, 0.5, vClime.x)); // (pines where it is cold)
           ${textured ? 'crown = mix(crown, vec3(0.72, 0.4, 0.14), uAutumn * 0.7 * (1.0 - smoothstep(0.1, 0.5, vClime.x)));' : ''}
+          if (vField.a > 0.02) crown = mix(crown, vField.rgb / vField.a, smoothstep(0.1, 0.45, vField.a)); // (a stand of turned trees)
           crown = mix(crown, vec3(0.9, 0.56, 0.68), smoothstep(0.3, 0.8, vGrove)) * (0.62 + 0.76 * tops);
           float stand = smoothstep(least - soft, least + soft, tops) * seen * 0.9;
           diffuseColor.rgb = mix(diffuseColor.rgb, crown, stand);

@@ -31,6 +31,7 @@ import { treeFamily } from './kitplants.js';
 import { biomesAt } from '../core/biome.js';
 import { TREE_HEIGHT } from './kitplants.js';
 import { growCurio, setCurios, underCurio, curioSquare } from './curios.js';
+import { turnedAt, TURNED } from '../core/fields.js';
 import { store } from '../systems/save.js';
 
 // The kinds of tree grown from code since (world/newtrees.js GROWN; the owner, 2026-12-03: "add them where you
@@ -97,6 +98,7 @@ function speciesAt(x, z, e) {
   return best;
 }
 const PINE_KINDS = new Set(['pine', 'slimpine', 'cloudpine']);
+const TURNED_LEAVES = TURNED.map((q) => q[1].map(col));
 /** Is a camp or a lantern you have set down within 4 m (systems/save.js)? The trees added since they were set keep off them. */
 const onSaved = (x, z) => (store.camp && (store.camp.x - x) ** 2 + (store.camp.z - z) ** 2 < 16) || (store.lanterns || []).some((l) => (l.x - x) ** 2 + (l.z - z) ** 2 < 16);
 
@@ -172,7 +174,9 @@ function dressTree(x, z, h, felt, c, roll, size, turn, tint, B, more, lone = fal
   const away = smooth(160, 260, Math.hypot(x - HOME.x, z - HOME.z)); // (the home valley kept as it was: its cherries one by one)
   const blossom = roll > 1 - ((0.025 + (0.8 * cherryStandAt(x, z) - 0.02) * away) * mildOf(B, snow) + grove * 0.8 + smooth(0.9, 1, grove) * 0.2);
   const e = blossom ? null : envAt(x, z, h, base, north, { h, cold, dry, lush, snow, grove, nearLine, lone, bank });
-  const fam = blossom ? 'blossom' : speciesAt(x, z, e), type = blossom ? 'blossom' : PINE_KINDS.has(fam) ? 'pine' : 'round';
+  // (in a stand of turned trees every tree is of the stand's kind and colour, on a ridge too, where pines would stand: core/fields.js; at its edge they mingle with the green ones)
+  const tn = blossom ? null : turnedAt(x, z), turned = tn && tn.k > 0.08 + 0.7 * hash(Math.round(x * 5) - 7, Math.round(z * 5) + 13) ? tn.kind : -1;
+  const fam = blossom ? 'blossom' : turned >= 0 ? TURNED[turned][0] : speciesAt(x, z, e), type = blossom ? 'blossom' : PINE_KINDS.has(fam) ? 'pine' : 'round';
   // how big: bigger deep in a wood, smaller at its edge, an oak in the open broad and old, and now and then a
   // veteran half as big again (blossom trees keep their own sizes, below)
   const sz = blossom ? size : clamp(0.12 + e.deep * 0.6 + (hash(Math.round(x * 5) + 3, Math.round(z * 5) - 11) - 0.5) * 0.45 + (hash(Math.round(z * 5) + 1, Math.round(x * 5) + 9) < 0.04 ? 0.5 : 0) + (fam === 'oak' ? e.open * 0.45 : 0) + more, 0, 1.4);
@@ -191,6 +195,7 @@ function dressTree(x, z, h, felt, c, roll, size, turn, tint, B, more, lone = fal
     // cherries' 3 to 18: the shape is a low, broad one, and at three times its size its blossom cards showed as sheets)
     if (stand && stand.bonsai) { t.family = 'bonsai'; t.s = 0.7 + (clamp(t.s, 0.56, 2.9) - 0.56) * 0.36; t.top = 6 * t.s; }
   }
+  if (turned >= 0) { t.color = TURNED_LEAVES[turned][Math.floor(tint * 3)]; t.keep = t.sheds = true; } // (so all year: features/seasons.js; and its leaves fall, a few at a time: world/cherrypetals.js)
   // the last trees below the treeline low and wind-bent (the owner: "keep going"): broader than they are tall, and
   // all leaning the one way the wind takes them, as on the windy cliffs (rx turns in the world's frame, so it is
   // the same way for every tree). Only their shape: none moves
@@ -239,7 +244,7 @@ export function growSquare(ix, iz) {
     if (lakeT(x, z) < 1.22) continue; // (not in the water)
     // (the lie of the land is dear to ask for, and most spots are turned down for want of woods there. So first the most that could be
     // wanted, whatever the height and the cold: each time with a little more known. It never turns down a spot that the test below would take)
-    const wood = woodAt(x, z), clump = fbm(x * 0.03 + 9, z * 0.03), copse = smooth(0.42, 0.62, fbm(x * 0.017 + 41.3, z * 0.017 - 7.9)), cherries = cherryStandAt(x, z), groves = groveAt(x, z);
+    const wood = woodAt(x, z), clump = fbm(x * 0.03 + 9, z * 0.03), copse = smooth(0.42, 0.62, fbm(x * 0.017 + 41.3, z * 0.017 - 7.9)), tk = turnedAt(x, z).k, cherries = Math.max(cherryStandAt(x, z), tk), groves = groveAt(x, z);
     const thick = Math.max(0.35 + clump, 0.1 + 2.2 * Math.max(copse, cherries)) * (1 + smooth(0.3, 0.7, wood) * smooth(0.56, 0.68, clump));
     if (keep > Math.max(Math.min(1, 0.51 + wood * 0.9 + groves * 0.6 + B.enchanted * 0.5) * biomeWood, cherries * 0.9) * thick) continue;
     const rain = moistAt(x, z), dry = dryOf(rain), lush = lushOf(rain);
@@ -255,10 +260,10 @@ export function growSquare(ix, iz) {
     // woods always had, made sharper in the depth of a wood (not in the groves, nor in the home valley, kept as it is)
     const far = smooth(160, 260, Math.hypot(x - HOME.x, z - HOME.z)) * (1 - grove), inner = smooth(0.3, 0.7, wood) * far;
     const gap = inner * (1 - smooth(0.34, 0.42, clump)), thicket = inner * smooth(0.56, 0.68, clump);
-    const stand = cherries * mildOf(B, snow) * far, stood = wooded; // (far: none in the home valley, nor in a grove) // (a cherry stand is a stand of trees, in open country too)
+    const stand = Math.max(cherryStandAt(x, z) * mildOf(B, snow) * far, tk * (1 - snow)), stood = wooded; // (far: none in the home valley, nor in a grove) // (a cherry stand is a stand of trees, in open country too; and so is one of turned trees, core/fields.js)
     // (outside the deep woods trees gather in copses with open meadow between, as in the owner's repainted meadow, not
     // spread evenly over it: as many in all, drawn to where a broad noise says; not in the home valley, a grove, the enchanted wood)
-    const open = (1 - smooth(0.35, 0.75, wooded)) * far * (1 - B.enchanted) * GATHER;
+    const open = Math.max(tk, (1 - smooth(0.35, 0.75, wooded)) * far * (1 - B.enchanted) * GATHER);
     const gather = (0.35 + clump) * (1 - open) + (0.1 + 2.2 * Math.max(copse, stand)) * open; // (a cherry stand is a copse of its own)
     if (keep > Math.max(wooded, stand * 0.9) * gather * (1 - gap) * (1 + thicket)) continue;
     // not on rock, cliffs or the high peaks (the same test the grass and the ground's texture use)

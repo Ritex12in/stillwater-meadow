@@ -1,4 +1,4 @@
-// The meadow's grass, made on the GPU. Two draw calls cover everything: a dense field of tufts
+// The meadow's grass, made on the GPU. A few draw calls cover everything: a dense field of tufts
 // near you and a coarser one further out. Each is one tuft shape drawn many times; the vertex
 // shader puts every copy on a grid that moves with the camera, at a spot jittered by a hash of
 // its *world* grid cell (so blades stay put as you walk), reads the ground height and whether
@@ -138,14 +138,20 @@ function grassMaterial(map) {
           float h1 = gh(cell), h2 = gh(cell + 17.13), h3 = gh(cell + 31.71);
           vec2 base = (cell + vec2(h1, h2)) * uSpacing;
           float d = distance(base, uCamG.xz);
-          vec4 g = groundAt(base);
-          // thin out with distance (each tuft at its own distance), keep off paths, sand and rock,
-          // and leave the middle to the dense field
+          // thin out with distance (each tuft at its own distance), and leave the middle to the dense field
           float cut = mix(uFade.x, uFade.y, sqrt(h3));
-          float k = (1.0 - smoothstep(cut - 5.0, cut, d)) * smoothstep(0.25, 0.6, g.y) * smoothstep(uInner - 3.0, uInner, d);
+          float k = (1.0 - smoothstep(cut - 5.0, cut, d)) * smoothstep(uInner - 3.0, uInner, d);
           k *= step(gh(cell + 53.7), uDensity); // the settings keep this share of the tufts (by the tier: setGrassTier)
-          // the climate (g.z cold, g.w dry): grass thins out where snow lies, tuft by tuft, and is gone under a snowfield
-          k *= 1.0 - smoothstep(0.4, 0.62, chillNow(g.z, uYearHere) + (h1 - 0.5) * 0.16);
+          vec4 g = vec4(0.0);
+          if (k > 0.0) {
+            g = groundAt(base);
+            k *= smoothstep(0.25, 0.6, g.y); // (keep off paths, sand and rock)
+            // the climate (g.z cold, g.w dry): grass thins out where snow lies, tuft by tuft, and is gone under a snowfield
+            k *= 1.0 - smoothstep(0.4, 0.62, chillNow(g.z, uYearHere) + (h1 - 0.5) * 0.16);
+          }
+          vGust = 0.0;
+          if (k <= 0.0) transformed = vec3(base.x, -1e4, base.y); // (does not show: nothing more to work out)
+          else {
           // meadow patches that flow into each other: lush, dark, taller grass in drifts, sunlit shorter turf between, and
           // here and there a stand of long meadow grass (where the seed heads grow: plantField's 'seedgrass')
           float drift = vn2(base / 9.0) * 0.6 + vn2(base / 3.3 + 7.0) * 0.4;
@@ -191,6 +197,7 @@ function grassMaterial(map) {
             if (sat > 0.68) vColor.rgb = mx - (mx - vColor.rgb) * (0.68 / sat);
             vColor.rgb *= min(1.0, 1.0 / max(mx, 0.001)); }
           vColor.rgb = mix(vec3(dot(vColor.rgb, vec3(0.299, 0.587, 0.114))), vColor.rgb, 0.86); // (a little softer, as the ground under it)
+          }
         }`);
     sh.fragmentShader = 'varying float vGust;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 1.0 + vGust * 0.2;`);
@@ -203,29 +210,58 @@ function grassMaterial(map) {
   return mat;
 }
 
-/** A field's copies: the tuft, once for each cell of a grid round the camera. */
-function copies(geo, grid) {
-  const g = new THREE.InstancedBufferGeometry();
-  g.index = geo.index;
-  Object.entries(geo.attributes).forEach(([k, v]) => g.setAttribute(k, v));
-  const cells = new Float32Array(grid * grid * 2);
-  for (let i = 0; i < grid; i++) for (let j = 0; j < grid; j++) { cells[(i * grid + j) * 2] = i - grid / 2; cells[(i * grid + j) * 2 + 1] = j - grid / 2; }
-  g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 2));
-  g.instanceCount = grid * grid;
-  return g;
+// ── what is drawn of a field ──
+// Its copies stand on a grid round the camera, in rings. A ring is sorted by direction and listed twice over, so that the slice of it the camera sees
+// is one run in the list, wherever it begins: one draw, and nothing behind you is worked out (2026-12-25: until then every copy was, all round you,
+// and seven in ten were behind you or beside the picture). Close about the camera all are drawn: there a copy is wider than a slice.
+const RINGS = [0, 5, 20, Infinity], SLICES = 720, corner = new THREE.Vector3();
+/** The slice of the directions round it that a camera's picture holds, whatever the height of the land: [from, how wide]. (Looking steeply down, all.) */
+function sliceSeen(cam) {
+  const e = cam.matrixWorld.elements, ahead = Math.atan2(-e[10], -e[8]); let lo = 0, hi = 0;
+  if (!cam.isPerspectiveCamera || Math.hypot(e[12] - camU.value.x, e[14] - camU.value.z) > 0.5) return [0, TAU]; // (the grid lies round the player's own camera)
+  for (let i = 0; i < 4; i++) {
+    corner.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, 0.5).applyMatrix4(cam.projectionMatrixInverse).transformDirection(cam.matrixWorld);
+    const a = Math.atan2(corner.z, corner.x) - ahead, b = a - TAU * Math.round(a / TAU); if (b < lo) lo = b; if (b > hi) hi = b;
+  }
+  return hi - lo > 3 ? [0, TAU] : [ahead + lo, hi - lo];
 }
+/** The meshes of a field: `tuft` once in every cell from `inner` to `reach` metres round the camera; `lean`: how far the wind may carry its tips (m), `grow`: how many times its size it may be drawn. */
+function layOut(tuft, mat, { spacing, inner = 0, reach, grow, lean }) {
+  tuft.computeBoundingBox(); const bb = tuft.boundingBox, off = spacing * Math.SQRT2; // (a copy may stand that far from where its cell is reckoned)
+  const wide = off + lean + grow * Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z), out = [];
+  for (let q = 0; q < RINGS.length - 1; q++) {
+    const r0 = Math.max(RINGS[q], inner - off), r1 = Math.min(RINGS[q + 1], reach + off), list = [], n = Math.ceil(r1 / spacing); if (r1 <= r0) continue;
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const d = Math.hypot(i, j) * spacing; if (d >= r0 && d < r1) list.push([i, j, (Math.atan2(j, i) + TAU) % TAU]); }
+    list.sort((a, b) => a[2] - b[2]);
+    const N = list.length, cells = new Float32Array(N * 4), at = new Uint32Array(SLICES * 2 + 1); // (`at`: how many of the list come before each half degree)
+    for (let k = 0; k < N * 2; k++) { const c = list[k % N]; cells[k * 2] = c[0]; cells[k * 2 + 1] = c[1]; }
+    for (let s = 0, k = 0; s <= SLICES * 2; s++) { while (k < N * 2 && list[k % N][2] + (k < N ? 0 : TAU) < (s / SLICES) * TAU) k++; at[s] = k; }
+    const g = new THREE.InstancedBufferGeometry(), data = new THREE.InstancedInterleavedBuffer(cells, 2), m = new THREE.Mesh(g, mat);
+    g.index = tuft.index; Object.entries(tuft.attributes).forEach(([name, v]) => g.setAttribute(name, v));
+    let now = new THREE.InterleavedBufferAttribute(data, 2, 0), spare = new THREE.InterleavedBufferAttribute(data, 2, 0); // (two, taking turns: three looks whether it is another one, not whether it begins elsewhere)
+    g.setAttribute('aCell', now); g.instanceCount = N; m.userData.copies = N;
+    const pad = r0 > wide ? Math.asin(wide / r0) : Math.PI;
+    if (pad < 1.2) m.onBeforeRender = (_r, _s, cam) => {
+      const [from, width] = sliceSeen(cam), all = width + pad * 2 >= TAU, a = (((from - pad) % TAU) + TAU) % TAU;
+      const k0 = all ? 0 : at[Math.floor((a / TAU) * SLICES)], k1 = all ? N : at[Math.min(SLICES * 2, Math.ceil(((a + width + pad * 2) / TAU) * SLICES))];
+      g.instanceCount = k1 - k0;
+      if (now.offset !== k0 * 2) { [now, spare] = [spare, now]; now.offset = k0 * 2; g.setAttribute('aCell', now); }
+    };
+    m.frustumCulled = false; // placed in the shader round the camera
+    m.layers.set(1);         // small plants live on layer 1
+    m.receiveShadow = true;
+    scene.add(m); out.push(m);
+  }
+  return out;
+}
+const takeUp = (list) => { for (const m of list) { scene.remove(m); m.geometry.dispose(); } list.length = 0; };
 function field(map, color, F) {
   const mat = bothSides(weatherize(grassMaterial(map), 'lam'));
   mat.userData = F;
   F.keep = { value: 1 };
   mat.color = color; // shared, so the seasons tint both fields at once
   mat.customProgramCacheKey = () => 'grassfield-' + F.spacing;
-  const m = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-  m.frustumCulled = false; // placed in the shader round the camera
-  m.layers.set(1);         // small plants live on layer 1
-  m.receiveShadow = true;
-  scene.add(m);
-  return { m, mat, F };
+  return { meshes: [], mat, F };
 }
 
 // The two fields: thick grass near you (a tuft every 0.32 m, each spread over its own cell and its neighbours', out to about 17 m), and further tufts out to 70 m, broader
@@ -249,14 +285,16 @@ export function buildGrassField() {
 export function setGrassTier(t) {
   if (t === tier || !fields.length) return;
   tier = t;
-  for (const { m, F } of fields) {
+  for (const f of fields) {
+    const { F, mat, meshes } = f;
     F.keep.value = KEEP[t];
-    m.geometry.dispose();
-    m.geometry = copies(tuftGeo(F.blades[t], F.segs[t], F.width[t], F.spread, 7 + t), Math.ceil((F.fade[1] * 2 + 4) / F.spacing));
+    takeUp(meshes);
+    f.tuft = tuftGeo(F.blades[t], F.segs[t], F.width[t], F.spread, 7 + t);
+    meshes.push(...layOut(f.tuft, mat, { spacing: F.spacing, inner: Math.max(0, F.inner - 3), reach: F.fade[1], grow: 1.3 * F.scale, lean: 1 }));
   }
 }
 /** For tests and tools: the grass's tier, and each field's copies, blades and points. */
-export const grassView = () => ({ tier, fields: fields.map(({ m, F }) => ({ spacing: F.spacing, copies: m.geometry.instanceCount, blades: F.blades[tier], points: m.geometry.attributes.position.count })) });
+export const grassView = () => ({ tier, fields: fields.map(({ meshes, tuft, F }) => ({ spacing: F.spacing, copies: meshes.reduce((n, m) => n + m.userData.copies, 0), drawn: meshes.reduce((n, m) => n + m.geometry.instanceCount, 0), blades: F.blades[tier], points: tuft.attributes.position.count })) });
 
 // ── the meadow's plants: flowers and herbs among the grass, everywhere it grows ──
 // (the owner's meadow picture, 2026-12-04: daisies, buttercups, purple and pink spikes, broad-leaved weeds and long grass in
@@ -384,15 +422,21 @@ function plantMaterial(map, kind, K, fade) {
           float h1 = gh(cell + uSeed), h2 = gh(cell + uSeed + 17.13), h3 = gh(cell + uSeed + 31.71);
           vec2 base = (cell + vec2(h1, h2)) * uSpacing;
           float d = distance(base, uCamG.xz);
-          vec4 g = groundAt(base);
-          float k = (1.0 - smoothstep(uFade * 0.6, uFade, d)) * smoothstep(0.45, 0.75, g.y) * step(gh(cell + uSeed + 53.7), ${dens}) * uShow;
-          // its patches (and a few strays), more or fewer by the country (g.w: how dry)
-          float drift = vn2(base / uPatch.x + uSeed) * 0.75 + vn2(base / (uPatch.x * 0.37) + uSeed + 9.0) * 0.25;
-          ${stand}
-          k *= max(smoothstep(uPatch.y, uPatch.y + 0.08, drift + (g.w - 0.35) * uPatch.w), step(gh(cell + uSeed + 91.3), uPatch.z));
-          // none where it is cold enough for snow; and of the flowers, only as many as are out where you are
-          k *= 1.0 - smoothstep(0.36, 0.5, chillNow(g.z, uYearHere) + (h1 - 0.5) * 0.1);
-          k *= step(h3, uBloom);
+          // (of the flowers, only as many as are out where you are)
+          float k = (1.0 - smoothstep(uFade * 0.6, uFade, d)) * step(gh(cell + uSeed + 53.7), ${dens}) * step(h3, uBloom) * uShow;
+          vec4 g = vec4(0.0);
+          if (k > 0.0) {
+            g = groundAt(base);
+            k *= smoothstep(0.45, 0.75, g.y);
+            // its patches (and a few strays), more or fewer by the country (g.w: how dry)
+            float drift = vn2(base / uPatch.x + uSeed) * 0.75 + vn2(base / (uPatch.x * 0.37) + uSeed + 9.0) * 0.25;
+            ${stand}
+            k *= max(smoothstep(uPatch.y, uPatch.y + 0.08, drift + (g.w - 0.35) * uPatch.w), step(gh(cell + uSeed + 91.3), uPatch.z));
+            // none where it is cold enough for snow
+            k *= 1.0 - smoothstep(0.36, 0.5, chillNow(g.z, uYearHere) + (h1 - 0.5) * 0.1);
+          }
+          if (k <= 0.0) transformed = vec3(base.x, -1e4, base.y); // (does not show, as most copies: nothing more to work out)
+          else {
           float sz = mix(uSize.x, uSize.y, h3) * smoothstep(0.0, 0.25, k);
           float ang = h1 * 6.2832;
           vec3 p = position * sz;
@@ -412,6 +456,7 @@ function plantMaterial(map, kind, K, fade) {
           int pi = fi * 3 + (h2 < 0.34 ? 0 : h2 < 0.67 ? 1 : 2);
           vec3 pc = uPal[pi];
           vColor.rgb = color.b > 1.5 ? pc * color.r : color.rgb * (0.9 + 0.2 * h2);
+          }
         }`);
   };
   mat.customProgramCacheKey = () => 'meadowplant-' + kind;
@@ -422,20 +467,10 @@ const plants = [], plantFade = { value: 0 };
 export function setMeadowReach(reach) {
   if (!mapTex || plantFade.value === reach) return;
   plantFade.value = reach;
-  for (const m of plants) { scene.remove(m); m.geometry.dispose(); }
-  plants.length = 0;
+  takeUp(plants);
   if (!reach) return;
   for (const [kind, K] of Object.entries(KINDS)) {
-    const src = plantGeo(kind), grid = Math.ceil((reach * 2) / K.spacing), g = new THREE.InstancedBufferGeometry();
-    g.index = src.index;
-    Object.entries(src.attributes).forEach(([k, v]) => g.setAttribute(k, v));
-    const cells = new Float32Array(grid * grid * 2);
-    for (let i = 0; i < grid; i++) for (let j = 0; j < grid; j++) { cells[(i * grid + j) * 2] = i - grid / 2; cells[(i * grid + j) * 2 + 1] = j - grid / 2; }
-    g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 2));
-    g.instanceCount = grid * grid;
     const mat = K.mat || (K.mat = bothSides(weatherize(plantMaterial(mapTex, kind, K, plantFade), 'lam')));
-    const m = new THREE.Mesh(g, mat);
-    m.frustumCulled = false; m.layers.set(1); m.receiveShadow = true;
-    scene.add(m); plants.push(m);
+    plants.push(...layOut(plantGeo(kind), mat, { spacing: K.spacing, reach, grow: K.size[1], lean: 0.8 }));
   }
 }

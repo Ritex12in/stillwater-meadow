@@ -54,9 +54,9 @@ const shown = new Map(); // id -> { t, sheet, outlet, blocks }
 let low = false, lastX = NaN, lastZ = NaN;
 function show(t) {
   const frozen = snowOf(coldAt(t.x, t.z, t.level)) > 0.5 ? 1 : 0, mat = tarnMaterial(frozen);
-  const sheet = new THREE.Mesh(sheetGeo(t), mat); sheet.frustumCulled = true; sheet.geometry.computeBoundingSphere(); scene.add(sheet);
+  const sheet = new THREE.Mesh(sheetGeo(t), mat); sheet.frustumCulled = true; sheet.geometry.computeBoundingSphere(); sheet.renderOrder = 2; scene.add(sheet); // (after the ground, as all water: world/water.js)
   let outlet = null;
-  if (!low && !frozen) { const g = outletGeo(t); if (g) { outlet = new THREE.Mesh(g, mat); outlet.geometry.computeBoundingSphere(); scene.add(outlet); } }
+  if (!low && !frozen) { const g = outletGeo(t); if (g) { outlet = new THREE.Mesh(g, mat); outlet.geometry.computeBoundingSphere(); outlet.renderOrder = 2; scene.add(outlet); } }
   const blocks = blocksOf(t); obstacles.push(...blocks);
   shown.set(t.id, { t, sheet, outlet, blocks, frozen });
 }

@@ -97,7 +97,7 @@ export function buildRocks() {
   world.setWildRocks = (list) => { wild.setItems(list, () => 0); return wild.dropped; };
 }
 
-/** The grass is made on the GPU (world/grassfield.js): two draw calls, wherever you are. */
+/** The grass is made on the GPU (world/grassfield.js): a few draw calls, wherever you are. */
 export function buildGrass() {
   world.grassMat = buildGrassField();
 }

@@ -73,6 +73,7 @@ export function buildSky() {
         void main() {
           vDir = position;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position.z = gl_Position.w; // (behind everything, however far)
         }`,
       fragmentShader: GRADE_GLSL + `
         uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 sunColor; uniform vec3 sunDir;
@@ -153,7 +154,7 @@ export function buildSky() {
         }`,
     })
   );
-  sky.renderOrder = -1;
+  sky.renderOrder = 3; // (last of the solid things, so its clouds are worked out only where the sky shows: world/terrain.js updateGround)
   // keep the stars one or two pixels wide whatever the resolution or zoom
   const px = new THREE.Vector2();
   sky.onBeforeRender = (renderer, _scene, cam) => {

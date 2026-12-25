@@ -88,13 +88,15 @@ export function weatherize(mat, mode) {
   return mat;
 }
 
+/** For grass, leaves and petals: the shadow map read at four points, not sixteen (world/lights.js). A blade is too thin to show how soft a shadow's edge is. */
+const fewTaps = (mat) => { mat.defines = Object.assign({}, mat.defines, { FEW_TAPS: '' }); };
 /**
  * Thin things (grass, petals, leaves) drawn from both sides with the same light on each face.
  * Plain double-sided Lambert lights the back with a flipped normal, which turns it black.
  */
 export function bothSides(mat) {
   const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
-  mat.side = THREE.DoubleSide;
+  mat.side = THREE.DoubleSide; fewTaps(mat);
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
     sh.fragmentShader = sh.fragmentShader.split(': vLightBack').join(': vLightFront').split(': vIndirectBack').join(': vIndirectFront');
@@ -324,9 +326,29 @@ export function lodFade(mat, band) {
   return mat;
 }
 
+const depths = new WeakMap(); // leaf materials' own first pass
+/**
+ * Leaves lie many deep, and each was lit and looked up in the shadow map before the next covered it: in a wood on High that was a quarter of the
+ * frame. So their depth is laid down first, by the same shader cut short after its leaf shape is known; the leaves themselves are then lit only
+ * where nothing nearer covers them. The picture is the same. (A hair further off, so a leaf still passes its own depth, whatever the rounding.)
+ */
+function depthFirst(mat) {
+  let d = depths.get(mat); if (d) return d;
+  d = mat.clone(); depths.set(mat, d);
+  d.alphaToCoverage = mat.alphaToCoverage; d.colorWrite = false;
+  d.polygonOffset = true; d.polygonOffsetFactor = 1; d.polygonOffsetUnits = 1;
+  d.onBeforeCompile = (sh, r) => {
+    mat.onBeforeCompile(sh, r);
+    const f = sh.fragmentShader, i = f.indexOf('#include <roughnessmap_fragment>'); if (i < 0) { console.warn('depthFirst: the leaf shader is not as expected'); return; }
+    sh.fragmentShader = f.slice(0, i) + 'gl_FragColor = vec4(0.0, 0.0, 0.0, diffuseColor.a);\n}';
+  };
+  d.customProgramCacheKey = () => mat.customProgramCacheKey() + '|depth';
+  return d;
+}
+
 /**
  * Trees and other big things with two shapes: the detailed one near the camera (casting
- * shadows), a cheaper one further away (no shadow, and skipped when off screen). Across
+ * shadows; one out of view goes into the shadow map only), a cheaper one further away (no shadow, and skipped when off screen). Across
  * `opts.band` both are drawn and cross-fade (see lodFade). Instances are re-sorted only when
  * something crosses a boundary. The handle edits by index in `items`; `variantOf` may return -1
  * for items this set doesn't draw.
@@ -372,11 +394,20 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
     m.frustumCulled = false; // placement is handled here
     m.castShadow = cast; m.receiveShadow = true;
     scene.add(m);
+    if (material.alphaTest && material.isMeshStandardMaterial) {
+      const p = new THREE.InstancedMesh(geo, depthFirst(material), 1);
+      p.instanceMatrix = m.instanceMatrix; // (the same trees)
+      p.visible = false; p.frustumCulled = false; p.renderOrder = -1; // (before everything else)
+      scene.add(p); m.userData.first = p;
+    }
+    // (the shadow map asks nobody and takes them all; the picture takes those in view, which come first)
+    m.onBeforeRender = () => { m.count = m.userData.seen; }; m.onAfterRender = () => { m.count = m.userData.all; };
     return m;
   };
+  const wide = nearGeos.map((g) => { g.computeBoundingBox(); const b = g.boundingBox; return Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z), Math.max(b.max.y - lift, lift - b.min.y)) + 1.5; }); // (with room for its lean: treeWarp)
   const nearM = nearGeos.map((g, v) => mk(g, counts[v], !!opts.cast));
   const farM = farGeos.map((g, v) => mk(g, counts[v], false, opts.farMat || mat));
-  // state per item: bit 1 = near shape drawn, bit 2 = far shape drawn (both inside the band)
+  // state per item: bit 1 = near shape drawn, bit 2 = far shape drawn (both inside the band), bit 4 = near and in view
   const fill = new Int32Array(nearGeos.length * 2);
   let on = true;
   const set = {
@@ -393,7 +424,7 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
         const it = items[i], dx = it.x - cam.x, dz = it.z - cam.z, d2 = dx * dx + dz * dz, sc = it.s || 1;
         let st = 0;
         if (on && kind[i] >= 0) {
-          if (d2 < out2) st |= 1;
+          if (d2 < out2) { SPH.center.set(it.x, it.y + lift * sc, it.z); SPH.radius = wide[kind[i]] * sc; st |= FR.intersectsSphere(SPH) ? 5 : 1; }
           if (d2 > in2 && d2 < max2) { SPH.center.set(it.x, it.y + lift * sc, it.z); SPH.radius = radius * sc; if (FR.intersectsSphere(SPH)) st |= 2; }
         }
         if (st !== state[i]) { state[i] = st; changed = true; }
@@ -402,19 +433,23 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
       dirty = false;
       dropped = 0;
       fill.fill(0);
-      for (let i = 0; i < n; i++) {
-        for (let f = 0; f < 2; f++) {
-          if (!(state[i] & (f + 1))) continue;
+      for (const part of [5, 1, 2]) { // near and in view, then near and out of it, then far
+        const f = part === 2 ? 1 : 0;
+        for (let i = 0; i < n; i++) {
+          if (part === 2 ? !(state[i] & 2) : (state[i] & 5) !== part) continue;
           const m = f === 0 ? nearM[kind[i]] : farM[kind[i]], k = fill[kind[i] * 2 + f];
           if (k >= m.userData.cap) { dropped++; continue; }
           fill[kind[i] * 2 + f]++;
           m.instanceMatrix.array.set(mats.subarray(i * 16, i * 16 + 16), k * 16);
           if (colors[i] && m.instanceColor) colors[i].toArray(m.instanceColor.array, k * 3);
         }
+        if (part === 5) nearM.forEach((m, v) => { m.userData.seen = fill[v * 2]; });
       }
       [nearM, farM].forEach((list, f) => list.forEach((m, v) => {
-        m.count = fill[v * 2 + f];
+        m.count = m.userData.all = fill[v * 2 + f];
+        if (f) m.userData.seen = m.count;
         m.visible = m.count > 0;
+        const first = m.userData.first; if (first) { first.count = m.userData.seen; first.visible = first.count > 0; }
         if (!m.count) return;
         // (send the graphics card only the slots in use, not the whole of a buffer sized for a forest)
         m.instanceMatrix.updateRange.offset = 0; m.instanceMatrix.updateRange.count = m.count * 16;
@@ -505,7 +540,7 @@ export function cutoutDepth(map, alphaTest = 0.5) {
  */
 export function softEdges(mat) {
   const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
-  mat.alphaToCoverage = true;
+  mat.alphaToCoverage = true; fewTaps(mat);
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
     sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `#ifdef ALPHATEST

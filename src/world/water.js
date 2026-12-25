@@ -194,6 +194,7 @@ export function buildWater() {
     const mesh = make(u);
     mesh.receiveShadow = false;
     mesh.visible = false;
+    mesh.renderOrder = 2; // (after the ground, which hides much of a sheet: world/terrain.js updateGround)
     scene.add(mesh);
     sheets.push({ mesh, u, lake: null });
   }
@@ -203,6 +204,7 @@ export function buildWater() {
   sea.scale.set(64, 1, 64); // (about 3 km round)
   sea.position.y = -0.04;
   sea.visible = false;
+  sea.renderOrder = 2;
   sea.frustumCulled = false;
   scene.add(sea);
   updateWater(LAKE.x, LAKE.z);

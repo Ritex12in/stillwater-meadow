@@ -693,6 +693,8 @@ function groundDetail(mat, textured) {
             diffuseColor.rgb *= mix(vec3(1.0), exp(-under * vec3(1.0, 0.3, 0.24)) * (0.84 + 1.3 * net), here);
           } else diffuseColor.rgb *= 1.0 - 0.32 * here * max(vSplat.x, vSplat.y) * (1.0 - smoothstep(0.02, 0.15, vGround.y + 0.06 * (gNoise(q * 1.7) - 0.5)));
         }
+        #else
+        if (vGround.y < 0.2 && d < 85.0) diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - smoothstep(0.3, 0.7, vClime.z)) * (1.0 - smoothstep(60.0, 85.0, d)) * max(vSplat.x, vSplat.y) * (1.0 - smoothstep(0.02, 0.15, vGround.y + 0.06 * (gNoise(q * 1.7) - 0.5))); // (wet)
         #endif` : ''}
         // in the cold, snow lies in ragged drifts that close up into snowfields (and on the high peaks all year)
         vec3 snowCol = mix(vec3(0.78, 0.85, 0.96), vec3(0.95, 0.97, 1.0), smoothstep(0.3, 0.75, broad));

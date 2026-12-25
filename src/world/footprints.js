@@ -1,5 +1,5 @@
-// Footprints in the snow (docs/beauty-and-discovery.md step 1; the owner's winter bridge and snowy lookout pictures):
-// soft prints left behind you as you walk where the snow lies, left and right by turns, fading over 40 seconds. A pool
+// Footprints in the snow (docs/beauty-and-discovery.md step 1; the owner's winter bridge and snowy lookout pictures), and on the sand of a beach or a desert (S1):
+// soft prints left behind you as you walk where it lies, left and right by turns, fading over 40 seconds. A pool
 // of flat ovals, drawn as one instanced mesh; 60 on the full form, 30 on Low.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
@@ -22,17 +22,18 @@ export function buildFootprints() {
 }
 /** Low keeps half as many. */
 export function setFootprintsLow(low) { cap = low ? MAX / 2 : MAX; }
-/** Once a frame: `who` is the walker (x, z, rot), `snowy` whether snow lies where they are, `moving` whether they walk on foot. */
-export function updateFootprints(dt, who, snowy, moving) {
+/** Once a frame: `who` is the walker (x, z, rot), `snowy` whether snow lies where they are, `moving` whether they walk on foot, `sandAt(x, z)` whether a spot is bare sand (asked once a stride). */
+export function updateFootprints(dt, who, snowy, moving, sandAt) {
   if (!mesh) return;
-  if (snowy && moving && !(Math.hypot(who.x - lastX, who.z - lastZ) < STRIDE)) {
+  if (moving && !(Math.hypot(who.x - lastX, who.z - lastZ) < STRIDE)) {
+    const sand = !snowy && !!sandAt && sandAt(who.x, who.z);
     const dx = who.x - lastX, dz = who.z - lastZ, ok = Number.isFinite(dx) && Math.hypot(dx, dz) < 3;
     lastX = who.x; lastZ = who.z;
-    if (ok) {
+    if (ok && (snowy || sand)) {
       const ry = Math.atan2(dx, dz), px = who.x + Math.cos(ry) * 0.1 * side, pz = who.z - Math.sin(ry) * 0.1 * side, p = prints[next % cap];
-      p.x = px; p.z = pz; p.y = heightAt(px, pz) + 0.02; p.ry = ry; p.age = 0; side = -side; next = (next + 1) % cap; made++;
+      p.x = px; p.z = pz; p.y = heightAt(px, pz) + 0.02; p.ry = ry; p.age = 0; p.sand = sand; side = -side; next = (next + 1) % cap; made++;
     }
-  } else if (!snowy || !moving) { if (!snowy) { lastX = NaN; lastZ = NaN; } }
+  }
   let n = 0;
   for (let i = 0; i < cap; i++) {
     const p = prints[i];
@@ -40,12 +41,12 @@ export function updateFootprints(dt, who, snowy, moving) {
     if (p.age > LIFE) continue;
     const fade = 1 - p.age / LIFE;
     M.compose(P.set(p.x, p.y, p.z), Q.setFromEuler(E.set(0, p.ry, 0)), S.set(0.16, 1, 0.28));
-    mesh.setMatrixAt(n, M); mesh.setColorAt(n, C.setScalar(1 - 0.0 * fade).lerp(WHITE_ISH, 1 - fade));
+    mesh.setMatrixAt(n, M); mesh.setColorAt(n, C.copy(p.sand ? SAND : SNOW).lerp(p.sand ? SAND_OUT : WHITE_ISH, 1 - fade));
     n++;
   }
   mesh.count = n;
   mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
 }
-const C = new THREE.Color(), WHITE_ISH = new THREE.Color(1.6, 1.6, 1.6); // (an old print whitens into the snow round it)
+const C = new THREE.Color(), SNOW = new THREE.Color(1, 1, 1), WHITE_ISH = new THREE.Color(1.6, 1.6, 1.6), SAND = new THREE.Color(0.86, 0.68, 0.4), SAND_OUT = new THREE.Color(1.3, 1.06, 0.68); // (an old print goes back to the colour of the snow or the sand round it)
 /** For tests: how many prints lie behind you, and how many were ever made. */
 export const footprintsView = () => ({ shown: mesh ? mesh.count : 0, made });

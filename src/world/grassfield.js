@@ -31,9 +31,13 @@ const MAP_STEP = 1.2, MAP_SHIFT = 6, MAPS = [144, 144, 144, 204]; // (as wide as
 let MAP_N = MAPS[0];
 const mapU = { origin: waterU.uMapOrigin, size: waterU.uMap }; // (the water reads the map too, for how deep it is: world/water.js)
 let mapTex = null, mapData = new Float32Array(MAP_N * MAP_N * 4), mapNext = new Float32Array(MAP_N * MAP_N * 4), mapIx = null, mapIz = 0;
-// (and a second one of the same spots: the country's own green, half of it so it fits a byte, and the field of flowers that lies here: which, times 32, and how much of it, 0 to 31. core/fields.js)
+// (and a second one of the same spots: the country's own green, half of it so it fits a byte, and the field of flowers that lies here: which, times 32, and how much of it, 1 to 31. core/fields.js. Where
+// none lies: how much of a beach it is, 0 to 7, times 32)
 let lookTex = null, lookData = new Uint8Array(MAP_N * MAP_N * 4), lookNext = new Uint8Array(MAP_N * MAP_N * 4);
 const green = [1, 1, 1];
+let beaches = 0; // (how many spots of the map are beach)
+/** The two maps, where they begin and how large they are, and how much beach is on them: for what else is strewn over the ground by the graphics card (world/shoreline.js). */
+export const groundMaps = () => ({ ground: mapTex, look: lookTex, at: mapU, beaches });
 /** How well grass grows at a spot (0..1): not in the water, on the path, on rock, or where something stands. */
 function grassy(x, z, h, north, base) {
   if (onDock(x, z) || nearReserved(x, z, 1.2) || Math.hypot(x - BENCH_SPOT.x, z - BENCH_SPOT.z) < 1.3 || onShrineGround(x, z)) return 0;
@@ -71,7 +75,7 @@ function spotAt(map, look, o, x, z) {
   map[o + 2] = cold; map[o + 3] = Math.max(dryOf(wet), tundra * 0.85); // (the climate: these went unwritten behind the comment above from a93329c to 2026-12-04, so cold and dry read 0)
   countryTint(green, lushOf(wet) * (1 - B.enchanted), B.plains, cliffsAt(x, z), B.swamp); const f = fieldAt(x, z);
   for (let k = 0; k < 3; k++) look[o + k] = Math.min(255, Math.round(green[k] * 127.5));
-  look[o + 3] = f.amount > 0 ? f.kind * 32 + Math.round(f.amount * 31) : 0;
+  { const n = Math.round(f.amount * 31); look[o + 3] = n > 0 && B.beach < 0.35 ? f.kind * 32 + n : Math.round(B.beach * 7) * 32; }
 }
 /** These things stand on the grass now, and no others: the map's spots round each that came or went are worked out again. */
 export function treadGrass(list) {
@@ -119,6 +123,7 @@ function finishMap() {
   mapTex.image.data = mapData;
   mapTex.needsUpdate = true;
   lookTex.image.data = lookData; lookTex.needsUpdate = true;
+  beaches = 0; for (let o = 3; o < lookData.length; o += 4) if (lookData[o] && !(lookData[o] & 31)) beaches++;
 }
 function groundMap() {
   mapTex = new THREE.DataTexture(mapData, MAP_N, MAP_N, THREE.RGBAFormat, THREE.FloatType);
@@ -160,7 +165,7 @@ function tuftGeo(blades, segs, width, spread, seed = 7) {
 }
 
 // the ground map's reading and the hashes, for the grass and the meadow's plants
-const GROUND_GLSL = `
+export const GROUND_GLSL = `
       // (the cell is wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gh(vec2 p) { return fract(sin(dot(mod(p, 512.0), vec2(127.1, 311.7))) * 43758.5453); }
       // a tuft's own numbers (where in its cell it stands, whether it is one of those left out): not by sin(), which in places falls into rows. On Low, where two
@@ -313,7 +318,7 @@ function sliceSeen(cam) {
   return hi - lo > 3 ? [0, TAU] : [ahead + lo, hi - lo];
 }
 /** The meshes of a field: `tuft` once in every cell from `inner` to `reach` metres round the camera (`far`: a lighter one of the same size, for the rings from `from` on); `lean`: how far the wind may carry its tips (m), `grow`: how many times its size it may be drawn. */
-function layOut(tuft, mat, { spacing, inner = 0, reach, grow, lean, far = tuft, from = RINGS.length - 2 }) {
+export function layOut(tuft, mat, { spacing, inner = 0, reach, grow, lean, far = tuft, from = RINGS.length - 2 }) {
   tuft.computeBoundingBox(); const bb = tuft.boundingBox, off = spacing * Math.SQRT2; // (a copy may stand that far from where its cell is reckoned)
   const wide = off + lean + grow * Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z), out = [];
   for (let q = 0; q < RINGS.length - 1; q++) {
@@ -341,7 +346,7 @@ function layOut(tuft, mat, { spacing, inner = 0, reach, grow, lean, far = tuft, 
   }
   return out;
 }
-const takeUp = (list) => { for (const m of list) { scene.remove(m); m.geometry.dispose(); } list.length = 0; };
+export const takeUp = (list) => { for (const m of list) { scene.remove(m); m.geometry.dispose(); } list.length = 0; };
 function field(map, color, F) {
   const mat = bothSides(weatherize(grassMaterial(map), 'lam'));
   mat.userData = F;

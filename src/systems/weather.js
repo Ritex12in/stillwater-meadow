@@ -13,6 +13,7 @@ import { makeFalling } from '../world/particles.js';
 import { waterU } from '../world/water.js';
 import { voice, audio } from './audio.js';
 import { weatherAt } from './weatherfield.js';
+import { daysGone } from './clock.js';
 
 export const WX_TYPES = {
   clear: { cloud: 0.08, rain: 0, storm: 0, fog: 0, snow: 0, wind: 0.3 },
@@ -52,6 +53,9 @@ export function cycleWeather() {
   const next = WX_ORDER[(i + 1) % WX_ORDER.length];
   if (next === 'auto') goAutoWeather(); else setWeather(next, true);
 }
+let fairTill = 0;
+/** Fair weather from now for a part of a day, at once (the first morning: features/arrival.js), if it is left to itself. */
+export function fairFor(days) { if (!wx.auto) return; fairTill = daysGone() + days; wx.nextChange = 0; WX_KEYS.forEach((k) => { wx[k] = WX_TYPES.clear[k]; }); }
 /** Restore a saved weather choice without the slow fade. */
 export function restoreWeather(saved) {
   if (!saved || wx.fromUrl) return;
@@ -194,7 +198,7 @@ export function updateWeather(dt, env) {
     wx.nextChange -= dt;
     if (wx.nextChange <= 0 || !wx.field) {
       wx.nextChange = 1;
-      wx.field = weatherAt(env.center.x, env.center.z, Date.now(), env.hour);
+      wx.field = daysGone() < fairTill ? { type: 'clear', ...WX_TYPES.clear } : weatherAt(env.center.x, env.center.z, Date.now(), env.hour);
       if (wx.field.type !== wx.type) { wx.type = wx.field.type; changed(); }
     }
   }

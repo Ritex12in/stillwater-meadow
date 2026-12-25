@@ -15,13 +15,13 @@ export function toast(msg, secs = 3.2) {
   toastT = secs;
 }
 
-// ── Non-fatal problems: report once, keep the meadow running ──
+// ── Non-fatal problems: report once, keep the world running ──
 const reported = new Set();
 export function reportProblem(where, err) {
   console.error(`[meadow] ${where}:`, err);
   if (reported.has(where)) return;
   reported.add(where);
-  toast(`Part of the meadow stopped working (${where}). Everything else carries on.`, 6);
+  toast(`Part of the world stopped working (${where}). Everything else carries on.`, 6);
 }
 
 /** Fatal problems (no WebGL): a dismissible notice. */
@@ -134,11 +134,6 @@ export function initHud() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') panels.forEach((_, id) => { if (!$(id).hidden && id !== 'nameDialog') togglePanel(id, false); });
   });
-  const hint = $('hint');
-  hint.innerHTML = coarsePointer
-    ? '<b>Drag the left side</b> to walk · <b>drag the right side</b> to look · open <b>☰</b> for everything else'
-    : '<b>W A S D</b> to walk · <b>move the mouse</b> to look · <b>E</b> sit or use · <b>F</b> pet · <b>H</b> shows every control';
-  setTimeout(() => hint.classList.add('gone'), 16000);
 }
 
 export function updateHud(dt) {

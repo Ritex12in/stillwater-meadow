@@ -30,6 +30,7 @@ import { scene } from '../core/render.js';
 import { fit } from '../core/assets.js';
 import { std, col, weatherize, addWind, softEdges, cutoutDepth } from '../core/materials.js';
 import { timeCtl, setManual, goLive, formatHour } from '../systems/time.js';
+import { dayNow, daysLeft, setDays, daysGone } from '../systems/clock.js';
 import { wx, setWeather, goAutoWeather, WX_ORDER } from '../systems/weather.js';
 import { setSeasonMode, seasonMode, SEASON_MODES } from './seasons.js';
 import { HOME, SPAWN, heartLayout, sitesNear, harboursNear, continentAt, latitudeAt, beltOf, height, biomeAt, lakesNear, walkable } from '../core/shape.js';
@@ -61,12 +62,18 @@ export function initCommands({ go, visitLake, report }) {
   registerCommand('time', 'time 14 | 14:30 | +2 | -1 | live', (a) => {
     const v = (a[0] || '').toLowerCase();
     if (!v) return `It is ${formatHour(timeCtl.target)} (${timeCtl.live ? 'live' : 'held'}).`;
-    if (v === 'live') { goLive(); return 'The time follows your clock.'; }
+    if (v === 'live') { goLive(); return 'The clock runs.'; }
     const m = /^([+-]?)(\d{1,2})(?::(\d{2}))?(\.\d+)?$/.exec(v);
     if (!m) return 'time 14 | 14:30 | +2 | -1 | live';
     const h = +m[2] + (m[3] ? +m[3] / 60 : 0) + (m[4] ? +m[4] : 0);
     setManual(m[1] ? timeCtl.target + (m[1] === '-' ? -h : h) : h);
     return `It is ${formatHour(timeCtl.target)}.`;
+  });
+
+  registerCommand('day', 'day 12 | +1', (a) => {
+    const m = /^(\+?)(\d{1,2})$/.exec(a[0] || ''); if (a[0] && !m) return 'day 12 | +1';
+    if (m) { setDays(m[1] ? daysGone() + +m[2] : Math.max(1, +m[2]) - 1 + (daysGone() % 1)); goLive(); }
+    return `Day ${dayNow()}, ${daysLeft()} left.`;
   });
 
   registerCommand('weather', WX_ORDER.join(' | '), (a) => {

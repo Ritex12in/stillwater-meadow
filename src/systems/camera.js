@@ -11,7 +11,10 @@ import { boat } from '../characters/boat.js';
 
 export const camTarget = new THREE.Vector3();
 const want = new THREE.Vector3();
-let init = false, dist = camState.dist;
+let init = false, dist = camState.dist, fall = null;
+const at = new THREE.Vector3(); // (where the camera would stand but for a way down)
+/** Come down to the usual view from `up` metres above it, in `secs` seconds: quickly at first, then gently (features/arrival.js). */
+export const comeDown = (up, secs) => { fall = { t: 0, up, secs }; };
 /**
  * The camera frames the world (docs/beauty-and-discovery.md step D, after the owner's pictures, where the land fills the
  * frame and the child is small in it): it looks over the head rather than at it, so the child sits low in the picture,
@@ -65,8 +68,10 @@ export function updateCamera(dt, focus) {
   want.set(camTarget.x + sx * dist, camTarget.y + sy * dist, camTarget.z + sz * dist);
   const floor = Math.max(heightAt(want.x, want.z), 0.05) + 0.4;
   if (want.y < floor) want.y = floor;
-  if (!init) { camera.position.copy(want); init = true; dist = free; }
-  else camera.position.lerp(want, 1 - Math.exp(-dt * 9));
+  if (!init) { at.copy(want); init = true; dist = free; }
+  else at.lerp(want, 1 - Math.exp(-dt * 9));
+  camera.position.copy(at);
+  if (fall) { fall.t += dt / fall.secs; const k = Math.max(0, 1 - fall.t) ** 3; camera.position.x += Math.sin(yaw) * fall.up * 0.42 * k; camera.position.z += Math.cos(yaw) * fall.up * 0.42 * k; camera.position.y += fall.up * k; if (fall.t >= 1) fall = null; }
   // (looking over the head, by a share of the distance: the child low in the frame, the land above it)
   camera.lookAt(aim.set(camTarget.x, camTarget.y + dist * AIM_UP, camTarget.z));
 }

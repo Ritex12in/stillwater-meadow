@@ -12,7 +12,7 @@ const queue = [...tests];
 async function worker() {
   while (queue.length) {
     const t = queue.shift();
-    const ctx = await browser.newContext({ baseURL: 'http://127.0.0.1:8080', viewport: { width: 1280, height: 800 } });
+    const ctx = await browser.newContext({ baseURL: process.env.MEADOW_URL || 'http://127.0.0.1:8080', viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     page.setDefaultTimeout(30000);
     const t0 = Date.now();

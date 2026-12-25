@@ -1,7 +1,7 @@
 # Plan: Around the World in 80 Days
 
-Planned 2026-12-25, nothing built. It takes the place of the endless world ([endless-world.md](endless-world.md)). What was left
-of the earlier work is in [left-to-do.md](left-to-do.md).
+Planned 2026-12-25. How far it is: the table in section 7. It takes the place of the endless world ([endless-world.md](endless-world.md)).
+What was left of the earlier work is in [left-to-do.md](left-to-do.md).
 
 **The game in short.** You wake on a small round planet. An asteroid will hit it in 80 days. No one land has everything a
 rocket needs, so you go round the world for it, build faster and faster ways to travel, put the rocket together and leave.
@@ -47,13 +47,15 @@ How it works and how it was tested is in [earth-study.md](earth-study.md). In sh
    woods, tundra or ice.
 
 **The planet goes round its sun once in the 80 days**, so a game holds one whole year, 20 days a season, opposite in north and south.
+It begins in late spring, when the snow is gone and the blossom is out.
 
 | Days | North | South | What it means for you |
 |---|---|---|---|
-| 1 to 20 | spring | autumn | you wake in the north, in blossom |
-| 21 to 40 | summer | winter | the far north thaws: polar ice within reach by ship |
-| 41 to 60 | autumn | spring | harvest in the north; storms at sea |
-| 61 to 80 | winter | summer | the north freezes over; deserts are cooler |
+| 1 to 7 | late spring | autumn | you wake in the north, in blossom |
+| 8 to 27 | summer | winter | the far north thaws: polar ice within reach by ship |
+| 28 to 47 | autumn | spring | harvest in the north; storms at sea |
+| 48 to 67 | winter | summer | the north freezes over; deserts are cooler |
+| 68 to 80 | spring | autumn | the thaw, while the last parts are made |
 
 - **Each season has its own character:** spring blossom and showers; summer long days, thunder and drought; autumn red woods, mist and
   harvest; winter snow, ice you can walk on, short days and northern lights.
@@ -68,21 +70,23 @@ How it works and how it was tested is in [earth-study.md](earth-study.md). In sh
   still; faster, and it goes backwards. The 80 days are counted by one calendar for the whole world.
 - **From the rocket's window you see this very planet**, with the lands you walked.
 
-### How to build it from what we have
+### How it is built from what we have
 
 The land's rules (hills, rivers, trails, lakes, castles; 2,700 lines in `core/shape.js`) work on a flat map, and 33 files work with
-the player's flat position. Bending all of that would mean writing most of the game again. It need not be:
+the player's flat position. They still do. The ball is laid flat once and for all, and nothing is ever moved under your feet:
 
-- **The planet decides first** what each spot is: its height, warmth, rain and rivers, from the model on a coarse grid (about 10 seconds
-  now for a world; it can run once and be kept).
-- **The land's fine detail is asked by the place on the ball**, not on a flat plane, so it has no edge and no seam.
-- **Near you the ball is unrolled flat**, about 3 km each way. The game goes on working with a flat position, and the sheet is laid anew as
-  you travel.
+- **The planet decides first** what each spot is: height, warmth, rain, wind, volcanoes, from the model on a coarse grid
+  (`core/planet.js`; about 4 seconds, in a worker, while the opening plays).
+- **A folded sheet** (`core/fold.js`). A ball puffed up from a cube has six faces, each 20,160 m square. The flat map is an endless
+  board of such squares, and each shows one face: walk over an edge and the next square shows the face that lies there on the ball.
+  After four squares straight on you are at the first face again, 80,640 m further on the board and home on the ball.
+- **Angles are true everywhere** (a conformal map, Rancic, Purser and Mesinger 1996), so a round lake is round. Your heading is turned
+  by up to 0.002° a metre, so that straight on is straight on the ball.
+- **Where three faces meet**, at the eight corners of the cube, no flat map can be true. There it is always sea, 1.6 km about.
+- **Squares behind a corner change what they show as you travel**, never one you can see.
+- **The land's fine detail is asked by the place on the ball**, so it has no edge and no seam.
 - **What is drawn sinks with distance**, as a ball does, so hulls vanish before masts.
-- **Far lands and the view from above** are drawn as a true globe, by the same rules.
-
-Continents are now too large for a flat map each, which was the first idea. Laying the sheet anew on land, under your feet, is harder
-than at sea: every tree, animal and house near you must pass over without a jump. That is the riskiest part, so it is built first.
+- **Far lands and the view from above** are drawn as a true globe, by the same rules (`world/globepaint.js`; the opening shows it).
 
 ## 2. The 80 days
 
@@ -180,7 +184,8 @@ The riskiest things come first. Each step ends with something to play or look at
 
 | Step | What | Done when |
 |---|---|---|
-| 1. The ball | One seed's planet with today's grass and trees on it, plain; latitude and longitude shown | you go straight on, over land and sea, come back to the same spot, and see no seam or jump |
+| The opening (**done**) | A first screen with this world's planet, the story, the way down to the first morning; a clock of 20-minute days | you press Begin and wake on day 1 |
+| 1. The ball (**in work**) | One seed's planet with today's grass and trees on it, plain; latitude and longitude shown | you go straight on, over land and sea, come back to the same spot, and see no seam or jump |
 | 2. The speed | A bare test plane at 70, 200 and 340 m/s | the land is ready before you reach it on the owner's computer; if not, we know the top speed |
 | 3. The whole world | Rivers, lakes, every climate dressed with its plants, seasons, winds and weather, local hours, globe map, seed check | ten seeds pass the check |
 | 4. The clock and the needs | 20-minute days, asteroid in the sky, food, water, warmth, sleep, fainting | a first ten days can be played |
@@ -193,8 +198,9 @@ The riskiest things come first. Each step ends with something to play or look at
 
 ## 8. What could go wrong
 
-- **A jump when the flat sheet is laid anew, or a seam at the horizon.** Step 1 exists to find out.
-- **Today's trails, rivers and castles** were made for a flat plane; moving them onto the ball is the largest piece of work in step 3.
+- **A seam where two faces meet, or a jump when a square changes.** Step 1 exists to find out. For the ground's height and climate there
+  is none (`tests/planet.spec.js`).
+- **Today's trails, rivers and castles** were made for a flat plane; putting them on the ball is the largest piece of work in step 1.
 - **The land cannot keep up at 340 m/s** on a weak computer. Then such flight goes higher, or the top speed is lower on Low.
 - **Too much to gather.** A chore is not an adventure: one trip should bring enough for a whole section.
 - **27 hours is long for one run that can be lost.** The calm mode, saving at any time, and a retry on the same world soften it.
@@ -205,7 +211,7 @@ Games with a like idea: Subnautica (a rocket built section by section to leave t
 
 ## Open, for the owner
 
-1. **The year:** the planet's year is 80 days, so all four seasons pass in one game. Our pick, in place of seasons that stand still.
+1. **The year:** the planet's year is 80 days, so all four seasons pass in one game, from late spring to the next spring. Our pick.
 2. **After the asteroid hits:** may you try the same world again, or always a new one? Our pick: either.
 3. **Where the rocket goes:** a new planet with a new seed, so the game goes on? Our pick: yes.
 4. **The name:** keep it in spite of the other games?

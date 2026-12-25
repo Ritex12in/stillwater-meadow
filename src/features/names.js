@@ -50,10 +50,10 @@ export function initNames() {
     const greeters = animals.filter((a) => a.kind === 'dog' && a.tamed && a.bond > 0.3);
     greeters.forEach((a) => { a.state = 'follow'; a.timer = 45 + a.bond * 60; a.greet = true; });
     const named = greeters.map((a) => a.name).filter(Boolean);
-    let msg = 'Welcome back to the meadow.';
+    let msg = '';
     if (greeters.length === 1) msg = `Welcome back. ${named[0] || 'A dog'} runs over to greet you.`;
     else if (greeters.length > 1) msg = `Welcome back. ${named.length === greeters.length ? named.slice(0, -1).join(', ') + ' and ' + named[named.length - 1] : 'The dogs'} run over to greet you.`;
-    setTimeout(() => toast(msg, 5), 1200);
+    if (msg) setTimeout(() => toast(msg, 5), 1200); // (otherwise the day's card is the welcome: features/arrival.js)
   }
 
   const dialog = document.getElementById('nameDialog');

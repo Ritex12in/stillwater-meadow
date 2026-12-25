@@ -1,4 +1,4 @@
-// Stillwater Meadow: boot, build the world in a fixed order, and run the frame loop.
+// Around the World in 80 Days: build the world in a fixed order, and run the frame loop. (The page begins in boot.js.)
 import './style.css';
 import { updateAtmosphere, setCoolHaze, setHeightHaze, heightHazeView } from './core/atmosphere.js'; // patches the fog shader; keep first
 import * as THREE from 'three';
@@ -24,7 +24,7 @@ import { updatePathside, lightPathside, setPathsideLow, pathsideView } from './w
 import { updateTrailStones, trailStonesShown } from './world/trailstones.js';
 import { buildTrees, buildRocks, buildGrass, buildFlowers, buildReedsAndPads, buildUndergrowth, treeSpots, TREE_REACH, MODEL_FAR } from './world/vegetation.js';
 import { loadKit, kit } from './core/assets.js';
-import { loadingStep, paint, loadingDone, initScreen } from './ui/loading.js';
+import { loadingStep, paint, loadingDone, covered, initScreen } from './ui/loading.js';
 import { buildDockAndBench, buildChairs, buildLamps, lampMat, lampGlows, lampSpots } from './world/props.js';
 
 import { buildWildflowers } from './world/wildflowers.js';
@@ -75,6 +75,8 @@ import { initBackpack, backpackView } from './ui/backpack.js';
 import { initFoundPlaces, foundView } from './features/places.js';
 import { updateTarns, setTarnsLow, tarnsView, tarnsNear, tarnDepth } from './world/tarns.js';
 import { initDiscovery, discoveryView, heardOf, findsNear, showCard } from './features/discovery.js';
+import { initArrival, arrive, arrivalView } from './features/arrival.js';
+import { dayNow, daysLeft, setDays } from './systems/clock.js';
 import { initMap, mapView } from './ui/map.js';
 import { initWaypoints, waypointsView, travelToPoint, travelling, track } from './features/waypoints.js';
 import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, skipJourney, journeyMoment } from './features/journey.js';
@@ -114,7 +116,7 @@ let renderer;
 try {
   renderer = createRenderer();
 } catch (e) {
-  showFatal('Your browser could not start WebGL, which this world needs to draw the meadow.');
+  showFatal('Your browser could not start WebGL, which this world is drawn with.');
   throw e;
 }
 
@@ -126,7 +128,7 @@ renderer.domElement.addEventListener('webglcontextlost', (e) => {
 loadingStarted(); // (cleared once the first frame is drawn: still set next time means this load crashed the tab)
 
 // ── Build the world: the models and the things made once. What grows where is worked out as you walk. ──
-// (the loading screen's bar follows along; `paint` lets the browser draw it between the heavy steps)
+// (the opening's ring of days follows along; `paint` lets the browser draw it between the heavy steps)
 await loadKit((f) => loadingStep(0.05 + f * 0.5, 'Gathering trees and flowers…')); // nature models; the meadow falls back to hand-built shapes without them
 loadingStep(0.58, 'Raising the hills…'); await paint();
 buildSky();
@@ -264,7 +266,7 @@ onQualityChange((o) => {
 window.addEventListener('resize', resize);
 
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initDiscovery, initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initJourney: () => initJourney(bringCompanions), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
+const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initDiscovery, initArrival, initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initJourney: () => initJourney(bringCompanions), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();
@@ -487,7 +489,7 @@ function applySky() {
   post.sunPos.set(sunScreen.x * 0.5 + 0.5, sunScreen.y * 0.5 + 0.5);
   post.raysTint.copy(cur.glow).lerp(cur.light, 0.4);
   lightInWood();
-  setClockLabel(periodName(timeCtl.hour) + ' · ' + formatHour(timeCtl.hour) + (timeCtl.live ? ' · live' : '') + (seasonState.nameHere ? ' · ' + seasonState.nameHere : '') + (WX_LABEL[wx.type] ? ' · ' + WX_LABEL[wx.type] : ''));
+  setClockLabel(`Day ${dayNow()} · ` + formatHour(timeCtl.hour) + (timeCtl.live ? '' : ' · held') + (seasonState.nameHere ? ' · ' + seasonState.nameHere : '') + (WX_LABEL[wx.type] ? ' · ' + WX_LABEL[wx.type] : ''));
 }
 
 // ── The frame ──
@@ -566,7 +568,7 @@ function makeReport() {
     you: part(() => ({ x: +x.toFixed(2), z: +z.toFixed(2), y: +player.y.toFixed(2), facing: +player.rot.toFixed(3), ground: +groundAt(x, z).toFixed(2), slope: +slopeAt(x, z).toFixed(2), walkable: walkable(x, z), fromHome: Math.round(Math.hypot(x - HOME.x, z - HOME.z)), activity: activity.current, mode: player.mode || null, seat: player.seat ? player.seat.name : null, onFloor: !!player.floor, skating: !!player.skating, moving: +player.move.toFixed(2) })),
     moves: part(() => { const v = movesView(); return { mode: v.mode, vy: +v.vy.toFixed(2), speed: +v.speed.toFixed(2), landing: v.landing, rolling: v.rolling }; }),
     camera: part(() => ({ yaw: +camState.yaw.toFixed(3), pitch: +camState.pitch.toFixed(3), dist: +camState.dist.toFixed(2), x: +camera.position.x.toFixed(1), y: +camera.position.y.toFixed(1), z: +camera.position.z.toFixed(1), far: camera.far })),
-    time: part(() => ({ hour: +wrap24(timeCtl.hour).toFixed(2), shown: formatHour(timeCtl.hour), live: timeCtl.live, period: periodName(timeCtl.hour) })),
+    time: part(() => ({ day: dayNow(), hour: +wrap24(timeCtl.hour).toFixed(2), shown: formatHour(timeCtl.hour), live: timeCtl.live, period: periodName(timeCtl.hour) })),
     weather: part(() => ({ type: wx.type, auto: wx.auto, wind: +wx.wind.toFixed(2), wet: +wx.wet.toFixed(2) })),
     season: part(() => Object.assign({}, seasonState, { mapWeather: undefined })),
     here: part(() => hereText()),
@@ -586,6 +588,8 @@ function frame(now) {
   const real = (now - last) / 1000;
   const dt = clamp(real, 0, 0.05);
   last = now;
+  // (the opening is over everything: the world stands still and is not drawn, but the land goes on being made ready)
+  if (covered()) { updateGround(camera.position.x, camera.position.z); pumpGround(4); updateWilds(camera.position.x, camera.position.z); updateFarWoods(camera.position.x, camera.position.z, 6); requestAnimationFrame(frame); return; }
   // (the game's own time: as real time, unless a debug command has it faster, slower, frozen or stepping;
   // run faster, it is taken in steps no longer than a real frame's, so nothing moves too far at once)
   if (clock.frozen) { if (clock.steps > 0) { clock.steps--; tick(1 / 60); } else tick(0); }
@@ -622,7 +626,7 @@ renderer.shadowMap.needsUpdate = true;
 renderNow();
 loadingFinished();
 quality.fast = true; // tune quickly while the start screen is up
-loadingDone(() => { quality.fast = false; if (landChanged) setTimeout(() => { toast('The land beyond home has changed since you were last here: the world now has poles and an equator. Your map, places and waystones start afresh; what you carry and your journals are kept.', 12); saveSoon(); }, 6500); }); // (after the welcome's own line)
+loadingDone((how) => { quality.fast = false; if (!how.plain) arrive(how); if (landChanged) setTimeout(() => { toast('The land beyond home has changed since you were last here: the world now has poles and an equator. Your map, places and waystones start afresh; what you carry and your journals are kept.', 12); saveSoon(); }, 6500); }); // (after the welcome's own line)
 requestAnimationFrame(frame);
 
 // A small handle for automated tests and the debug panel.
@@ -679,6 +683,8 @@ window.__meadow = {
   moods: (x = player.x, z = player.z) => moodsAtSpot(x, z), air: () => ({ horizon: '#' + scene.fog.color.getHexString(), rgb: [scene.fog.color.r, scene.fog.color.g, scene.fog.color.b], // (rgb: the haze can be brighter than white in a channel, and the hex string then wraps)
     near: scene.fog.near, far: scene.fog.far, weights: Object.assign({}, moodW) }),
   camView, // (step D: how far the camera has come to rest)
+  /** Arriving (features/arrival.js), and the days (systems/clock.js). */
+  arrival: { view: arrivalView, arrive }, days: { get now() { return dayNow(); }, get left() { return daysLeft(); }, set: setDays },
   herd: { view: herdView, at: herdAt }, whales: { view: whaleView, call: callWhale, coast: whaleCoast }, stag: { view: stagView, call: callStag, country: stagCountry }, butterflies: butterflyView, critters: critterView, mist: mistView, sunShafts: sunShaftsView, shore: shoreView, footprints: footprintsView, heightHaze: heightHazeView, tarns: { view: tarnsView, near: tarnsNear, depth: tarnDepth }, discovery: { view: discoveryView, heard: heardOf, findsNear, card: showCard }, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), rainShadow: (x, z) => rainShadow(x, z), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
   wilds: { stats: wildStats, beyond: farWoodsStats, growBeyond: updateFarWoods, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome,
     /** The small things to come upon (world/curios.js): those about you, one square's, the nearest of a kind, the kinds and their triangles. */

@@ -14,6 +14,7 @@
   --live: #3faa6e;
   --day-strip: linear-gradient(90deg, #0d1734 0%, #0d1734 19%, #b8789a 24.5%, #f2c7a8 28%, #86b4e2 32%, #3f86d4 52%, #5a92d6 68%, #f39a6b 76.5%, #3a3a72 81%, #0d1734 86%, #0d1734 100%);
   --font-display: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
+  --font-story: "Bodoni Moda", Didot, "Bodoni 72", Georgia, serif; /* (the opening's: src/opening/opening.css) */
   --font-ui: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
   --top: calc(16px + env(safe-area-inset-top, 0px));
   --right: calc(16px + env(safe-area-inset-right, 0px));
@@ -43,16 +44,17 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 body.quiet .auto-hide { opacity: 0; pointer-events: none; }
 body.quiet .brand { opacity: 0.45; }
 /* on a journey (features/journey.js) the view is the film's: only the prompts stay */
-body.journeying .auto-hide, body.journeying .brand { opacity: 0; pointer-events: none; transition: opacity 0.8s; }
+body.journeying .auto-hide, body.journeying .brand, body.arriving .auto-hide, body.arriving .brand, body.arriving .prompts { opacity: 0; pointer-events: none; transition: opacity 0.8s; }
 
 /* ── title ── */
 .brand { position: fixed; top: var(--top); left: var(--left); pointer-events: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 18px rgba(0, 0, 0, 0.5); transition: opacity 0.8s ease; }
 .brand::before { content: ""; position: absolute; inset: -40px -70px -36px -60px; z-index: -1; background: radial-gradient(ellipse at 35% 45%, rgba(10, 16, 20, 0.34), rgba(10, 16, 20, 0) 70%); }
-.brand h1 { margin: 0; font-family: var(--font-display); font-style: italic; font-weight: 600; font-size: clamp(28px, 4vw, 40px); line-height: 1; letter-spacing: 0.005em; }
+.brand h1 { margin: 0; font: italic 500 clamp(22px, 2.3vw, 32px)/1.05 var(--font-story); letter-spacing: -0.008em; }
 .brand p { margin: 6px 0 0; font: 700 11px/1.4 var(--font-ui); letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 
-.hint { position: fixed; top: calc(var(--top) + 76px); left: var(--left); max-width: min(360px, calc(100vw - 36px)); padding: 10px 14px; border-radius: 12px; color: var(--ink-soft); font-size: 12.5px; line-height: 1.55; pointer-events: none; transition: opacity 1.2s ease; }
-.hint b { color: var(--ink); font-weight: 700; }
+/* the first keys to press, one at a time (features/arrival.js), in the opening's hand */
+.hint { position: fixed; left: 50%; bottom: calc(var(--bottom) + 104px); transform: translateX(-50%); max-width: calc(100vw - 36px); text-align: center; color: #fffaf0; font: italic 500 clamp(18px, 1.7vw, 27px)/1.5 var(--font-story); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65), 0 1px 18px rgba(0, 0, 0, 0.6); pointer-events: none; transition: opacity 0.7s ease; }
+.hint b { display: inline-block; margin: 0 0.12em; padding: 0.2em 0.62em 0.24em; border: 1px solid rgba(255, 250, 240, 0.7); border-radius: 0.4em; background: rgba(12, 14, 18, 0.42); font: 700 0.6em/1.25 var(--font-ui); letter-spacing: 0.05em; vertical-align: 0.12em; text-shadow: none; }
 .hint.gone { opacity: 0; }
 /* the compass: the half of the horizon you face, with a few named places on it */
 .compass { position: fixed; top: var(--top); left: 50%; transform: translateX(-50%); width: clamp(240px, calc(100vw - 990px), 440px); height: 54px; pointer-events: none; background: linear-gradient(180deg, rgba(10, 16, 20, 0.42), rgba(10, 16, 20, 0.18) 60%, rgba(10, 16, 20, 0)); border-radius: 10px; overflow: hidden; transition: opacity 0.8s ease;
@@ -203,8 +205,7 @@ body.photo-mode > *:not(#world):not(.photo-bar):not(.photo-vignette):not(.photo-
   .tool.menu-only { display: flex; }
   .tool.desk-only { display: none; }
   .brand { top: calc(var(--top) + 52px); }
-  .brand h1 { font-size: 26px; }
-  .hint { top: calc(var(--top) + 118px); }
+  .brand h1 { font-size: 21px; }
   .settings label { grid-template-columns: 82px minmax(0, 1fr); }
   .chips button { padding-left: 8px; padding-right: 8px; }
 }
@@ -279,30 +280,25 @@ body:has(#mapPanel:not([hidden])) .lock-tip { display: none; } /* (it would lie 
 .region-card .rc-name { font: 700 clamp(28px, 4.2vw, 52px)/1.1 var(--font-display); color: #fffaf0; letter-spacing: 0.04em; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); }
 .region-card .rc-sub { font: italic 600 clamp(13px, 1.3vw, 17px)/1.3 var(--font-display); color: #f4ecdc; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); }
 .region-card.rare .rc-name { color: #ffe3a0; }
+.region-card.day .rc-name { font: italic 500 clamp(44px, 6.4vw, 92px)/1 var(--font-story); letter-spacing: -0.012em; }
+.region-card.day .rc-sub { font: italic 500 clamp(18px, 1.9vw, 28px)/1.3 var(--font-story); color: #ffd9a8; }
 .postcards figcaption { font: italic 600 12px var(--font-display); color: #4a3c2c; padding-top: 4px; }
 .catches.pets li { grid-template-columns: 18px minmax(0, 1fr); row-gap: 2px; }
 .catches.pets .sw { width: auto; height: auto; border: 0; border-radius: 0; font-size: 14px; line-height: 1; }
 .catches.pets .st { grid-column: 2; text-align: left; }
 
-/* Loading screen: plain HTML and CSS, so it shows before any script runs */
-#loading, #rotate { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; color: var(--ink); text-align: center;
+/* On a phone held upright: a card to turn it (index.html) */
+#rotate { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; color: var(--ink); text-align: center;
   background: radial-gradient(120% 90% at 50% 20%, #2f5f86 0%, #1b3550 45%, #0f1f30 100%); }
-#loading { transition: opacity 0.7s ease; }
-#loading.done { opacity: 0; pointer-events: none; }
-#loading[hidden], #rotate[hidden] { display: none; }
+#rotate[hidden] { display: none; }
 .ld-card { display: grid; justify-items: center; gap: 10px; max-width: 320px; }
-.ld-mark { width: 72px; height: 72px; animation: ld-bob 3.2s ease-in-out infinite; }
-#loading h1 { margin: 6px 0 0; font: italic 600 34px/1.1 var(--font-display); }
-#loading p, #rotate p { margin: 0; color: var(--ink-soft); font-size: 14px; min-height: 1.4em; }
-.ld-bar { width: min(240px, 70vw); height: 6px; margin-top: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
-.ld-bar b { display: block; height: 100%; width: 4%; border-radius: inherit; background: var(--sun); transition: width 0.35s ease; }
-@keyframes ld-bob { 50% { transform: translateY(-5px); } }
+#rotate p { margin: 0; color: var(--ink-soft); font-size: 14px; min-height: 1.4em; }
 #rotate { z-index: 101; }
 #rotate h2 { margin: 6px 0 0; font: italic 600 26px/1.1 var(--font-display); }
 .rot-icon { width: 72px; height: 72px; color: var(--sun); animation: rot-tip 2.6s ease-in-out infinite; transform-origin: 50% 50%; }
 @keyframes rot-tip { 0%, 25% { transform: rotate(0); } 55%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
 #rotate .btn { margin-top: 10px; }
-@media (prefers-reduced-motion: reduce) { .ld-mark, .rot-icon { animation: none; } #loading { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rot-icon { animation: none; } }
 
 /* Touch screens: actions as round icon buttons down the right edge; a small zoom control above them */
 /* (a column from the bottom up; when it would reach the zoom control it starts another column to its left) */
@@ -325,12 +321,6 @@ body:has(#mapPanel:not([hidden])) .lock-tip { display: none; } /* (it would lie 
 .bubble { position: fixed; z-index: 4; transform: translate(-50%, -100%); max-width: min(260px, 60vw); padding: 8px 12px; border-radius: 14px; background: var(--chip); color: var(--chip-ink); font-size: 13px; font-weight: 600; line-height: 1.3; text-align: center; pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); }
 .bubble::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; margin-left: -6px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
 .bubble[hidden] { display: none; }
-
-/* Start screen: once loaded, the card sits over the running meadow, blurred behind it */
-#loading.ready { background: rgba(10, 20, 30, 0.35); -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1); cursor: pointer; }
-#loading.ready .ld-bar { display: none; }
-.ld-start { margin-top: 14px; padding: 12px 26px; font-size: 15px; border-radius: 999px; cursor: pointer; }
-.ld-start[hidden] { display: none; }
 
 /* the dance's cinematic camera: black bars close in, everything else fades away */
 .letterbox { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 60; pointer-events: none; transition: height 0.9s ease; overflow: hidden; }

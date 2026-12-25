@@ -1,11 +1,12 @@
-// Time of day. Follows the real clock by default. The sky palette is keyed to "solar" hours, so
-// sunrise and sunset move with the season (long summer evenings, short winter days), and the
-// moon shows its real phase.
+// Time of day. Follows the game's own clock (systems/clock.js: a day in 20 minutes) unless it is held at an hour. The
+// sky palette is keyed to "solar" hours, so sunrise and sunset move with the season (long summer evenings, short winter
+// days), and the moon shows its real phase.
 import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../core/math.js';
 import { reduceMotion } from '../core/env.js';
 import { seasonState } from '../core/state.js';
 import { moonPhaseOn } from '../world/sky.js';
+import { clockHour, runClock } from './clock.js';
 
 const NIGHT = { top: '#081646', horizon: '#20356e', glow: '#000000', light: '#a9c0ff', lightI: 0.46, hemiSky: '#3a5596', hemiGround: '#1c2c26', hemiI: 0.44, amb: 0.1, deep: '#0b1c3a', shallow: '#1d3a66', cloud: '#34457a', fogNear: 40, fogFar: 210, day: 0, eve: 1, stars: 1 };
 // Keyframes on the solar clock, where sunrise is 06:00 and sunset 19:00.
@@ -39,7 +40,6 @@ export const solar = { sunElev: 30, moonPhase: moonPhaseOn(new Date()), moonLigh
 
 export const wrap24 = (h) => ((h % 24) + 24) % 24;
 const circDiff = (a, b) => { let d = (b - a) % 24; if (d > 12) d -= 24; if (d < -12) d += 24; return d; };
-export const realHour = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
 export function formatHour(h) {
   const total = Math.floor(wrap24(h) * 60 + 1e-6) % 1440;
   const hh = Math.floor(total / 60), mm = total % 60;
@@ -59,13 +59,13 @@ export function periodName(h) {
 const HASH_HOURS = { morning: 7.5, noon: 12.5, evening: 18.3, night: 22.5 };
 const hashVal = location.hash.slice(1);
 const hashHour = HASH_HOURS[hashVal] !== undefined ? HASH_HOURS[hashVal] : (hashVal !== '' && isFinite(+hashVal) ? wrap24(+hashVal) : null);
-export const timeCtl = { live: hashHour === null, hour: hashHour === null ? realHour() : hashHour, target: 0, fromUrl: hashHour !== null };
+export const timeCtl = { live: hashHour === null, hour: hashHour === null ? clockHour() : hashHour, target: 0, fromUrl: hashHour !== null };
 timeCtl.target = timeCtl.hour;
 
 const listeners = new Set();
 export const onTimeModeChange = (fn) => listeners.add(fn);
 export function setManual(h) { timeCtl.live = false; timeCtl.target = wrap24(h); listeners.forEach((fn) => fn()); }
-export function goLive() { timeCtl.live = true; timeCtl.target = realHour(); listeners.forEach((fn) => fn()); }
+export function goLive() { timeCtl.live = true; timeCtl.target = clockHour(); listeners.forEach((fn) => fn()); }
 
 /** Sunrise and sunset for a day of the year, at a mid-northern latitude. */
 function dayLength(doy) {
@@ -101,7 +101,7 @@ function dirFrom(out, elevDeg, azDeg) {
 let heldLow = 0;
 const GOLDEN_SH = 17.9; // (the solar hour the golden valley's sun keeps: about 12 degrees up, in the west)
 export function advanceTime(dt) {
-  if (timeCtl.live) timeCtl.target = realHour();
+  if (timeCtl.live) { if (dt > 0) runClock(dt); timeCtl.target = clockHour(); } // (held at an hour, the days stand still too)
   const k = reduceMotion ? 20 : 2.5;
   if (dt > 0) timeCtl.hour = wrap24(timeCtl.hour + circDiff(timeCtl.hour, timeCtl.target) * (1 - Math.exp(-dt * k)));
   // (the day's length is the equinox's, sunrise near 6:40 and sunset near 7:05, whatever season a place keeps: the

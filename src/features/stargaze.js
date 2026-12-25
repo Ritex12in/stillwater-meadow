@@ -29,7 +29,7 @@ export function initStargaze() {
   });
 
   hooks.pose.push((dt) => {
-    player.lieAmt = damp(player.lieAmt, activity.is('lie') ? 1 : 0, 4, dt);
+    player.lieAmt = damp(player.lieAmt, activity.is('lie') || player.asleep ? 1 : 0, player.asleep === false && !activity.is('lie') ? 2.4 : 4, dt); // (asleep: features/arrival.js)
     poseExtras(hero, { lie: player.lieAmt });
   });
 
@@ -37,7 +37,7 @@ export function initStargaze() {
   const head = new THREE.Vector3(), want = new THREE.Vector3(), look = new THREE.Vector3();
   hooks.camera.push((dt, camTarget) => {
     const la = player.lieAmt;
-    if (la < 0.05) return false;
+    if (la < 0.05 || (player.asleep !== undefined && !activity.is('lie'))) return false;
     if (activity.is('lie') && moving()) getUp();
     hero.head.getWorldPosition(head);
     camTarget.set(player.x, player.y + 1.3, player.z);

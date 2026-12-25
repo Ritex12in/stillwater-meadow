@@ -1,0 +1,50 @@
+/* The opening: the first screen and the story before the first day (src/opening/opening.js). Linked from the page
+   itself, so it is there before any script has run. Lengths in --u are half the picture's height, as the picture
+   behind measures (src/opening/scene.js); 0 0 is the middle of the screen. */
+html, body { height: 100%; margin: 0; overflow: hidden; background: #05060b; }
+.op { --ivory: #f4ead6; --brass: #e9c98d; --ember: #ff7a45; --dim: rgba(244, 234, 214, 0.62); --face: "Bodoni Moda", Didot, "Bodoni 72", Georgia, serif; --ui: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --u: 50vh; position: fixed; inset: 0; z-index: 100; overflow: hidden; background: #05060b; color: var(--ivory); font: 500 14px/1.5 var(--ui); -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; transition: opacity 1.5s ease; }
+.op[hidden] { display: none; }
+.op.over { opacity: 0; pointer-events: none; }
+.op canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.op canvas:active { cursor: grabbing; }
+
+/* the title: the planet in its ring is the nought of the 80 */
+.op-title { position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: 0; font: italic 500 calc(var(--u) * 0.152)/1 var(--face); letter-spacing: -0.012em; pointer-events: none; transition: opacity 0.7s ease, transform 1.1s cubic-bezier(0.5, 0, 0.2, 1); }
+.op-title > span { position: absolute; white-space: nowrap; }
+.op-around { left: calc(var(--u) * -1.045); top: calc(var(--u) * -0.965); animation: op-in 1.5s 0.25s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.op-days { left: calc(var(--u) * 1.175); top: calc(var(--u) * 0.452); animation: op-in 1.5s 0.75s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+/* (its size and place are set to the height of the ring once the letters are here: opening.js) */
+.op-eight { left: 0; top: 0; font-style: normal; font-weight: 500; letter-spacing: 0; transform-origin: 0 0; color: transparent; background: linear-gradient(103deg, #fff6e4 8%, #efdcb6 46%, #a98d5f 88%); -webkit-background-clip: text; background-clip: text; animation: op-rise 1.7s 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.op-said { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+@keyframes op-in { from { opacity: 0; transform: translateX(-0.22em); } }
+@keyframes op-rise { from { opacity: 0; } }
+
+/* the foot of the first screen */
+.op-foot { position: absolute; left: max(calc(50% - var(--u) * 1.03), 28px); right: max(calc(50% - var(--u) * 1.55), 28px); bottom: calc(50vh - var(--u) * 0.905); display: flex; align-items: center; gap: clamp(14px, 2.2vw, 30px); transition: opacity 0.6s ease; animation: op-in 1.4s 1.2s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.op-go { appearance: none; border: 1px solid rgba(233, 201, 141, 0.75); background: rgba(8, 9, 14, 0.35); color: var(--ivory); padding: 0.62em 1.9em 0.68em; font: italic 500 clamp(19px, calc(var(--u) * 0.056), 30px)/1.15 var(--face); cursor: pointer; transition: background 0.25s, color 0.25s, border-color 0.25s; white-space: nowrap; }
+.op-go:hover { background: var(--brass); border-color: var(--brass); color: #14110b; }
+.op-go:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(233, 201, 141, 0.2); }
+.op-go.waiting { border-color: rgba(233, 201, 141, 0.3); color: var(--dim); cursor: default; background: none; }
+.op-more { appearance: none; border: 0; background: none; padding: 6px 0; color: var(--dim); font: 600 13px/1.4 var(--ui); cursor: pointer; border-bottom: 1px solid transparent; transition: color 0.2s, border-color 0.2s; white-space: nowrap; }
+.op-more[hidden] { display: none; }
+.op-more:hover, .op-more:focus-visible { color: var(--ivory); border-color: var(--brass); outline: none; }
+.op-world { margin-left: auto; text-align: right; color: var(--dim); font-size: 12.5px; line-height: 1.55; font-variant-numeric: tabular-nums; min-width: 0; }
+.op-world b { display: block; color: var(--ivory); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 30ch; margin-left: auto; }
+.op-world input { width: 15em; max-width: 40vw; padding: 5px 2px; border: 0; border-bottom: 1px solid var(--brass); background: none; color: var(--ivory); font: 600 13px/1.4 var(--ui); text-align: right; outline: none; }
+.op-corner { position: absolute; top: calc(18px + env(safe-area-inset-top, 0px)); right: calc(24px + env(safe-area-inset-right, 0px)); display: flex; gap: 22px; transition: opacity 0.5s ease; }
+.op.diving .op-corner { opacity: 0; pointer-events: none; }
+
+/* the story: one line at a time, bottom left, the picture above it */
+.op-story { position: absolute; left: clamp(24px, 7.5vw, 150px); bottom: clamp(56px, 13vh, 150px); width: min(17.5em, 84vw); height: 0; font: italic 500 clamp(25px, calc(var(--u) * 0.094), 58px)/1.16 var(--face); letter-spacing: -0.008em; pointer-events: none; }
+.op-story p { position: absolute; left: 0; bottom: 0; margin: 0; opacity: 0; text-wrap: balance; text-shadow: 0 1px 24px rgba(5, 6, 11, 0.85), 0 0 3px rgba(5, 6, 11, 0.6); }
+.op-story em { font-style: normal; color: var(--ember); }
+.op-next { position: absolute; right: calc(24px + env(safe-area-inset-right, 0px)); bottom: clamp(24px, 4.5vh, 44px); display: flex; gap: 24px; align-items: center; color: var(--dim); font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.6s ease 0.8s; }
+.op.telling .op-next { opacity: 1; pointer-events: auto; }
+.op.telling .op-title, .op.telling .op-foot { opacity: 0; pointer-events: none; }
+.op.telling .op-title { transform: translateX(calc(var(--u) * -0.12)); }
+.op.telling canvas { cursor: pointer; }
+.op-wait { position: absolute; left: clamp(24px, 7.5vw, 150px); bottom: clamp(24px, 4.5vh, 44px); color: var(--dim); font-size: 13px; opacity: 0; transition: opacity 0.5s; }
+.op-wait.on { opacity: 1; }
+@media (max-width: 760px), (max-height: 420px) { .op-world { display: none; } .op-foot { gap: 16px; } }
+@media (prefers-reduced-motion: reduce) { .op-around, .op-days, .op-eight, .op-foot { animation-name: op-rise; } .op.telling .op-title { transform: none; } }

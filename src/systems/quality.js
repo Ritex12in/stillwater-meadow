@@ -51,7 +51,7 @@ export function loadingFinished() { try { localStorage.removeItem(LOADING); } ca
 let crashed = false;
 try { crashed = localStorage.getItem(LOADING) === '1'; } catch (e) { /* private window */ }
 let renderer = null, onResize = () => {};
-let acc = 0, frames = 0, calm = 0, steady = 0, wait = 8, probed = false;
+let resting = 0, acc = 0, frames = 0, calm = 0, steady = 0, wait = 8, probed = false;
 const listeners = [];
 /** Called (now and) whenever the options change. */
 export function onQualityChange(fn) { listeners.push(fn); if (renderer) fn(quality.opts); }
@@ -113,11 +113,14 @@ export function setOption(key, value) {
   return choice;
 }
 
+/** Judge nothing for some seconds: the first frames of a new view are slow for reasons of their own (shaders being made). */
+export const restQuality = (secs) => { resting = secs; };
 /** Call once per rendered frame with the real frame time (seconds). */
 export function tickQuality(frameSeconds) {
   quality.frame++;
   const sh = quality.opts.shadows;
   if (sh && quality.frame % sh[1] === 0) renderer.shadowMap.needsUpdate = true;
+  if (resting > 0) { resting -= frameSeconds; acc = frames = 0; return; }
   acc += frameSeconds; frames++;
   if (acc < (quality.fast ? 0.5 : 1)) return;      // (every half second while the start screen is up, then every second)
   const avg = acc / frames;

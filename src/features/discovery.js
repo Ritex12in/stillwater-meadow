@@ -34,12 +34,15 @@ function cardDom() {
   document.body.appendChild(cardEl);
   return cardEl;
 }
+let heldS = 0;
+/** Show no country's name for some seconds (while another card is up: features/arrival.js). */
+export const holdCards = (secs) => { heldS = Math.max(heldS, secs); };
 /** Show a name card: `name` large, `sub` under it, for about five seconds. */
 export function showCard(name, sub = '', rare = false) {
   const el = cardDom();
   el.querySelector('.rc-name').textContent = name;
   el.querySelector('.rc-sub').textContent = sub;
-  el.classList.toggle('rare', rare);
+  el.classList.toggle('rare', rare === true); el.classList.toggle('day', rare === 'day'); // (a new day's: features/arrival.js)
   el.classList.add('show');
   cardT = 5; shownNow = { name, sub, rare };
 }
@@ -56,6 +59,7 @@ function countryHere() {
 function updateCard(dt) {
   clockS += dt;
   if (cardT > 0 && (cardT -= dt) <= 0 && cardEl) { cardEl.classList.remove('show'); shownNow = null; }
+  if (heldS > 0) { heldS -= dt; return; }
   const c = countryHere();
   if (!c) { cand = null; return; }
   if (here === null) { here = c.id; lastShown[c.id] = clockS; return; } // (the country you wake in: no card)

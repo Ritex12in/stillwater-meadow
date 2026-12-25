@@ -3,42 +3,48 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Stillwater Meadow</title>
+<title>Around the World in 80 Days</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2212%22 r=%225%22 fill=%22%23ffcf7a%22/%3E%3Cpath d=%22M2 24c6-4 10-4 14 0s8 4 14 0v6H2z%22 fill=%22%233f86d4%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Manrope:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..700&family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Manrope:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/src/opening/opening.css">
 </head>
 <body>
-  <!-- Shown from the first paint until the meadow has drawn its first frame (src/ui/loading.js) -->
-  <div id="loading" role="status" aria-live="polite">
-    <div class="ld-card">
-      <svg class="ld-mark" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="24" r="10" fill="#ffcf7a"/><path d="M4 46c12-8 20-8 28 0s16 8 28 0v14H4z" fill="#3f86d4"/><path d="M4 52c12-6 20-6 28 0s16 6 28 0" fill="none" stroke="#bfe0ff" stroke-width="2" stroke-linecap="round" opacity=".6"/></svg>
-      <h1>Stillwater Meadow</h1>
-      <p id="loadingText">Waking the meadow…</p>
-      <div class="ld-bar" aria-hidden="true"><b id="loadingBar"></b></div>
-      <button type="button" class="btn primary ld-start" id="startBtn" hidden>Step into the meadow</button>
+  <!-- The opening: on screen from the first paint until you stand in the world (src/opening/opening.js) -->
+  <div id="opening" class="op" role="region" aria-label="Around the World in 80 Days">
+    <canvas id="globe" aria-hidden="true"></canvas>
+    <h1 class="op-title"><span class="op-said">Around the World in 80 Days</span><span class="op-around" aria-hidden="true">Around the World in</span><span class="op-eight" aria-hidden="true" id="openEight">8</span><span class="op-days" aria-hidden="true">Days</span></h1>
+    <div class="op-foot">
+      <button type="button" class="op-go" id="startBtn">Begin</button>
+      <button type="button" class="op-more" id="openAgain" hidden>The story</button>
+      <button type="button" class="op-more" id="openAnother" title="Go to another planet, picked at random (this one is kept: come back to it by its name)">Another world</button>
+      <div class="op-world" id="openWorld"></div>
     </div>
+    <div class="op-corner"><button type="button" class="op-more" id="openSound" aria-pressed="true">Sound on</button></div>
+    <div class="op-story" id="openStory" aria-live="polite"></div>
+    <p class="op-wait" id="openWait" role="status"></p>
+    <div class="op-next"><button type="button" class="op-more" id="openNext">Next</button><button type="button" class="op-more" id="openSkip">Skip the story</button></div>
   </div>
   <!-- On a phone held upright: the meadow is made for a wide screen -->
   <div id="rotate" hidden>
     <div class="ld-card">
       <svg class="rot-icon" viewBox="0 0 64 64" aria-hidden="true"><rect x="22" y="8" width="20" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 50a22 22 0 0 0 30 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M44 62l-2-6 6-2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <h2>Turn your phone sideways</h2>
-      <p>The meadow is best seen wide.</p>
+      <p>The world is best seen wide.</p>
       <button type="button" class="btn" id="rotateSkip">Play upright anyway</button>
     </div>
   </div>
-  <canvas id="world" aria-label="A calm lakeside meadow you can walk around in"></canvas>
+  <canvas id="world" aria-label="A small round world you can walk around in"></canvas>
 
   <header class="brand">
-    <h1>Stillwater Meadow</h1>
+    <h1>Around the World in 80 Days</h1>
     <p id="clock">&nbsp;</p>
   </header>
-  <div class="hint glass auto-hide" id="hint"></div>
+  <div class="hint gone" id="hint" aria-live="polite"></div>
   <div class="compass auto-hide" id="compass" aria-hidden="true"><div class="track" id="compassTrack"></div></div>
 
-  <nav class="toolbar auto-hide" aria-label="Meadow controls">
+  <nav class="toolbar auto-hide" aria-label="Controls">
     <button class="tool glass" id="sound" type="button" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       <span id="soundLabel">Sound off</span>
@@ -97,12 +103,12 @@
       <p class="note" id="qualityNow">&nbsp;</p>
     </div>
     <div class="stack">
-      <h3>Saved meadow</h3>
+      <h3>Saved world</h3>
       <p class="note">Names, bonds, your catch journal, the worlds you have been to and settings are kept in this browser. Starting over forgets them all and begins in a new world.</p>
       <button type="button" class="btn danger" id="resetBtn">Start over</button>
       <div class="confirm" id="resetConfirm" hidden>
         <span>Forget every name, bond and catch, and start fresh?</span>
-        <div class="row"><button type="button" class="btn" id="resetNo">Keep my meadow</button><button type="button" class="btn danger" id="resetYes">Start over</button></div>
+        <div class="row"><button type="button" class="btn" id="resetNo">Keep my world</button><button type="button" class="btn danger" id="resetYes">Start over</button></div>
       </div>
     </div>
   </section>
@@ -239,6 +245,6 @@
   <div class="joy" id="joy" hidden><i id="knob"></i></div>
   <div class="error" id="error" hidden><p></p><button type="button" class="btn" id="errorClose">Dismiss</button></div>
 
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/boot.js"></script>
 </body>
 </html>

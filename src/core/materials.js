@@ -7,7 +7,9 @@ export const windU = { value: 1 };                            // sway strength
 /** One wind (docs/beauty-and-discovery.md step 3): its way (the weather's west wind, toward +x a little +z: the way the grass bends, the gusts roll, the pollen, petals and mist drift), and whether its gusts roll across the land (the full form) or every plant only sways (Low). */
 export const WIND_DIR = [0.894, 0.447];
 export const gustU = { value: 1 };
-export const wxU = { snow: { value: 0 }, wet: { value: 0 }, fresh: { value: 0 } };  // snow cover and wetness on surfaces; `fresh`: snow fallen from the sky (the ground keeps the season's own)
+export const wxU = { wet: { value: 0 }, fresh: { value: 0 } };  // how wet surfaces are, and how much snow has fallen on them from the sky (the season's own comes by place: snowU, and the ground's and the grass's own reckoning)
+/** Where the season's snow lies on things round you (world/snowmap.js keeps it): a map from above; `at`: its corner (x, z), and 1 / its width. */
+export const snowU = { map: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RedFormat) }, at: { value: new THREE.Vector3() } };
 export const camU = { value: new THREE.Vector3() };            // camera position, for distance fades
 
 export const col = (hex) => new THREE.Color(hex);
@@ -69,11 +71,17 @@ export function weatherize(mat, mode) {
   const baseKey = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
-    sh.uniforms.uSnow = wxU.snow;
     sh.uniforms.uWet = wxU.wet;
+    // how much snow lies on it: what the season gives the place where it stands, or what has fallen from the sky. The ground and the grass know theirs, spot by spot
+    if (!sh.fragmentShader.includes('#define SNOW_AMOUNT')) {
+      sh.uniforms.tSnowLies = snowU.map; sh.uniforms.uSnowLies = snowU.at; sh.uniforms.uSnowFell = wxU.fresh;
+      sh.vertexShader = 'uniform sampler2D tSnowLies;\nuniform vec3 uSnowLies;\nuniform float uSnowFell;\nvarying float vSnowOn;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        vSnowOn = max(uSnowFell, texture2D(tSnowLies, (((mvPosition.xyz - viewMatrix[3].xyz) * mat3(viewMatrix)).xz - uSnowLies.xy) * uSnowLies.z).r);`);
+      sh.fragmentShader = 'varying float vSnowOn;\n#define SNOW_AMOUNT vSnowOn\n' + sh.fragmentShader;
+    }
     // a material can paint its own snow by defining SNOW_COLOR (the ground does); otherwise plain white
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', '#ifndef SNOW_COLOR\n#define SNOW_COLOR vec3(0.93, 0.95, 0.99)\n#endif\n#ifndef SNOW_AMOUNT\n#define SNOW_AMOUNT uSnow\n#endif\nvoid main() {');
-    sh.fragmentShader = 'uniform float uSnow;\nuniform float uWet;\n' + (mode === 'std'
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', '#ifndef SNOW_COLOR\n#define SNOW_COLOR vec3(0.93, 0.95, 0.99)\n#endif\nvoid main() {');
+    sh.fragmentShader = 'uniform float uWet;\n' + (mode === 'std'
       ? sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec3 wN = inverseTransformDirection(normal, viewMatrix);

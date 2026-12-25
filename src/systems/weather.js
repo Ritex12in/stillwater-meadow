@@ -205,10 +205,9 @@ export function updateWeather(dt, env) {
   // snow where you stand was counted in with it: a step into the snow country turned all the ground in sight white, and it stayed so for two minutes after you left)
   wx.fresh = clamp(wx.fresh + (wx.snow > 0.4 ? dt * 0.012 * wx.snow : -dt * (0.005 + Math.max(0, env.sunElev) * 0.0003)), 0, 1);
   wxU.fresh.value = smooth(0, 1, wx.fresh);
-  wx.cover = damp(wx.cover, Math.max(wx.fresh, seasonState.coverFloor), 0.6, dt); // (trees, rocks and things: the season's snow where you stand)
+  wx.cover = damp(wx.cover, Math.max(wx.fresh, seasonState.coverFloor), 0.6, dt); // (the snow where you stand: footprints, steps, the lake's ice. Trees, stones and things each have their own place's: world/snowmap.js)
   waterU.uSnowIce.value = smooth(0, 1, wx.cover);
   wxU.wet.value = wx.wet * (1 - wx.cover);
-  wxU.snow.value = smooth(0, 1, wx.cover);
   windU.value = 0.55 + wx.wind * 1.4;
   waterU.uRain.value = wx.rain;
 

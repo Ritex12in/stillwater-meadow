@@ -23,6 +23,7 @@ import { store, saveSoon } from '../systems/save.js';
 import { wx } from '../systems/weather.js';
 import { cur } from '../systems/time.js';
 import { makeFalling } from '../world/particles.js';
+import { COVER, updateSnowMap } from '../world/snowmap.js';
 import { ferry } from '../characters/boat.js';
 import { player } from '../characters/player.js';
 import { toast } from '../ui/hud.js';
@@ -35,8 +36,6 @@ const P = {
   autumn: { bugs: 0.3, grass: [1.3, 1.05, 0.62], ground: [1.12, 1.0, 0.78] },
   winter: { bugs: 0, grass: [1.05, 0.95, 0.75], ground: [1, 0.96, 0.88] },
 };
-/** How much snow cover (on trees, rocks and things) a full snow where you stand gives. */
-const COVER = 0.72;
 
 const FIXED_PHASE = 0.5; // (midsummer: a place's own chill, and nothing added)
 let mode = 'auto', held = null, particleAmt = 0, ready = false, falling = null, fallingKind = '';
@@ -186,7 +185,7 @@ export function initSeasons() {
 
   // as the meadow opens: everything as the season has it here, at once
   const first = () => {
-    readHere(player.x, player.z);
+    readHere(player.x, player.z); updateSnowMap(player.x, player.z);
     const p = P[st.leavesHere];
     st.ice = iceFrom(lakeChill(HOME), st.lagged);
     st.bugs = p.bugs;
@@ -200,7 +199,7 @@ export function initSeasons() {
   first();
 
   hooks.frame.push((dt, t, camera) => {
-    turnYear();
+    turnYear(); updateSnowMap(player.x, player.z); // (round you, not the camera: after a journey it is still on its way for a second)
     hereIn -= dt;
     if (hereIn <= 0) { hereIn = 0.5; readHere(camera.position.x, camera.position.z); }
     // now and then: has any tree's state changed (the year moved on, or you came to other trees)?
@@ -258,7 +257,7 @@ export function initSeasons() {
  */
 export function settleSeason(x, z) {
   if (!ready) return;
-  readHere(x, z);
+  readHere(x, z); updateSnowMap(x, z);
   const p = P[st.leavesHere || 'summer'];
   st.bugs = p.bugs;
   world.grassMat.color.setRGB(...p.grass);

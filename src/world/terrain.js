@@ -21,7 +21,7 @@ import { SEASON_GLSL, seasonU } from '../core/year.js';
 import { quality } from '../systems/quality.js';
 import { biomesAt } from '../core/biome.js';
 import { wxU, neonU } from '../core/materials.js';
-import { peakRiseAt, heartSeat, height, lakeAt, setGroundSampler, trailAt, riverNear, riverBank, isleQ, coldBase, slopeLook, feltHeight, ASPECT, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, yearAt, seaAt, groveAt, heartAt, heartLayout, sitesNear } from '../core/shape.js';
+import { peakRiseAt, heartSeat, height, lakeAt, setGroundSampler, trailAt, riverNear, riverBank, isleQ, coldBase, slopeLook, feltHeight, ASPECT, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, yearAt, seaAt, groveAt, heartAt, heartLayout, sitesNear, woodAt, woodedOf, aboveTrees } from '../core/shape.js';
 import { col, weatherize, camU, farCasters } from '../core/materials.js';
 import { world } from '../core/state.js';
 import { kit } from '../core/assets.js';
@@ -30,9 +30,10 @@ import { sandTexture } from './sandtex.js';
 /**
  * Shared with the seasons and the sky: how much of the meadow is in flower, how far into autumn
  * (0..1), and how much of the ordinary haze the far ground takes (below 1 the distant hills and
- * mountains show through as pale shapes; 1 in fog, when they are lost).
+ * mountains show through as pale shapes; 1 in fog, when they are lost). `woods`: how far off the last
+ * trees are drawn (m), and how much of a wood's colour the land takes nearer than that (world/farwoods.js).
  */
-export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, haze: { value: 0.62 } };
+export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, haze: { value: 0.62 }, woods: { value: new THREE.Vector2(235, 1) } };
 
 // ── the grid every tile shares ──
 export const TILE_N = 48, CELL = 1.2;                 // 48 cells a side; the finest are 1.2 m
@@ -119,14 +120,14 @@ function takePart() {
   if (p) return p;
   partsMade++;
   const geo = new THREE.BufferGeometry();
-  const part = { geo, pos: new Float32Array(VERTS * 3), nrm: new Float32Array(VERTS * 3), col: new Float32Array(VERTS * 3), spl: textured ? new Float32Array(VERTS * 4) : null, clm: new Float32Array(VERTS * 3), yr: new Float32Array(VERTS * 2), look: new Float32Array(VERTS * 4), grv: new Float32Array(VERTS * 2), h: new Float32Array(GRID) };
+  const part = { geo, pos: new Float32Array(VERTS * 3), nrm: new Float32Array(VERTS * 3), col: new Float32Array(VERTS * 3), spl: textured ? new Float32Array(VERTS * 4) : null, clm: new Float32Array(VERTS * 3), yr: new Float32Array(VERTS * 2), look: new Float32Array(VERTS * 4), grv: new Float32Array(VERTS * 3), h: new Float32Array(GRID) };
   geo.setAttribute('position', new THREE.BufferAttribute(part.pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(part.nrm, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(part.col, 3));
   geo.setAttribute('clime', new THREE.BufferAttribute(part.clm, 3));
   geo.setAttribute('yearly', new THREE.BufferAttribute(part.yr, 2)); // (each spot's year: how much it moves it, and which half-year: core/shape.js yearAt)
   geo.setAttribute('look', new THREE.BufferAttribute(part.look, 4));
-  geo.setAttribute('grove', new THREE.BufferAttribute(part.grv, 2)); // (how much of a blossom grove: its petals lie on the ground) // (the biomes here: desert, swamp, enchanted, volcanic: core/biome.js)
+  geo.setAttribute('grove', new THREE.BufferAttribute(part.grv, 3)); // (how much of a blossom grove: its petals lie on the ground; how sheer; how thickly trees stand) // (the biomes here: desert, swamp, enchanted, volcanic: core/biome.js)
   if (textured) geo.setAttribute('splat', new THREE.BufferAttribute(part.spl, 4));
   geo.setIndex(tileIndex);
   geo.boundingSphere = new THREE.Sphere();
@@ -190,7 +191,11 @@ function* fill(t) {
       { const y = yearAt(x, z); yr[k * 2] = y.A; yr[k * 2 + 1] = y.m; }
       const bw = biomesAt(x, z, h, base, rain);
       // (and with it, how sheer the ground is: bare stone there, drawn over whatever the ground is)
-      grv[k * 2] = groveAt(x, z) * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic)); grv[k * 2 + 1] = sheer;
+      const grove = groveAt(x, z);
+      grv[k * 3] = grove * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic)); grv[k * 3 + 1] = sheer;
+      // (how thickly trees stand here, for the land a long way off: by the rule that grows them, world/wilds.js; none on rock, in water or on a path)
+      const lies = snowOf(cold);
+      grv[k * 3 + 2] = pond || h < 0.3 ? 0 : woodedOf(woodAt(x, z), dry, lushOf(rain), lies, grove * (1 - lies), aboveTrees(felt), bw) * (1 - smooth(0.12, 0.35, wRock)) * (1 - Math.max(wDirt, wSand));
       look[k * 4] = Math.max(bw.desert * (1 - smooth(170, 280, h)) /* (it stopped at 55 to 110 m: a desert higher up was drawn as a green meadow, 2026-12-06) */ * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach) * (1 - wDirt); // (a path shows through the sand: the harbours' paths cross the beach, and the sand was laid over them) // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow)
       look[k * 4 + 1] = bw.swamp; look[k * 4 + 2] = bw.enchanted; look[k * 4 + 3] = bw.volcanic; // (hidden behind the comments above from e3a9dbb to 2026-12-04: the swamp's peat, the enchanted wood's loam and the volcano's black rock were not drawn on the ground)
       c.multiplyScalar(1 - lushOf(rain) * 0.16);
@@ -218,7 +223,7 @@ function* fill(t) {
       for (let q = 0; q < 3; q++) clm[to * 3 + q] = clm[from * 3 + q];
       yr[to * 2] = yr[from * 2]; yr[to * 2 + 1] = yr[from * 2 + 1];
       for (let q = 0; q < 4; q++) look[to * 4 + q] = look[from * 4 + q];
-      grv[to * 2] = grv[from * 2]; grv[to * 2 + 1] = grv[from * 2 + 1];
+      for (let q = 0; q < 3; q++) grv[to * 3 + q] = grv[from * 3 + q];
     }
   }
   const { geo, mesh } = part;
@@ -385,7 +390,7 @@ function groundDetail(mat, textured) {
     sh.uniforms.uCam = camU;
     sh.uniforms.uFalls = fallsU; sh.uniforms.uShade = shadeU;
     sh.uniforms.uSeason = seasonU;
-    sh.uniforms.uFreshSnow = wxU.fresh;
+    sh.uniforms.uFreshSnow = wxU.fresh; sh.uniforms.uWoods = groundU.woods;
     if (textured) {
       Object.assign(sh.uniforms, {
         tLush: { value: kit.tex.grass_lush }, tFlowers: { value: kit.tex.grass_flowers }, tFine: { value: kit.tex.grass_fine },
@@ -396,14 +401,14 @@ function groundDetail(mat, textured) {
     }
     sh.uniforms.uNightGlow = neonU;
     sh.uniforms.tPetals = { value: petalTexture() };
-    sh.vertexShader = 'varying vec3 vGround;\nattribute vec3 clime;\nvarying vec3 vClime;\nattribute vec2 yearly;\nvarying vec2 vYear;\nattribute vec4 look;\nvarying vec4 vLook;\nattribute vec2 grove;\nvarying float vGrove;\nvarying float vSheer;\n' + (textured ? 'attribute vec4 splat;\nvarying vec4 vSplat;\n' : '') + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    sh.vertexShader = 'varying vec3 vGround;\nattribute vec3 clime;\nvarying vec3 vClime;\nattribute vec2 yearly;\nvarying vec2 vYear;\nattribute vec4 look;\nvarying vec4 vLook;\nattribute vec3 grove;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\n' + (textured ? 'attribute vec4 splat;\nvarying vec4 vSplat;\n' : '') + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vGround = (modelMatrix * vec4(transformed, 1.0)).xyz;
       vClime = clime;
       vYear = yearly;
       vLook = look;
-      vGrove = grove.x; vSheer = grove.y;
+      vGrove = grove.x; vSheer = grove.y; vWoods = grove.z;
       ${textured ? 'vSplat = splat;' : ''}`);
-    sh.fragmentShader = 'varying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
+    sh.fragmentShader = 'varying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { return fract(sin(dot(mod(p, 1024.0), vec2(127.1, 311.7))) * 43758.5453); }
       // the meadow's sunlit golden stretches and deep green ones, broad (the same noise the grass's tufts take: world/grassfield.js MEADOW_WARM)
@@ -437,7 +442,7 @@ function groundDetail(mat, textured) {
       {
         vec2 q = vGround.xz;
         float d = length(vGround - uCam);
-        float broad = gNoise(q * 0.045) * 0.6 + gNoise(q * 0.11) * 0.4;
+        float n11 = gNoise(q * 0.11), broad = gNoise(q * 0.045) * 0.6 + n11 * 0.4;
         float mid = gNoise(q * 0.8);
         // (each layer below is worked out only where it shows: most of the land has no path, sand, rock, lake bed or snow, and grass far off is one
         // picture. A picture looked up inside such a branch is told its slope on the screen (LAID): else the graphics card looks it up everywhere)
@@ -602,6 +607,18 @@ function groundDetail(mat, textured) {
         vec3 snowCol = mix(vec3(0.78, 0.85, 0.96), vec3(0.95, 0.97, 1.0), smoothstep(0.3, 0.75, broad));
         ${textured ? 'if (snowK > 0.0 && vSplat.z > 0.3) snowCol = mix(snowCol, trodSnow(q, soil), smoothstep(0.3, 0.7, vSplat.z));' : ''} // (a path through the snowfields trodden, as above)
         diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, snowK);
+        // a wood a long way off (docs/beauty-and-discovery.md U5): past the last tree drawn the land takes the colour of its crowns, in clumps, more of
+        // them the thicker it stands; and some of it nearer, between the last trees
+        if (vWoods > 0.12 && d > 215.0) {
+          float seen = smoothstep(215.0, 300.0, d) * mix(uWoods.y, 1.0, smoothstep(uWoods.x * 0.75, uWoods.x, d));
+          float tops = n11 * 0.55 + gNoise(q * 0.3 + 7.0) * 0.45, soft = 0.07 + 0.25 * smoothstep(300.0, 1200.0, d), least = 0.9 - 0.75 * vWoods;
+          vec3 crown = mix(vec3(0.24, 0.38, 0.13), vec3(0.17, 0.3, 0.18), smoothstep(0.1, 0.5, vClime.x)); // (pines where it is cold)
+          ${textured ? 'crown = mix(crown, vec3(0.72, 0.4, 0.14), uAutumn * 0.7 * (1.0 - smoothstep(0.1, 0.5, vClime.x)));' : ''}
+          crown = mix(crown, vec3(0.9, 0.56, 0.68), smoothstep(0.3, 0.8, vGrove)) * (0.62 + 0.76 * tops);
+          float stand = smoothstep(least - soft, least + soft, tops) * seen * 0.9;
+          diffuseColor.rgb = mix(diffuseColor.rgb, crown, stand);
+          gSnowAmt *= 1.0 - 0.6 * stand;
+        }
       }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {

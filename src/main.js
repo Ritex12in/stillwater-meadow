@@ -53,6 +53,7 @@ import { wx, WX_LABEL, buildWeather, updateWeather, updatePrecip, weatherModify,
 import { quality, initQuality, tickQuality, onQualityChange, loadingStarted, loadingFinished } from './systems/quality.js';
 import { grassU, updateGrassMap, resetGrassMap, plantU, setMeadowReach, setGrassTier, grassView } from './world/grassfield.js';
 import { farForest } from './world/farforest.js';
+import { setWoodReach, updateFarWoods, farWoodsStats } from './world/farwoods.js';
 import { updateWilds, settleWilds, wildStats, growSquare, growRocks, growLogs, growSmall, growMiddle, growPicks, picksNear, growBiome } from './world/wilds.js';
 import { buildMiddleLayer, setMiddleLayerLow, middleLayerView } from './world/undergrowth.js';
 import { mossU } from './world/kitplants.js';
@@ -70,7 +71,7 @@ import { initFoundPlaces, foundView } from './features/places.js';
 import { updateTarns, setTarnsLow, tarnsView, tarnsNear, tarnDepth } from './world/tarns.js';
 import { initDiscovery, discoveryView, heardOf, findsNear, showCard } from './features/discovery.js';
 import { initMap, mapView } from './ui/map.js';
-import { initWaypoints, waypointsView, travelToPoint, track } from './features/waypoints.js';
+import { initWaypoints, waypointsView, travelToPoint, travelling, track } from './features/waypoints.js';
 import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, skipJourney, journeyMoment } from './features/journey.js';
 import { initHarbours, harboursView, sail } from './features/harbours.js';
 import { initGlider, gliderView } from './features/glider.js';
@@ -244,6 +245,7 @@ onQualityChange((o) => {
     setFootprintsLow(o.grass < 0.65); post.moteShare = [0.4, 0.65, 1, 1][o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0]; } // (the grade and the mist banks are the full form, High and up; fewer motes on Low) // (the meadow's life: butterflies, and a herd of deer, fewer on lower settings)
   leafU.value.set(0.5, 0.9, o.grass >= 1 ? 0.1 : 0.14, o.grass >= 1 ? 1 : 0); // (light through blades and leaves: core/materials.js; how thick a crown is, read from the shadow map for each leaf, on High and up)
   setCherryPetals(o.grass >= 1 ? (o.view >= 2 ? 40 : 28) : o.grass >= 0.65 ? 18 : 10); // (petals falling from the wild cherries, a tree's at once)
+  setWoodReach(o.forest && o.grass >= 1 && !(SOFTWARE && quality.setting === 'auto') ? (o.view >= 2 ? 1200 : 500) : 0); // (the woods out to the horizon: world/farwoods.js)
   farForest.forEach((m) => { m.visible = o.forest; });
   TREE_REACH.value = o.forest && farForest.length ? MODEL_FAR : Infinity; // (no cards to take over: keep the tree models at any distance)
   world.wildAllowed = o.flowers; world.wildOn = null; // re-applied with the season below
@@ -544,6 +546,7 @@ function frame(now) {
   updateGround(camera.position.x, camera.position.z);
   pumpGround(3);
   updateWilds(camera.position.x, camera.position.z);
+  updateFarWoods(camera.position.x, camera.position.z, quality.fast || travelling() ? 12 : groundStats().queued ? 1 : 3); // (more while a screen hides it: the start's, or a journey's)
   updateWater(camera.position.x, camera.position.z);
   updateRivers(camera.position.x, camera.position.z);
   updateCrossings(camera.position.x, camera.position.z);
@@ -624,7 +627,7 @@ window.__meadow = {
     near: scene.fog.near, far: scene.fog.far, weights: Object.assign({}, moodW) }),
   camView, // (step D: how far the camera has come to rest)
   herd: { view: herdView, at: herdAt }, butterflies: butterflyView, critters: critterView, mist: mistView, footprints: footprintsView, heightHaze: heightHazeView, tarns: { view: tarnsView, near: tarnsNear, depth: tarnDepth }, discovery: { view: discoveryView, heard: heardOf, findsNear, card: showCard }, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), rainShadow: (x, z) => rainShadow(x, z), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
-  wilds: { stats: wildStats, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome },
+  wilds: { stats: wildStats, beyond: farWoodsStats, growBeyond: updateFarWoods, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),
   /** How many objects the scene holds (it must not creep up as you travel). */

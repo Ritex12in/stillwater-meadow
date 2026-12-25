@@ -18,7 +18,7 @@
 // Everything is drawn from fixed slots that are refilled; nothing is made or thrown away as you
 // walk.
 import { TAU, mulberry32, hash, smooth, clamp, fbm } from '../core/math.js';
-import { trailDist, HOME, riverNear, shrineSiteAt, heartAt, gladeAt, height, lakeT, lakeAt, lakesNear, PATH_T, WORLD, northness, feltHeight, screeAt, aboveTrees, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, groveAt, clearingAt, seaAt, coldBase, cliffsAt, islePoint } from '../core/shape.js';
+import { trailDist, HOME, riverNear, shrineSiteAt, heartAt, gladeAt, height, lakeT, lakeAt, lakesNear, PATH_T, WORLD, northness, feltHeight, screeAt, aboveTrees, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, groveAt, clearingAt, seaAt, coldBase, cliffsAt, islePoint, woodAt, woodedOf, woodsLeft } from '../core/shape.js';
 import { col } from '../core/materials.js';
 import { world, obstacles } from '../core/state.js';
 import { kit } from '../core/assets.js';
@@ -58,11 +58,11 @@ const KIND_OF = {
  */
 const STAND = 0.0065;
 const standOf = (k, x, z) => fbm(x * STAND + k * 17.31, z * STAND - k * 11.13);
-function envAt(x, z, h, base) {
+function envAt(x, z, h, cold, north, base) {
   const wood = woodAt(x, z), deep = smooth(0.35, 0.85, wood), open = 1 - smooth(0.15, 0.45, wood);
   const around = (height(x + 30, z) + height(x - 30, z) + height(x, z + 30) + height(x, z - 30)) / 4, ridge = clamp((h - around) / 8, -1, 1);
   const rv = riverNear(x, z), river = rv ? smooth(rv.w / 2 + 30, rv.w / 2 + 4, rv.d) : 0, water = Math.max(smooth(1.9, 1.3, lakeT(x, z)), river);
-  return Object.assign(base, { deep, open, ridge, north: northness(x, z, h), water, B: biomesAt(x, z, h) });
+  return Object.assign(base, { deep, open, ridge, north, water, B: biomesAt(x, z, h, cold) });
 }
 const FAM_KEYS = ['pine', 'slimpine', 'common', 'maple', 'birch', 'normal', 'oak', 'willow', 'giant', 'wisteria', 'bamboo', 'acacia', 'baobab', 'deadtree', 'japanesemaple', 'cloudpine'];
 function speciesAt(x, z, e) {
@@ -116,8 +116,6 @@ const seedOf = (ix, iz, salt) => mulberry32((Math.floor(hash(ix * 7 + 3, iz * 13
 const slopeOf = (x, z) => Math.hypot(height(x + 1.5, z) - height(x - 1.5, z), height(x, z + 1.5) - height(x, z - 1.5)) / 3;
 /** The height a spot feels (for the treeline and rock: core/shape.js). */
 const feltAt = (x, z, h) => feltHeight(x, z, h, northness(x, z, h));
-/** Where the woods are (0 open country .. 1 deep wood): broad patches. */
-export const woodAt = (x, z) => smooth(0.4, 0.62, fbm(x * 0.0063 + 31.7, z * 0.0063 - 12.2));
 
 /**
  * Where wild cherries stand together (0 none .. 1 in the middle of a stand): about one cell in seven, 72 m across, has a
@@ -163,7 +161,7 @@ export function standAt(x, z) {
  * colour. `roll`, `size`, `turn` and `tint` are its own draws; `more` adds to its size (a lone tree in the open).
  */
 function dressTree(x, z, h, felt, c, roll, size, turn, tint, B, more, lone = false, bank = false) {
-  const { cold, dry, lush, snow, grove } = c;
+  const { cold, dry, lush, snow, grove, base, north } = c;
   // blossom trees in their groves (in the depth of a grove every tree is in blossom: the owner's picture of the
   // valley has no green tree in it); every other tree is the kind its place calls for (speciesAt)
   const nearLine = smooth(TREELINE - 34, TREELINE - 8, felt);
@@ -172,7 +170,7 @@ function dressTree(x, z, h, felt, c, roll, size, turn, tint, B, more, lone = fal
   // (in stands, cherryStandAt: most trees in one are cherries, and only now and then one alone; as many cherries in all as when they stood one by one)
   const away = smooth(160, 260, Math.hypot(x - HOME.x, z - HOME.z)); // (the home valley kept as it was: its cherries one by one)
   const blossom = roll > 1 - ((0.025 + (0.8 * cherryStandAt(x, z) - 0.02) * away) * mildOf(B, snow) + grove * 0.8 + smooth(0.9, 1, grove) * 0.2);
-  const e = blossom ? null : envAt(x, z, h, { h, cold, dry, lush, snow, grove, nearLine, lone, bank });
+  const e = blossom ? null : envAt(x, z, h, base, north, { h, cold, dry, lush, snow, grove, nearLine, lone, bank });
   const fam = blossom ? 'blossom' : speciesAt(x, z, e), type = blossom ? 'blossom' : PINE_KINDS.has(fam) ? 'pine' : 'round';
   // how big: bigger deep in a wood, smaller at its edge, an oak in the open broad and old, and now and then a
   // veteran half as big again (blossom trees keep their own sizes, below)
@@ -232,27 +230,34 @@ export function growSquare(ix, iz) {
   const R = seedOf(ix, iz, 0);
   const x0 = ix * S, z0 = iz * S, trees = [];
   // the biome at the square's middle: no woods in the desert, thick old woods in the enchanted wood
-  const B = biomesAt(x0 + S / 2, z0 + S / 2, height(x0 + S / 2, z0 + S / 2)), biomeWood = (1 - B.desert * 0.93) * (1 - B.volcanic * 0.85) * (1 - B.plains * 0.85); // (a few trees even so: acacias and baobabs in the desert, dead trees in the volcanic country)
+  const B = biomesAt(x0 + S / 2, z0 + S / 2, height(x0 + S / 2, z0 + S / 2)), biomeWood = woodsLeft(B);
   for (let k = 0; k < WILD.tries; k++) {
     // (every try takes the same draws, so turning one spot down never moves the trees after it)
     const x = x0 + R() * S, z = z0 + R() * S, roll = R(), size = R(), turn = R(), tint = R(), keep = R();
-    if (lakeT(x, z) < 1.22 || clearingAt(x, z) || offTrail(x, z)) continue; // (not in the water, nor where a lake's path, jetty, fire and bench are, nor on the shrine's ground, nor by a trail)
-    const h = height(x, z), felt = feltAt(x, z, h), line = aboveTrees(felt);
+    if (trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < t.room * t.room * 3.999)) continue; // (closer to a tree than it lets any other stand: the least of the test below)
+    if (lakeT(x, z) < 1.22) continue; // (not in the water)
+    // (the lie of the land is dear to ask for, and most spots are turned down for want of woods there. So first the most that could be
+    // wanted, whatever the height and the cold: each time with a little more known. It never turns down a spot that the test below would take)
+    const wood = woodAt(x, z), clump = fbm(x * 0.03 + 9, z * 0.03), copse = smooth(0.42, 0.62, fbm(x * 0.017 + 41.3, z * 0.017 - 7.9)), cherries = cherryStandAt(x, z), groves = groveAt(x, z);
+    const thick = Math.max(0.35 + clump, 0.1 + 2.2 * Math.max(copse, cherries)) * (1 + smooth(0.3, 0.7, wood) * smooth(0.56, 0.68, clump));
+    if (keep > Math.max(Math.min(1, 0.51 + wood * 0.9 + groves * 0.6 + B.enchanted * 0.5) * biomeWood, cherries * 0.9) * thick) continue;
+    const rain = moistAt(x, z), dry = dryOf(rain), lush = lushOf(rain);
+    if (keep > Math.max(Math.min(1, (0.06 + wood * 0.9) * (1 - dry * 0.8) + lush * 0.45 + groves * 0.6 + B.enchanted * 0.5) * biomeWood, cherries * 0.9) * thick) continue;
+    if (clearingAt(x, z) || offTrail(x, z)) continue; // (nor where a lake's path, jetty, fire and bench are, nor on the shrine's ground, nor by a trail)
+    const h = height(x, z), base = coldBase(x, z), north = northness(x, z, h, base), felt = feltHeight(x, z, h, north, base), line = aboveTrees(felt);
     if (line >= 1) continue; // (above the treeline)
-    const cold = coldAt(x, z, h), rain = moistAt(x, z), dry = dryOf(rain), lush = lushOf(rain), snow = snowOf(snowCold(cold, rain)), grove = groveAt(x, z) * (1 - snowOf(cold)); // (no blossom in the cold, snowy or not)
-    // woods in broad patches with open country between, and clumps and clearings inside a wood;
-    // lush country is wooded nearly everywhere, the heath and the snowfields hardly at all
-    // (and thinning out toward the treeline)
-    const wood = woodAt(x, z), wooded = Math.min(1, (0.06 + wood * 0.9) * (1 - dry * 0.8) * (1 - snow * 0.65) + lush * 0.45 * (1 - snow * 0.5) + grove * 0.6 + B.enchanted * 0.5) * (1 - line) * biomeWood;
+    const cold = coldAt(x, z, h, base), snow = snowOf(snowCold(cold, rain)), grove = groves * (1 - snowOf(cold)); // (no blossom in the cold, snowy or not)
+    // (woods in broad patches: woodedOf; and clumps and clearings inside a wood)
+    const wooded = woodedOf(wood, dry, lush, snow, grove, line, B, biomeWood);
     // inside a wood, gaps and thickets (the owner: "keep going"): where a big tree fell, a gap of open ground
     // some 20 to 40 m across; elsewhere a thicket, young trees crowding in, smaller and closer. Read from the same clumping the
     // woods always had, made sharper in the depth of a wood (not in the groves, nor in the home valley, kept as it is)
-    const clump = fbm(x * 0.03 + 9, z * 0.03), far = smooth(160, 260, Math.hypot(x - HOME.x, z - HOME.z)) * (1 - grove), inner = smooth(0.3, 0.7, wood) * far;
+    const far = smooth(160, 260, Math.hypot(x - HOME.x, z - HOME.z)) * (1 - grove), inner = smooth(0.3, 0.7, wood) * far;
     const gap = inner * (1 - smooth(0.34, 0.42, clump)), thicket = inner * smooth(0.56, 0.68, clump);
-    const stand = cherryStandAt(x, z) * mildOf(B, snow) * far, stood = wooded; // (far: none in the home valley, nor in a grove) // (a cherry stand is a stand of trees, in open country too)
+    const stand = cherries * mildOf(B, snow) * far, stood = wooded; // (far: none in the home valley, nor in a grove) // (a cherry stand is a stand of trees, in open country too)
     // (outside the deep woods trees gather in copses with open meadow between, as in the owner's repainted meadow, not
     // spread evenly over it: as many in all, drawn to where a broad noise says; not in the home valley, a grove, the enchanted wood)
-    const open = (1 - smooth(0.35, 0.75, wooded)) * far * (1 - B.enchanted) * GATHER, copse = smooth(0.42, 0.62, fbm(x * 0.017 + 41.3, z * 0.017 - 7.9));
+    const open = (1 - smooth(0.35, 0.75, wooded)) * far * (1 - B.enchanted) * GATHER;
     const gather = (0.35 + clump) * (1 - open) + (0.1 + 2.2 * Math.max(copse, stand)) * open; // (a cherry stand is a copse of its own)
     if (keep > Math.max(wooded, stand * 0.9) * gather * (1 - gap) * (1 + thicket)) continue;
     // not on rock, cliffs or the high peaks (the same test the grass and the ground's texture use)
@@ -264,7 +269,7 @@ export function growSquare(ix, iz) {
     if (trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < apart2(t.room || ROOM, room))) continue;
     // (a tree that would not have stood here before, a thicket's, does not stand on a camp or a lantern you have set down; one that always stood here stays)
     if ((keep > stood * (0.35 + clump) || trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 11)) && onSaved(x, z)) continue;
-    const t = dressTree(x, z, h, felt, { cold, dry, lush, snow, grove }, roll, size, turn, tint, B, young);
+    const t = dressTree(x, z, h, felt, { cold, dry, lush, snow, grove, base, north }, roll, size, turn, tint, B, young);
     t.room = room; t.open = open; t.copse = copse * open;
     trees.push(t);
   }
@@ -283,15 +288,15 @@ export function growSquare(ix, iz) {
     if (lone) want = 0.22 * smooth(0.25, 0.08, woodAt(x, z));
     else { const rv = riverNear(x, z), river = rv ? smooth(rv.w / 2 + 16, rv.w / 2 + 4, rv.d) : 0; want = Math.max(river, smooth(1.7, 1.3, lt)) * 0.85; }
     if (!(want > 0.01) || keep > want || clearingAt(x, z) || offTrail(x, z)) continue;
-    const h = height(x, z), felt = feltAt(x, z, h), line = aboveTrees(felt);
+    const h = height(x, z), base = coldBase(x, z), north = northness(x, z, h, base), felt = feltHeight(x, z, h, north, base), line = aboveTrees(felt);
     if (line >= 1) continue;
-    const cold = coldAt(x, z, h), rain = moistAt(x, z), dry = dryOf(rain), lush = lushOf(rain), snow = snowOf(snowCold(cold, rain)), grove = groveAt(x, z) * (1 - snowOf(cold));
+    const cold = coldAt(x, z, h, base), rain = moistAt(x, z), dry = dryOf(rain), lush = lushOf(rain), snow = snowOf(snowCold(cold, rain)), grove = groveAt(x, z) * (1 - snowOf(cold));
     if (keep > want * (1 - line) * biomeWood * (1 - snow * 0.6) * (1 - dry * 0.5)) continue;
     const slope = slopeOf(x, z);
     if (slope > 0.62 || rockAmt(h, slope, felt) > 0.3 || gladeAt(x, z)) continue;
     if (trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < (lone ? 400 : 11))) continue;
     if (onSaved(x, z)) continue;
-    const t = dressTree(x, z, h, felt, { cold, dry, lush, snow, grove }, lone ? 0 : roll, size, turn, tint, B, lone ? 0.55 : 0, lone, !lone);
+    const t = dressTree(x, z, h, felt, { cold, dry, lush, snow, grove, base, north }, lone ? 0 : roll, size, turn, tint, B, lone ? 0.55 : 0, lone, !lone);
     t.from = lone ? 'lone' : 'bank'; // (for tools/tree-map.mjs)
     trees.push(t);
   }

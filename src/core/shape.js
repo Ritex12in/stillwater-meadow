@@ -212,6 +212,25 @@ export function lakesNear(x, z, r) {
   for (let cz = d0; cz <= d1; cz++) for (let cx = c0; cx <= c1; cx++) { const L = lakeOfCell(cx, cz); if (L && Math.hypot(L.x - x, L.z - z) < r + L.R0) out.push(L); }
   return out.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
 }
+const farCells = new Map();
+let lastFar = null, lastFX = NaN, lastFZ = NaN;
+/**
+ * The lake nearest a spot that has none about it, or null: the nearest of those within four squares. They are kept for each square: in country
+ * without lakes this is asked at every spot (the ground, the grass, the woods), and going through the 81 squares each time took two thirds of the
+ * time a square of woods needs to grow.
+ */
+function lakeFarOff(x, z) {
+  const cx = Math.floor(x / LAKE_CELL), cz = Math.floor(z / LAKE_CELL);
+  if (cx !== lastFX || cz !== lastFZ) {
+    const key = cx + ':' + cz;
+    let list = farCells.get(key);
+    if (!list) { list = []; for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) { const L = lakeOfCell(cx + dx, cz + dz); if (L) list.push(L); } farCells.set(key, list); }
+    lastFX = cx; lastFZ = cz; lastFar = list;
+  }
+  let best = null, bd = Infinity;
+  for (let i = 0; i < lastFar.length; i++) { const L = lastFar[i], d = Math.hypot(L.x - x, L.z - z); if (d < bd && d < LAKE_CELL * 4 + L.R0) { bd = d; best = L; } }
+  return best;
+}
 /** The lake nearest a spot (by how far out the spot is, in that lake's own radii). There always is one, though it may be far off. */
 export function lakeAt(x, z) {
   const list = lakesAround(x, z);
@@ -221,7 +240,7 @@ export function lakeAt(x, z) {
     const t = d2 > L.reach2 ? Math.sqrt(d2) / L.R0 : L.t(x, z); // (far off, the exact shore doesn't matter)
     if (t < bt) { bt = t; best = L; }
   }
-  return best || lakesNear(x, z, LAKE_CELL * 4)[0] || HOME;
+  return best || lakeFarOff(x, z) || HOME;
 }
 /** How far out a spot is from its nearest lake, in lake-radii (1 = on the shore). */
 export const lakeT = (x, z) => lakeAt(x, z).t(x, z);
@@ -748,6 +767,16 @@ export function groveAt(x, z) {
   if (g < 1 && sitesReady) { const s = heartAt(x, z, 10); if (s) return Math.max(g, 1 - smooth(s.R + 140, 240, Math.hypot(x - s.x, z - s.z))); } // (out past the seat of its view, core/shape.js heartSeat: it stopped at 150 m, and the view was taken from green grass under a blue sky)
   return g;
 }
+/** Where the woods are (0 open country .. 1 deep wood): broad patches. */
+export const woodAt = (x, z) => smooth(0.4, 0.62, fbm(x * 0.0063 + 31.7, z * 0.0063 - 12.2));
+/** How much of its woods a biome (B: biomesAt) leaves: a few trees even in the desert (acacias, baobabs) and the volcanic country (dead ones). */
+export const woodsLeft = (B) => (1 - B.desert * 0.93) * (1 - B.volcanic * 0.85) * (1 - B.plains * 0.85);
+/**
+ * How thickly trees stand (0..1): woods in broad patches (`wood`: woodAt) with open country between; lush country wooded nearly everywhere, the
+ * heath and the snowfields hardly at all, thinning out toward the treeline (`line`). world/wilds.js grows the trees by it, and the ground a long
+ * way off takes a wood's colour by it (world/terrain.js).
+ */
+export const woodedOf = (wood, dry, lush, snow, grove, line, B, left = woodsLeft(B)) => Math.min(1, (0.06 + wood * 0.9) * (1 - dry * 0.8) * (1 - snow * 0.65) + lush * 0.45 * (1 - snow * 0.5) + grove * 0.6 + B.enchanted * 0.5) * (1 - line) * left;
 /** How much snow lies at a spot with this much cold (before the ragged edge the ground's shader gives it). */
 export const snowOf = (cold) => smooth(0.46, 0.62, cold);
 
@@ -1272,7 +1301,7 @@ function hilltop(x, z, h) {
   for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; s += rawHeight(x + Math.cos(a) * 70, z + Math.sin(a) * 70); }
   return h - s / 8;
 }
-const siteCells = new Map(), lastSite = {};
+const siteCells = new Map(), lastSite = Object.entries(SITE_KINDS).map(([kind, K]) => ({ kind, K, cx: NaN, cz: NaN, s: null })); // (lastSite: of each kind, the square last asked about)
 /** Is a river within reach of its banks at a spot? (riverNear's shared result is left as it was: a site's rule may run in the middle of someone else's look at a river.) */
 function riverHere(x, z) { const keep = Object.assign({}, near), hit = !!riverNear(x, z); Object.assign(near, keep); return hit; }
 /** Is a building of another kind (not a waystone) within `r` metres? */
@@ -1319,13 +1348,12 @@ function siteOfCell(kind, cx, cz) {
 }
 /** The building site whose levelled ground reaches a spot (within its `out`, or `reach` if given), or null. */
 export function siteAt(x, z, reach, more = 0) { // (`more`: metres beyond its levelled ground, for a wide river's breadth)
-  for (const kind in SITE_KINDS) {
-    const K = SITE_KINDS[kind];
+  for (let i = 0; i < lastSite.length; i++) {
+    const m = lastSite[i], K = m.K;
     if (reach === undefined && !K.out) continue; // (no levelled ground: nothing to reach; and a river being traced never asks after a waystone, whose place depends on the rivers)
-    const cx = Math.floor(x / K.cell), cz = Math.floor(z / K.cell), m = lastSite[kind];
-    let s;
-    if (m && m.cx === cx && m.cz === cz) s = m.s; else { s = siteOfCell(kind, cx, cz); lastSite[kind] = { cx, cz, s }; }
-    if (!s) continue;
+    const cx = Math.floor(x / K.cell), cz = Math.floor(z / K.cell);
+    if (m.cx !== cx || m.cz !== cz) { const found = siteOfCell(m.kind, cx, cz); m.cx = cx; m.cz = cz; m.s = found; }
+    const s = m.s; if (!s) continue;
     const r = reach === undefined ? s.out + more : reach < 0 ? Math.max(s.flat, 8) + 4 : reach; // (reach < 0: the ground kept clear round it)
     if (r > 0 && (x - s.x) ** 2 + (z - s.z) ** 2 < r * r) return s;
   }
@@ -1981,6 +2009,7 @@ function harboursKnown(list) {
   for (const h of list) {
     const r = spurOf(h); if (!r) continue;
     for (let cz = Math.floor((r.bb[1] - GR - 4) / TRAIL_CELL); cz <= Math.floor((r.bb[3] + GR + 4) / TRAIL_CELL); cz++) for (let cx = Math.floor((r.bb[0] - GR - 4) / TRAIL_CELL); cx <= Math.floor((r.bb[2] + GR + 4) / TRAIL_CELL); cx++) { trailCells.delete(cx + ':' + cz); grids.delete(cx + ':' + cz); }
+    lastGX = NaN;
   }
 }
 /** The paths that pass near a square (each a run: see makeRun), worked out once. */
@@ -2015,9 +2044,11 @@ function trailsOfCell(cx, cz) {
 // the grid per square: at every GRID metres, which length of path (4 m, from the runs' points) is nearest within GR, or none.
 // A look measures the spot against the lengths named at the four corners about it: exact, whatever the grid's size.
 const grids = new Map(), NONE = 65535;
+let lastG = null, lastGX = NaN, lastGZ = NaN; // (the one last asked for: every height asks)
 function gridOf(cx, cz) {
+  if (cx === lastGX && cz === lastGZ) return lastG;
   const key = cx + ':' + cz;
-  if (grids.has(key)) { const g = grids.get(key); grids.delete(key); grids.set(key, g); return g; }
+  if (grids.has(key)) { const g = grids.get(key); grids.delete(key); grids.set(key, g); lastG = g; lastGX = cx; lastGZ = cz; return g; }
   const was = pathBusy; pathBusy = true;
   let g = null;
   try {
@@ -2061,6 +2092,7 @@ function gridOf(cx, cz) {
   } finally { pathBusy = was; }
   grids.set(key, g);
   if (grids.size > GRID_KEEP) grids.delete(grids.keys().next().value);
+  lastG = g; lastGX = cx; lastGZ = cz;
   return g;
 }
 /** The nearest path at a spot: `d` how far (m), `y` its grade's height, `k` how much the land is shaped to it. False if none within GR. */

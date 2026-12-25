@@ -6,12 +6,11 @@
 // deer, features/wildlife.js, is there), and they lie hidden at night. Fewer on the lower settings.
 import { scene } from '../core/render.js';
 import { TAU, damp, mulberry32 } from '../core/math.js';
-import { heightAt, walkable, lakeT, trailDist, groveAt, coldAt, snowOf, HOME } from '../core/shape.js';
+import { heightAt, walkable, lakeT, trailDist, groveAt, coldAt, snowOf, woodAt, HOME } from '../core/shape.js';
 import { biomesAt } from '../core/biome.js';
 import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { makeDeer, poseDeer } from '../characters/deer.js';
-import { woodAt } from '../world/wilds.js';
 import { cur } from '../systems/time.js';
 import { snort } from './voices.js';
 

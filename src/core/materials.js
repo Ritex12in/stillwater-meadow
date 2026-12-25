@@ -331,36 +331,35 @@ export const farCasters = new Set(), farShade = { on: false, x: 0, z: 0, r: 0, f
 const faded = new WeakMap(); // materials already given a cross-fade (several sets share one)
 const FR = new THREE.Frustum(), FM = new THREE.Matrix4(), SPH = new THREE.Sphere();
 
+/** How long a tree takes to change from one shape to the other (s), and the clock it goes by: real time, whatever the game's does. */
+const SWAP = 0.6, lodClock = { value: 1 };
 /**
- * Cross-fade between a detailed shape and a cheaper one across a distance band, as a fine
- * dither: the near shape thins out while the far one fills in, so nothing switches in one frame.
+ * Cross-fade between a detailed shape and a cheaper one, as a fine dither: one thins out while the
+ * other fills in, so nothing switches in one frame. It goes by time (`lodSwap`, one number an instance:
+ * the moment this shape began to come, or, below 0, to go; 0 while it stands): by distance, as it was,
+ * the trees 45 to 60 m away stood there in dots for as long as you did.
  * Far geometries carry a `lodSide` attribute of 1; near ones have none (it reads as 0). Wraps any
  * shader changes the material already has, and works on depth materials too, so shadows fade.
  */
-export function lodFade(mat, band) {
+export function lodFade(mat) {
   const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
-    sh.uniforms.uLodCam = camU;
-    sh.vertexShader = 'uniform vec3 uLodCam;\nattribute float lodSide;\nvarying float vLodT;\nvarying float vLodSide;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      #ifdef USE_INSTANCING
-        vec2 lodIp = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz;
-      #else
-        vec2 lodIp = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
-      #endif
-      vLodT = smoothstep(${band[0].toFixed(1)}, ${band[1].toFixed(1)}, distance(lodIp, uLodCam.xz));
-      vLodSide = lodSide;`);
-    sh.fragmentShader = 'varying float vLodT;\nvarying float vLodSide;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    sh.uniforms.uLodNow = lodClock;
+    sh.vertexShader = 'uniform float uLodNow;\nattribute float lodSide;\nattribute float lodSwap;\nvarying float vLodT;\nvarying float vLodGo;\nvarying float vLodSide;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vLodT = lodSwap == 0.0 ? 1.0 : clamp((uLodNow - abs(lodSwap)) / ${SWAP.toFixed(2)}, 0.0, 1.0);
+      vLodGo = lodSwap < 0.0 ? 1.0 : 0.0; vLodSide = lodSide;`);
+    sh.fragmentShader = 'varying float vLodT;\nvarying float vLodGo;\nvarying float vLodSide;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       {
         float lodD = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         #ifdef DEPTH_PACKING
-        if (vLodSide < 0.5 && lodD < vLodT) discard; // (the far shape casts in Ultra's far shadow map only, and whole at every distance)
+        if (vLodSide < 0.5 && (vLodGo > 0.5 ? lodD < vLodT : lodD >= vLodT)) discard; // (the far shape casts in Ultra's far shadow map only, and whole at every distance)
         #else
-        if (vLodSide > 0.5 ? lodD >= vLodT : lodD < vLodT) discard;
+        if (vLodGo > 0.5 ? lodD < vLodT : lodD >= vLodT) discard;
         #endif
       }`);
   };
-  mat.customProgramCacheKey = () => baseKey + '|lod' + band.join('-');
+  mat.customProgramCacheKey = () => baseKey + '|lod';
   return mat;
 }
 
@@ -388,9 +387,9 @@ function depthFirst(mat) {
  * Trees and other big things with two shapes: the detailed one near the camera (casting
  * shadows; one out of view goes into the shadow map only), a cheaper one further away (skipped when off screen; it casts on Ultra alone, in the
  * far shadow map, and is then kept, for that map only, also for a tree just out of view whose shadow falls into it and for a near one whose shadow
- * reaches far). Across
- * `opts.band` both are drawn and cross-fade (see lodFade). Instances are re-sorted only when
- * something crosses a boundary. The handle edits by index in `items`; `variantOf` may return -1
+ * reaches far). An item
+ * goes over to its far shape past `opts.band[1]` and back within `opts.band[0]`; for a moment both are drawn and cross-fade (see lodFade).
+ * Instances are re-sorted only when something crosses a boundary. The handle edits by index in `items`; `variantOf` may return -1
  * for items this set doesn't draw.
  *
  * The items can be swapped for another list at any time (`setItems`): trees come and go as you
@@ -400,8 +399,8 @@ function depthFirst(mat) {
  * give it as `{ value }` to change it while running.
  */
 export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
-  const band = opts.band || [(opts.near || 55) - 10, (opts.near || 55) + 5];
-  const in2 = band[0] ** 2, out2 = band[1] ** 2, lift = opts.lift || 3, radius = opts.radius || 3.5;
+  const band = opts.band || [(opts.near || 55) - 5, (opts.near || 55) + 2];
+  const in2 = band[0] ** 2, out2 = band[1] ** 2, mid2 = (band[0] + band[1]) ** 2 / 4, lift = opts.lift || 3, radius = opts.radius || 3.5;
   const reach = typeof opts.maxDist === 'object' ? opts.maxDist : { value: opts.maxDist || Infinity };
   let n = 0, kind = [], mats = new Float32Array(0), colors = [], state = new Uint8Array(0), dirty = true, dropped = 0;
   const load = (list) => {
@@ -418,14 +417,16 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
   const colored = opts.colored !== undefined ? opts.colored : !!colors[0];
   const fade = (m) => {
     const was = faded.get(m);
-    if (!was) { lodFade(m, band); faded.set(m, band.join()); } else if (was !== band.join()) console.warn('lodSet: one material, two fade bands');
+    if (!was) { lodFade(m); faded.set(m, true); }
     return m;
   };
   const depth = fade(opts.depthMat || new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   fade(mat);
   if (opts.farMat) fade(opts.farMat);
   farGeos.forEach((g) => { if (!g.attributes.lodSide) g.setAttribute('lodSide', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); });
-  const mk = (geo, cap, cast, material = mat, castsFar = false) => {
+  const mk = (shape, cap, cast, material = mat, castsFar = false) => {
+    const geo = new THREE.BufferGeometry(); geo.index = shape.index; for (const k in shape.attributes) geo.setAttribute(k, shape.attributes[k]); // (the same shape, with each slot's own `lodSwap`)
+    geo.setAttribute('lodSwap', new THREE.InstancedBufferAttribute(new Float32Array(Math.max(cap, 1)), 1));
     const m = new THREE.InstancedMesh(geo, material, Math.max(cap, 1));
     if (cast || castsFar) m.customDepthMaterial = depth;
     if (cast || castsFar) { m.userData.castsNear = cast; m.userData.castsFar = castsFar; farCasters.add(m); }
@@ -448,7 +449,7 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
   const wide = nearGeos.map((g) => { g.computeBoundingBox(); const b = g.boundingBox; return Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z), Math.max(b.max.y - lift, lift - b.min.y)) + 1.5; }); // (with room for its lean: treeWarp)
   const nearM = nearGeos.map((g, v) => mk(g, counts[v], !!opts.cast));
   const farM = farGeos.map((g, v) => mk(g, counts[v], false, opts.farMat || mat, !!opts.cast));
-  // state per item: bit 1 = near shape drawn, bit 2 = far shape drawn (both inside the band), bit 4 = near and in view, bit 8 = far shape for its shadow only
+  // state per item: bit 1 = near shape drawn, bit 2 = far shape drawn (both while it changes: bit 16 to the far one, 32 to the near), bit 4 = near and in view, bit 8 = far shape for its shadow only
   const fill = new Int32Array(nearGeos.length * 2);
   let on = true;
   const set = {
@@ -460,18 +461,23 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
     material: mat,
     update(cam) {
       let changed = dirty;
-      const max2 = reach.value ** 2;
+      const max2 = reach.value ** 2, now = lodClock.value;
       for (let i = 0; i < n; i++) {
         const it = items[i], dx = it.x - cam.x, dz = it.z - cam.z, d2 = dx * dx + dz * dz, sc = it.s || 1;
         let st = 0;
         if (on && kind[i] >= 0) {
-          if (d2 < out2) { SPH.center.set(it.x, it.y + lift * sc, it.z); SPH.radius = wide[kind[i]] * sc; st |= FR.intersectsSphere(SPH) ? 5 : 1; }
+          // (which shape it has is kept on the item: its trunk and its crown are two sets, and change together)
+          const far = d2 > out2 || (d2 > in2 && (it.lodFar === undefined ? d2 > mid2 : it.lodFar));
+          if (far !== it.lodFar) { if (it.lodFar !== undefined) it.lodAt = now; it.lodFar = far; }
+          const swap = now - it.lodAt < SWAP;
+          if (!far || swap) { SPH.center.set(it.x, it.y + lift * sc, it.z); SPH.radius = wide[kind[i]] * sc; st |= FR.intersectsSphere(SPH) ? 5 : 1; }
           const shade = farShade.on && opts.cast && d2 > farShade.from2;
-          if ((d2 > in2 || shade) && d2 < max2) {
+          if ((far || swap || shade) && d2 < max2) {
             SPH.center.set(it.x, it.y + lift * sc, it.z); SPH.radius = radius * sc;
-            if (d2 > in2 && FR.intersectsSphere(SPH)) st |= 2;
+            if ((far || swap) && FR.intersectsSphere(SPH)) st |= 2;
             else if (shade) { SPH.center.x += farShade.x; SPH.center.z += farShade.z; SPH.radius += farShade.r; if (FR.intersectsSphere(SPH)) st |= 8; }
           }
+          if (swap && st) st |= far ? 16 : 32;
         }
         if (st !== state[i]) { state[i] = st; changed = true; }
       }
@@ -488,6 +494,7 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
           fill[kind[i] * 2 + f]++;
           m.instanceMatrix.array.set(mats.subarray(i * 16, i * 16 + 16), k * 16);
           if (colors[i] && m.instanceColor) colors[i].toArray(m.instanceColor.array, k * 3);
+          m.geometry.attributes.lodSwap.array[k] = state[i] & 48 ? (f === (state[i] & 16 ? 1 : 0) ? items[i].lodAt : -items[i].lodAt) : 0;
         }
         if (part === 5) nearM.forEach((m, v) => { m.userData.seen = fill[v * 2]; }); else if (part === 2) farM.forEach((m, v) => { m.userData.seen = fill[v * 2 + 1]; });
       }
@@ -500,6 +507,7 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
         m.instanceMatrix.updateRange.offset = 0; m.instanceMatrix.updateRange.count = m.count * 16;
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) { m.instanceColor.updateRange.offset = 0; m.instanceColor.updateRange.count = m.count * 3; m.instanceColor.needsUpdate = true; }
+        const sw = m.geometry.attributes.lodSwap; sw.updateRange.offset = 0; sw.updateRange.count = m.count; sw.needsUpdate = true;
       }));
     },
     setColorAt(i, c) { if (colors[i]) { colors[i].copy(c); dirty = true; } },
@@ -515,7 +523,7 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
  * let only chunks near `focus` (the shadow box follows it) cast shadows, and re-sort trees.
  */
 export function updateDetail(camera, focus) {
-  camU.value.copy(camera.position);
+  camU.value.copy(camera.position); lodClock.value = 1 + performance.now() / 1000;
   const cx = camera.position.x, cz = camera.position.z;
   for (const r of ranged) {
     for (const m of r.meshes) {

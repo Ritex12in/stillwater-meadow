@@ -239,8 +239,8 @@ function sliceSeen(cam) {
   }
   return hi - lo > 3 ? [0, TAU] : [ahead + lo, hi - lo];
 }
-/** The meshes of a field: `tuft` once in every cell from `inner` to `reach` metres round the camera; `lean`: how far the wind may carry its tips (m), `grow`: how many times its size it may be drawn. */
-function layOut(tuft, mat, { spacing, inner = 0, reach, grow, lean }) {
+/** The meshes of a field: `tuft` once in every cell from `inner` to `reach` metres round the camera (`far`: a lighter one of the same size, for the rings from `from` on); `lean`: how far the wind may carry its tips (m), `grow`: how many times its size it may be drawn. */
+function layOut(tuft, mat, { spacing, inner = 0, reach, grow, lean, far = tuft, from = RINGS.length - 2 }) {
   tuft.computeBoundingBox(); const bb = tuft.boundingBox, off = spacing * Math.SQRT2; // (a copy may stand that far from where its cell is reckoned)
   const wide = off + lean + grow * Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z), out = [];
   for (let q = 0; q < RINGS.length - 1; q++) {
@@ -251,7 +251,7 @@ function layOut(tuft, mat, { spacing, inner = 0, reach, grow, lean }) {
     for (let k = 0; k < N * 2; k++) { const c = list[k % N]; cells[k * 2] = c[0]; cells[k * 2 + 1] = c[1]; }
     for (let s = 0, k = 0; s <= SLICES * 2; s++) { while (k < N * 2 && list[k % N][2] + (k < N ? 0 : TAU) < (s / SLICES) * TAU) k++; at[s] = k; }
     const g = new THREE.InstancedBufferGeometry(), data = new THREE.InstancedInterleavedBuffer(cells, 2), m = new THREE.Mesh(g, mat);
-    g.index = tuft.index; Object.entries(tuft.attributes).forEach(([name, v]) => g.setAttribute(name, v));
+    { const it = q >= from ? far : tuft; g.index = it.index; Object.entries(it.attributes).forEach(([name, v]) => g.setAttribute(name, v)); }
     let now = new THREE.InterleavedBufferAttribute(data, 2, 0), spare = new THREE.InterleavedBufferAttribute(data, 2, 0); // (two, taking turns: three looks whether it is another one, not whether it begins elsewhere)
     g.setAttribute('aCell', now); g.instanceCount = N; m.userData.copies = N;
     const pad = r0 > wide ? Math.asin(wide / r0) : Math.PI;
@@ -342,39 +342,64 @@ function shape() {
         prev = row;
       }
     },
-    /** A flower's face: a star of `n` petals round a centre, tipped `tilt`, turned `a`, at (x, y, z); `cup` lifts the petals. */
-    star(x, y, z, r, n, tilt, a, cMid, cPetal, cup = 0) {
-      const ct = Math.cos(tilt), st = Math.sin(tilt), ca = Math.cos(a), sa = Math.sin(a);
+    /**
+     * A flower's face: `n` petals, broad and rounded at their ends, round a raised eye; tipped `tilt`, turned `a`, at (x, y, z). `cup` lifts the petals' ends, `eye` is the
+     * eye's size. Every petal is folded along its middle, one half a shade darker: all is lit from above alike, so what is not in its colours does not show.
+     * (A star of spikes until 2026-12-25; as many triangles.) `light`: its petals grown together at their feet, and a flat eye, for half the points.
+     */
+    flower(x, y, z, r, n, tilt, a, cEye, mark, { cup = 0, eye = 0.24, wide = 0.94, light = false } = {}) {
+      const ct = Math.cos(tilt), st = Math.sin(tilt), ca = Math.cos(a), sa = Math.sin(a), shade = (k) => [k, 1, mark];
       const put = (dx, dy, dz, c) => { const yy = dy * ct - dz * st, zz = dy * st + dz * ct; return v(x + dx * ca - zz * sa, y + yy, z + dx * sa + zz * ca, c); };
-      const mid = put(0, 0, 0, cMid), ring = [];
-      for (let i = 0; i < n * 2; i++) {
-        const q = (i / (n * 2)) * TAU, rr = i % 2 ? r * 0.38 : r;
-        ring.push(put(Math.cos(q) * rr, cup * (i % 2 ? 0.3 : 1) * r, Math.sin(q) * rr, i % 2 ? cPetal.map((q, k) => q + (cMid[k] - q) * 0.2) : cPetal)); // (the gold stays in the middle)
+      const foot = put(0, 0, 0, shade(0.7)), half = (Math.PI / n) * wide;
+      if (light) {
+        const edge = [], q = [0, 1, 2, 3].map((k) => [Math.cos(k * Math.PI / 2) * eye * r, Math.sin(k * Math.PI / 2) * eye * r]);
+        for (let i = 0; i < n * 2; i++) { const b = (i / (n * 2)) * TAU, out = i % 2 ? 0.66 : 1; edge.push(put(Math.cos(b) * out * r, out * cup * r, Math.sin(b) * out * r, shade(i % 2 ? 0.84 : 1))); }
+        edge.forEach((e, i) => idx.push(foot, e, edge[(i + 1) % edge.length]));
+        const m = q.map(([ex, ez]) => put(ex, (0.05 + cup * 0.3) * r + 0.004, ez, cEye)); idx.push(m[0], m[1], m[2], m[0], m[2], m[3]);
+        return;
       }
-      for (let i = 0; i < ring.length; i++) idx.push(mid, ring[i], ring[(i + 1) % ring.length]);
+      for (let i = 0; i < n; i++) {
+        const q = (i / n) * TAU, own = i % 2 ? 0.05 : -0.03, at = (rr, da, up, k) => put(Math.cos(q + da) * rr * r, up * cup * r, Math.sin(q + da) * rr * r, shade(k + own));
+        const L = at(0.78, -half, 0.75, 0.86), T = at(1, 0, 1, 1), R = at(0.78, half, 0.75, 1);
+        idx.push(foot, L, T, foot, T, R);
+      }
+      const up = 0.07 + cup * 0.3, top = put(0, up * r + 0.004, 0, cEye), rim = [0, 1, 2, 3].map((k) => put(Math.cos(k * Math.PI / 2) * eye * r, (up - 0.05) * r + 0.004, Math.sin(k * Math.PI / 2) * eye * r, cEye.map((c) => c * 0.82)));
+      for (let k = 0; k < 4; k++) idx.push(top, rim[k], rim[(k + 1) % 4]);
+    },
+    /**
+     * A spike of florets from y0 up: `rows` whorls of `per` petals, broad at the foot, closing to a point; each hangs over the one below, turned half a petal from it,
+     * dark at the stem and in the notches between its petals, bright at their ends.
+     */
+    spike(x, z, y0, h, r, turn, rows, per) {
+      const step = h / rows;
+      for (let k = 0; k < rows; k++) {
+        const t = k / (rows - 1), y = y0 + h * t * 0.93, rr = r * (1 - 0.8 * t ** 1.5), a0 = turn + (k % 2) * (Math.PI / per), top = v(x, y + step * 1.25, z, [0.5 + 0.4 * t, 1, 2]), ring = [];
+        for (let i = 0; i < per * 2; i++) { const a = a0 + (i / (per * 2)) * TAU, out = i % 2 ? 0.5 : 1; ring.push(v(x + Math.cos(a) * rr * out, y + step * (i % 2 ? 0.35 : -0.15), z + Math.sin(a) * rr * out, [i % 2 ? 0.55 + 0.3 * t : 0.95 + 0.35 * t, 1, 2])); }
+        for (let i = 0; i < ring.length; i++) idx.push(top, ring[i], ring[(i + 1) % ring.length]);
+      }
     },
     build: () => geo(pos, col, idx),
   };
 }
 const STEM = V3(0.3, 0.5, 0.2), LEAF = V3(0.26, 0.46, 0.18), LEAF2 = V3(0.4, 0.62, 0.26);
-const PALE = V3(1.25, 1, 2), DEEP = V3(0.7, 1, 2); // (the clump's colour, paler, deeper)
-function plantGeo(kind) {
+/** A clump of one kind (`light`: fewer petals and florets, the same flowers in the same places: for those more than 20 m off, and on Low for all but the nearest). */
+function plantGeo(kind, light) {
   const S = shape(), R = mulberry(kind.length * 977 + 13);
   if (kind === 'daisy' || kind === 'buttercup') {
     const daisy = kind === 'daisy', n = daisy ? 5 : 6;
     for (let i = 0; i < n; i++) {
       const a = R() * TAU, d = Math.sqrt(R()) * 0.22, x = Math.cos(a) * d, z = Math.sin(a) * d, h = (daisy ? 0.2 : 0.24) + R() * 0.22, la = R() * TAU;
       S.blade(x, z, 0, h, 0.007, la, 0.03, STEM, STEM, 1);
-      S.star(x + Math.cos(la) * 0.03, h, z + Math.sin(la) * 0.03, daisy ? 0.07 : 0.05, daisy ? 11 : 5, 0.25 + R() * 0.4, R() * TAU,
-        daisy ? V3(1.2, 0.85, 0.15) : V3(1.1, 0.75, 0.05), V3(1, 1, 2.4) /* (the field's colour, as the spike's: blue over 1.5 marks it, red is its shade; 2.4 so the inner ring, mixed a fifth toward the gold, is still marked) */, daisy ? 0 : 0.35);
+      // (the petals are the field's colour, as the spike's: a blue over 1.5 marks them, and red is their shade)
+      if (daisy) S.flower(x + Math.cos(la) * 0.03, h, z + Math.sin(la) * 0.03, 0.07, light ? 6 : 9, 0.25 + R() * 0.4, R() * TAU, V3(1.2, 0.85, 0.15), 2, { cup: -0.06, eye: 0.3, light });
+      else S.flower(x + Math.cos(la) * 0.03, h, z + Math.sin(la) * 0.03, 0.05, 5, 0.25 + R() * 0.4, R() * TAU, V3(1.1, 0.75, 0.05), 2, { cup: 0.42, eye: 0.26, wide: 1.06, light });
     }
     for (let i = 0; i < 5; i++) S.blade(0, 0, 0, 0.1, 0.02, (i / 5) * TAU + R(), 0.09, LEAF, LEAF2, 1);
   } else if (kind === 'spike') {
     for (let i = 0; i < 3; i++) {
       const a = R() * TAU, d = R() * 0.14, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 0.5 + R() * 0.35, turn = R() * TAU;
-      S.blade(x, z, 0, h * 0.55, 0.008, turn, 0.02, STEM, STEM, 1);
-      // the spike: three crossed tapering strips, deep at the foot, pale at the tip
-      for (let k = 0; k < 3; k++) S.blade(x, z, h * 0.45, h * 0.55, 0.034, turn + (k / 3) * Math.PI, 0.0, DEEP, PALE, 8, 7); // (bumpy: rows of florets)
+      S.blade(x, z, 0, h * 0.6, 0.008, turn, 0.0, STEM, STEM, 1);
+      S.spike(x, z, h * 0.4, h * 0.6, 0.056, turn, light ? 5 : 8, light ? 3 : 4); // (florets in whorls. Three crossed strips until 2026-12-25: close by, plain flat blades of blue)
     }
     for (let i = 0; i < 7; i++) S.blade(0, 0, 0, 0.16, 0.025, (i / 7) * TAU + R(), 0.12, LEAF, LEAF2, 1);
   } else if (kind === 'rosette') {
@@ -486,6 +511,6 @@ export function setMeadowReach(reach) {
   if (!reach) return;
   for (const [kind, K] of Object.entries(KINDS)) {
     const mat = K.mat || (K.mat = bothSides(weatherize(plantMaterial(mapTex, kind, K, plantFade), 'lam')));
-    plants.push(...layOut(plantGeo(kind), mat, { spacing: K.spacing, reach, grow: K.size[1], lean: 0.8 }));
+    plants.push(...layOut(plantGeo(kind), mat, { spacing: K.spacing, reach, grow: K.size[1], lean: 0.8, far: plantGeo(kind, true), from: reach < 20 ? 1 : 2 }));
   }
 }

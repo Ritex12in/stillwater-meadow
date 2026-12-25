@@ -15,8 +15,8 @@ import { updateSkyClouds } from './world/skyclouds.js';
 import { setCherryPetals, updateCherryPetals, resizeCherryPetals } from './world/cherrypetals.js';
 import { buildLights, hemi, ambient, sun, placeSun, aimShadows } from './world/lights.js';
 import { setCloudShade } from './world/cloudshade.js';
-import { buildGround, updateGround, pumpGround, settleGround, groundStats, groundU } from './world/terrain.js';
-import { buildWater, updateWater, waterLakes, waterU, seaShown, seaDrawnAt } from './world/water.js';
+import { buildGround, updateGround, pumpGround, settleGround, groundStats, groundU, setGroundClear } from './world/terrain.js';
+import { buildWater, updateWater, waterLakes, waterU, setWaterLook, seaShown, seaDrawnAt } from './world/water.js';
 import { updateRivers, riversShown, resizeRivers, riversView } from './world/rivers.js';
 import { updateCrossings, crossingsShown } from './world/crossings.js';
 import { updateTrailside, lightTrailside, trailsideShown, lanternSpots } from './world/trailside.js';
@@ -252,6 +252,7 @@ onQualityChange((o) => {
   world.wildAllowed = o.flowers; world.wildOn = null; // re-applied with the season below
   const cl = renderer.capabilities.isWebGL2 ? o.clouds : 0; // (the sky's own clouds need 3D textures)
   setSkyClouds(cl); setCloudShade(cl); showPuffs(!cl);
+  { const full = o.grass >= 1 && !(SOFTWARE && quality.setting === 'auto'), best = full && o.view >= 2; setGroundClear(setWaterLook(full ? cl : 0, best ? 5 : 3, best && renderer.capabilities.isWebGL2)); } // (the water mirrors the clouds on High and up; clear shallows on Ultra: world/water.js)
 });
 window.addEventListener('resize', resize);
 

@@ -27,6 +27,7 @@ import { world } from '../core/state.js';
 import { kit } from '../core/assets.js';
 import { sandTexture } from './sandtex.js';
 import { rockTexture } from './rocktex.js';
+import { waterU } from './water.js';
 
 /**
  * Shared with the seasons and the sky: how much of the meadow is in flower, how far into autumn
@@ -53,7 +54,7 @@ const tileIndex = (() => {
 })();
 const EDGE_OF = [(k) => k, (k) => TILE_N * V + k, (k) => k * V, (k) => k * V + TILE_N];
 
-let groundMat = null, textured = false;
+let groundMat = null, textured = false, clearBed = false; // (clearBed: setGroundClear)
 const g1 = col('#5c9040'), g2 = col('#86b44e'), g3 = col('#3d7034'), sand = col('#dcc895'), bed = col('#7a7856');
 const dirt = col('#c4ab7c'), moss = col('#5c7444'), rock = col('#8d8b7d'), heath = col('#b9a35c'), snowy = col('#eef2f8');
 const grad = [0, 0];
@@ -327,6 +328,7 @@ export const groundStats = () => ({ tiles: tiles.size, shown: shown.size, pooled
 export function buildGround(x, z) {
   textured = !!(kit && kit.tex.grass_lush);
   groundMat = weatherize(groundDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }), textured), 'std');
+  if (clearBed) groundMat.defines.CLEAR_BED = '';
   world.terrain = { material: groundMat };   // (the seasons tint the ground through this)
   setGroundSampler(sample);
   settleGround(x, z);
@@ -387,6 +389,13 @@ function petalTexture() {
  * Per-pixel variation on top of the vertex colours: broad patches of lighter and darker grass,
  * metre-scale mottling, and a fine grain that fades out with distance (so it doesn't shimmer).
  */
+/** Whether the ground carries the lines for a bed seen through clear water. (A switch for the making of the shader: turned off by a number, a graphics card works them out all the same, 1 ms a frame on Low.) */
+export function setGroundClear(on) {
+  clearBed = on;
+  if (!groundMat || 'CLEAR_BED' in groundMat.defines === on) return;
+  if (on) groundMat.defines.CLEAR_BED = ''; else delete groundMat.defines.CLEAR_BED;
+  groundMat.needsUpdate = true;
+}
 function groundDetail(mat, textured) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uCam = camU;
@@ -396,7 +405,7 @@ function groundDetail(mat, textured) {
     if (textured) {
       Object.assign(sh.uniforms, {
         tLush: { value: kit.tex.grass_lush }, tFlowers: { value: kit.tex.grass_flowers }, tFine: { value: kit.tex.grass_fine },
-        tSoil: { value: kit.tex.soil }, tRock: { value: rockTexture() }, uMix: groundU.mix,
+        tSoil: { value: kit.tex.soil }, tRock: { value: rockTexture() }, uMix: groundU.mix, uWaterT: waterU.uTime,
         tViolet: { value: kit.tex.bloom_violet }, tOrange: { value: kit.tex.bloom_orange }, uBloom: groundU.bloom,
         tLeaves: { value: kit.tex.leaves_litter }, uAutumn: groundU.autumn, tSand: { value: sandTexture() },
       });
@@ -410,7 +419,7 @@ function groundDetail(mat, textured) {
       vLook = look;
       vGrove = grove.x; vSheer = grove.y; vWoods = grove.z;
       ${textured ? 'vSplat = splat;' : ''}`);
-    sh.fragmentShader = 'varying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
+    sh.fragmentShader = 'varying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { return fract(sin(dot(mod(p, 1024.0), vec2(127.1, 311.7))) * 43758.5453); }
       // the meadow's sunlit golden stretches and deep green ones, broad (the same noise the grass's tufts take: world/grassfield.js MEADOW_WARM)
@@ -646,6 +655,19 @@ function groundDetail(mat, textured) {
         // (frozen over when the season is cold there, as a near lake's sheet of water would be)
         vec3 farWater = mix(vec3(0.2, 0.42, 0.58), vec3(0.8, 0.86, 0.92), smoothstep(0.5, 0.6, chillNow(vClime.x, vYear)));
         diffuseColor.rgb = mix(diffuseColor.rgb, farWater, smoothstep(0.3, 0.7, vClime.z));
+        ${textured ? `// under clear water (world/water.js; the lowlands' lakes and the sea, all at level 0): the bed loses its red, then its green with depth, nets of light run over it,
+        // and the sand just above the water is dark with wet
+        #ifdef CLEAR_BED
+        if (vGround.y < 0.2) {
+          float under = max(0.0, 0.01 - vGround.y), here = (1.0 - smoothstep(0.3, 0.7, vClime.z)) * (1.0 - smoothstep(60.0, 85.0, d));
+          if (under > 0.0 && here > 0.0) {
+            float wt = uWaterT; vec2 w = vec2(gNoise(q * 0.7 + wt * 0.1), gNoise(q * 0.7 - wt * 0.09 + 7.0));
+            float n1 = 1.0 - abs(2.0 * gNoise(q * 1.5 + w * 1.6 + vec2(wt * 0.16, -wt * 0.12)) - 1.0), n2 = 1.0 - abs(2.0 * gNoise(q * 2.1 - w * 1.4 + vec2(-wt * 0.13, wt * 0.15) + 3.0) - 1.0);
+            float net = (pow(n1, 7.0) * 0.6 + pow(n2, 7.0) * 0.5 + pow(n1 * n2, 3.0) * 1.2) * exp(-under * 0.5) * smoothstep(0.0, 0.25, under) * (1.0 - smoothstep(25.0, 60.0, d));
+            diffuseColor.rgb *= mix(vec3(1.0), exp(-under * vec3(1.0, 0.3, 0.24)) * (0.84 + 1.3 * net), here);
+          } else diffuseColor.rgb *= 1.0 - 0.32 * here * max(vSplat.x, vSplat.y) * (1.0 - smoothstep(0.02, 0.15, vGround.y + 0.06 * (gNoise(q * 1.7) - 0.5)));
+        }
+        #endif` : ''}
         // in the cold, snow lies in ragged drifts that close up into snowfields (and on the high peaks all year)
         vec3 snowCol = mix(vec3(0.78, 0.85, 0.96), vec3(0.95, 0.97, 1.0), smoothstep(0.3, 0.75, broad));
         ${textured ? 'if (snowK > 0.0 && vSplat.z > 0.3) snowCol = mix(snowCol, trodSnow(q, soil), smoothstep(0.3, 0.7, vSplat.z));' : ''} // (a path through the snowfields trodden, as above)

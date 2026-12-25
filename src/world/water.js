@@ -1,9 +1,12 @@
 // The lakes' water: sky reflection with Fresnel, layered waves, rain rings, lacy shoreline foam, stars
 // glinting in it at night, and winter ice.
+// On better settings (docs/beauty-and-discovery.md U7) it mirrors the sky that is there, its clouds, a sunset's bands and the glow
+// toward the sun, and its shallows are clear: you see the bed, with light nets running over it, going under as the water deepens.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { LAKE, lakesNear, lakeIce, seaAt } from '../core/shape.js';
-import { skyU } from './sky.js';
+import { skyU, DUSK_GLSL } from './sky.js';
+import { CLOUD_MIRROR_GLSL, cloudU, cloudNoise } from './skyclouds.js';
 import { GRADE_GLSL, HAZE_GLSL, brightEnd } from '../core/atmosphere.js';
 
 export const waterU = {
@@ -38,7 +41,57 @@ export const waterU = {
   isSea: { value: 0 },           // (the sea's sheet: drawn only where the mask says there is sea)
   seaMask: { value: null },
   seaBox: { value: new THREE.Vector4(0, 0, 1, 1) },
+  dusk: skyU.dusk,
+  tGround: { value: null },      // the ground's heights round the camera, and where that map begins (world/grassfield.js keeps it): how deep the water is
+  uMapOrigin: { value: new THREE.Vector2() },
+  uMap: { value: new THREE.Vector2(144, 1.2) }, // (its size in dots, and a dot's in metres)
 };
+
+// ── what a setting asks of all the water there is (lakes, sea, tarns, rivers): one set of defines, shared by their materials ──
+const LOOK = { MIRROR: 0, CLOUDS: 0, MSTEPS: 3, CLEAR: 0 }, kin = new Set();
+/** Make a material one of the water's: it takes the look of the setting, and changes with it. */
+export function asWater(mat) {
+  mat.defines = LOOK; kin.add(mat); dress(mat); mat.addEventListener('dispose', () => kin.delete(mat));
+  Object.assign(mat.uniforms, cloudU);
+  return mat;
+}
+function dress(mat) {
+  if (mat.transparent) return; // (a river's: it thins out at its edges as it is)
+  // (it stays among the solid things, drawn after the ground it lets through: see `renderOrder`)
+  mat.blending = LOOK.CLEAR ? THREE.CustomBlending : THREE.NormalBlending;
+  mat.blendSrc = THREE.SrcAlphaFactor; mat.blendDst = THREE.OneMinusSrcAlphaFactor; mat.blendSrcAlpha = THREE.ZeroFactor; mat.blendDstAlpha = THREE.OneFactor;
+}
+/** How the water looks: `clouds` in its mirror (0 none, and then two sky colours only; 1 the painted layer; 2 the slab, in `steps`), and whether its shallows are `clear`. Says whether they are (for the ground under them: world/terrain.js setGroundClear). */
+export function setWaterLook(clouds, steps, clear) {
+  const want = { MIRROR: clouds > 0 ? 1 : 0, CLOUDS: Math.min(clouds, 2), MSTEPS: steps, CLEAR: clear && waterU.tGround.value ? 1 : 0 };
+  if (Object.keys(want).every((k) => LOOK[k] === want[k])) return !!want.CLEAR;
+  if (clouds > 0) cloudU.cNoise.value = cloudNoise();
+  Object.assign(LOOK, want);
+  for (const m of kin) { dress(m); m.needsUpdate = true; }
+  return !!want.CLEAR;
+}
+/**
+ * GLSL: the sky a ray of light thrown back by the water comes from. `r`: that ray; `calm`: the same thrown back by the swell alone, without the small ripples (a cloud ten
+ * kilometres off would break into dots). Wants skyTop, skyHorizon, fogGlow and fogSun declared before it.
+ */
+export const MIRROR_GLSL = DUSK_GLSL + CLOUD_MIRROR_GLSL + `
+uniform float dusk;
+vec3 mirrorSky(vec3 r, vec3 calm) {
+  #if MIRROR > 0
+  float h = clamp(r.y, 0.0, 1.0); vec3 sd = normalize(fogSun), c = mix(skyHorizon, skyTop, 1.0 - pow(1.0 - h, 4.0)); // (the dome's own colours: world/sky.js)
+  if (dusk > 0.01) c = duskBands(c, r, sd, dusk);
+  float s = max(dot(r, sd), 0.0);
+  c += fogGlow * (pow(s, 5.0) * 0.16 + pow(s, 40.0) * 0.3 + pow(s, 2.0) * 0.08) * (1.0 - 0.4 * h);
+  #if CLOUDS > 0
+  // (the clouds mirrored are those from higher up the sky than the ray would truly meet: seen from a shore, that one goes into the far haze, or into hills, which this water
+  // does not show)
+  vec4 cl = mirrorClouds(normalize(vec3(calm.x, calm.y * 1.15 + 0.12, calm.z)), sd, skyHorizon); c = c * (1.0 - cl.a) + cl.rgb;
+  #endif
+  return c;
+  #else
+  return mix(skyHorizon, skyTop, pow(clamp(r.y, 0.0, 1.0), 0.5));
+  #endif
+}`;
 const MASK_N = 128, MASK_SPAN = 8000;
 const maskData = new Uint8Array(MASK_N * MASK_N * 4);
 const maskTex = new THREE.DataTexture(maskData, MASK_N, MASK_N, THREE.RGBAFormat);
@@ -57,7 +110,7 @@ function drawMask(x, z) {
 export function buildWater() {
   const geo = new THREE.CircleGeometry(48, 160);
   geo.rotateX(-Math.PI / 2);
-  const make = (uniforms) => new THREE.Mesh(geo, new THREE.ShaderMaterial({
+  const make = (uniforms) => new THREE.Mesh(geo, asWater(new THREE.ShaderMaterial({
     uniforms,
     vertexShader: `
       varying vec3 vWP;
@@ -74,6 +127,18 @@ export function buildWater() {
       uniform vec3 lampW[12]; uniform float lampAmt; uniform float uStars;
       uniform float isSea; uniform sampler2D seaMask; uniform vec4 seaBox;
       varying vec3 vWP;
+      ` + MIRROR_GLSL + `
+      #if CLEAR > 0
+      // how high the ground lies at a spot, on the drawn ground's own triangles (each cell split as world/terrain.js splits it); and how sure that is, 0 past the map's edge
+      uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform vec2 uMap;
+      vec2 groundH(vec2 p) {
+        vec2 f = (p - uMapOrigin) / uMap.y, e = abs(f / uMap.x - 0.5) * 2.0; float sure = 1.0 - smoothstep(0.78, 0.96, max(e.x, e.y));
+        if (sure <= 0.0) return vec2(0.0);
+        ivec2 i = ivec2(floor(f)); vec2 u = f - floor(f);
+        float a = texelFetch(tGround, i, 0).r, b = texelFetch(tGround, i + ivec2(1, 0), 0).r, c = texelFetch(tGround, i + ivec2(0, 1), 0).r, d = texelFetch(tGround, i + ivec2(1, 1), 0).r;
+        return vec2(u.x + u.y <= 1.0 ? a + u.x * (b - a) + u.y * (c - a) : d + (1.0 - u.x) * (c - d) + (1.0 - u.y) * (b - d), sure);
+      }
+      #endif
       vec2 wave(vec2 p, vec2 d, float f, float s, float a) {
         return d * cos(dot(p, d) * f + uTime * s) * f * a;
       }
@@ -83,15 +148,15 @@ export function buildWater() {
         float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
       }
-      float ripH(vec2 q) {
-        return vn(q * 0.55 + vec2(uTime * 0.11, uTime * 0.05)) * 0.5
-             + vn(q * 1.3 - vec2(uTime * 0.09, -uTime * 0.13)) * 0.3
-             + vn(q * 3.1 + vec2(-uTime * 0.21, uTime * 0.17)) * 0.14
-             + vn(q * 7.0 + vec2(uTime * 0.3, uTime * 0.26)) * 0.06;
+      vec2 ripH(vec2 q) { // x: the broad ripples, a metre or two across; y: the small ones on them
+        return vec2(vn(q * 0.55 + vec2(uTime * 0.11, uTime * 0.05)) * 0.5
+             + vn(q * 1.3 - vec2(uTime * 0.09, -uTime * 0.13)) * 0.3,
+               vn(q * 3.1 + vec2(-uTime * 0.21, uTime * 0.17)) * 0.14
+             + vn(q * 7.0 + vec2(uTime * 0.3, uTime * 0.26)) * 0.06);
       }
-      vec2 rippleGrad(vec2 q) {
-        float e = 0.06, h0 = ripH(q);
-        return vec2(ripH(q + vec2(e, 0.0)) - h0, ripH(q + vec2(0.0, e)) - h0) / e * 0.09;
+      vec4 rippleGrad(vec2 q) { // (the slope of either: xy, zw)
+        float e = 0.06; vec2 h0 = ripH(q), hx = ripH(q + vec2(e, 0.0)) - h0, hz = ripH(q + vec2(0.0, e)) - h0;
+        return vec4(hx.x, hz.x, hx.y, hz.y) / e * 0.09;
       }
       float hash21(vec2 q) { q = fract(q * vec2(123.34, 456.21)); q += dot(q, q + 45.32); return fract(q.x * q.y); }
       vec2 ripples(vec2 p) {
@@ -120,26 +185,51 @@ export function buildWater() {
         vec2 p = vWP.xz;
         if (isSea > 0.5 && texture2D(seaMask, (p - seaBox.xy) / seaBox.zw).r < 0.004) discard; // (only over the sea)
         // soft, irregular ripples: a few octaves of drifting noise, plus a long gentle swell
-        vec2 g = rippleGrad(p) + wave(p, normalize(vec2(1.0, 0.3)), 0.35, 0.6, 0.03);
-        g += ripples(p) * uRain * (1.0 - uIce);
-        g *= 1.0 - uIce * 0.9;
+        vec4 rg = rippleGrad(p); vec2 swell = wave(p, normalize(vec2(1.0, 0.3)), 0.35, 0.6, 0.03), rings = ripples(p) * uRain * (1.0 - uIce);
+        float still = 1.0 - uIce * 0.9;
+        vec2 g = (rg.xy + rg.zw + swell + rings) * still;
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
         vec3 v = normalize(cameraPosition - vWP);
-        float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
         vec3 r = reflect(-v, n);
-        vec3 skyc = mix(skyHorizon, skyTop, pow(clamp(r.y, 0.0, 1.0), 0.5));
+        #if MIRROR > 0
+        // Far off a ripple is smaller than a dot of the screen, and drawn all the same it only glitters: there the water is as calm as it looks from afar. (Glints of the sun,
+        // the lamps and the stars keep every ripple.) And the clouds are mirrored by the broad ripples alone.
+        float dot1 = max(length(dFdx(p)), length(dFdy(p))), small = 1.0 - smoothstep(0.05, 0.3, dot1), broad = 1.0 - smoothstep(0.35, 1.6, dot1);
+        vec2 gc = (rg.xy * broad + swell) * still, gf = gc + (rg.zw * small + rings * small) * still;
+        vec3 nf = normalize(vec3(-gf.x, 1.0, -gf.y));
+        float fres = 0.04 + 0.96 * pow(1.0 - max(dot(nf, v), 0.0), 5.0);
+        vec3 rf = reflect(-v, nf); rf.y = abs(rf.y);
+        vec3 calm = reflect(-v, normalize(vec3(-gc.x * 0.4, 1.0, -gc.y * 0.4))); calm.y = abs(calm.y);
+        { vec2 across = normalize(vec2(-v.z, v.x)); calm.xz += across * dot(gc, across) * 1.2; } // (and pushed about sideways, more than water would: a cloud's upright side was a ruled line down the lake)
+        vec3 skyc = mirrorSky(rf, calm);
+        #else
+        float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+        vec3 skyc = mirrorSky(r, r);
+        #endif
         float t = lakeT(p);
         vec3 base = mix(deep, shallow, smoothstep(0.5, 0.95, t)) * lakeTint;
-        vec3 c = mix(base, skyc, clamp(fres * 0.85 + 0.12, 0.0, 1.0));
-        float sp = pow(max(dot(r, normalize(sunDir)), 0.0), 220.0);
-        c += sunColor * sp * 1.8;
+        // k: how much of the sky it throws back; seen: how much of the bed comes up through it; A: what is left of what lies under it (from here on c is the water's own
+        // light, already weighed by that)
+        float k = clamp(fres * 0.85 + 0.12, 0.0, 1.0), seen = 0.0, A = 1.0, depth = 9.0;
+        #if CLEAR > 0
+        vec2 gh = groundH(p); depth = mix(9.0, max(vWP.y - gh.x, 0.0), gh.y);
+        // (the way through it is longer than the depth, the flatter you look, but never by more than half: light bends down as it goes in. Murkier in lush country)
+        seen = gh.y * exp(-depth / sqrt(1.0 - (1.0 - v.y * v.y) * 0.565) * (0.75 + 4.0 * max(1.0 - lakeTint.x, 0.0))) * (1.0 - uIce);
+        k = clamp(fres * 0.85 + mix(0.12, 0.03, seen), 0.0, 1.0); A = 1.0 - seen * (1.0 - k);
+        #endif
+        vec3 c = base * (1.0 - seen) * (1.0 - k) + skyc * k;
+        #if MIRROR > 0
+        c += sunColor * pow(max(dot(r, normalize(sunDir)), 0.0), 2500.0) * 2.4; // (every ripple that faces the sun flashes: a broken path, where one wide lobe burnt a white hole into a sunset's lake)
+        #else
+        c += sunColor * pow(max(dot(r, normalize(sunDir)), 0.0), 220.0) * 1.8;
+        #endif
         // the sun's or moon's glitter path: a long, broken streak of light running toward you
         {
           vec3 sd = normalize(sunDir);
           vec3 rq = normalize(vec3(r.x, r.y * 0.3, r.z)), sq = normalize(vec3(sd.x, sd.y * 0.3, sd.z));
           float path = pow(max(dot(rq, sq), 0.0), 700.0);
           float sparkle = 0.55 + 0.45 * sin(dot(p, vec2(7.3, 5.1)) + uTime * 2.3 + g.x * 40.0);
-          c += sunColor * path * sparkle * 1.1 * (1.0 - uIce * 0.6);
+          c += sunColor * path * sparkle * (MIRROR > 0 ? 0.2 : 1.1) * (1.0 - uIce * 0.6);
         }
         vec3 lampGlint = vec3(0.0);
         // the lamps' reflections: long wavering streaks of warm light across the water
@@ -175,19 +265,29 @@ export function buildWater() {
           float qi = length(di) / (lakeIsle.z * (1.0 + 0.16 * sin(3.0 * ai + lakeIsleP.x) + 0.09 * sin(5.0 * ai + lakeIsleP.y))) / lakeIsle.w;
           band = max(band, smoothstep(1.32, 1.06, qi) * (1.0 - smoothstep(1.0, 0.94, qi)));
         }
-        c = mix(c, vec3(0.93, 0.95, 0.96) * uLight, band * clamp(lap * 0.45 + lace * 0.8, 0.0, 1.0) * 0.4 * (1.0 - uIce));
+        float foam = band * clamp(lap * 0.45 + lace * 0.8, 0.0, 1.0) * 0.4;
+        #if CLEAR > 0
+        // surf: where the sea shoals, waves break and run up the sand in lines, one after another, and leave lace behind them
+        if (isSea > 0.5 && depth < 1.4) {
+          float run = depth * 5.5 + uTime * 0.75 + vn(p * 0.11) * 5.0, roll = pow(0.5 + 0.5 * sin(run), 6.0) * smoothstep(1.3, 0.3, depth);
+          float froth = smoothstep(0.28, 0.72, vn(p * 2.1 + vec2(uTime * 0.16, -uTime * 0.12)) * 0.5 + vn(p * 6.3 - vec2(uTime * 0.2, uTime * 0.17)) * 0.5); // (froth in patches: lace alone drew white rings)
+          foam = max(foam, max(roll * (0.2 + 0.6 * froth + 0.3 * lace), 0.9 * smoothstep(0.18, 0.03, depth) * (0.4 + 0.6 * froth)) * 0.9);
+        }
+        #endif
+        foam *= 1.0 - uIce; c = mix(c, vec3(0.93, 0.95, 0.96) * uLight, foam); A = mix(A, 1.0, foam);
         // winter: pale ice, dusted with snow
         vec3 ice = mix(vec3(0.7, 0.8, 0.88), vec3(0.84, 0.9, 0.96), 0.45 + 0.18 * sin(p.x * 0.21 + sin(p.y * 0.13) * 2.0) + 0.12 * sin(p.y * 0.37 + p.x * 0.11)) * uIceLight;
         ice = mix(ice, vec3(0.94, 0.96, 1.0) * uIceLight, uSnowIce * (0.2 + 0.6 * smoothstep(0.3, 0.7, hash21(floor(p * 0.9)))));
         ice += sunColor * pow(max(dot(r, normalize(sunDir)), 0.0), 60.0) * 0.5;
         // ice is a dull mirror: it takes on the sky and far shore, and the lamps glow on it
         ice = mix(ice * vec3(0.82, 0.93, 1.18), skyc * vec3(0.9, 1.0, 1.2), 0.12 + 0.3 * fres) + lampGlint * 0.7;
-        c = mix(c, ice, uIce);
+        c = mix(c, ice, uIce); A = mix(A, 1.0, uIce);
         float dist = length(cameraPosition - vWP);
-        c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), smoothstep(fogNear, fogFar, dist));
-        gl_FragColor = vec4(meadowGrade(c), 1.0);
+        c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun) * A, smoothstep(fogNear, fogFar, dist));
+        A = clamp(max(A, dot(c, vec3(0.34))), 0.0, 1.0); // (a glint is as bright over clear water as over deep)
+        gl_FragColor = vec4(meadowGrade(c / max(A, 0.002)), A);
       }`,
-  }));
+  })));
   // A few sheets of water, lent to whichever lakes are nearest. Each has its own lake outline and
   // ice (a lake in snow country is frozen whatever the season); everything else is shared.
   for (let i = 0; i < SHEETS; i++) {
@@ -254,5 +354,5 @@ export const waterLakes = () => sheets.filter((s) => s.lake).map((s) => s.lake.i
  */
 export function tarnMaterial(frozen = 0) {
   const m = sea.material;
-  return new THREE.ShaderMaterial({ uniforms: Object.assign({}, m.uniforms, { isSea: { value: 0 }, uIce: { value: frozen }, lakeTint: { value: new THREE.Vector3(0.86, 1.0, 1.05) } }), vertexShader: m.vertexShader, fragmentShader: m.fragmentShader });
+  return asWater(new THREE.ShaderMaterial({ uniforms: Object.assign({}, m.uniforms, { isSea: { value: 0 }, uIce: { value: frozen }, lakeTint: { value: new THREE.Vector3(0.86, 1.0, 1.05) } }), vertexShader: m.vertexShader, fragmentShader: m.fragmentShader }));
 }

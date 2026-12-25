@@ -22,8 +22,8 @@ export const cloudU = {
   cShade: { value: new THREE.Color('#8fa3c0') }, // its shaded side (the sky's light)
 };
 
-/** GLSL for the sky's fragment shader: `vec4 skyClouds(vec3 d, vec3 sunD, vec3 hz)`: colour (premultiplied) and cover. */
-export const CLOUD_GLSL = `
+/** GLSL: the clouds' shapes, for whoever draws them (the sky, the water that mirrors them): `cDens` in the slab, `cFlat` of the painted layer. */
+const SHAPE_GLSL = `
 #if CLOUDS > 0
 precision highp sampler3D;
 uniform sampler3D cNoise; uniform vec3 cCam; uniform vec2 cOff; uniform float cCover; uniform vec3 cLit; uniform vec3 cShade;
@@ -42,6 +42,16 @@ float cDens(vec3 p, bool fine) {
   if (fine && d > 0.0) d -= textureLod(cNoise, q / FINE, 0.0).g * 0.4 * (1.0 - d);
   return clamp(d, 0.0, 1.0);
 }
+#elif CLOUDS == 1
+float cFlat(vec2 xz) {
+  float b = textureLod(cNoise, vec3(xz / TILE, 0.37), 0.0).r;
+  return clamp((b - cThresh()) / (1.0 - cThresh()), 0.0, 1.0);
+}
+#endif
+`;
+/** GLSL for the sky's fragment shader: `vec4 skyClouds(vec3 d, vec3 sunD, vec3 hz)`: colour (premultiplied) and cover. */
+export const CLOUD_GLSL = SHAPE_GLSL + `
+#if CLOUDS >= 2
 float cHG(float c, float g) { float g2 = g * g; return (1.0 - g2) / pow(1.0 + g2 - 2.0 * g * c, 1.5); }
 vec4 skyClouds(vec3 d, vec3 sunD, vec3 hz) {
   if (d.y < 0.012) return vec4(0.0);
@@ -75,10 +85,6 @@ vec4 skyClouds(vec3 d, vec3 sunD, vec3 hz) {
   return vec4(col, cover);
 }
 #elif CLOUDS == 1
-float cFlat(vec2 xz) {
-  float b = textureLod(cNoise, vec3(xz / TILE, 0.37), 0.0).r;
-  return clamp((b - cThresh()) / (1.0 - cThresh()), 0.0, 1.0);
-}
 vec4 skyClouds(vec3 d, vec3 sunD, vec3 hz) {
   if (d.y < 0.012) return vec4(0.0);
   float t0 = (CB + 500.0 - cCam.y) / d.y;
@@ -94,6 +100,36 @@ vec4 skyClouds(vec3 d, vec3 sunD, vec3 hz) {
   float fade = exp(-max(t0 - 1500.0, 0.0) / 16000.0) * smoothstep(0.012, 0.06, d.y);
   float a = smoothstep(0.0, 0.28, k) * fade;
   return vec4(mix(hz, c, fade) * a, a);
+}
+#endif
+`;
+/** GLSL for the water's shaders (world/water.js): the same clouds as a lake mirrors them, `vec4 mirrorClouds(vec3 d, vec3 sunD, vec3 hz)`. The slab in MSTEPS thick
+ * steps, each lit by one look toward the sun, their bellies paler than the sky's own: a lake shows a cloud from the side. */
+export const CLOUD_MIRROR_GLSL = SHAPE_GLSL + `
+#if CLOUDS > 0
+vec4 mirrorClouds(vec3 d, vec3 sunD, vec3 hz) {
+  if (d.y < 0.02) return vec4(0.0);
+  #if CLOUDS >= 2
+  float t0 = max((CB - cCam.y) / d.y, 0.0), t1 = min((CT - cCam.y) / d.y, t0 + 9000.0), dt = (t1 - t0) / float(MSTEPS), t = t0 + dt * 0.4, T = 1.0;
+  vec3 col = vec3(0.0), sunL = normalize(sunD + vec3(0.0, 0.25, 0.0));
+  for (int i = 0; i < MSTEPS; i++) {
+    vec3 p = cCam + d * t; float k = cDens(p, true); k *= smoothstep(0.0, 0.3, k); // (frayed as the sky's own: a cloud's smooth side draws a ruler-straight line down a lake)
+    if (k > 0.004) {
+      float tau = cDens(p + sunL * 300.0, false) * 4.5, light = max(exp(-tau), exp(-tau * 0.25) * 0.55);
+      vec3 c = cShade * mix(1.0, 1.25, clamp((p.y - CB) / (CT - CB), 0.0, 1.0)) + cLit * light * 1.2;
+      float a = 1.0 - exp(-k * dt * 0.012);
+      col += T * a * c / (1.0 + max(max(c.r, c.g), c.b) * 0.3) * 1.2; T *= 1.0 - a;
+    }
+    t += dt;
+  }
+  #else
+  float t0 = (CB + 500.0 - cCam.y) / d.y; vec2 xz = cCam.xz + d.xz * t0 + cOff;
+  float k = cFlat(xz); k = smoothstep(0.0, 0.28, k - 0.15 * (1.0 - k));
+  float toward = cFlat(xz + normalize(sunD.xz + vec2(1e-4)) * 380.0), T = 1.0 - k;
+  vec3 col = mix(cShade * 0.95, cLit, clamp(1.05 - toward * 0.9, 0.3, 1.0)) * k;
+  #endif
+  float fade = exp(-max(t0 - 1500.0, 0.0) / 16000.0) * smoothstep(0.02, 0.09, d.y);
+  return vec4(mix(hz * (1.0 - T), col, fade) * fade, (1.0 - T) * fade);
 }
 #endif
 `;

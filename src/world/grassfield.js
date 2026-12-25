@@ -13,6 +13,7 @@ import { groveAt, heightAt, slopeAt, lakeAt, trailAt, riverBank, isleQ, nearRese
 import { weatherize, bothSides, timeU, windU, camU, gustU } from '../core/materials.js';
 import { onShrineGround } from './shrine.js';
 import { rockAmt } from './terrain.js';
+import { waterU } from './water.js';
 
 const TAU = Math.PI * 2;
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -25,7 +26,7 @@ export const grassU = { density: { value: 1 } };
 // the camera has moved a few texels the window shifts, keeping what it already knows and working
 // out only the strip that has come into it.
 const MAP_N = 144, MAP_STEP = 1.2, MAP_SHIFT = 6;
-const mapU = { origin: { value: new THREE.Vector2() } };
+const mapU = { origin: waterU.uMapOrigin }; // (the water reads the map too, for how deep it is: world/water.js)
 let mapTex = null, mapData = new Float32Array(MAP_N * MAP_N * 4), mapNext = new Float32Array(MAP_N * MAP_N * 4), mapIx = null, mapIz = 0;
 /** How well grass grows at a spot (0..1): not in the water, on the path, on rock, or where something stands. */
 function grassy(x, z, h, north, base) {
@@ -68,6 +69,7 @@ function groundMap() {
   mapTex = new THREE.DataTexture(mapData, MAP_N, MAP_N, THREE.RGBAFormat, THREE.FloatType);
   mapTex.magFilter = mapTex.minFilter = THREE.NearestFilter; // filtered by hand in the shader (float filtering isn't everywhere)
   updateGrassMap(SPAWN.x, SPAWN.z);
+  waterU.tGround.value = mapTex; waterU.uMap.value.set(MAP_N, MAP_STEP);
   return mapTex;
 }
 

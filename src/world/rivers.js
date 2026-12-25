@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { hash, TAU } from '../core/math.js';
 import { riversNear, riverIce, height } from '../core/shape.js';
-import { waterU } from './water.js';
+import { waterU, asWater, MIRROR_GLSL } from './water.js';
 import { GRADE_GLSL, HAZE_GLSL } from '../core/atmosphere.js';
 import { glowTex, std, weatherize } from '../core/materials.js';
 
@@ -50,7 +50,7 @@ const UNIFORMS = `
   uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun;
   uniform float fogNear; uniform float fogFar;
   varying vec3 vWP; varying vec2 vFlow; varying vec2 vFall; varying float vW;`;
-const FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + `
+const FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + MIRROR_GLSL + `
   // the water's surface: ripples drawn out along the current (finer and livelier on quick water)
   float surf(vec2 q) { return vn(q * vec2(1.5, 0.42)) * 0.55 + vn(q * vec2(3.1, 0.9) + 3.0) * 0.3 + vn(q * vec2(6.0, 2.2) - 7.0) * 0.15; }
   void main() {
@@ -63,7 +63,8 @@ const FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + `
     vec3 v = normalize(cameraPosition - vWP);
     float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
     vec3 r = reflect(-v, n);
-    vec3 skyc = mix(skyHorizon, skyTop, pow(clamp(r.y, 0.0, 1.0), 0.5));
+    vec3 calm = reflect(-v, normalize(vec3(-g.x * 0.4, 1.0, -g.y * 0.4))); calm.y = abs(calm.y);
+    vec3 skyc = mirrorSky(r, calm);
     // the water's body: blue-green and deeper in the middle, pale and clear toward the banks
     vec3 body = mix(deep * vec3(0.72, 1.0, 0.92), shallow * vec3(0.86, 1.04, 0.98), smoothstep(0.15, 0.95, edge));
     body = mix(body, uHeart.rgb * (dot(body, vec3(0.3, 0.59, 0.11)) / 0.56), uHeart.a * 0.75); // (a heart's water: blue-violet, as bright as it was)
@@ -250,7 +251,7 @@ function ribbon(r) {
   geo.setIndex(idx);
   geo.computeBoundingSphere();
   const u = Object.assign({}, waterU, { uIce: { value: 0 }, uHeart: { value: new THREE.Vector4(0.48, 0.55, 0.74, r.heart ? 1 : 0) } });
-  const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  const mat = asWater(new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(ox, 0, oz);
   mesh.receiveShadow = false; mesh.castShadow = false;

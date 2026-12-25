@@ -25,6 +25,22 @@ export const skyU = {
 
 export let sky = null;
 
+/** GLSL: a sunset's bands over a sky's colour `c` along a ray `d` (toward the sun a red-orange line on the horizon under gold, then pink; across the sky from it the
+ * earth's blue-grey shadow on the horizon with the pink "belt of Venus" above it). The dome's own, and the water's that mirrors it (world/water.js). */
+export const DUSK_GLSL = `
+vec3 duskBands(vec3 c, vec3 d, vec3 sunDir, float dusk) {
+  vec2 sh = normalize(sunDir.xz + vec2(1e-4)), dh = normalize(d.xz + vec2(1e-4));
+  float above = smoothstep(-0.01, 0.015, d.y), toward = 0.5 + 0.5 * dot(sh, dh), hb = max(d.y, 0.0);
+  float side = pow(toward, 2.2), away = pow(1.0 - toward, 2.0);
+  vec3 band = mix(vec3(1.0, 0.36, 0.16), vec3(1.0, 0.66, 0.3), smoothstep(0.0, 0.06, hb));
+  band = mix(band, vec3(0.96, 0.5, 0.62), smoothstep(0.06, 0.2, hb));
+  c = mix(c, band, side * dusk * (1.0 - smoothstep(0.1, 0.34, hb)) * 0.75 * above);
+  float belt = smoothstep(0.035, 0.09, hb) * (1.0 - smoothstep(0.12, 0.26, hb));
+  c = mix(c, vec3(0.93, 0.6, 0.72), away * belt * dusk * 0.6);
+  return mix(c, vec3(0.36, 0.4, 0.6), away * (1.0 - smoothstep(0.0, 0.05, hb)) * dusk * 0.45 * (1.0 - smoothstep(-3.0, 1.0, sunDir.y * 57.3)));
+}
+`;
+
 // GLSL for the night sky (hash noise only, so it also runs on WebGL 1)
 const NIGHT_GLSL = `
 vec3 h33(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
@@ -81,7 +97,7 @@ export function buildSky() {
         uniform vec3 moonDir; uniform float moonAmt; uniform float moonPhase;
         uniform float stars; uniform float uTime; uniform float uPA; uniform float aurora; uniform float sunDisc; uniform float dusk;
         varying vec3 vDir;
-        ` + NIGHT_GLSL + CLOUD_GLSL + `
+        ` + DUSK_GLSL + NIGHT_GLSL + CLOUD_GLSL + `
         // the northern lights: curtains hanging in the northern sky (north is -z), folding slowly,
         // green below and fading to violet at their tops, made of fine vertical rays
         vec3 auroraSky(vec3 d) {
@@ -112,19 +128,7 @@ export function buildSky() {
           vec3 c = mix(horizonColor, topColor, 1.0 - pow(1.0 - clamp(h, 0.0, 1.0), 4.0)); // (the blue comes well down the sky: pale only in a band over the horizon)
           c = mix(c, horizonColor * 0.92, smoothstep(0.0, -0.3, h));
           float s = max(dot(d, normalize(sunDir)), 0.0);
-          if (dusk > 0.01) {
-            // a sunset's bands: toward the sun a red-orange line on the horizon under gold, then pink; across the sky
-            // from it the earth's blue-grey shadow on the horizon with the pink "belt of Venus" above it
-            vec2 sh = normalize(sunDir.xz + vec2(1e-4)), dh = normalize(d.xz + vec2(1e-4));
-            float toward = 0.5 + 0.5 * dot(sh, dh), hb = max(h, 0.0);
-            float side = pow(toward, 2.2), away = pow(1.0 - toward, 2.0);
-            vec3 band = mix(vec3(1.0, 0.36, 0.16), vec3(1.0, 0.66, 0.3), smoothstep(0.0, 0.06, hb));
-            band = mix(band, vec3(0.96, 0.5, 0.62), smoothstep(0.06, 0.2, hb));
-            c = mix(c, band, side * dusk * (1.0 - smoothstep(0.1, 0.34, hb)) * 0.75 * above);
-            float belt = smoothstep(0.035, 0.09, hb) * (1.0 - smoothstep(0.12, 0.26, hb));
-            c = mix(c, vec3(0.93, 0.6, 0.72), away * belt * dusk * 0.6);
-            c = mix(c, vec3(0.36, 0.4, 0.6), away * (1.0 - smoothstep(0.0, 0.05, hb)) * dusk * 0.45 * (1.0 - smoothstep(-3.0, 1.0, sunDir.y * 57.3)));
-          }
+          if (dusk > 0.01) c = duskBands(c, d, sunDir, dusk);
           if (stars > 0.01) c += nightSky(d) * stars * smoothstep(0.0, 0.12, h);
           if (aurora > 0.01) c += auroraSky(d) * aurora * stars;
           c += sunColor * (pow(s, 5.0) * 0.16 + pow(s, 40.0) * 0.3 + pow(s, 2.0) * 0.08) * (1.0 - 0.4 * max(h, 0.0)); // same glow as meadowHaze (core/atmosphere.js)

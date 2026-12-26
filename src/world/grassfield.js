@@ -9,12 +9,12 @@ import { scene, camera } from '../core/render.js';
 import { smooth } from '../core/math.js';
 import { SEASON_GLSL, seasonU, yearHereU } from '../core/year.js';
 import { biomesAt } from '../core/biome.js';
-import { countryTint, shadeTint, fieldAt, FIELDS, DRIFTING } from '../core/fields.js';
+import { countryTint, shadeTint, fieldAt, FIELDS, DRIFTING, bentAt } from '../core/fields.js';
 import { field as noiseField, noise1 } from '../core/fold.js';
 import { cliffsAt, lushOf, groveAt, heightAt, slopeAt, lakeAt, trailAt, riverBank, isleQ, nearReserved, onDock, BENCH_SPOT, coldBase, coldAt, dryOf, slopeLook, feltHeight, ASPECT, moistAt, snowCold, snowOf, tundraOf, woodAt, woodedOf, swirlAt, weaveAt, floorOf, petalsOf, aboveTrees, trailDist } from '../core/shape.js';
 import { weatherize, bothSides, timeU, windU, camU, gustU, wxU, windWayU, windowU } from '../core/materials.js';
 import { onShrineGround } from './shrine.js';
-import { rockAmt, groundU, farHaze } from './terrain.js';
+import { rockAmt, groundU } from './terrain.js';
 import { waterU } from './water.js';
 import { aloft } from './aloft.js';
 
@@ -46,8 +46,9 @@ export const driftOf = (name) => { const k = DRIFTS.indexOf(name); return `drift
 const layersOf = (name) => (KINDS[name] ? [KINDS[name].patch, KINDS[name].patch * 0.37, 0.75] : name.endsWith('hue') ? [74, 31, 0.7] : { lush: [9, 3.3, 0.6], long: [14, 14, 1], tone: [21, 6.5, 0.7], pebbles: [10, 10, 1] }[name]);
 let driftTex = null, layers = null, driftData = new Uint8Array(MAP_N * MAP_N * 12), driftNext = new Uint8Array(MAP_N * MAP_N * 12);
 // (and in a wood's shade, `floor` 0..1, how much less of each: low grass, no long hay, few flowers but the tall blue ones, more broad leaves. The flowers stand in the open, at the eaves and in the gaps)
-const SHADY = { lush: -0.2, long: -0.35, daisy: -0.15, buttercup: -0.17, spike: -0.03, seedgrass: -0.4, rosette: 0.1 }, shady = DRIFTS.map((name) => SHADY[name] || 0), swirl = [0, 0];
+const SHADY = { lush: -0.2, long: -0.35, daisy: -0.15, buttercup: -0.17, spike: -0.03, seedgrass: -0.4, rosette: 0.1 }, shady = DRIFTS.map((name) => SHADY[name] || 0), swirl = [0, 0], bent = [0, 0];
 function driftsAt(drift, o, x, z, floor) {
+  bentAt(x, z, bent); x = bent[0]; z = bent[1];
   layers = layers || DRIFTS.map((name, k) => { const [a, b, w] = layersOf(name); return [noiseField(1 / a, 120 + k * 2), noiseField(1 / b, 121 + k * 2), w]; });
   for (let k = 0; k < 12; k++) { const [a, b, w] = layers[k]; drift[o + (k >> 2) * MAP_N * MAP_N * 4 + (k & 3)] = Math.max(0, Math.min(255, 0.5 + 255 * ((w < 1 ? noise1(a, x, z) * w + noise1(b, x, z) * (1 - w) : noise1(a, x, z)) + shady[k] * floor))); }
 }
@@ -319,7 +320,6 @@ function grassMaterial(map) {
         }`);
     sh.fragmentShader = 'varying float vGust;\nvarying float vSnowy;\n#define SNOW_AMOUNT vSnowy\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 1.0 + vGust * 0.2;`);
-    farHaze(sh); // (the same haze as the ground it grows on: until 2026-12-25 it had more, the haze that pools in low ground, and from 50 m off it stood pale on a deep green or golden hill)
     sh.uniforms.uSpacing = { value: mat.userData.spacing };
     sh.uniforms.uDensity = mat.userData.keep; sh.uniforms.uCalm = mat.userData.even;
     sh.uniforms.uInner = { value: mat.userData.inner };
@@ -616,7 +616,6 @@ function plantMaterial(map, kind, K, fade) {
           vColor.rgb = color.b > 1.5 ? pc * color.r : color.rgb * (0.9 + 0.2 * h2);
           }
         }`);
-    farHaze(sh);
     sh.fragmentShader = 'uniform float uFreshSnow;\n#define SNOW_AMOUNT uFreshSnow\n' + sh.fragmentShader; // (none grow where the season's snow lies)
   };
   mat.customProgramCacheKey = () => 'meadowplant-' + kind;

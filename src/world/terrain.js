@@ -30,7 +30,6 @@ import { kit } from '../core/assets.js';
 import { sandTexture } from './sandtex.js';
 import { rockTexture } from './rocktex.js';
 import { waterU } from './water.js';
-import { SEEN_GLSL, farCap } from '../core/atmosphere.js';
 import { setLand, horizon } from '../core/bend.js';
 import { TILE_N, CELL, V, GRID, KIN, KIN_STEP, LEVELS, SPLIT, tileSize, keyOf, tilesAbout, EDGE_OF, tileArrays, fillTile } from './tilefill.js';
 import { startLandWorker, landWorkerReady, inHand, askTile, takeFirst, hasFirst, firstDue, mine, dropFirst, fitFirst, landLearnt, landNews } from './landahead.js';
@@ -45,7 +44,7 @@ import { treeShadeU } from './treeshade.js';
  * `mix`: over how much of the way from one size of a far picture to the next both are drawn (groundDetail's laidFar; little on Low).
  * `high`: how much of a view from the air this is, 0 to 1 (world/aloft.js). `flowers`: how far out the field flowers are drawn one by one (m; world/grassfield.js). `grass`: from where to where (m) the ground stops being the floor under blades of grass.
  */
-export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, haze: farCap, woods: { value: new THREE.Vector2(235, 1) }, mix: { value: 0.5 }, high: { value: 0 }, flowers: { value: 0 }, grass: { value: new THREE.Vector2(18, 75) } };
+export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, woods: { value: new THREE.Vector2(235, 1) }, mix: { value: 0.5 }, high: { value: 0 }, flowers: { value: 0 }, grass: { value: new THREE.Vector2(18, 75) } };
 
 // ── the grid every tile shares ──
 // (the numbers of a tile, and how it is filled: world/tilefill.js)
@@ -360,23 +359,6 @@ export async function buildGround(x, z) {
 }
 
 /**
- * The far land's haze, for the ground and whatever stands on it a long way off (the tree cards).
- * Near you such things fade into the haze like everything else, but never all the way, and beyond
- * that it thickens only slowly, so hills, woods and mountains kilometres off still stand as pale
- * shapes against the sky (uHazeCap is 1 in fog, when they are lost). Call from onBeforeCompile.
- */
-export function farHaze(sh) {
-  sh.uniforms.uHazeCap = groundU.haze;
-  sh.fragmentShader = 'uniform float uHazeCap;\n' + sh.fragmentShader.replace('#include <fog_fragment>', `
-    #ifdef USE_FOG
-      float gFar = 1.0 - exp(-length(vFogPos) / 3500.0);
-      float gFog = max(smoothstep(fogNear, fogFar, fogDepth) * uHazeCap + (1.0 - uHazeCap) * gFar, seaMist());
-      ${SEEN_GLSL}gl_FragColor.rgb = mix(gl_FragColor.rgb, meadowHazeCool(meadowHaze(fogColor, fogGlow, seen, fogSunView), seen, fogSunView, fogCool), gFog); // (cool away from the sun at dusk: core/atmosphere.js)
-    #endif
-    gl_FragColor.rgb = meadowGrade(gl_FragColor.rgb);`);
-}
-
-/**
  * Petals lying on the ground, as a picture laid over it (the owner: "why can't we just use petals as fake
  * painted on the ground, like grass"): a square of scattered petals made here in code, which repeats
  * every way. Drawn small and far off the graphics card uses the picture's smaller copies, so a petal
@@ -461,7 +443,7 @@ function groundDetail(mat, textured) {
       vec2 gRot(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
       // dots strewn about, one at most to a square (p: in squares, much: how many of the squares have one, r: how large they are, w: how much of a square a point of the screen covers)
       float gDots(vec2 p, float much, float r, float w) {
-        vec2 i = floor(p); float h = gHash(i), s = r * (0.8 + 0.4 * fract(h * 57.3));
+        p.x += 7.0 * gHash(vec2(floor(p.y), 5.3)); vec2 i = floor(p); float h = gHash(i), s = r * (0.8 + 0.4 * fract(h * 57.3));
         float one = step(h, much) * (1.0 - smoothstep(s - w, s + w, length(p - i - 0.5 - max(0.5 - s, 0.0) * (2.0 * vec2(fract(h * 311.7), fract(h * 971.3)) - 1.0))));
         return mix(one, min(much * 3.3 * r * r, 1.0), smoothstep(0.3, 0.75, w)); // (too small to be seen one by one: what they come to)
       }
@@ -638,7 +620,7 @@ function groundDetail(mat, textured) {
           // (thick and thin in swathes. The small drifts of a meadow (world/tilefill.js: they are thinner than a field) are lost by a third of a kilometre, or from high up the land was a carnival;
           // a field stays, its rim drawn in to where it stands thick: the rim follows the swathes, not the ground's own squares, which from the air were wedges of flat red)
           float wide = gNoise(mat2(0.92, -0.39, 0.39, 0.92) * q * 0.05 + 3.7), tufts = gNoise(mat2(0.34, 0.94, -0.94, 0.34) * q * 0.19 + 9.1), lost = 0.46 * smoothstep(60.0, 330.0, d);
-          float swathe = smoothstep(0.34, 0.64, wide * 0.55 + mix(tufts, 0.5, smoothstep(400.0, 1100.0, d)) * 0.45), much = clamp(max(vField.a - lost, 0.0) / (1.0 - lost) * 2.1 - (1.0 - swathe) * 0.75 * smoothstep(30.0, 100.0, d), 0.0, 1.0) * 0.9;
+          float swathe = smoothstep(0.34, 0.64, wide * 0.55 + mix(tufts, 0.5, smoothstep(400.0, 1100.0, d)) * 0.45), much = clamp(max(vField.a - lost, 0.0) / (1.0 - lost) * 2.1 - (1.0 - swathe) * 0.75 * smoothstep(30.0, 100.0, d), 0.0, 1.0) * 0.9 * mix(0.42, 1.1, smoothstep(0.28, 0.66, tufts)); // (and in tufts within a few metres: evenly strewn it was a woven cloth)
           // a dot to every blossom, as they stand near you; farther off to every handful, so that a plant is never smaller than a few points of the screen: laid on even, red over green was the brown of clay,
           // and in patches it was spilt paint
           float across = 1.0 - smoothstep(0.06, 0.42, (uCam.y - vGround.y) / max(d, 1.0)), lx = length(qx), ly = length(qy), lv = max(log2(sqrt(max(lx * ly, 1e-8)) * 7.0 / 0.66), 0.0), s0 = 0.66 * exp2(floor(lv)), k = smoothstep(0.25, 0.75, fract(lv)), w = 0.5 * max(lx, ly), strewn = 0.0;
@@ -787,7 +769,6 @@ function groundDetail(mat, textured) {
           totalEmissiveRadiance += mix(vec3(0.9, 0.18, 0.03), vec3(1.0, 0.45, 0.1), crack) * crack * smoothstep(0.5, 0.9, vLook.w) * (0.5 + uNightGlow);
         }
       }`);
-    farHaze(sh);
   };
   mat.customProgramCacheKey = () => 'ground' + (textured ? '-tex' : '');
   return mat;

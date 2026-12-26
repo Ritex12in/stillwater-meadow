@@ -10,7 +10,6 @@ import * as THREE from 'three';
 import { Shape } from './curioshapes.js';
 import { TAU, clamp, lerp, smooth, hash } from '../core/math.js';
 import { std, weatherize, glowTex } from '../core/materials.js';
-import { farHaze } from './terrain.js';
 
 /** The sections, in the order they are told in. */
 export const SECTIONS = ['pad', 'hull', 'tanks', 'engine', 'shield', 'guidance', 'cabin', 'fuel'];
@@ -367,7 +366,6 @@ uniform float uLit, uHeat;
         reflectedLight.indirectSpecular += seen * mix(vec3(0.05 + 0.5 * edge), diffuseColor.rgb * 1.5, vOwn.w) * vOwn.x * 1.35;
       }
       #endif`);
-    farHaze(sh);
   };
   mat.customProgramCacheKey = () => key + '|rocket';
   return mat;

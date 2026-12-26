@@ -6,7 +6,6 @@ import * as THREE from 'three';
 import { TAU, mulberry32 } from '../core/math.js';
 import { weatherize, bothSides, timeU, windU, gustU, camU, wxU, windWayU } from '../core/materials.js';
 import { GROUND_GLSL, driftOf, layOut, takeUp, groundMaps } from './grassfield.js';
-import { farHaze } from './terrain.js';
 
 // ── the shapes, each about a metre across and scaled where it is put; a colour whose blue is 2 is one of the kind's three, times its red ──
 function shape() {
@@ -140,7 +139,6 @@ function material(kind, K) {
             vec3 own = uPal[h2 < 0.34 ? 0 : h2 < 0.67 ? 1 : 2]; vColor.rgb = (color.b > 1.5 ? own * color.r : color.rgb) * (0.88 + 0.24 * h3);
           }
         }`);
-    farHaze(sh);
     sh.fragmentShader = 'uniform float uFreshSnow;\n#define SNOW_AMOUNT uFreshSnow\n' + sh.fragmentShader;
   };
   mat.customProgramCacheKey = () => 'shore-' + kind;

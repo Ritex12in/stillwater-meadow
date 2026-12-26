@@ -20,7 +20,7 @@ Pictures are in `e:/Games/_assets/previews/`.
 
 ## 2. Faults seen, not mended
 
-- Heather looks like purple stones close up. There is a draft (section 3).
+- ~~Heather looks like purple stones close up.~~ Mended 2026-12-27: sprays of it painted in code (`world/heathsprays.js`), and the dry shrub likewise.
 - ~~Some far blossom trees are cut off in a straight line; yellow blossom looks like brown sponge.~~ Both mended 2026-12-26, with the trees grown anew.
 - Far trees (made anew 2026-12-27): the giants' pictures are coarse, 6 dots to a metre where others have 11 to 14, since a
   giant grows 1.7 times as large as its model. A fir seen from 45 to 60 degrees above wears its picture from 62.
@@ -32,12 +32,11 @@ Pictures are in `e:/Games/_assets/previews/`.
 ## 3. Drafts, not in the game
 
 They are only on the owner's computer, in `e:/Games/_assets/steps-2026-12-25/drafts/`. Each `e-*.mjs` holds the changes to one
-source file; `node apply.mjs plants/e-plants.mjs`, run in that folder, puts them in. All of them fit the code as it is here.
+source file; `node apply.mjs sea-of-cloud/e-main.mjs`, run in that folder, puts them in. All of them fit the code as it is here.
 
 | Draft | What it does | State |
 |---|---|---|
 | `sea-of-cloud/` | A sea of cloud in the valleys at dawn, seen from above. `cloudsea.js` replaces `src/world/cloudsea.js`, then apply `e-main.mjs`; `tests.txt` holds its test | built, never looked at |
-| `plants/e-plants.mjs` | Heather as sprigs, berry bushes in leaf, dry shrubs with shoots | never tried |
 
 ## 4. Checks still to make
 

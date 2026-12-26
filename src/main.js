@@ -1,6 +1,6 @@
 // Around the World in 80 Days: build the world in a fixed order, and run the frame loop. (The page begins in boot.js.)
 import './style.css';
-import { updateAtmosphere, setCoolHaze, setHeightHaze, heightHazeView, clearAir } from './core/atmosphere.js'; // patches the fog shader; keep first
+import { updateAtmosphere, setCoolHaze, setHeightHaze, heightHazeView, clearAir, landAir } from './core/atmosphere.js'; // patches the fog shader; keep first
 import * as THREE from 'three';
 import { clamp, smooth, rng } from './core/math.js';
 import { reduceMotion, debug } from './core/env.js';
@@ -493,7 +493,7 @@ function applySky() {
   skyU.stars.value = cur.stars;
   skyU.aurora.value += ((seasonState.auroraHere || 0) * (1 - wx.cloud * 0.9) - skyU.aurora.value) * 0.01;
   neonU.value = (1 - smooth(-10, -2, solar.sunElev)) * (1 - wx.fog * 0.4) * (1 - wx.snow * 0.85); // the flowers glow neon once the sun is well down (dimmed under snow)
-  groundU.haze.value = 0.62 + 0.38 * clamp(Math.max(wx.fog, wx.rain * 0.5, wx.snow * 0.5), 0, 1); // far hills show through the haze, unless the weather hides them
+  landAir.x = 0.62 + 0.38 * clamp(Math.max(wx.fog, wx.rain * 0.5, wx.snow * 0.5), 0, 1); // far hills show through the haze, unless the weather hides them
   groundU.bloom.value = seasonState.flowerFrac ?? 1;
   plantU.bloom.value = seasonState.flowerFrac ?? 1;
   const wildOn = seasonState.flowerFrac > 0.05 && world.wildAllowed !== false; // the wildflowers die back under the snow (or are switched off)
@@ -601,7 +601,7 @@ export function tick(dt) {
   // valleys below you fill and the hilltops stand clear. Medium and up; on Low the plain sun-tinted haze.
   { const g = (k) => moodW[k] || 0, low = 1 - smooth(4, 30, solar.sunElev);
     const dens = (0.0015 + g('heath') * 0.006 + g('swamp') * 0.009 + g('lush') * 0.003 + g('coast') * 0.004 + g('cliffs') * 0.003 + g('enchanted') * 0.005 + g('tundra') * 0.002 + g('desert') * 0.0015 - g('snow') * 0.001 + (seasonState.mistyHere || 0) * 0.012) * (1 + low * 1.5) * (1 + wx.fog * 2) * (1 - wx.rain * 0.3);
-    setHeightHaze(Math.max(0, dens), 0.07, (aloft() ? landUnder : heightAt)(player.x, player.z) - 8, hazeOn !== false, cloudSea.amt); } // (from the air by the tiles that are made: to ask the land itself, its trails and all, held the picture up for half a second now and then)
+    setHeightHaze(Math.max(0, dens), 0.3 + 2.7 * wx.fog, (aloft() ? landUnder : heightAt)(player.x, player.z) - 8, hazeOn !== false, cloudSea.amt); } // (from the air by the tiles that are made: to ask the land itself, its trails and all, held the picture up for half a second now and then)
   actionTimer -= dt;
   if (actionTimer <= 0) { actionTimer = 0.1; safe('prompts', () => renderPrompts(evaluateActions())); }
   updateHud(dt);

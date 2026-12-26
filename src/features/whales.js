@@ -6,7 +6,6 @@
 import * as THREE from 'three';
 import { scene, camera } from '../core/render.js';
 import { BEND_GLSL, bendU } from '../core/bend.js';
-import { seenFar } from '../core/atmosphere.js';
 import { TAU, clamp, lerp, smooth, mulberry32 } from '../core/math.js';
 import { field, noise4 } from '../core/fold.js';
 import { seaAt, height } from '../core/shape.js';
@@ -40,7 +39,7 @@ function makeWhale() {
   }
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx);
   const wet = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0, side: THREE.DoubleSide });
-  wet.onBeforeCompile = (sh) => { sh.uniforms.uDay = dayU; sh.fragmentShader = 'uniform float uDay;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor * vec3(0.06, 0.19, 0.25) * uDay * (0.5 - 0.5 * dot(normal, viewMatrix[1].xyz)); // (the light the sea throws up at it)'); }; wet.customProgramCacheKey = () => 'whale'; seenFar(wet);
+  wet.onBeforeCompile = (sh) => { sh.uniforms.uDay = dayU; sh.fragmentShader = 'uniform float uDay;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor * vec3(0.06, 0.19, 0.25) * uDay * (0.5 - 0.5 * dot(normal, viewMatrix[1].xyz)); // (the light the sea throws up at it)'); }; wet.customProgramCacheKey = () => 'whale';
   const body = new THREE.Mesh(g, wet), group = new THREE.Group(); body.frustumCulled = false; group.add(body);
   // flat parts, dark above and pale below: an outline, half of it mirrored for the tail; `mid` its raised middle line
   const flat = (outline, mid, thick, both) => {

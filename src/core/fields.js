@@ -138,9 +138,15 @@ export const DRIFTING = {
 export const driftNoise = (patch, salt) => [field(1 / patch, salt), field(1 / (patch * 0.37), salt + 1), 0.75], hueNoise = (salt) => [field(1 / 74, salt), field(1 / 31, salt + 1), 0.7];
 const drifting = Object.values(DRIFTING).map((D, k) => ({ ...D, noise: driftNoise(D.patch, 128 + k * 2), hue: hueNoise(136 + k * 2) }));
 const laid = ([a, b, w], x, z) => noise1(a, x, z) * w + noise1(b, x, z) * (1 - w), most = { amount: 0, hue: null };
+/**
+ * Where to look a drift or a field up: some metres aside of the spot, the way two slow waves say (into `to`: x, z). A noise lies in squares and the fields in straight-edged cells, and from the air a meadow of
+ * daisies ended in a line straight as a hedge. Both who draw the flowers ask here: near you world/grassfield.js, farther off the ground (world/tilefill.js).
+ */
+const BENDS = [field(0.043, 153), field(0.043, 154)], bent = [0, 0];
+export function bentAt(x, z, to) { to[0] = x + (noise1(BENDS[0], x, z) - 0.5) * 13; to[1] = z + (noise1(BENDS[1], x, z) - 0.5) * 13; return to; }
 /** The drift that stands thickest at a spot: how thick (`amount` 0..1) and its colour from afar. (The same object each time.) */
 export function driftedAt(x, z, dry) {
-  let own = null; most.amount = 0;
+  let own = null; most.amount = 0; bentAt(x, z, bent); x = bent[0]; z = bent[1];
   for (const D of drifting) { const a = smooth(D.cut - 0.02, D.cut + 0.1, laid(D.noise, x, z) + (dry - 0.35) * D.dry); if (a > most.amount) { most.amount = a; own = D; } }
   if (own) most.hue = own.hues[Math.min(7, Math.max(0, Math.floor((laid(own.hue, x, z) - 0.26) / 0.48 * 4))) & 3];
   return most;
@@ -148,13 +154,13 @@ export function driftedAt(x, z, dry) {
 
 /** How much a spot lies in a field of flowers (`amount` 0..1), and which (`kind`, a number in FIELDS): a wandering edge, a lane of grass to the next, none in the woods nor under their eaves. (The same object each time.) */
 export function fieldAt(x, z) {
-  const gx = Math.floor(x / FIELD), gz = Math.floor(z / FIELD); let own = null, d0 = Infinity;
+  bentAt(x, z, bent); const u = bent[0], v = bent[1], gx = Math.floor(u / FIELD), gz = Math.floor(v / FIELD); let own = null, d0 = Infinity;
   got.amount = 0;
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = fieldOf(gx + i, gz + j), d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < d0) { d0 = d; own = c; } }
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = fieldOf(gx + i, gz + j), d = (c.x - u) ** 2 + (c.z - v) ** 2; if (d < d0) { d0 = d; own = c; } }
   if (own.kind < 0) return got;
   let edge = Infinity;
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = fieldOf(gx + i, gz + j); if (c !== own) edge = Math.min(edge, ((c.x - x) ** 2 + (c.z - z) ** 2 - d0) / (2 * Math.hypot(c.x - own.x, c.z - own.z))); }
-  const a = smooth(5, 13, edge + (noise1(EDGES, x, z) - 0.5) * 22);
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = fieldOf(gx + i, gz + j); if (c !== own) edge = Math.min(edge, ((c.x - u) ** 2 + (c.z - v) ** 2 - d0) / (2 * Math.hypot(c.x - own.x, c.z - own.z))); }
+  const a = smooth(0, 8, edge - noise1(EDGES, u, v) * 13); // (here broader, there narrower, but never as far as the line halfway to the next one: where the noise had carried it that far it was cut off there)
   if (a > 0) { got.amount = a * smooth(-0.02, -0.09, intoWood(x, z)); got.kind = own.kind; }
   return got;
 }

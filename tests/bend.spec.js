@@ -14,7 +14,7 @@ test('the ball in numbers: how far things sink, where the horizon lies, and what
   // (looking up from a hill the plane still has a thing two kilometres off at the picture's lower edge; on the ball it has sunk below it)
   cam.position.set(0, 100, 0); cam.lookAt(0, 160, -100); cam.updateMatrixWorld(true); F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const S = new THREE.Sphere(new THREE.Vector3(0, 230, -2000), 5);
   expect(F.intersectsSphere(S), 'sunk out of the picture').toBe(false); B.setBend(false); expect(F.intersectsSphere(S), 'flat it is in it').toBe(true); expect(seen(2, 900, 2)).toBe(true); expect(B.sunk(1000, 5)).toBe(5); B.setBend(true);
-  // (the haze draws back as you climb: how much of the land's colour is lost in it, d metres off, as world/terrain.js farHaze reckons it)
+  // (the haze draws back as you climb: how much of the land's colour is lost in it, d metres off, as core/atmosphere.js landHaze reckons it)
   const air = (y, thick, reach) => { const a = { fogNear: 60, fogFar: 360 }; clearAir(a, y, thick, reach); return a; }, lost = (a, d) => { const t = Math.min(1, Math.max(0, (d - a.fogNear) / (a.fogFar - a.fogNear))); return t * t * (3 - 2 * t) * 0.62 + 0.38 * (1 - Math.exp(-d / 3500)); };
   expect(air(2), 'on the ground the haze is as ever').toEqual({ fogNear: 60, fogFar: 360 }); expect(air(24), 'and on a low hill').toEqual({ fogNear: 60, fogFar: 360 }); expect(air(600, 1), 'and above fog').toEqual({ fogNear: 60, fogFar: 360 });
   for (const y of [400, 600, 1000]) { expect(lost(air(y), 1000), `${y} m up: the land a kilometre off has its colours`).toBeLessThan(0.15); expect(lost(air(y), 2000), 'and two off').toBeLessThan(0.4); expect(lost(air(y), B.horizon(y)), 'and is pale at the horizon').toBeGreaterThan(0.75); }
@@ -32,6 +32,7 @@ test('the ball in the picture: a light two kilometres off is drawn where the num
     cam.position.set(300, 200, 500); cam.lookAt(300, -78, -1500); cam.updateMatrixWorld(true); // (200 m up: from sixty the light would lie behind the horizon, and is rightly not drawn at all)
     const drawn = () => { gl.setRenderTarget(to); gl.clear(); gl.render(S, cam); gl.readRenderTargetPixels(to, 0, 0, N, N, buf); gl.setRenderTarget(null); let n = 0, y = 0; for (let k = 0; k < N * N; k++) if (buf[k * 4] > 128) { n++; y += Math.floor(k / N) + 0.5; } return n ? y / n : -1; };
     const told = () => (B.bentPoint(new THREE.Vector3().copy(light.position), cam).project(cam).y + 1) / 2 * N;
+    for (let k = 0; k < 200 && drawn() < 0; k++) await new Promise((r) => setTimeout(r, 50)); // (what is new to the game is left out of the picture until its shader is ready: core/ahead.js)
     out.ball = [drawn(), told()]; m.command('bend off'); out.flat = [drawn(), told(), B.bendOn()]; m.command('bend on'); out.back = B.bendOn(); to.dispose(); return out;
   });
   expect(Math.abs(r.ball[0] - r.ball[1]), `drawn at line ${r.ball[0].toFixed(1)}, reckoned at ${r.ball[1].toFixed(1)}`).toBeLessThan(1);

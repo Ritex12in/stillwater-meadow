@@ -17,7 +17,6 @@ import { SEEN_GLSL } from '../core/atmosphere.js';
 import { redOf, twigPicture } from '../core/bare.js';
 import { CLOUD_LIGHT_GLSL } from './cloudshade.js';
 import { FAM_KEYS, PINE_KINDS } from './species.js';
-import { groundU } from './terrain.js';
 import { treeShade } from './treeshade.js';
 
 /** The card meshes, so the distant-forest setting can hide them. */
@@ -249,11 +248,10 @@ const WARP = `
     float twNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
       return mix(mix(twHash(i), twHash(i + vec2(1.0, 0.0)), f.x), mix(twHash(i + vec2(0.0, 1.0)), twHash(i + vec2(1.0, 1.0)), f.x), f.y); }
   `;
-/** The haze, worked out at a card's corners: its colour, and how much of it. Where the trees near you give way to the cards it is theirs, with what pools in low ground (core/atmosphere.js); further off, by degrees, that of the far land they stand on (world/terrain.js farHaze). */
+/** The haze, worked out at a card's corners: its colour, and how much of it (core/atmosphere.js landHaze, as for the land it stands on). */
 const HAZE = `vec4 landHaze() {
       #ifdef USE_FOG
-      float off = length(vFogPos), fog0 = smoothstep(fogNear, fogFar, fogDepth), near0 = fogHeight.w > 0.5 ? 1.0 - (1.0 - fog0) * exp(-lowHaze(vFogPos)) : fog0;
-      float gFog = max(mix(near0, fog0 * uHazeCap + (1.0 - uHazeCap) * (1.0 - exp(-off / 3500.0)), smoothstep(100.0, 240.0, off)), seaMist());
+      float gFog = max(landHaze(smoothstep(fogNear, fogFar, fogDepth), length(vFogPos), dot(viewMatrix[1].xyz, vFogPos), lampInfo.y), seaMist());
       ${SEEN_GLSL}return vec4(meadowHazeCool(meadowHaze(fogColor, fogGlow, seen, fogSunView), seen, fogSunView, fogCool), gFog);
       #else
       return vec4(0.0);
@@ -265,7 +263,7 @@ const HAZE = `vec4 landHaze() {
  * bent), `tint`, `bare` (0 or 1), `show` (how much of it is there, 0..1) and `snow` (how much lies on it).
  */
 const vertexOf = (begin, head, place) => `${HANDED}${head}
-    uniform vec3 uCamF; uniform float uHazeCap; uniform vec4 uLeaf;
+    uniform vec3 uCamF; uniform vec4 uLeaf;
     #include <common>
     #include <packing>
     #include <bsdfs>
@@ -415,7 +413,7 @@ const FRAGMENT = `${HANDED}
 export function cardMaterial(key, head, place, uniforms = {}) {
   const mat = new THREE.MeshLambertMaterial({ map: set.sheet, side: THREE.DoubleSide }); mat.alphaToCoverage = true; if (set.gl2) mat.defines = { TWO_VIEWS: '' };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { tNumbers: { value: set.numbers }, uCamF: camU, uHazeCap: groundU.haze, uLeaf: leafU, uNeon: neonU, uWet: wxU.wet, uFlower: { value: set.flowers }, uSnowFell: wxU.fresh, tSnowLies: snowU.map, uSnowLies: snowU.at }, uniforms);
+    Object.assign(sh.uniforms, { tNumbers: { value: set.numbers }, uCamF: camU, uLeaf: leafU, uNeon: neonU, uWet: wxU.wet, uFlower: { value: set.flowers }, uSnowFell: wxU.fresh, tSnowLies: snowU.map, uSnowLies: snowU.at }, uniforms);
     sh.vertexShader = vertexOf(set.begin, head, place); sh.fragmentShader = FRAGMENT;
   };
   mat.customProgramCacheKey = () => key; return mat;

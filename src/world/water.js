@@ -12,7 +12,7 @@ import { smooth } from '../core/math.js';
 import { field, noise4, onRefold, onRebase } from '../core/fold.js';
 import { skyU, DUSK_GLSL } from './sky.js';
 import { CLOUD_MIRROR_GLSL, cloudU, cloudNoise } from './skyclouds.js';
-import { GRADE_GLSL, HAZE_GLSL, brightEnd, farCap } from '../core/atmosphere.js';
+import { GRADE_GLSL, HAZE_GLSL, LAND_HAZE_GLSL, HAZE_U, brightEnd } from '../core/atmosphere.js';
 import { BEND_GLSL, bendU } from '../core/bend.js';
 import { iceTexture, ICE_TILE } from './icetex.js';
 
@@ -31,7 +31,7 @@ export const waterU = {
   fogCool: THREE.UniformsLib.fog.fogCool, // (away from the sun at dusk the haze is cool: core/atmosphere.js)
   fogNear: { value: 50 },
   fogFar: { value: 220 },
-  uHazeCap: farCap,              // how much of the ordinary haze it takes far off, as the land does
+  ...HAZE_U,                     // (how much of the haze it takes: LAND_HAZE_GLSL)
   lakeC: { value: new THREE.Vector2(LAKE.x, LAKE.z) },
   lakeShape: { value: new THREE.Vector4(LAKE.R0, LAKE.A3, LAKE.A5, LAKE.A7) }, // the lake's outline (see makeLake in core/shape.js)
   lakePhase: { value: new THREE.Vector3(LAKE.P3, LAKE.P5, LAKE.P7) },
@@ -150,12 +150,12 @@ export function buildWater() {
         vWP = wp.xyz;
         gl_Position = projectionMatrix * bent(viewMatrix * wp);
       }`,
-    fragmentShader: GRADE_GLSL + HAZE_GLSL + `
+    fragmentShader: GRADE_GLSL + HAZE_GLSL + LAND_HAZE_GLSL + `
       uniform vec2 bendInfo;
       uniform float uTime; uniform float uRain; uniform float uIce; uniform float uIceLight; uniform float uSnowIce; uniform float uLight; uniform sampler2D tIce;
       uniform vec3 deep; uniform vec3 shallow; uniform vec3 skyTop; uniform vec3 skyHorizon;
       uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun; uniform vec4 fogCool;
-      uniform float fogNear; uniform float fogFar; uniform float uHazeCap; uniform vec2 lakeC; uniform vec4 lakeShape; uniform vec3 lakePhase; uniform vec2 lakeStretch; uniform vec3 lakeTint; uniform vec4 lakeIsle; uniform vec2 lakeIsleP;
+      uniform float fogNear; uniform float fogFar; uniform vec2 lakeC; uniform vec4 lakeShape; uniform vec3 lakePhase; uniform vec2 lakeStretch; uniform vec3 lakeTint; uniform vec4 lakeIsle; uniform vec2 lakeIsleP;
       uniform vec3 lampW[12]; uniform float lampAmt; uniform float uStars;
       uniform float isSea; uniform sampler2D seaMask; uniform vec4 seaBox;
       varying vec3 vWP;
@@ -340,9 +340,9 @@ export function buildWater() {
           ice = mix(ice, skyc * vec3(0.9, 1.0, 1.2), (0.12 + 0.3 * fres) * (1.0 - 0.7 * lies)) + lampGlint * 0.7;
           c = mix(c, ice, uIce); A = mix(A, 1.0, uIce);
         }
-        // (far off it is hazed as the land beside it is, world/terrain.js farHaze: never all the way, or the hills beyond the horizon would stand on nothing)
+        // (it is hazed as the land beside it is: never all the way, or the hills beyond the horizon would stand on nothing)
         vec3 seenAt = -away - vec3(0.0, curve, 0.0);
-        c = mix(c, meadowHazeCool(meadowHaze(fogColor, fogGlow, seenAt, fogSun), seenAt, fogSun, fogCool) * A, smoothstep(fogNear, fogFar, dist) * uHazeCap + (1.0 - uHazeCap) * (1.0 - exp(-dist / 3500.0)));
+        c = mix(c, meadowHazeCool(meadowHaze(fogColor, fogGlow, seenAt, fogSun), seenAt, fogSun, fogCool) * A, landHaze(smoothstep(fogNear, fogFar, dist), dist, -away.y, cameraPosition.y));
         A = clamp(max(A, dot(c, vec3(0.34))), 0.0, 1.0); // (a glint is as bright over clear water as over deep)
         gl_FragColor = vec4(meadowGrade(c / max(A, 0.002)), A);
       }`,

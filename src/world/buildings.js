@@ -7,7 +7,6 @@ import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { std, weatherize, cutoutDepth } from '../core/materials.js';
-import { seenFar } from '../core/atmosphere.js';
 import { cherryOld } from './blossomtrees.js';
 import { loneCrown } from './kitplants.js';
 import { palm, palmMats } from './palms.js';
@@ -24,7 +23,7 @@ export function buildingMats() {
     glass: new THREE.MeshStandardMaterial({ color: '#2b3540', emissive: '#ffb45e', emissiveIntensity: 0 }), // (windows: lit at dusk)
     paper: new THREE.MeshStandardMaterial({ color: '#8a6a45', emissive: '#ffb45e', emissiveIntensity: 0.9 }), // (a pagoda's paper windows: warm by day too, as in the owner's picture of the valley; brighter at dusk)
   };
-  Object.values(M).forEach(seenFar); return M; // (a tower, a pagoda or a ship at sea shows from further off than the haze lets other things be seen)
+  return M;
 }
 
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
@@ -141,7 +140,7 @@ export function lavaBridge(variant = 0, low = false, ground = () => 0) {
 }
 /** A snowy cottage: stone walls, a steep roof under snow, a chimney, warm lit windows (round the snow fortress). */
 export function cottageInto(k, R, x, y, z, turn, low) {
-  const m = buildingMats(); if (!M.snowCap) M.snowCap = seenFar(weatherize(std('#f3f6fa', { flatShading: true }), 'std'));
+  const m = buildingMats(); if (!M.snowCap) M.snowCap = weatherize(std('#f3f6fa', { flatShading: true }), 'std');
   const W = 4 + R() * 1.2, D = 3.4 + R(), H = 2.4, rh = 2.1, put = (g) => g.rotateY(turn).translate(x, y, z);
   k.add(m.stone, put(box(W, H, D, 0, -0.3, 0)));
   k.add(m.darkWood, put(new THREE.CylinderGeometry(0.01, (W + 0.8) * 0.72, rh, 4, 1).rotateY(Math.PI / 4).scale(1, 1, D / W).translate(0, H - 0.3 + rh / 2, 0)));
@@ -261,7 +260,7 @@ function beam(x0, y0, z0, x1, y1, z1, t) {
  */
 export function lookoutTower(variant = 0, low = false, snowy = false) {
   const R = mulberry32(9900 + variant * 59), m = buildingMats(), k = new Kit();
-  if (!M.snowCap) M.snowCap = seenFar(weatherize(std('#f3f6fa', { flatShading: true }), 'std'));
+  if (!M.snowCap) M.snowCap = weatherize(std('#f3f6fa', { flatShading: true }), 'std');
   const H = 6.5 + (variant % 3) * 0.8 + R() * 0.5, foot = 1.9, top = 1.4, P = 1.9, PY = H + 0.22;
   const leg = (sx, sz, f) => [sx * (foot + (top - foot) * f), f * H, sz * (foot + (top - foot) * f)];
   const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
@@ -365,7 +364,7 @@ function greatCherry(n = 0) {
   const t = HEROS[n] || (HEROS[n] = cherryOld(n)), g = new THREE.Group();
   const box = t.blossom.boundingBox, blossom = loneCrown(['#ff8db4', '#fff2f6', '#ff8db4', '#ffa0bf'][n], box.min.y + 0.5, box.max.y); // (its heart's blossom colour: world/vegetation.js BLOSSOM_PALETTES)
   blossom.emissive.set(blossom.color).multiplyScalar(0.6); blossom.emissiveIntensity = 0.14; // (a little light of its own: seen from beneath, its blossom was in its own shade and a third darker than the picture's)
-  const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std'); seenFar(blossom); seenFar(bark);
+  const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std');
   [[t.blossom, blossom], [t.bark, bark]].forEach(([geo, mat]) => {
     const m = new THREE.Mesh(geo, mat);
     m.castShadow = m.receiveShadow = true;

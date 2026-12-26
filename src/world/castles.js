@@ -15,7 +15,6 @@
 import * as THREE from 'three';
 import { TAU, mulberry32 } from '../core/math.js';
 import { std, weatherize } from '../core/materials.js';
-import { seenFar } from '../core/atmosphere.js';
 import { planFor } from './ruinplan.js';
 import { geometry } from './masonry.js';
 import { buildingSteps, Mason, ruinFor } from './ruins.js';
@@ -72,7 +71,7 @@ function mats() {
     banner: vc({ side: THREE.DoubleSide, roughness: 0.9 }),
     far: vc({ roughness: 0.97 }), // (lit as the near forms are, so nothing changes shade when it turns far)
   };
-  Object.values(MAT).forEach(seenFar); return MAT;
+  return MAT;
 }
 
 // ───────────── geometry helpers ─────────────

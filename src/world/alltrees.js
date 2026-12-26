@@ -6,12 +6,13 @@ import { procTrees, pixels } from './proctrees.js';
 import { newTrees, GROWN } from './newtrees.js';
 import { procPines } from './procpines.js';
 import { blossomTrees, takeBlossom } from './blossomtrees.js';
+import { heathSprays } from './heathsprays.js';
 
-/** Every one of them in the kit's shape (core/assets.js): { models: { Oak_1: { Oak_Bark: a shape, … }, … }, tex: { oak_leaves: a picture, … } }. */
+/** Every one of them, and the picture the heather and the dry shrubs are made of (world/undergrowth.js), in the kit's shape (core/assets.js): { models: { Oak_1: { Oak_Bark: a shape, … }, … }, tex: { oak_leaves: a picture, … } }. */
 export function growAll() {
   const all = { models: {}, tex: {} };
   for (const { models, tex } of [procTrees(), blossomTrees(), newTrees(Object.values(GROWN)), procPines()]) { Object.assign(all.models, models); Object.assign(all.tex, tex); }
-  return all;
+  all.tex.heath_sprays = heathSprays(); return all;
 }
 /** The same as plain numbers: `sent`, and `goes`, the buffers that are handed over with it, not copied. */
 export function packed({ models, tex }) {

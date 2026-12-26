@@ -5,7 +5,9 @@
 // their shapes, a full one and a cheaper Low one each, and draws them from slots, as world/kitplants.js draws the kit's.
 import * as THREE from 'three';
 import { mulberry32 } from '../core/math.js';
-import { weatherize, addWind, bothSides, slotSet } from '../core/materials.js';
+import { weatherize, addWind, bothSides, slotSet, softEdges } from '../core/materials.js';
+import { kit } from '../core/assets.js';
+import { heathSprays } from './heathsprays.js';
 import { world } from '../core/state.js';
 
 const TAU = Math.PI * 2;
@@ -13,7 +15,7 @@ const FADE = [44, 58]; // (they thin out with distance as the kit's undergrowth 
 
 /** A builder of one plant's triangles, with a colour at every corner. */
 function builder() {
-  const pos = [], col = [], idx = [], own = new Map(); // (own: corners that say themselves which way they are lit)
+  const pos = [], col = [], uv = [], idx = [], own = new Map(); // (own: corners that say themselves which way they are lit)
   const v = (x, y, z, c, n) => { pos.push(x, y, z); col.push(c[0], c[1], c[2]); if (n) own.set(pos.length / 3 - 1, n); return pos.length / 3 - 1; };
   const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t);
   return {
@@ -48,6 +50,21 @@ function builder() {
         prev = row;
       }
     },
+    /**
+     * A card with one of the four painted sprays on it (`q`, world/heathsprays.js; `flip`: turned round), `wide` and `high`: its foot `d` from the middle of the plant toward `a`, across that way, leaning
+     * out by `lean` at its top. Darker at its foot, and lit as the round cushion it is part of. (A plant is all cards, or none.)
+     */
+    card(d, a, wide, high, lean, q, flip, shade, segs) {
+      const ca = Math.cos(a), sa = Math.sin(a); let prev = null;
+      for (let s = 0; s <= segs; s++) {
+        const t = s / segs, out = d + lean * t * t, k = shade * (0.62 + 0.46 * t), row = [-0.5, 0.5].map((e) => {
+          const x = ca * out - sa * e * wide, z = sa * out + ca * e * wide, up = 0.5 + 0.9 * t, l = Math.hypot(x * 1.6, up, z * 1.6);
+          uv.push((q % 2) * 0.5 + 0.25 + (flip ? -e : e) * 0.49, (q >> 1) * 0.5 + 0.005 + (1 - t) * 0.49); return v(x, high * t, z, [k, k, k], [x * 1.6 / l, up / l, z * 1.6 / l]);
+        });
+        if (prev) idx.push(prev[0], prev[1], row[0], prev[1], row[1], row[0]);
+        prev = row;
+      }
+    },
     /** A leaf: a small boat of two triangles out of `p` along `d`, lit as the roundness it sits on (its normal `n`). */
     leaf(p, d, n, long, wide, c0, c1) {
       const s = [d[1] * n[2] - d[2] * n[1], d[2] * n[0] - d[0] * n[2], d[0] * n[1] - d[1] * n[0]], k = wide / 2 / (Math.hypot(...s) || 1), at = (along, side, up) => p.map((q, i) => q + d[i] * along + s[i] * k * side + n[i] * up);
@@ -69,6 +86,7 @@ function builder() {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      if (uv.length) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       g.setIndex(idx);
       g.computeVertexNormals(); own.forEach((n, i) => g.attributes.normal.setXYZ(i, n[0], n[1], n[2]));
       g.computeBoundingSphere();
@@ -79,13 +97,13 @@ function builder() {
 
 const C = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 
-/** Heather: a low mound of lobes, dark green-brown below and purple-pink at the top. Full 8 lobes, Low 3. */
+/** Painted sprays standing in rings about the middle of a plant: `n` to a ring, `d` from the middle; `q` the spray they carry, some of them (`other`, 0..1) the one after it. */
+const ringOf = (B, R, q, segs) => (n, d, wide, high, lean, other) => { for (let i = 0; i < n; i++) B.card(d, ((i + 0.3 * R()) / n + d * 1.7) * TAU, wide * (0.9 + 0.2 * R()), high * (0.84 + 0.32 * R()), lean, R() < other ? q + 1 : q, R() < 0.5, 0.92 + 0.16 * R(), segs); };
+/** Heather: a cushion of sprays in bloom, those at its edge shorter and leaning out, some still green. Full 16 cards, Low 5. (Until 2026-12-27 eight smooth lobes: they looked like painted stones.) */
 function heather(low) {
-  const B = builder(), R = mulberry32(0x4EA7), n = low ? 3 : 8;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + R(), d = i === 0 ? 0 : 0.22 + R() * 0.18, r = 0.2 + R() * 0.12;
-    B.lobe(Math.cos(a) * d, r * 0.5, Math.sin(a) * d, r, 0.75, C('#3d4a2a'), R() < 0.5 ? C('#b06aa8') : C('#c784b8'), R);
-  }
+  const B = builder(), ring = ringOf(B, mulberry32(0x4EA7), 0, low ? 1 : 2);
+  if (low) { ring(2, 0.03, 0.62, 0.44, 0.02, 0); ring(3, 0.2, 0.6, 0.34, 0.16, 0.3); }
+  else { ring(3, 0.03, 0.5, 0.46, 0.02, 0); ring(6, 0.17, 0.46, 0.4, 0.13, 0.3); ring(7, 0.3, 0.4, 0.28, 0.17, 0.4); }
   return B.build();
 }
 /**
@@ -117,13 +135,11 @@ function berryBush(low, snowy, bare = false) {
   }
   return B.build();
 }
-/** A dry shrub: a ball of thin bent grey-green twigs. Full 14 twigs, Low 6. */
+/** A dry shrub: forked grey twigs with small silver-green leaves, some of its sprays all but bare. Full 8 cards, Low 3. (It was a tuft of dark blades.) */
 function dryShrub(low) {
-  const B = builder(), R = mulberry32(0xD5B1), n = low ? 6 : 14;
-  for (let i = 0; i < n; i++) {
-    const a = R() * TAU, h = 0.35 + R() * 0.35;
-    B.blade(Math.cos(a) * 0.04, Math.sin(a) * 0.04, 0, h, 0.035, a, 0.25 + R() * 0.2, C('#6b5a40'), R() < 0.5 ? C('#9aa07a') : C('#b0a27a'), low ? 1 : 3);
-  }
+  const B = builder(), ring = ringOf(B, mulberry32(0xD5B1), 2, low ? 1 : 2);
+  if (low) ring(3, 0.04, 0.85, 0.62, 0.06, 0.3);
+  else { ring(3, 0.04, 0.78, 0.68, 0.05, 0.3); ring(5, 0.12, 0.62, 0.46, 0.26, 0.4); }
   return B.build();
 }
 /** Straw standing out of the snow: pale dry blades. Full 9, Low 4. */
@@ -148,24 +164,31 @@ function reeds(low) {
 
 /** The kinds: their shapes (full, Low), how many can be drawn at once, how much they sway, and whether they cast shadows. */
 const KINDS = {
-  heather: { make: heather, cap: 1000, wind: 0.05, cast: false },
+  heather: { make: heather, cap: 1000, wind: 0.16, cast: false, painted: true },
   berry: { make: (low) => berryBush(low, false), cap: 260, wind: 0.04, cast: true },
   berrySnow: { make: (low) => berryBush(low, true), cap: 260, wind: 0.03, cast: true },
   berryBare: { make: (low) => berryBush(low, false, true), cap: 60, wind: 0.04, cast: true },
   berrySnowBare: { make: (low) => berryBush(low, true, true), cap: 60, wind: 0.03, cast: true },
-  shrub: { make: dryShrub, cap: 700, wind: 0.08, cast: false },
+  shrub: { make: dryShrub, cap: 700, wind: 0.1, cast: false, painted: true },
   snowgrass: { make: snowGrass, cap: 900, wind: 0.25, cast: false },
   reeds: { make: reeds, cap: 600, wind: 0.12, cast: false },
 };
 export const UNDERGROWTH_KINDS = Object.keys(KINDS);
 
+/** Painted leaves far off: in the small copies of the picture a thin sprig is only half there, and the cut-off took it away. */
+function keepsLeaves(mat) {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => { prev.call(mat, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 ux = dFdx(vUv) * 512.0, uy = dFdy(vUv) * 512.0; diffuseColor.a *= 1.0 + 0.16 * max(0.0, 0.5 * log2(max(max(dot(ux, ux), dot(uy, uy)), 1.0))); }\n#include <alphatest_fragment>'); };
+  mat.customProgramCacheKey = () => key + '|keeps'; return mat;
+}
 let sets = null, low = false, last = null;
 /** Make the slots (once). */
 export function buildMiddleLayer() {
   sets = {};
+  const sprays = (kit && kit.tex.heath_sprays) || heathSprays(), leafy = (K) => softEdges(weatherize(keepsLeaves(bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true, map: sprays, alphaTest: 0.42 }), K.wind, FADE))), 'lam'));
   for (const [k, K] of Object.entries(KINDS)) {
     K.full = K.make(false); K.low = K.make(true);
-    const mat = weatherize(bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), K.wind, FADE)), 'lam');
+    const mat = K.painted ? leafy(K) : weatherize(bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), K.wind, FADE)), 'lam');
     sets[k] = slotSet([K.full], mat, K.cap, { cast: K.cast, colored: true });
   }
   world.setMiddleLayer = setMiddleLayer;

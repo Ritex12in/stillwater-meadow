@@ -9,18 +9,20 @@ import * as THREE from 'three';
 
 // plain objects (not Vector3/Color), so every material shares them instead of copying
 const sunView = { x: 0, y: 1, z: 0 }, glow = { x: 0, y: 0, z: 0 }, cool = { x: 0, y: 0, z: 0, w: 0 };
-// height haze (docs/beauty-and-discovery.md step 4): x its density at the base, y how fast it thins with height (per metre), z the base's height, w on (1) or off; and what w has over 1 (0..1) is how much of a sea of cloud lies in the valleys (world/cloudsea.js)
-const hfog = { x: 0, y: 0.08, z: 0, w: 0 };
+// height haze (docs/beauty-and-discovery.md step 4): x its density at the base, y the most it can come to, z the base's height, w on (1) or off; and what w has over 1 (0..1) is how much of a sea of cloud lies in the valleys (world/cloudsea.js)
+const hfog = { x: 0, y: 0.3, z: 0, w: 0 };
 // the path lamps: positions in view space, and how brightly they burn (x); y: how high the camera stands, for the height haze
 export const MAX_LAMPS = 12;
+/** How fast the haze in low ground thins with height (per metre). */
+const FALLOFF = '0.07';
 /** The height (m) of the top of the sea of cloud (world/cloudsea.js). */
 export const CLOUD_SEA = 26;
 const lampView = new Float32Array(MAX_LAMPS * 3), lampInfo = { x: 0, y: 0 };
 /** Who rolls off the bright end (END_GLSL): x 1, each material for itself; 0, the last pass, once the glow is in (systems/post.js, on Ultra). */
 export const brightEnd = { x: 1, y: 0 };
-/** How much of the ordinary haze far land takes, and the sea, and whatever is `seenFar`: below 1 they show through it as pale shapes, 1 in fog, when they are lost (main.js sets it, as world/terrain.js groundU.haze). */
-export const farCap = { value: 0.62 };
-const extra = { brightEnd: { value: brightEnd }, fogSunView: { value: sunView }, fogGlow: { value: glow }, fogCool: { value: cool }, fogHeight: { value: hfog }, hazeCap: { value: 0 }, lampView: { value: lampView }, lampInfo: { value: lampInfo } };
+/** x: how much of the ordinary haze the land takes, its waters, and all there is on it: below 1 they show through it far off as pale shapes, 1 in fog, when they are lost (main.js sets it). */
+export const landAir = { x: 0.62, y: 0 };
+const extra = { brightEnd: { value: brightEnd }, fogSunView: { value: sunView }, fogGlow: { value: glow }, fogCool: { value: cool }, fogHeight: { value: hfog }, landAir: { value: landAir }, lampView: { value: lampView }, lampInfo: { value: lampInfo } };
 Object.assign(THREE.UniformsLib.fog, extra);
 Object.values(THREE.ShaderLib).forEach((s) => { if (s.uniforms && s.uniforms.fogColor) Object.assign(s.uniforms, extra); });
 
@@ -61,29 +63,42 @@ vec3 meadowHazeCool( vec3 hz, vec3 dir, vec3 sunD, vec4 coolC ) {
 }
 `;
 
+/**
+ * GLSL: how much of the haze's colour lies before a point `far` metres off and `up` above the eye (0..1). One sum for the land, its waters, the trees' cards and all that stands or walks about: near you things fade into the ordinary haze
+ * (`f`: how far), but never all the way, and beyond that it thickens only slowly, so hills, woods and mountains kilometres off still stand as pale shapes against the sky. To that comes what pools in low ground (Quílez's height fog): denser
+ * the lower the line of sight runs, but a veil and never more (setHeightHaze). (Until 2026-12-27 the land took only the first, and what stood on it both, and no limit: from a hilltop the trees of a valley were white cut-outs on green grass.)
+ * Shaders of our own prepend it, hold `landAir` and `fogHeight` among their uniforms (HAZE_U) and say how high the `eye` is.
+ */
+export const LAND_HAZE_GLSL = `
+uniform vec2 landAir;
+uniform vec4 fogHeight;
+float landHaze( float f, float far, float up, float eye ) {
+  f = f * landAir.x + ( 1.0 - landAir.x ) * ( 1.0 - exp( - far / 3500.0 ) );
+  if ( fogHeight.w < 0.5 ) return f;
+  float ry = up / max( far, 0.001 ), ro = eye - fogHeight.z;
+  float much = max( 0.0, fogHeight.x / ${FALLOFF} * ( abs( ry ) > 0.0005 ? ( exp( - ro * ${FALLOFF} ) - exp( - ( ro + up ) * ${FALLOFF} ) ) / ry : far * ${FALLOFF} * exp( - ro * ${FALLOFF} ) ) ); // (written as one share of the other it was, from more than a kilometre up, nothing times infinity)
+  return 1.0 - ( 1.0 - f ) * exp( - fogHeight.y * ( 1.0 - exp( - much / fogHeight.y ) ) );
+}
+`;
+export const HAZE_U = { landAir: extra.landAir, fogHeight: extra.fogHeight };
+
 /** GLSL, in a fragment shader with haze: `seen`, the way in which this point is seen. vFogPos is where it lies on the plane (its haze, its shade and its shadow are reckoned there); it is drawn as far below that as the ball has curved away (core/bend.js), and the sun's glow in the haze has to meet the glow in the sky behind it. */
 export const SEEN_GLSL = 'vec3 seen = vFogPos - bendUp.xyz * ( dot( vFogPos, vFogPos ) * bendInfo.x * 0.5 );\n\t';
 
 const C = THREE.ShaderChunk;
 C.fog_pars_vertex = C.fog_pars_vertex.replace('varying float fogDepth;', 'varying float fogDepth;\n\tvarying vec3 vFogPos;');
 C.fog_vertex = C.fog_vertex.replace('fogDepth = - mvPosition.z;', 'fogDepth = - mvPosition.z;\n\tvFogPos = mvPosition.xyz;');
-C.fog_pars_fragment = GRADE_GLSL + HAZE_GLSL + C.fog_pars_fragment.replace('varying float fogDepth;', `varying float fogDepth;
+C.fog_pars_fragment = GRADE_GLSL + HAZE_GLSL + LAND_HAZE_GLSL + C.fog_pars_fragment.replace('varying float fogDepth;', `varying float fogDepth;
 \tvarying vec3 vFogPos;
 \tuniform vec3 fogSunView;
 \tuniform vec3 fogGlow;
 \tuniform vec4 fogCool;
-\tuniform vec4 fogHeight;
-\tuniform float hazeCap;
 \tuniform vec3 lampView[ ${MAX_LAMPS} ];
 \tuniform vec2 lampInfo;
 \tfloat seaMist() {
 \t\tif ( fogHeight.w < 1.01 ) return 0.0;
 \t\tfloat up = lampInfo.y + dot( viewMatrix[ 1 ].xyz, vFogPos ) - ${CLOUD_SEA}.0;
 \t\treturn ( fogHeight.w - 1.0 ) * 0.85 * smoothstep( 10.0, 0.0, up ) * smoothstep( - 14.0, - 1.0, up ) * smoothstep( 120.0, 460.0, length( vFogPos ) );
-\t}
-\tfloat lowHaze( vec3 p ) {
-\t\tfloat hDist = length( p ), hUp = dot( viewMatrix[ 1 ].xyz, p ), hRy = hUp / max( hDist, 0.001 ), hRo = lampInfo.y - fogHeight.z, hb = fogHeight.y;
-\t\treturn max( 0.0, fogHeight.x / hb * ( abs( hRy ) > 0.0005 ? ( exp( - hRo * hb ) - exp( - ( hRo + hUp ) * hb ) ) / hRy : hDist * hb * exp( - hRo * hb ) ) ); // (written as one share of the other it was, from more than a kilometre up, nothing times infinity)
 \t}
 \tvec3 meadowLamps( vec3 p ) {
 \t\tvec3 l = vec3( 0.0 );
@@ -101,26 +116,12 @@ C.aomap_fragment = C.aomap_fragment + `
 \treflectedLight.directDiffuse += diffuseColor.rgb * meadowLamps( vFogPos ) * 1.4;
 #endif
 `;
-// haze that pools in the low ground (Quílez's height fog): denser the lower the line of sight runs, added to the fog
-// over the same distance, in the same sun-tinted colour (lowHaze, above). The camera's height comes in lampInfo.y, not from cameraPosition: three hands
-// that to Standard materials and to shaders of our own, but not to Lambert ones, where it read 0. So until 2026-12-25 grass, flowers, leaves
-// and animals on high ground were hazed as if seen from the bottom of the sea of haze, and stood white on a green hill.
-C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `if ( hazeCap > 0.0 ) fogFactor = fogFactor * hazeCap + ( 1.0 - hazeCap ) * ( 1.0 - exp( - length( vFogPos ) / 3500.0 ) ); // (seenFar, below)
-	else if ( fogHeight.w > 0.5 ) fogFactor = max( 1.0 - ( 1.0 - fogFactor ) * exp( - lowHaze( vFogPos ) ), seaMist() );
-	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );`).replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );',
-  SEEN_GLSL + 'gl_FragColor.rgb = mix( gl_FragColor.rgb, meadowHazeCool( meadowHaze( fogColor, fogGlow, seen, fogSunView ), seen, fogSunView, fogCool ), fogFactor );') + '\ngl_FragColor.rgb = meadowGrade( gl_FragColor.rgb );\n';
+// the haze itself (landHaze, above), in its sun-tinted colour. The camera's height comes in lampInfo.y, not from cameraPosition: three hands that to
+// Standard materials and to shaders of our own, but not to Lambert ones, where it read 0. So until 2026-12-25 grass, flowers, leaves and animals on
+// high ground were hazed as if seen from the bottom of the sea of haze, and stood white on a green hill.
+C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `fogFactor = max( landHaze( fogFactor, length( vFogPos ), dot( viewMatrix[ 1 ].xyz, vFogPos ), lampInfo.y ), seaMist() );
+	` + SEEN_GLSL + 'gl_FragColor.rgb = mix( gl_FragColor.rgb, meadowHazeCool( meadowHaze( fogColor, fogGlow, seen, fogSunView ), seen, fogSunView, fogCool ), fogFactor );') + '\ngl_FragColor.rgb = meadowGrade( gl_FragColor.rgb );\n';
 if (!C.fog_fragment.includes('meadowHaze')) console.warn('Sun haze: fog shader code not as expected; plain fog used.');
-
-/**
- * For what is seen from a long way off, a castle on its hill, a ship at sea, a whale: it takes no more of the haze than the land does (world/terrain.js farHaze) and shows
- * through it, where all else is lost in it by then. Before that a ship half a kilometre off was a cut-out of bare haze on a blue sea. Call it as the material is made.
- * (Only a number of its own in the shader all others have: no other shader has to be made for it.)
- */
-export function seenFar(mat) {
-  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
-  mat.onBeforeCompile = (sh, r) => { prev.call(mat, sh, r); sh.uniforms.hazeCap = farCap; };
-  mat.customProgramCacheKey = () => key; return mat;
-}
 
 /**
  * The air grows clear with height: `air`'s `fogNear` and `fogFar`, the distances between which the haze closes, are changed for a camera `y` above the sea (main.js, once a frame, before anything
@@ -140,8 +141,11 @@ const v = new THREE.Vector3();
 let last = null;
 /** The same again for another camera (the lake's mirrored one), with this frame's sun and lamps. */
 export function atmosphereFor(camera) { if (last) updateAtmosphere(camera, ...last); }
-/** The height haze: `density` at the base (per metre), `falloff` per metre of height, the base's height `base`, `on` (Medium and up). `sea` (0..1): a sea of cloud lies in the valleys; what rises out of it has mist about its foot, where its flat top drew a line across the rock. */
-export function setHeightHaze(density, falloff, base, on, sea = 0) { hfog.x = density; hfog.y = falloff; hfog.z = base; hfog.w = on ? 1 + sea : 0; }
+/**
+ * The haze in low ground: `density` at the base (per metre; it falls off with height by FALLOFF), `most` it can come to however far or deep one looks (0.3: a quarter of the haze's own colour), the base's height `base`, `on` (Medium and up).
+ * `sea` (0..1): a sea of cloud lies in the valleys; what rises out of it has mist about its foot, where its flat top drew a line across the rock.
+ */
+export function setHeightHaze(density, most, base, on, sea = 0) { hfog.x = density; hfog.y = most; hfog.z = base; hfog.w = on ? 1 + sea : 0; }
 /** For tests: the height haze as set. */
 export const heightHazeView = () => Object.assign({}, hfog);
 /** The cool haze away from the sun at dusk (`c` a colour, `k` how much), for the frames that follow. */

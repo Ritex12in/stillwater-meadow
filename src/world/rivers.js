@@ -23,7 +23,7 @@ import { tide } from '../core/state.js';
 import { lot } from '../core/fold.js';
 import { riversNear, riverIce, height, seaAt, lakeAt, RIVER_DEPTH } from '../core/shape.js';
 import { waterU, asWater, MIRROR_GLSL } from './water.js';
-import { GRADE_GLSL, HAZE_GLSL } from '../core/atmosphere.js';
+import { GRADE_GLSL, HAZE_GLSL, LAND_HAZE_GLSL } from '../core/atmosphere.js';
 import { BEND_GLSL } from '../core/bend.js';
 import { glowTex, std, weatherize } from '../core/materials.js';
 
@@ -55,10 +55,9 @@ const UNIFORMS = `
   uniform vec2 uStill;    // the level of the water it runs into; and how far above that it is all river again (there its bed is dry of that water)
   uniform vec3 deep; uniform vec3 shallow; uniform vec3 skyTop; uniform vec3 skyHorizon;
   uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun;
-  uniform float fogNear; uniform float fogFar; uniform float uHazeCap;
-  float farFog(float f, float d) { return f * uHazeCap + (1.0 - uHazeCap) * (1.0 - exp(-d / 3500.0)); } // (far off a river shows through the haze as the land about it does: world/terrain.js farHaze)
+  uniform float fogNear; uniform float fogFar;
   varying vec3 vWP; varying vec2 vFlow; varying vec2 vFall; varying float vW; varying vec2 vInto;`;
-const FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + MIRROR_GLSL + `
+const FRAG = GRADE_GLSL + HAZE_GLSL + LAND_HAZE_GLSL + UNIFORMS + NOISE + MIRROR_GLSL + `
   // the water's surface: ripples drawn out along the current (finer and livelier on quick water)
   float surf(vec2 q) { return vn(q * vec2(1.5, 0.42)) * 0.55 + vn(q * vec2(3.1, 0.9) + 3.0) * 0.3 + vn(q * vec2(6.0, 2.2) - 7.0) * 0.15; }
   void main() {
@@ -110,7 +109,7 @@ const FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + MIRROR_GLSL + `
     ice = mix(ice, iceFall, vFall.x);
     c = mix(c, ice, uIce);
     float dist = length(cameraPosition - vWP);
-    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), farFog(smoothstep(fogNear, fogFar, dist), dist));
+    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), landHaze(smoothstep(fogNear, fogFar, dist), dist, vWP.y - cameraPosition.y, cameraPosition.y));
     // the calm water thins to nothing at its edges (the bed shows through: no hard border); a fall's edge is ragged spray
     float calmA = (1.0 - smoothstep(0.6, 1.0, edge)) * 0.94 + lace * 0.25;
     float fallA = 1.0 - smoothstep(0.62, 1.0, edge + (vn(vec2(across * 6.0, along * 0.6)) - 0.5) * 0.4);
@@ -121,7 +120,7 @@ const FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + MIRROR_GLSL + `
     gl_FragColor = vec4(meadowGrade(c), clamp(a, 0.0, 1.0));
   }`;
 // The falling sheet over a fall's face: clumps and ropes of white water standing off the face and moving faster than it.
-const SHEET_FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + `
+const SHEET_FRAG = GRADE_GLSL + HAZE_GLSL + LAND_HAZE_GLSL + UNIFORMS + NOISE + `
   void main() {
     float across = vFlow.y * vW * 0.5, along = vFlow.x - uTime * 9.5;
     float clump = vn(vec2(across * 2.2 + 9.0, along * 0.16)) * 0.6 + vn(vec2(across * 5.5, along * 0.34 + 2.0)) * 0.4;
@@ -130,7 +129,7 @@ const SHEET_FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + `
     vec3 c = mix(vec3(0.97, 0.98, 0.99), uHeart.rgb * 1.3, uHeart.a * 0.3) * max(uLight, 0.7) * mix(vec3(1.0), vec3(0.84, 0.92, 1.12), night); // (moonlit by night)
     c = mix(c, vec3(0.8, 0.94, 1.0), night * uHeart.a); // (and at a heart, glowing)
     float dist = length(cameraPosition - vWP);
-    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), farFog(smoothstep(fogNear, fogFar, dist), dist));
+    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), landHaze(smoothstep(fogNear, fogFar, dist), dist, vWP.y - cameraPosition.y, cameraPosition.y));
     gl_FragColor = vec4(meadowGrade(c), a * (0.85 - 0.3 * uHeart.a) * (1.0 - uIce));
   }`;
 // Mist: soft puffs rising from a fall's foot, each swelling and thinning as it climbs.
@@ -146,17 +145,16 @@ const MIST_VERT = BEND_GLSL + `
     gl_PointSize = aPuff.y * (0.45 + 0.75 * life) * uScale / max(1.0, -mv.z);
     gl_Position = projectionMatrix * bent(mv);
   }`;
-const MIST_FRAG = GRADE_GLSL + HAZE_GLSL + `
+const MIST_FRAG = GRADE_GLSL + HAZE_GLSL + LAND_HAZE_GLSL + `
   uniform sampler2D tPuff; uniform float uLight; uniform float uIce; uniform vec4 uHeart;
-  uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun; uniform float fogNear; uniform float fogFar; uniform float uHazeCap;
-  float farFog(float f, float d) { return f * uHazeCap + (1.0 - uHazeCap) * (1.0 - exp(-d / 3500.0)); }
+  uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun; uniform float fogNear; uniform float fogFar;
   varying float vLife; varying vec3 vWP;
   void main() {
     float a = texture2D(tPuff, gl_PointCoord).a * smoothstep(0.0, 0.15, vLife) * (1.0 - vLife) * (0.7 + 0.9 * uHeart.a) * (1.0 - uIce);
     float night = (1.0 - smoothstep(0.42, 0.8, uLight)) * uHeart.a;
     vec3 c = mix(vec3(0.96, 0.98, 1.0), vec3(0.84, 0.79, 0.93), uHeart.a) * clamp(uLight, 0.62, 1.0); // (lilac at a heart; pale in the moonlight, not dark)
     c = mix(c, vec3(0.55, 0.8, 1.0), night * 0.8); a *= 1.0 + 0.6 * night; // (by night the mist holds the falls' glow)
-    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), farFog(smoothstep(fogNear, fogFar, length(cameraPosition - vWP)), length(cameraPosition - vWP)));
+    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), landHaze(smoothstep(fogNear, fogFar, length(cameraPosition - vWP)), length(cameraPosition - vWP), vWP.y - cameraPosition.y, cameraPosition.y));
     gl_FragColor = vec4(meadowGrade(c), a);
   }`;
 const mistScale = { value: 600 };

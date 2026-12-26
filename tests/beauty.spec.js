@@ -310,11 +310,28 @@ test('U5. the woods go on to the horizon: on Ultra to 1200 m, on High to 500, no
   expect(r.high.trees, 'woods on High').toBeGreaterThan(1500);
   expect(r.ultra.trees, 'and far more on Ultra').toBeGreaterThan(r.high.trees * 2);
   expect([r.low.blocks, r.low.shown, r.back.blocks, r.back.shown], 'none on Low, and none left over when you go down to it').toEqual([0, 0, 0, 0]);
-  expect(r.low.ground, 'there the ground takes their colour from where the last trees stand').toEqual([235, 1]);
+  expect(r.low.ground, 'there the ground takes their colour from where the last trees stand').toEqual([235, 1, 235]);
   expect(r.block.missing, JSON.stringify(r.block)).toBe(0);
   expect(r.block.cards, 'a card for every tree').toBe(r.block.trees);
   expect(r.after.trees, 'woods about you after a journey').toBeGreaterThan(0);
   expect(r.after.far, 'and none where you came from').toBeLessThan(1700);
+  expect(errors).toEqual([]);
+});
+
+test('the woods from the air: over 55 m up the graphics card sets them out, on High past two kilometres, as thick as the ones you walk in; the ground is told how far, for so far it is their shaded floor; down again it is as before', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#12');
+  const r = await page.evaluate(async () => {
+    const u = performance.getEntriesByType('resource').map((e) => e.name), at = (n) => import(u.find((q) => q.includes(n))), m = window.__meadow, out = {};
+    const Q = await at('/src/systems/quality.js'), K = await at('/src/world/skywoods.js'), T = await at('/src/world/terrain.js'), { hooks } = await at('/src/core/state.js'), { camera } = await at('/src/core/render.js'), { noSpeed } = await at('/src/world/aloft.js');
+    let up = 0; hooks.camera.unshift((dt, target) => { if (!up) return false; const p = m.player, y = Math.max(0, m.geo.height(p.x, p.z)); camera.position.set(p.x, y + up, p.z); target.set(p.x, y, p.z + 200); camera.lookAt(p.x, y, p.z + 200); return true; });
+    const look = async (h) => { up = h; noSpeed(9); for (let i = 0; i < 240; i++) { m.tick(1 / 30); if (i % 20 === 0) await new Promise((res) => setTimeout(res, 10)); } return { ...K.skyWoodsView(), ground: T.groundU.woods.value.toArray() }; };
+    for (const tier of ['low', 'high']) { Q.setQuality(tier); out[tier] = { foot: await look(0), air: await look(300), down: await look(0) }; }
+    return out;
+  });
+  for (const [tier, far] of [['low', 900], ['high', 2200]]) {
+    const q = r[tier], say = tier + ': ' + JSON.stringify(q); expect(q.foot.on, say).toBe(false); expect(q.air.on, say).toBe(true); expect(q.air.ground[2], 'so far trees stand on it, ' + say).toBe(far); expect(q.air.copies, say).toBeGreaterThan(tier === 'low' ? 6000 : 40000);
+    expect(q.down.on, say).toBe(false); expect(q.down.ground, 'and down again as before, ' + say).toEqual(q.foot.ground);
+  }
   expect(errors).toEqual([]);
 });
 

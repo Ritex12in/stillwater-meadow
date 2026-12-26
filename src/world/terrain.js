@@ -31,7 +31,7 @@ import { sandTexture } from './sandtex.js';
 import { rockTexture } from './rocktex.js';
 import { waterU } from './water.js';
 import { setLand, horizon } from '../core/bend.js';
-import { TILE_N, CELL, V, GRID, KIN, KIN_STEP, LEVELS, SPLIT, tileSize, keyOf, tilesAbout, EDGE_OF, tileArrays, fillTile } from './tilefill.js';
+import { TILE_N, CELL, V, GRID, KIN, KIN_STEP, TURNED_KIN, LEVELS, SPLIT, tileSize, keyOf, tilesAbout, EDGE_OF, tileArrays, fillTile } from './tilefill.js';
 import { startLandWorker, landWorkerReady, inHand, askTile, takeFirst, hasFirst, firstDue, mine, dropFirst, fitFirst, landLearnt, landNews } from './landahead.js';
 import { air, noteAir, noAir, aloft } from './aloft.js';
 import { treeShadeU } from './treeshade.js';
@@ -44,7 +44,7 @@ import { treeShadeU } from './treeshade.js';
  * `mix`: over how much of the way from one size of a far picture to the next both are drawn (groundDetail's laidFar; little on Low).
  * `high`: how much of a view from the air this is, 0 to 1 (world/aloft.js). `flowers`: how far out the field flowers are drawn one by one (m; world/grassfield.js). `grass`: from where to where (m) the ground stops being the floor under blades of grass.
  */
-export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, woods: { value: new THREE.Vector2(235, 1) }, mix: { value: 0.5 }, high: { value: 0 }, flowers: { value: 0 }, grass: { value: new THREE.Vector2(18, 75) } };
+export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, woods: { value: new THREE.Vector3(235, 1, 235) }, mix: { value: 0.5 }, high: { value: 0 }, flowers: { value: 0 }, grass: { value: new THREE.Vector2(18, 75) } };
 
 // ── the grid every tile shares ──
 // (the numbers of a tile, and how it is filled: world/tilefill.js)
@@ -164,7 +164,7 @@ function put(t, part, { lo, hi, drop }) {
 /** Hand a tile to the worker (world/landahead.js): its buffers go there empty and come back filled. */
 const NAMES = { pos: 'position', nrm: 'normal', col: 'color', clm: 'clime', yr: 'yearly', fld: 'field', look: 'look', grv: 'grove', spl: 'splat' }, out = new Set();
 function handOver(t) {
-  const part = takePart(), arrays = { h: part.h, kin: part.kin }; for (const k in NAMES) if (part[k]) arrays[k] = part[k];
+  const part = takePart(), arrays = { h: part.h, kin: part.kin, trn: part.trn }; for (const k in NAMES) if (part[k]) arrays[k] = part[k];
   const turn = t.turn = {}; out.add(t); t.plain = trackless(t);
   askTile(t.lv, t.ix, t.iz, arrays, t.plain, (q) => {
     const back = q ? q.part : tileArrays(textured); for (const k in back) { part[k] = back[k]; if (NAMES[k] && back[k]) part.geo.attributes[NAMES[k]].array = back[k]; }
@@ -317,9 +317,9 @@ export function landRow(x, z, dx, n, out, o, mix) {
       t = null; for (const lv of ROW_LEVELS) { s = tileSize(lv); const q = tiles.get(keyOf(lv, Math.floor(x / s), Math.floor(z / s))); if (q && q.built) { t = q; break; } }
       if (!t) { out[o] = out[o + 1] = out[o + 2] = out[o + 3] = 0; continue; } cs = s / TILE_N;
     }
-    const fx = (x - t.ix * s) / cs, fz = (z - t.iz * s) / cs, a = Math.min(TILE_N - 1, Math.floor(fx)), b = Math.min(TILE_N - 1, Math.floor(fz)), u = fx - a, v = fz - b, k = b * V + a, { h, grv, clm, yr, kin } = t.part, q = (b + (v > 0.5 ? 1 : 0)) * V + a + (u > 0.5 ? 1 : 0);
+    const fx = (x - t.ix * s) / cs, fz = (z - t.iz * s) / cs, a = Math.min(TILE_N - 1, Math.floor(fx)), b = Math.min(TILE_N - 1, Math.floor(fz)), u = fx - a, v = fz - b, k = b * V + a, { h, grv, clm, yr, kin, trn } = t.part, q = (b + (v > 0.5 ? 1 : 0)) * V + a + (u > 0.5 ? 1 : 0);
     out[o] = (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + V] * (1 - u) + h[k + V + 1] * u) * v;
-    out[o + 1] = Math.min(0.98, (grv[k * 3 + 2] * (1 - u) + grv[k * 3 + 5] * u) * (1 - v) + (grv[(k + V) * 3 + 2] * (1 - u) + grv[(k + V) * 3 + 5] * u) * v) + kin[Math.round(fz / KIN_STEP) * KIN + Math.round(fx / KIN_STEP)];
+    out[o + 1] = Math.min(0.98, (grv[k * 3 + 2] * (1 - u) + grv[k * 3 + 5] * u) * (1 - v) + (grv[(k + V) * 3 + 2] * (1 - u) + grv[(k + V) * 3 + 5] * u) * v) + (trn[q] ? TURNED_KIN + trn[q] - 1 : kin[Math.round(fz / KIN_STEP) * KIN + Math.round(fx / KIN_STEP)]);
     mix(out, o + 2, clm[q * 3], clm[q * 3 + 1], grv[q * 3], yr[q * 2], yr[q * 2 + 1]);
   }
 }
@@ -427,7 +427,7 @@ function groundDetail(mat, textured) {
       vLook = look;
       vGrove = grove.x; vSheer = grove.y; vWoods = grove.z;
       ${textured ? 'vSplat = splat;' : ''}`);
-    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uHigh; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\n#define TREE_SHADE vGround.xz, gWoodShade, distance(vGround.xz, uCam.xz)\nfloat gWoodShade = 0.0;\nvec2 gCrown = vec2(0.0);\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0;\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
+    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uHigh; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec3 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\n#define TREE_SHADE vGround.xz, gWoodShade, distance(vGround.xz, uCam.xz)\nfloat gWoodShade = 0.0;\nvec2 gCrown = vec2(0.0);\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0;\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { vec3 a = fract(vec3(mod(p, 1024.0).xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); } // (not by sin(): in places its numbers fall into rows, and a field of flowers from the air was a weave)
       #define gPick gHash
@@ -741,6 +741,7 @@ function groundDetail(mat, textured) {
           float stand = smoothstep(least - soft, least + soft, tops) * seen * (0.9 - 0.35 * leafless);
           // (seen along the ground as round crowns side by side, each with its light side and its shady one: gCrown leans the ground's normal. From the air the trees themselves stand there: world/skywoods.js)
           float along = 1.0 - smoothstep(0.1, 0.3, (uCam.y - vGround.y) / d);
+          crown *= 1.0 - 0.45 * (1.0 - along) * (1.0 - smoothstep(uWoods.z * 0.75, uWoods.z, d)); // (as far as trees are drawn on it, this is what one sees between them from above: the lower leaves, in the shade. In the crowns' own colour a grove was a pink sheet with trees on it)
           if (along > 0.0) { vec3 dome = abs(2.0 * vec3(n3, gNoise(at3 + vec2(0.4, 0.0)), gNoise(at3 + vec2(0.0, 0.4))) - 1.0); crown *= 1.0 + along * (0.5 * dome.x - 0.22); gCrown = (dome.x - dome.yz) * 1.1 * along * stand; }
           diffuseColor.rgb = mix(diffuseColor.rgb, crown, stand);
           gSnowAmt *= 1.0 - 0.6 * stand; gWoodShade *= 1.0 - stand;

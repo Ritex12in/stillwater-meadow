@@ -31,10 +31,10 @@ import { air, aloft, swift } from './aloft.js';
 const SIZE = 256, ROWS = 4;
 /** The bands, near to far, for Low, Medium, High and Ultra: how far out each reaches (m) and how wide its cells are (a tree, then a clump, then a stand of them). `step`: metres to a number of the picture. */
 const TIERS = [
-  { step: 9, bands: [[300, 11], [900, 26]] },
-  { step: 12, bands: [[360, 9], [1250, 20]] },
-  { step: 20, bands: [[440, 8], [1100, 16], [2200, 36]] },
-  { step: 26, bands: [[520, 7.5], [1300, 15], [2900, 36]] },
+  { step: 9, bands: [[300, 11], [900, 19]] },
+  { step: 12, bands: [[360, 9], [900, 13], [1400, 24]] },
+  { step: 20, bands: [[440, 8], [1100, 11], [2200, 22]] },
+  { step: 26, bands: [[520, 7.5], [1300, 11], [2900, 22]] },
 ];
 const skyU = { map: { value: null }, at: { value: new THREE.Vector2(SIZE, 20) }, from: { value: 1e5 } };
 let tex = null, strip = null, row = 0, tier = -1, near = 1e5, on = false; const meshes = [];
@@ -82,9 +82,9 @@ function material(band, set) {
         float wide = smoothstep(9.0, 18.0, uCell); show *= step(h3, mix(wood, smoothstep(0.03, 0.3, wood), wide)) * step(0.05, wood); size.xy *= mix(1.0, 0.55 + 0.45 * sqrt(clamp(wood, 0.0, 1.0)), wide);
         foot.y = mix(mix(a.x, b.x, f.x), mix(c.x, e.x, f.x), f.y) - 0.15;
         float blossom = floor(here.z / 32.0) / 7.0, cold = floor(mod(here.z, 32.0)) / 32.0, winter = floor(here.w) / 15.0, turned = fract(here.w) / 0.98; snow = max(uSnowFell, fract(here.z) / 0.98);
-        // (what it is, read a little beside it: so two stands meet with a mingled edge, as they do on the ground)
-        int of = h6 < blossom * 0.9 && cold < 0.6 ? ${pink} : int(landAt(floor((base + (vec2(h5, h4) - 0.5) * uSky.y * 2.6) / uSky.y)).y + 0.01); vec4 K = uKind[of];
-        kind = K.x; size.xy *= K.y * (0.95 + 0.45 * h1) * mix(1.0, 2.3, smoothstep(8.0, 36.0, uCell)); bare = (1.0 - K.z) * step(0.1 + 0.8 * h2, winter);
+        // (what it is, read up to 13 m beside it: so two stands meet with a mingled edge, as they do on the ground; at twice that, on High, a small stand of red maples had green trees on its red floor)
+        int of = h6 < blossom * 0.9 && cold < 0.6 ? ${pink} : int(landAt(floor((base + (vec2(h5, h4) - 0.5) * min(uSky.y * 2.6, 26.0)) / uSky.y)).y + 0.01); vec4 K = uKind[of];
+        kind = K.x; size.xy *= K.y * (0.95 + 0.45 * h1) * clamp(uCell / 8.6, 1.0, 2.3); bare = (1.0 - K.z) * step(0.1 + 0.8 * h2, winter);
         tint = mix(uShade[of * 2], uShade[of * 2 + 1], h2); if (K.z < 0.5 && of < ${FAM_KEYS.length}) tint = mix(tint, mix(vec3(0.85, 0.36, 0.14), vec3(0.95, 0.72, 0.26), h1), turned * 0.85); // (the turned stands and the blossom keep their own)
         tint = mix(tint, vec3(0.47, 0.43, 0.38), bare);
       }`, { tSky: skyU.map, uSky: skyU.at, uFrom: skyU.from, uBand: { value: band.reach }, uCell: { value: band.cell }, uKind: { value: kinds.map((q) => q.kind) }, uShade: { value: kinds.flatMap((q) => [q.lo, q.hi]) } });
@@ -118,8 +118,8 @@ function update(dt) {
   const up = aloft() || back || (on && near < real - 1);
   // (nobody saw it coming, as when you glide off a cliff: then they come half a second later)
   if (on) on = up; else if (up) on = ready(4); else if (ride.on && ride.kind.flies) ready(1); else had = 0;
-  if (on !== was) { if (on) near = Math.min(near, real); else had = 0; meshes.forEach((m) => { m.visible = on; }); groundU.woods.value.set(woodsU.value || WILD.load, woodsU.value ? 0.5 : 1); }
-  if (!on) return; skyU.from.value = near; { const k = 1 - near / real; groundU.woods.value.set(woodsU.value || WILD.load, (woodsU.value ? 0.5 : 1) + (woodsU.value ? 0.4 : 0) * k); }
+  if (on !== was) { if (on) near = Math.min(near, real); else had = 0; meshes.forEach((m) => { m.visible = on; }); groundU.woods.value.set(woodsU.value || WILD.load, woodsU.value ? 0.5 : 1, on ? TIERS[tier].bands.at(-1)[0] : woodsU.value || WILD.load); }
+  if (!on) return; skyU.from.value = near; { const k = 1 - near / real; groundU.woods.value.setX(woodsU.value || WILD.load).setY((woodsU.value ? 0.5 : 1) + (woodsU.value ? 0.4 : 0) * k); }
   const n = 1 + Math.min(2, Math.floor(air.v / 90)); for (let i = 0; i < n; i++) readRows(camera.position.x, camera.position.z, TIERS[tier].step);
 }
 let begun = false;

@@ -13,6 +13,7 @@ import { withoutTrails, peakRiseAt, height, lakeAt, trailAt, riverNear, riverBan
 export const TILE_N = 48, CELL = 1.2;                 // 48 cells a side; the finest are 1.2 m
 export const V = TILE_N + 1, GRID = V * V, VERTS = GRID + 4 * V, W = TILE_N + 3;
 export const KIN_STEP = 4, KIN = TILE_N / KIN_STEP + 1; // (what kind of trees its woods are of is written down at every fourth corner)
+export const TURNED_KIN = FAM_KEYS.length; // (the kinds by number: those of FAM_KEYS, and from here on those of TURNED)
 export const tileSize = (lv) => TILE_N * CELL * (1 << lv), keyOf = (lv, ix, iz) => lv + ':' + ix + ':' + iz;
 export const LEVELS = 5, SPLIT = 1.0;                 // tile sizes 57.6 m, 115.2, 230.4, 460.8 and 921.6 m; one gives way to four finer ones within this many of its own widths
 /** The tiles the ground about (x, z) is laid with, the nearest first: as world/terrain.js chooses them for somebody who stands there. */
@@ -44,14 +45,14 @@ const hs = new Float32Array(W * W);                    // scratch: a tile's heig
  */
 export const rockAmt = (h, slope, felt) => Math.max(smooth(0.7, 1.15, slope), smooth(TREELINE + 6, TREELINE + 34, felt) * highGround(h));
 
-/** The arrays of one tile: what each corner of its grid is like (and the skirt's, hung from its edges); `h` the heights alone, for whoever stands on it; `kin` the kind of trees at every KIN_STEPth corner: a number in FAM_KEYS (world/species.js), or, from there on, in TURNED (core/fields.js). */
-export const tileArrays = (textured) => ({ pos: new Float32Array(VERTS * 3), nrm: new Float32Array(VERTS * 3), col: new Float32Array(VERTS * 3), spl: textured ? new Float32Array(VERTS * 4) : null, clm: new Float32Array(VERTS * 3), yr: new Float32Array(VERTS * 2), fld: new Uint8Array(VERTS * 4), look: new Float32Array(VERTS * 4), grv: new Float32Array(VERTS * 3), h: new Float32Array(GRID), kin: new Uint8Array(KIN * KIN) });
+/** The arrays of one tile: what each corner of its grid is like (and the skirt's, hung from its edges); `h` the heights alone, for whoever stands on it; `kin` the kind of trees at every KIN_STEPth corner: a number in FAM_KEYS (world/species.js); `trn` where a stand of turned trees is, which: a number in TURNED (core/fields.js) and one, at every corner, for a stand is no wider than a few of them. */
+export const tileArrays = (textured) => ({ pos: new Float32Array(VERTS * 3), nrm: new Float32Array(VERTS * 3), col: new Float32Array(VERTS * 3), spl: textured ? new Float32Array(VERTS * 4) : null, clm: new Float32Array(VERTS * 3), yr: new Float32Array(VERTS * 2), fld: new Uint8Array(VERTS * 4), look: new Float32Array(VERTS * 4), grv: new Float32Array(VERTS * 3), h: new Float32Array(GRID), kin: new Uint8Array(KIN * KIN), trn: new Uint8Array(GRID) });
 
 /** Fill a tile's arrays (`lv` its level, `ix` and `iz` which one). A generator: it yields every few rows so the work can be spread over frames; at the end it gives { lo, hi, drop } (its lowest and highest ground, and how far its skirt hangs). `trackless`: without the trails, for one many kilometres off. */
 export function* fillTile(part, lv, ix, iz, trackless = false) {
   if (trackless) withoutTrails(true);
   const s = tileSize(lv), cs = s / TILE_N, x0 = ix * s, z0 = iz * s;
-  const { pos, nrm, col: cols, spl, clm, yr, fld, look, grv, h: hOut, kin } = part, textured = !!spl;
+  const { pos, nrm, col: cols, spl, clm, yr, fld, look, grv, h: hOut, kin, trn } = part, textured = !!spl;
   const by = Math.max(1, Math.min(25, Math.round(30 / cs))), hAt = (i, j) => hs[Math.min(W - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))]; // (some 30 m to each side: is this a ridge, or a hollow?)
   // heights, one cell beyond the tile on every side: normals then come from the land itself, not
   // from this tile's triangles, so light runs unbroken across the joins
@@ -110,13 +111,13 @@ export function* fillTile(part, lv, ix, iz, trackless = false) {
       grv[k * 3 + 1] = sheer;
       // (how thickly trees stand here, for the land a long way off: by the rule that grows them, world/stands.js: woods with an edge, a little blurred where the ground is drawn too coarse for one; a tree here and there in the open; rows by the
       // water; none on rock, in water or on a path)
-      const lies = snowOf(cold), tn = turnedAt(x, z), turned = tn.k * (1 - lies) * (1 - aboveTrees(felt));
+      const lies = snowOf(cold), tn = turnedAt(x, z), turned = tn.k * (1 - lies) * (1 - aboveTrees(felt)); trn[k] = tn.k > 0.3 ? tn.kind + 1 : 0;
       const near = rv || riverNear(x, z), line = aboveTrees(felt), wood = woodAt(x, z, swirlAt(x, z, swirl)), share = woodedOf(wood, dry, lushOf(rain), lies, grove * (1 - lies), line, bw), inside = share - weaveAt(x, z, swirl), ride = inside > -0.02 && cs < 3 ? smooth(3, 9, trailDist(x, z)) : 1, cover = thickOf(inside, share, Math.min(0.16, cs * 0.008)) * ride; // (and light along a trail through a wood: no tree stands near one)
       const petals = petalsOf(x, z, grove, inside); grv[k * 3] = petals * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic));
       grv[k * 3 + 2] = pond || h < 0.3 ? 0 : Math.max(turned > 0 ? coverOf((turned - 0.3) * 0.45, Math.min(0.1, cs * 0.008)) : 0, cover, cs < 6 ? 0.8 * rowAt(x, z, near, lake, lt) * (1 - lies) * (1 - line) : 0, 0.045 * (1 - lies) * (1 - line) * (1 - bw.desert) * (1 - bw.beach)) * (1 - smooth(0.12, 0.35, wRock)) * (1 - Math.max(wDirt, wSand));
       if (i % KIN_STEP === 0 && j % KIN_STEP === 0) { // (what the woods here are of: by the rule that the trees themselves go by)
         const was = coldAt(x, z, h, base), snow = snowOf(snowCold(was, rain));
-        kin[(j / KIN_STEP) * KIN + i / KIN_STEP] = h < 0.3 ? 2 : tn.k > 0.3 ? FAM_KEYS.length + tn.kind : kindsAt(x, z, { h, cold: was, dry, lush: lushOf(rain), snow, grove: grove * (1 - snowOf(was)), nearLine: smooth(TREELINE - 34, TREELINE - 8, felt), B: bw, deep: deepOf(wood), open: openOf(wood), north, water: Math.max(smooth(1.9, 1.3, lt), near ? smooth(near.w / 2 + 30, near.w / 2 + 4, near.d) : 0),
+        kin[(j / KIN_STEP) * KIN + i / KIN_STEP] = h < 0.3 ? 2 : kindsAt(x, z, { h, cold: was, dry, lush: lushOf(rain), snow, grove: grove * (1 - snowOf(was)), nearLine: smooth(TREELINE - 34, TREELINE - 8, felt), B: bw, deep: deepOf(wood), open: openOf(wood), north, water: Math.max(smooth(1.9, 1.3, lt), near ? smooth(near.w / 2 + 30, near.w / 2 + 4, near.d) : 0),
           ridge: clamp((h - (hAt(i + 1 + by, j + 1) + hAt(i + 1 - by, j + 1) + hAt(i + 1, j + 1 + by) + hAt(i + 1, j + 1 - by)) / 4) / 8 * Math.min(1, 30 / (by * cs)), -1, 1) }, ALL_KINDS)[share > 0.12 ? 'main' : 'lone']; // (in open country what stands there stands by itself)
       }
       look[k * 4] = Math.max(bw.desert * (1 - smooth(170, 280, h)) /* (it stopped at 55 to 110 m: a desert higher up was drawn as a green meadow, 2026-12-06) */ * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach) * (1 - wDirt); // (a path shows through the sand: the harbours' paths cross the beach, and the sand was laid over them) // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow)

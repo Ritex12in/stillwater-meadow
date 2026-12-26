@@ -161,6 +161,6 @@ export function fieldAt(x, z) {
   let edge = Infinity;
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = fieldOf(gx + i, gz + j); if (c !== own) edge = Math.min(edge, ((c.x - u) ** 2 + (c.z - v) ** 2 - d0) / (2 * Math.hypot(c.x - own.x, c.z - own.z))); }
   const a = smooth(0, 8, edge - noise1(EDGES, u, v) * 13); // (here broader, there narrower, but never as far as the line halfway to the next one: where the noise had carried it that far it was cut off there)
-  if (a > 0) { got.amount = a * smooth(-0.02, -0.09, intoWood(x, z)); got.kind = own.kind; }
+  if (a > 0) { got.amount = a * smooth(-0.02, -0.09, intoWood(x, z)) * smooth(0.34, 0.2, turnedAt(x, z).k); got.kind = own.kind; } // (none under trees: neither a wood's nor a stand's of turned ones. A stand in a field had its flowers' white or violet for the colour of its crowns, from the air)
   return got;
 }

@@ -28,7 +28,7 @@ const wanted = (b, x, z, more = 0) => near(b, x, z) < reach + more && furthest(b
 /** How far the woods are drawn (metres; 0: only the squares about you). */
 export function setWoodReach(m) {
   if (!hasCards()) m = 0;
-  groundU.woods.value.set(m || WILD.load, m ? 0.5 : 1);
+  groundU.woods.value.set(m || WILD.load, m ? 0.5 : 1, m || WILD.load);
   if (m === reach) return;
   reach = m; woodsU.value = m; seenX = Infinity;
   if (m && !group.parent) { scene.add(group); farForest.push(group); }

@@ -142,12 +142,12 @@ export function beginPuffs(camera) { if (!smoke) { smoke = pool(false); light = 
 export function endPuffs() { if (!smoke) return; for (const p of [smoke, light]) { const was = p.q.count; p.q.count = p.n; p.q.visible = p.n > 0; if (p.n || was) { p.q.instanceMatrix.needsUpdate = true; p.q.instanceColor.needsUpdate = true; p.fade.needsUpdate = true; } } }
 /** A spot of a station's own frame in the world. */
 const at = (view, x, y, z) => V.set(x, y, z).applyMatrix4(view.g.matrixWorld);
-/** Smoke going up from a spot and away on the wind: `n` puffs, each a little further on its way. `o`: rise (m), size `from` and `to`, how thick (`a`), how pale (`grey`), how fast (`rate`). */
+/** Smoke going up from a spot and away on the wind: `n` puffs, each a little further on its way. `o`: rise (m), size `from` and `to`, how thick (`a`), how pale (`grey`), how fast (`rate`), and how much the fire below lights it by night (`lit`). */
 function plume(view, x, y, z, t, s, o) {
-  const p = at(view, x, y, z), px = p.x, py = p.y, pz = p.z, n = o.n, rate = o.rate || 0.22, lum = lerp(0.22, 1, s.day) * o.grey;
+  const p = at(view, x, y, z), px = p.x, py = p.y, pz = p.z, n = o.n, rate = o.rate || 0.22, lum = lerp(0.4, 1, s.day) * o.grey;
   for (let k = 0; k < n; k++) {
-    const way = t * rate + k / n, i = Math.floor(way), u = way - i, w = hash(i * 7 + k, 3) - 0.5, v = hash(i * 5 + k, 9) - 0.5, blow = u ** 1.5 * (0.5 + s.wind.v * 0.13) * o.rise * 0.6;
-    puff(smoke, px + s.wind.x * blow + w * 0.3 * u, py + o.rise * u * (1.15 - 0.3 * u), pz + s.wind.z * blow + v * 0.3 * u, lerp(o.from, o.to, u), o.a * smooth(0, 0.12, u) * (1 - u) ** 1.2 * s.work, lum, lum, lum * 1.02);
+    const way = t * rate + k / n, i = Math.floor(way), u = way - i, w = hash(i * 7 + k, 3) - 0.5, v = hash(i * 5 + k, 9) - 0.5, blow = u ** 1.5 * (0.5 + s.wind.v * 0.13) * o.rise * 0.6, lit = o.lit ? o.lit * s.night * (1 - smooth(0, 0.45, u)) : 0;
+    puff(smoke, px + s.wind.x * blow + w * 0.3 * u, py + o.rise * u * (1.15 - 0.3 * u), pz + s.wind.z * blow + v * 0.3 * u, lerp(o.from, o.to, u), o.a * smooth(0, 0.12, u) * (1 - u) ** 1.2 * s.work, lum + lit, lum + lit * 0.46, lum * 1.02 + lit * 0.14);
   }
 }
 /** A small fire at a spot, `h` high. */
@@ -238,8 +238,14 @@ export const LOOKS = {
       const k = s.work, b = view.part('bellows'), breath = 0.5 + 0.5 * Math.sin(t * 2.6);
       if (b) b.scale.y = lerp(1, 0.55 + 0.6 * breath, k);
       shine(view, 'fire', k * (1.0 + 0.16 * Math.sin(t * 7.3) + 0.12 * Math.sin(t * 11.7) + 0.2 * (1 - breath)));
-      if (k > 0.02) { flame(view, 0, 0.13, 0.58, t, 0.36, k * 0.75, view.low ? 3 : 5); halo(view, 0, 0.32, 0.8, 2.5, k * (0.16 + 0.34 * s.night) * (0.9 + 0.1 * Math.sin(t * 9)), 1, 0.5, 0.18, true); plume(view, 0, 2.25, 0, t, s, { n: view.low ? 5 : 9, rise: 3.4, from: 0.3, to: 1.9, a: 0.5, grey: 0.5 }); if (!view.low) sparks(view, 0, 2.3, 0, t, k * 0.8); }
+      if (k > 0.02) { flame(view, 0, 0.13, 0.58, t, 0.36, k * 0.75, view.low ? 3 : 5); this.afar(view, dt, t, s, view.low ? 6 : 10); if (!view.low || s.night > 0.4) sparks(view, 0, 2.3, 0, t, k * 0.8); }
       layGoods(view, s, [[0.92, 0.285, 0.5, 0.4], [1.16, 0.285, 0.34, 0.2]]);
+    },
+    /** What tells from far off that it is at work: its smoke, and by night the glow of its mouth and in its chimney. (Coming back in the dark one saw nothing of it.) */
+    afar(view, dt, t, s, n = 6) {
+      const k = s.work, beat = 0.9 + 0.1 * Math.sin(t * 9); if (k < 0.02) return;
+      halo(view, 0, 0.32, 0.8, 2.5, k * (0.16 + 0.34 * s.night) * beat, 1, 0.5, 0.18, true); halo(view, 0, 2.36, 0, 1.15, k * 0.5 * s.night * beat, 1, 0.44, 0.14);
+      plume(view, 0, 2.25, 0, t, s, { n, rise: 4.6, from: 0.32, to: 2.3, a: 0.55, grey: 0.5, lit: 0.62 });
     },
   },
 
@@ -260,7 +266,7 @@ export const LOOKS = {
           const a = Math.PI * (0.1 + (0.8 * (k + 0.5)) / n), tilt = [Math.atan2(Math.cos(a), Math.sin(a) * 0.9), 0, 0]; S.box(0.97, 0.04, wide * 1.05, BOARDS[k % 3], [0, Math.sin(a) * r * 0.72, 0.3 + Math.cos(a) * r], tilt, flat);
           for (const x of [-0.33, 0.33]) S.box(0.075, 0.046, wide * 1.12, IRON, [x, Math.sin(a) * r * 0.76, 0.3 + Math.cos(a) * r * 1.02], tilt, { foot: false, jit: 0.05 });
         }
-        for (const x of [-0.475, 0.475]) S.add(new THREE.CylinderGeometry(0.29, 0.29, 0.03, low ? 6 : 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2), WOOD, [x, 0, 0.3], undefined, [1, 0.72, 1], flat);
+        for (const x of [-0.475, 0.475]) S.add(new THREE.CylinderGeometry(0.29, 0.29, 0.03, low ? 6 : 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), WOOD, [x, 0, 0.3], undefined, [1, 0.72, 1], flat); // (the half rounds that close it at its ends, standing up)
         S.box(0.12, 0.13, 0.03, BRASS, [0, 0, 0.605], undefined, flat); S.box(0.03, 0.045, 0.034, SOOT, [0, -0.015, 0.607], undefined, { foot: false, jit: 0 });
       });
       return group(mesh(box, 'body'), put(mesh(lid, 'lid'), 0, 0.44, -0.3));

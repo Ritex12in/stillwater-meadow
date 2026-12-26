@@ -36,6 +36,8 @@ function cardDom() {
   document.body.appendChild(cardEl);
   return cardEl;
 }
+/** The country you are in, once you have been in it for some seconds: a key of COUNTRY_NAMES (or 'rare:…'), or null. */
+export const countryNow = () => here;
 let heldS = 0;
 /** Show no country's name for some seconds (while another card is up: features/arrival.js). */
 export const holdCards = (secs) => { heldS = Math.max(heldS, secs); };

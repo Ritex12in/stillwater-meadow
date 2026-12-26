@@ -25,7 +25,7 @@ import { flashNow } from './meteors.js';
 
 const HEAD = 'precision highp float; precision highp int;';
 /** How much of its picture the rock fills: its middle radius, to half the picture's width. */
-export const FILLS = 0.62;
+export const FILLS = 0.62; // (larger, and its longest corner, 1.56 of its radius out, is cut off by the edge)
 const U = { uSun: { value: new THREE.Vector3(0, 0, 1) }, uTurn: { value: new THREE.Matrix3() }, uStone: { value: null }, uGlow: { value: 0 }, uFit: { value: FILLS }, uFine: { value: 0 }, uDim: { value: new THREE.Vector3(1, 1, 1) } };
 
 // ── Its stone, once ────────────────────────────────────────────

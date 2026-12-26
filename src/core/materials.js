@@ -36,8 +36,8 @@ export function addWind(mat, k, fade = null, fadeIn = null, sheen = 0.2) {
     sh.uniforms.uTime = timeU;
     sh.uniforms.uWind = windU;
     sh.uniforms.uCam = camU;
-    sh.uniforms.uGusts = gustU; sh.uniforms.uWay = windWayU;
-    sh.vertexShader = 'uniform vec3 uWay;\nuniform float uTime;\nuniform float uWind;\nuniform vec3 uCam;\nuniform float uGusts;\nvarying float vGust;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uGusts = gustU; sh.uniforms.uWay = windWayU; if (fade) sh.uniforms.uOpen = windowU;
+    sh.vertexShader = (fade ? 'uniform vec4 uOpen;\n' : '') + 'uniform vec3 uWay;\nuniform float uTime;\nuniform float uWind;\nuniform vec3 uCam;\nuniform float uGusts;\nvarying float vGust;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vec2 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, lean = vec2(dot(instanceMatrix[0].xz, uWay.xy), dot(instanceMatrix[2].xz, uWay.xy)) * 1.12 / max(length(instanceMatrix[0].xyz), 0.001); // (the wind's way as the plant itself is turned)
       #else
@@ -60,7 +60,11 @@ export function addWind(mat, k, fade = null, fadeIn = null, sheen = 0.2) {
         float pCut = mix(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, sqrt(ph));
         float pFar = smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, pd);
         transformed *= 1.0 - smoothstep(pCut - 5.0, pCut, pd);
-        transformed.xz *= 1.0 + pFar * 0.6;` : ''}
+        transformed.xz *= 1.0 + pFar * 0.6;
+        // (and right before the lens it ducks: half a metre off, one flower filled a third of the picture)
+        #ifdef USE_INSTANCING
+          if (uOpen.w > 0.0 && pd < 1.3) { float foot = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).y; transformed *= smoothstep(0.45, 1.25, length(vec2(pd, max(0.0, uCam.y - foot - 0.8)))); }
+        #endif` : ''}
       ${fadeIn ? `
         // filling in with distance, the reverse: each plant appears at its own distance
         float pIn = mix(${fadeIn[0].toFixed(1)}, ${fadeIn[1].toFixed(1)}, ph);
@@ -736,40 +740,82 @@ export function neonAtNight(mat, k = 1) {
 }
 
 /**
+ * One material for all plain pieces: what tells one from another (its colour, how rough and how metallic it is, and whether rain and snow show on it) is in the
+ * corners of its shape, and its edges in its normals. So a thing of nine materials is drawn in two or three goes, and a row of such things without a change between them.
+ */
+const PLAIN = new THREE.MeshStandardMaterial().customProgramCacheKey(), COMMON = new Map();
+function common(side) {
+  let m = COMMON.get(side); if (m) return m;
+  m = weatherize(new THREE.MeshStandardMaterial({ vertexColors: true, side }), 'std'); const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r);
+    sh.vertexShader = 'attribute vec3 aSurf;\nvarying vec3 vSurf;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSurf = aSurf;');
+    sh.fragmentShader = 'varying vec3 vSurf;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurf.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
+      .replace('float sAmt = SNOW_AMOUNT', 'float sAmt = vSurf.z * SNOW_AMOUNT').replace('uWet * 0.38', 'vSurf.z * uWet * 0.38').replace('uWet * (1.0 - sAmt)', 'vSurf.z * uWet * (1.0 - sAmt)');
+  };
+  m.customProgramCacheKey = () => key + '|common';
+  COMMON.set(side, m); return m;
+}
+/** Can it be drawn with the common one? Not what is see-through, wears a picture, glows, has a way of its own to be drawn, or is marked as one that is changed later on (`userData.own`). */
+function isPlain(m) {
+  if (m.type !== 'MeshStandardMaterial' || m.userData.own || m.transparent || m.opacity !== 1 || m.alphaTest || m.wireframe || m.polygonOffset || !m.depthWrite || !m.depthTest || !m.fog || m.emissive.getHex() || ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'bumpMap', 'alphaMap', 'envMap', 'lightMap', 'emissiveMap', 'displacementMap'].some((k) => m[k])) return false;
+  const key = m.customProgramCacheKey(); return key === PLAIN || key === PLAIN + '|wx-std';
+}
+/** Its piece of the merged shape: a copy laid where it hangs (`at`: a matrix), in one of a common material with all that this has to know of it. */
+function pieceOf(m, at, plain) {
+  const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(at);
+  if (at.determinant() < 0) for (const name in g.attributes) { const { array: a, itemSize: s } = g.attributes[name]; for (let i = 0; i < a.length; i += 3 * s) for (let k = 0; k < s; k++) { const q = a[i + s + k]; a[i + s + k] = a[i + 2 * s + k]; a[i + 2 * s + k] = q; } } // (a mirrored piece is turned inside out by it: its corners the other way round)
+  if (!plain) return g;
+  const t = m.material, n = g.attributes.position.count, was = t.vertexColors && g.attributes.color, C = new Float32Array(n * 3), F = new Float32Array(n * 3), c = t.color, wx = t.customProgramCacheKey() === PLAIN ? 0 : 1;
+  const k = was && was.normalized ? 1 / (2 ** (8 * was.array.BYTES_PER_ELEMENT) - 1) : 1;
+  for (let i = 0; i < n; i++) { C[i * 3] = c.r * (was ? was.getX(i) * k : 1); C[i * 3 + 1] = c.g * (was ? was.getY(i) * k : 1); C[i * 3 + 2] = c.b * (was ? was.getZ(i) * k : 1); F[i * 3] = t.roughness; F[i * 3 + 1] = t.metalness; F[i * 3 + 2] = wx; }
+  for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal') g.deleteAttribute(name);
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('aSurf', new THREE.BufferAttribute(F, 3));
+  if (t.flatShading || !g.attributes.normal) g.computeVertexNormals(); // (each face by itself: no two share a corner here)
+  return g;
+}
+/** Several shapes as one, with the attributes that they all have. */
+function joined(geos) {
+  const names = Object.keys(geos[0].attributes).filter((n) => geos.every((g) => g.attributes[n] && g.attributes[n].itemSize === geos[0].attributes[n].itemSize)), out = new THREE.BufferGeometry(); let n = 0; for (const g of geos) n += g.attributes.position.count;
+  for (const name of names) {
+    const size = geos[0].attributes[name].itemSize, arr = new Float32Array(n * size); let o = 0;
+    for (const g of geos) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  }
+  out.computeBoundingSphere(); return out;
+}
+
+/**
  * Fewer draws: the meshes hanging straight under `group` that never move on their own are merged, one
  * mesh per material (and per shadow setting), in the group's own frame. Each draw costs a fixed amount of
  * the frame on integrated graphics, whatever its size, so a jetty of 27 planks and posts drawn as 4 meshes
  * is much cheaper. Only plain meshes (not instanced, not skinned) with the same set of attributes merge.
+ * `plain`: all plain pieces become one, whatever they are of (see `common` above). `deep`: all that hangs under it, not only its own children (nothing of it may move by itself; what has
+ * a name is moved or lit by somebody, and is left alone with all that hangs on it).
  */
-export function mergeStatic(group) {
-  const sets = new Map();
-  for (const m of [...group.children]) {
-    if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh || m.children.length || m.userData.keep) continue;
-    const key = m.material.uuid + (m.castShadow ? 'c' : '') + (m.receiveShadow ? 'r' : '');
+export function mergeStatic(group, { plain = false, deep = false } = {}) {
+  const sets = new Map(), all = [], at = new Map();
+  if (deep) { const go = (o, M) => { for (const c of o.children) { if (!c.visible || c.name || c.userData.limb) continue; c.updateMatrix(); const K = new THREE.Matrix4().multiplyMatrices(M, c.matrix); at.set(c, K); if (c.isMesh) all.push(c); go(c, K); } }; go(group, new THREE.Matrix4()); }
+  else for (const c of group.children) if (c.isMesh && !c.children.length) { c.updateMatrix(); at.set(c, c.matrix); all.push(c); }
+  for (const m of all) {
+    if (m.isInstancedMesh || m.isSkinnedMesh || Array.isArray(m.material) || m.customDepthMaterial || m.userData.keep || m.userData.own) continue;
+    const key = [plain && isPlain(m.material) ? 'plain' + m.material.side : m.material.uuid, m.castShadow ? 'c' : '', m.receiveShadow ? 'r' : '', m.renderOrder, m.layers.mask].join('/');
     if (!sets.has(key)) sets.set(key, []);
     sets.get(key).push(m);
   }
   for (const list of sets.values()) {
     if (list.length < 2) continue;
-    const names = Object.keys(list[0].geometry.attributes).filter((n) => list.every((m) => m.geometry.attributes[n]));
-    const geos = list.map((m) => {
-      m.updateMatrix();
-      const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
-      for (const n of Object.keys(g.attributes)) if (!names.includes(n)) g.deleteAttribute(n);
-      return g;
-    });
-    let n = 0; for (const g of geos) n += g.attributes.position.count;
-    const out = new THREE.BufferGeometry();
-    for (const name of names) {
-      const size = geos[0].attributes[name].itemSize, arr = new Float32Array(n * size);
-      let o = 0; for (const g of geos) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
-      out.setAttribute(name, new THREE.BufferAttribute(arr, size));
-    }
-    out.computeBoundingSphere();
-    const mesh = new THREE.Mesh(out, list[0].material);
-    mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow;
-    for (const m of list) { group.remove(m); m.geometry.dispose(); }
+    const first = list[0], many = plain && isPlain(first.material), geos = list.map((m) => pieceOf(m, at.get(m), many));
+    const mesh = new THREE.Mesh(joined(geos), many ? common(first.material.side) : first.material);
+    mesh.castShadow = first.castShadow; mesh.receiveShadow = first.receiveShadow; mesh.renderOrder = first.renderOrder; mesh.layers.mask = first.layers.mask;
+    for (const m of list) { for (const c of [...m.children]) if (deep) m.parent.attach(c); m.parent.remove(m); m.geometry.dispose(); }
     group.add(mesh);
   }
+  return group;
+}
+/** The same for a thing with limbs (the groups that are moved against each other): what hangs together is drawn as one, limb by limb. */
+export function mergeLimbs(group, limbs) {
+  for (const l of limbs) l.userData.limb = true;
+  for (const l of [group, ...limbs]) mergeStatic(l, { plain: true, deep: true });
   return group;
 }

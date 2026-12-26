@@ -8,11 +8,11 @@ import { scene } from '../core/render.js';
 import { TAU, damp, lerp, smooth, turnTo, rnd, angDiff } from '../core/math.js';
 import { heightAt, walkable, lakeAt, lakeIce, riverNear, riverIce, tarnDepth, onDock, lakesNear, riversNear } from '../core/shape.js';
 import { hooks } from '../core/state.js';
-import { player, hero } from '../characters/player.js';
+import { player, hero, sitDown, standUp } from '../characters/player.js';
 import { poseExtras } from '../characters/kidpose.js';
 import { eatPose, drinkPose, flaskPose, stickPose } from '../characters/needpose.js';
 import { activity } from '../systems/activity.js';
-import { registerAction, moving } from '../systems/actions.js';
+import { registerAction, moving, isAsked } from '../systems/actions.js';
 import { burst } from '../systems/audio.js';
 import { needs, wants, eat, drink, play, busy, advance, beat } from '../systems/needs.js';
 import { ITEM, have, give, room, pay, canPay, nameOf, iconOf, countsAs } from '../systems/items.js';
@@ -24,6 +24,7 @@ import { camState } from '../systems/input.js';
 import { saveSoon } from '../systems/save.js';
 import { makeBite, makeCooking } from '../world/dishes.js';
 import { spawnRipple } from '../world/effects.js';
+import { curiosNear } from '../world/curios.js';
 import { packActions } from '../ui/backpack.js';
 import { ICONS } from '../ui/icons.js';
 import { toast, togglePanel, onPanel } from '../ui/hud.js';
@@ -36,9 +37,9 @@ const svg = (b) => `<svg viewBox="0 0 24 24" aria-hidden="true">${b}</svg>`;
 // ── What there is ──────────────────────────────────────────────
 /** Drinks a flask holds. */
 const SIPS = 3, sips = () => (has('flask') ? needs.sips || 0 : 0);
-const FLASK = svg('<path d="M10 3h4v3.2c3 1 5 3.700 5 7.300 0 4.500-3 7.500-7 7.500s-7-3-7-7.500c0-3.600 2-6.300 5-7.300z" fill="#b8704a" stroke="#6e3f28" stroke-width="1.100"/><path d="M5.200 12.500h13.600" stroke="#e6d6b4" stroke-width="1.500"/><rect x="10" y="1.600" width="4" height="2.600" rx="0.800" fill="#8a6a42"/>');
+const FLASK = svg('<path d="M10 3h4v3.2c3 1 5 3.700 5 7.300 0 4.500-3 7.500-7 7.500s-7-3-7-7.500c0-3.600 2-6.300 5-7.300z" fill="#b8704a" stroke="#6e3f28" stroke-width="1.100"/><path d="M5.200 12.500h13.600" stroke="#e6d6b4" stroke-width="1.500"/><rect x="10" y="1.600" width="4" height="2.600" rx="0.800" fill="#8a6a42"/>'), FILLED = [0, 1, 2, 3].map((n) => FLASK.replace('</svg>', `${[8.4, 12, 15.6].map((x, i) => `<circle cx="${x}" cy="16.200" r="1.450" fill="${i < n ? '#a5e2fb' : '#5d3322'}"/>`).join('')}</svg>`));
 const SNOW = svg('<path d="M4 10h16l-1.600 8.500a3 3 0 0 1-3 2.500H8.600a3 3 0 0 1-3-2.500z" fill="#4a4a52"/><ellipse cx="12" cy="10" rx="8" ry="2.600" fill="#dff1fa"/><path d="M8 5.500l1.500-2M12 5l0-3M16 5.500l-1.500-2" stroke="#cfe6f2" stroke-width="1.400" stroke-linecap="round"/>');
-itemKind('flask', { name: 'Flask', icon: () => FLASK, detail: () => (sips() ? `${sips()} of ${SIPS} drinks in it.` : 'Empty. It fills by itself wherever you drink.') });
+itemKind('flask', { name: 'Flask', icon: () => FILLED[sips()], detail: () => (sips() ? `${sips()} of ${SIPS} drinks in it.` : 'Empty. It fills by itself wherever you drink.') });
 countsAs('flask', { name: 'Flask', icon: () => FLASK, have: () => count('flask'), take: () => 0 });
 countsAs('snow', { name: 'Melted snow', icon: () => SNOW, have: () => 0, take: () => 0 });
 // (a fish of any kind stands in for "1 fish" in what a dish costs: the least of them first, so the big ones are kept)
@@ -61,7 +62,7 @@ recipe({ id: 'snow', name: 'Melted snow', says: 'A pot of clean snow over the fi
 const FIRST = ['soup', 'cooked', 'bread', 'berries', 'ration'], MEAL = { berries: 6 };
 const nextFood = () => FIRST.find((id) => have(id) > 0) || null;
 /** Drink as much as you can hold, and fill the flask. */
-function drinkUp() { drink(1); if (has('flask')) needs.sips = SIPS; saveSoon(); }
+function drinkUp() { drink(1); if (has('flask')) { if (sips() < SIPS) toast('Your flask is full: three drinks.', 2.8); needs.sips = SIPS; } saveSoon(); }
 
 // ── Eating ─────────────────────────────────────────────────────
 const P = { kind: null, amt: 0, up: 0, her: 0, two: false, at: { ahead: 0, down: 0 }, bite: null, hers: null, t: 0 }; // (what your arms are at; two: she drinks with you; at: where, see brink)
@@ -72,6 +73,14 @@ const crunch = () => { for (let i = 0; i < 3; i++) setTimeout(() => sound({ type
 const gulp = () => sound({ type: 'bandpass', freq: 330 + rnd() * 80, q: 7, attack: 0.012, release: 0.11, vol: 0.3 });
 /** One after another the food goes up to the mouth and down again: how near it is, for a time of the whole (0..1) and so many bites. */
 const chew = (k, n) => { const q = k * n; return smooth(0.15, 0.5, q % 1) * (1 - smooth(0.66, 0.95, q % 1)); };
+/** What she says of each food, the first time. */
+const LIKES = { soup: 'That goes down to my toes. So warm.', cooked: 'Crisp outside and soft inside. You are getting good at this.', bread: 'Who needs butter?', berries: 'My fingers are all blue.', ration: 'It keeps for ever, and tastes of it. Thank you.' };
+const said = {};
+/** A word from her on such a thing: each line once before any comes again, and none within four minutes of the last. */
+function remark(on, lines) {
+  const S = said[on] || (said[on] = { at: -999, had: [] }); if (beat.t - S.at < 240) return; let left = lines.filter((l) => l && !S.had.includes(l)); if (!left.length) { S.had = []; left = lines.filter(Boolean); }
+  S.at = beat.t; S.had.push(left[0]); friend.say(left[0], 3.4);
+}
 /** Eat of something you carry: a meal, with your friend if she is by you. Resolves true when it is eaten. */
 export async function eatNow(id = nextFood()) {
   if (!id || !have(id)) { toast('You have nothing to eat. Fish, berries and wild grain are out there.'); return false; }
@@ -86,15 +95,16 @@ export async function eatNow(id = nextFood()) {
     },
     done: () => { for (let i = 0, most = MEAL[id] || 1; i < most && eat(id); i++); P.kind = null; hero.face.flash('happy', 1.6); },
   }], { riding: true });
-  if (done && share) { friend.say(rnd() < 0.5 ? 'Mm! That was good.' : 'Thank you. I was getting hungry too.', 3.4); friend.k.face.flash('happy', 2); }
+  if (done && share) { friend.k.face.flash('happy', 2); remark('meal', [LIKES[id], 'Mm! That was good.', 'Thank you. I was getting hungry too.', 'I could walk round the whole planet now.']); }
   return done;
 }
 
 // ── Drinking ───────────────────────────────────────────────────
-/** The water you could reach down to from a spot: `{ x, z, y, kind: 'lake' | 'river' | 'tarn' | 'ice' | 'sea' }`, or null. Fresh water before salt, what is before you before what is behind. */
+const AROUND = [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, 3.1];
+/** The water you could reach down to from a spot, or with a few steps toward it: `{ x, z, y, kind: 'lake' | 'river' | 'tarn' | 'ice' | 'sea' }`, or null. Fresh water before salt, what is before you before what is behind. */
 export function waterNear(x, z, rot = player.rot) {
   let salt = null;
-  for (const d of [0.8, 1.4, 2.1]) for (const a of [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, 3.1]) {
+  for (const d of [0.8, 1.4, 2.1, 2.9, 3.6, 4.4]) for (const a of d < 3 ? AROUND : AROUND.slice(0, 5)) { // (further off only what is before you)
     const px = x + Math.sin(rot + a) * d, pz = z + Math.cos(rot + a) * d; if (onDock(px, pz)) continue;
     const r = riverNear(px, pz); if (r && r.d < r.w / 2 - 0.1) return { x: px, z: pz, y: r.lv, kind: riverIce(r.river) > 0.5 ? 'ice' : 'river' };
     const g = heightAt(px, pz); if (tarnDepth(px, pz) > 0.04) return { x: px, z: pz, y: g + tarnDepth(px, pz), kind: 'tarn' };
@@ -104,6 +114,8 @@ export function waterNear(x, z, rot = player.rot) {
   }
   return salt;
 }
+/** A well whose rim you stand at. */
+const wellBy = () => { const c = curiosNear(player.x, player.z, 1.1).find((q) => q.kind === 'well'); return c ? { x: c.x, z: c.z, kind: 'well' } : null; };
 let water = null, lookIn = 0;
 /** Where to kneel for it: just so far from the water's edge that the hands come into it (closer where the bank is steep), on ground that can be stood on. */
 function brink(w) {
@@ -114,11 +126,12 @@ function brink(w) {
 }
 /** Down on your knees at the water, and drink out of your hands; your friend with you, if she is at your side. */
 export async function drinkHere(w = waterNear(player.x, player.z)) {
-  if (!w || w.kind === 'sea' || busy()) return false;
-  const at = brink(w), to = at.to, N = 2, two = friend && friend.st.together && friendNear(1.4) && !friend.st.dancing; let was = 0;
+  if (!w || w.kind === 'sea' || busy()) return false; if (w.kind === 'well') return drinkAtWell(w);
+  const at = brink(w), to = at.to, N = 2, off = Math.hypot(at.x - player.x, at.z - player.z), two = friend && friend.st.together && friendNear(1.4) && !friend.st.dancing; let was = 0;
   if (two) friend.say('', 0.01); // (whatever she was saying)
   comeClose({ rate: 2, look: (v) => { const h = two ? 0.4 : 0; v.set(player.x + Math.sin(to) * 0.25, player.y + 0.5, player.z + Math.cos(to) * 0.25); if (h) { v.x += (friend.st.x - player.x) * h; v.z += (friend.st.z - player.z) * h; } } }); // (you are low down there: the view follows)
-  return play([{
+  const steps = off > 0.5 ? [{ secs: off / 3.2 + 0.12, each: (k, dt) => { player.rot = turnTo(player.rot, to, dt * 9); player.slide = { x: at.x, z: at.z, minY: w.y - 0.12, walk: true }; } }] : []; // (down to the edge on your feet)
+  return play([...steps, {
     secs: 3.5,
     each: (k, dt) => {
       const down = smooth(0, 0.16, k) * (1 - smooth(0.86, 1, k)), q = Math.min(0.999, Math.max(0, (k - 0.16) / 0.68)) * N, up = smooth(0.35, 0.62, q % 1) * (1 - smooth(0.88, 1, q % 1));
@@ -131,6 +144,19 @@ export async function drinkHere(w = waterNear(player.x, player.z)) {
     done: () => { P.kind = null; const cold = w.kind === 'ice'; drinkUp(); if (cold) needs.warmth = Math.max(0, needs.warmth - 0.04); hero.face.flash('happy', 1.4); },
   }]);
 }
+/** At a well: you step up to its rim and drink out of the pail. */
+function drinkAtWell(w) {
+  const to = Math.atan2(w.x - player.x, w.z - player.z), at = { x: w.x - Math.sin(to) * 1.26, z: w.z - Math.cos(to) * 1.26, minY: -99, walk: true }, b = biteOf('pail'), N = 2; let was = 0, drawn = false;
+  return play([{
+    secs: 3.6,
+    each: (k, dt) => {
+      const q = Math.min(0.999, Math.max(0, (k - 0.2) / 0.7)) * N, up = smooth(0.3, 0.58, q % 1) * (1 - smooth(0.84, 1, q % 1)); player.rot = turnTo(player.rot, to, dt * 7); if (k < 0.16) player.slide = at;
+      if (!drawn && k > 0.08) { drawn = true; sound({ type: 'bandpass', freq: 700, q: 1.1, attack: 0.02, release: 0.3, vol: 0.14 }); }
+      P.kind = 'eat'; P.hers = null; P.bite = b; P.amt = damp(P.amt, k < 0.1 || k > 0.93 ? 0 : 1, 9, dt); P.up = up; if (up > 0.95 && was <= 0.95) { gulp(); setTimeout(gulp, 340); } was = up;
+    },
+    done: () => { P.kind = null; drinkUp(); hero.face.flash('happy', 1.4); },
+  }]);
+}
 /** A drink out of the flask. */
 export async function drinkFlask() {
   if (!sips() || needs.water > 0.9) return false; const b = biteOf('flask'); let told = false;
@@ -139,6 +165,8 @@ export async function drinkFlask() {
 
 // ── The fireside: what can be cooked ───────────────────────────
 const F = { open: false, fire: null, amt: 0, spot: null, now: null, key: '', her: null, lookIn: 0 }; // (now: what is on the fire: { r, n, step, things }; her: which side of it your friend sat on when the view was chosen)
+/** Do you sit at a fire, with nothing on it just now? */
+export const byTheFire = () => F.open && !F.now;
 /** For tests: is the row of dishes open, and what is on the fire. */
 export const firesideView = () => ({ open: F.open, dishes: F.open ? menu().map((r) => r.id) : [], cooking: F.now && { id: F.now.r.id, n: F.now.n } });
 const el = document.createElement('div'); el.className = 'fireside glass'; el.hidden = true; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'At the fire');
@@ -168,7 +196,7 @@ function herSide(f) {
 }
 /** Go and look on from across the fire: into both your faces if that can be, not over her shoulder, not from inside the tent or behind a tree, and no further round than it must be. What is looked at stands clear of the row of dishes. */
 function lookOn() {
-  const f = F.fire, me = F.spot || player, mine = Math.atan2(me.x - f.x, me.z - f.z), hers = F.her = herSide(f), you = { x: me.x, y: f.y, z: me.z }, far = 4 * Math.min(1.7, Math.max(1, (1.25 * window.innerHeight) / window.innerWidth)), tent = campSpot(); let best = null, bs = -1e9; // (further off where the picture is narrow)
+  const f = F.fire, me = F.spot || player.seat || player, mine = Math.atan2(me.x - f.x, me.z - f.z), hers = F.her = herSide(f), you = { x: me.x, y: f.y, z: me.z }, far = 4 * Math.min(1.7, Math.max(1, (1.25 * window.innerHeight) / window.innerWidth)), tent = campSpot(); let best = null, bs = -1e9; // (further off where the picture is narrow)
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU, x = f.x + Math.sin(a) * far, z = f.z + Math.cos(a) * far, ground = Math.max(heightAt(x, z), 0.05), y = Math.max(f.y + 1.45, ground + 0.8), off = Math.abs(angDiff(mine, a)), view = viewFrom(x, y, z, you);
     let s = -Math.abs(off - 2.15) - (off < 1.1 ? 3 : 0) - (f.keepOff && f.keepOff(a) ? 4 : 0) - Math.max(0, y - f.y - 1.9) - inTheWay(x, y, z, f.x, f.y + 0.6, f.z) - Math.abs(angDiff(camState.yaw, view.yaw)) * 0.22 - (tent ? 3 * smooth(4.4, 2.8, Math.hypot(x - tent.x, z - tent.z)) : 0);
@@ -180,13 +208,15 @@ function lookOn() {
 }
 /** Sit down by a fire, and see what can be cooked. */
 export function sitByFire(f) {
-  if (F.open || !burns(f) || !activity.enter('rest')) return false;
+  if (F.open || !burns(f)) return false;
+  const log = player.seat || !f.seats ? null : f.seats.map((l) => l.seat).filter((s) => !(friend && friend.st.seat === s && friendNear(6))).sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))[0]; F.sat = !!log && Math.hypot(log.x - player.x, log.z - player.z) < 4.5 && sitDown(log);
+  if (!activity.enter('rest')) { if (F.sat) standUp(); return false; }
   F.open = true; F.fire = f; F.key = ''; F.spot = player.seat ? null : besideFire(f, f.r + 0.98, Math.atan2(player.x - f.x, player.z - f.z));
   if (document.pointerLockElement) document.exitPointerLock(); // (the pointer is free to choose with)
   render(); el.hidden = false; lookOn(); return true;
 }
 /** Get up from it. */
-export function leaveFire() { if (!F.open) return; F.open = false; el.hidden = true; if (F.spot) { F.spot = null; player.slide = null; } if (F.now) drop(); activity.leave('rest'); goBack(); }
+export function leaveFire() { if (!F.open) return; F.open = false; el.hidden = true; if (F.spot) { F.spot = null; player.slide = null; } if (F.now) drop(); activity.leave('rest'); if (F.sat) { F.sat = false; standUp(); } goBack(); }
 const drop = () => { if (F.now && F.now.things) { scene.remove(F.now.things.g); F.now.things.dispose(); } F.now = null; };
 /** Put a dish on the fire (again while it is on: another one with it, up to four). */
 export async function cook(r) {
@@ -209,7 +239,7 @@ export async function cook(r) {
       const n = now.n; P.kind = null; drop(); if (r.made) r.made(null); else for (const id in r.gives) give(id, r.gives[id] * n);
       fresh = r.gives ? { id: Object.keys(r.gives)[0], till: beat.t + 40 } : null; F.key = ''; if (F.open) render();
       toast(r.id === 'snow' ? 'The snow is water now, and you drink it warm.' : r.id === 'flask' ? 'A flask: it fills wherever you drink.' : `${nameOf(fresh.id)}: ${r.gives[fresh.id] * n}, in your backpack.`); hero.face.flash('happy', 1.4);
-      if (friendNear(6) && ITEM[(fresh || {}).id]) friend.say(rnd() < 0.5 ? 'That smells wonderful.' : 'Is some of that for me?', 3.4);
+      if (friendNear(6) && ITEM[(fresh || {}).id]) remark('cook', ['That smells wonderful.', 'Is some of that for me?', 'You could do that every evening.']);
     },
   };
   return play([now.step]);
@@ -228,7 +258,7 @@ export function initMeals() {
   }, true);
   for (const id of ['backpack', 'mapPanel', 'settingsPanel', 'menuPanel', 'journal', 'controls']) onPanel(id, (open) => { if (open) leaveFire(); });
 
-  registerAction({ id: 'campfire-leave', key: 'KeyE', keyLabel: 'E', score: () => 2000, available: () => F.open && !F.now, label: () => (player.seat ? 'Done' : 'Get up'), run: leaveFire });
+  registerAction({ id: 'campfire-leave', key: 'KeyE', keyLabel: 'E', score: () => 2000, available: () => F.open && !F.now, label: () => (player.seat && !F.sat ? 'Done' : 'Get up'), run: leaveFire });
   registerAction({ id: 'campfire-cook', key: 'KeyF', keyLabel: 'F', score: () => 20, available: () => activity.is('sit') && player.seat && player.seat.fire && burns(player.seat.fire), label: () => 'Cook at the fire', run: () => sitByFire(player.seat.fire) });
   const still = () => activity.free || activity.is('sit') || activity.is('ride') || F.open, isFresh = () => !!fresh && fresh.till > beat.t && have(fresh.id) > 0 && wants(fresh.id) && !!fireNear(player.x, player.z, 6);
   registerAction({
@@ -238,7 +268,7 @@ export function initMeals() {
     run: () => eatNow(isFresh() ? fresh.id : nextFood()),
   });
   registerAction({ id: 'drink-flask', key: 'KeyF', keyLabel: 'F', score: () => (needs.water < needs.food ? 31 : -61), available: () => still() && !busy() && !F.now && needs.water < 0.5 && sips() > 0 && !(water && water.kind !== 'sea'), label: () => `Drink from the flask (${sips()})`, run: drinkFlask });
-  registerAction({ id: 'drink', key: 'KeyE', keyLabel: 'E', score: () => (needs.water < 0.45 ? 5 : -4), available: () => activity.free && !busy() && !!water && water.kind !== 'sea', label: () => (water.kind === 'ice' ? 'Break the ice and drink' : 'Drink'), run: () => drinkHere(water) });
+  registerAction({ id: 'drink', key: 'KeyE', keyLabel: 'E', score: () => (needs.water < 0.45 || isAsked('drink') ? 5 : water.kind === 'well' ? 0 : -4), available: () => activity.free && !busy() && !!water && water.kind !== 'sea', label: () => (needs.water > 0.9 && has('flask') && sips() < SIPS ? 'Fill the flask' : water.kind === 'well' ? 'Drink from the well' : water.kind === 'ice' ? 'Break the ice and drink' : 'Drink'), run: () => drinkHere(water) });
   registerAction({ id: 'drink-salt', key: 'KeyE', keyLabel: 'E', score: () => -90, disabled: () => true, available: () => activity.free && needs.water < 0.4 && !!water && water.kind === 'sea', label: () => 'The sea is salt: look for a river or a lake', run: () => {} });
   packActions((it) => {
     if (it.type === 'item' && ITEM[it.key] && ITEM[it.key].food) return [{ label: it.key === 'berries' ? 'Eat some' : 'Eat', primary: true, disabled: !wants(it.key), run: () => { togglePanel('backpack', false); eatNow(it.key); } }];
@@ -261,7 +291,7 @@ export function initMeals() {
     // the bites follow the hands
     for (const g of bites.values()) g.visible = false;
     if (P.kind === 'eat' || P.kind === 'flask') { if (P.bite) { P.bite.visible = true; inHands(hero, P.bite, P.kind === 'flask'); } if (P.kind === 'eat' && P.hers) { P.hers.visible = true; inHands(friend.k, P.hers); } }
-    if ((lookIn -= dt) <= 0) { lookIn = 0.25; water = activity.free && player.move < 0.5 && (needs.water < 0.75 || (has('flask') && sips() < SIPS)) ? waterNear(player.x, player.z) : null; }
+    if ((lookIn -= dt) <= 0) { lookIn = 0.25; water = activity.free && player.move < 0.5 && (needs.water < 0.75 || isAsked('drink') || (has('flask') && sips() < SIPS)) ? wellBy() || waterNear(player.x, player.z) : activity.free && player.move < 0.5 ? wellBy() : null; }
     if (!F.open) return;
     const f = F.fire; if (!burns(f) || !activity.within('rest') || (moving() && !F.now) || Math.hypot(player.x - f.x, player.z - f.z) > 8) { leaveFire(); return; } // (or something has carried you off)
     if ((F.lookIn -= dt) <= 0) { F.lookIn = 1; const h = herSide(f); if (h !== null && (F.her === null || Math.abs(angDiff(h, F.her)) > 0.4) && !closeView().mine) lookOn(); } // (she has sat down somewhere else than it seemed)

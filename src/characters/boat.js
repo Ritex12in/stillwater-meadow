@@ -85,7 +85,7 @@ export function buildBoat() {
   lanternPool.position.set(0.95, -0.01, 0.15); lanternPool.scale.set(3.4, 1, 3.4);
   lanternLight.position.set(0.7, 1.2, 0.15);
   boat.add(lanternGlow, lanternPool);
-  mergeStatic(boat); // (some forty poles, slats and boards drawn as six)
+  mergeStatic(boat, { plain: true }); // (some forty poles, slats and boards drawn as three)
 
   // the skipper, drawn as the children are (characters/kid.js: KIDS.skipper), a little taller, under a straw hat
   skipper = makeKid(KIDS.skipper);

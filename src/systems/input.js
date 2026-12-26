@@ -2,6 +2,7 @@
 import { clamp } from '../core/math.js';
 import { canvas } from '../core/render.js';
 import { coarsePointer } from '../core/env.js';
+import { activity } from './activity.js';
 
 const KEYMAP = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', ShiftLeft: 'run', ShiftRight: 'run' };
 
@@ -34,7 +35,7 @@ export function initPointer() {
   let canLock = !coarsePointer && typeof canvas.requestPointerLock === 'function';
   let locked = false;
   const syncLockUi = () => {
-    lockTip.hidden = locked || !canLock;
+    lockTip.hidden = locked || !canLock || activity.within('rest') || activity.within('launch'); // (not across those who sleep, nor across the launch)
     canvas.classList.toggle('locked', locked);
     canvas.classList.toggle('drag-mode', !canLock);
   };
@@ -55,7 +56,7 @@ export function initPointer() {
     camState.yaw -= e.movementX * 0.0024 * camState.sensitivity;
     camState.pitch = clamp(camState.pitch + e.movementY * 0.002 * camState.sensitivity, -0.2, 1.25);
   });
-  syncLockUi();
+  syncLockUi(); activity.onChange(syncLockUi);
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && canLock) { if (!locked) requestLock(); return; }

@@ -50,7 +50,9 @@ test('workshop: a bench is set down by its keys for what it costs, and gives all
   await give(page, { wood: 12, stone: 6 });
   await press(page, 'KeyN', 0.5);
   await expect(page.locator('#workPanel')).toBeVisible();
-  await expect(page.locator('#workPanel .wk-tile.chosen'), 'the bench is what you can begin with').toHaveAttribute('data-id', 'bench');
+  await expect(page.locator('#workPanel .wk-tile.chosen'), 'it opens on what the goal asks for').toHaveAttribute('data-id', 'axe-stone');
+  await press(page, 'KeyN', 0.3); await cmd(page, 'goal scope'); await step(page, 0.7); await press(page, 'KeyN', 0.5); // (all goals before the workbench are done)
+  await expect(page.locator('#workPanel .wk-tile.chosen'), 'and then on the next').toHaveAttribute('data-id', 'bench');
   await press(page, 'Enter', 0.4);
   await expect(page.locator('#workPanel'), 'the panel makes way for the ghost').toBeHidden();
   expect(await have(page, 'wood'), 'nothing is paid yet').toBe(12);
@@ -138,5 +140,27 @@ test('workshop: the splitter stands still without power, and works with a windmi
   await setItDown(page);
   for (let i = 0; i < 10 && (await standing(page))[0].jobs.length; i++) await hours(page, 12); // (the wind is as it is: it takes the time it takes)
   expect((await standing(page))[0].out).toEqual({ hydrogen: 2, oxygen: 1 });
+  noErrors(errors);
+});
+
+test('workshop: where a thing cannot stand, the ghost slips to the nearest place that will do, or says which way it lies', async ({ page }) => {
+  const errors = await start(page); await cmd(page, 'tick freeze');
+  const r = await page.evaluate(async () => {
+    const [B, I] = await window.__mod('systems/build.js', 'systems/input.js'), m = window.__meadow, P = m.player, at = { x: P.x, z: P.z }, out = {}, run = (n) => { for (let i = 0; i < n; i++) m.tick(1 / 30); }, D = B.builtKind('chest').dist;
+    // ground too steep for it that is walked on, with good ground close by, and with none within some metres
+    const good = (x, z) => B.canStand('chest', x, z, 0).ok, about = (x, z, r) => { for (let k = 0; k < 16; k++) if (good(x + Math.sin(k * 0.3927) * r, z + Math.cos(k * 0.3927) * r)) return true; return false; };
+    for (let q = 8; q < 420 && !(out.near && out.far); q += 3) for (let k = 0; k < 40 && !(out.near && out.far); k++) {
+      const x = at.x + Math.sin(k * 0.157) * q, z = at.z + Math.cos(k * 0.157) * q; if (!m.geo.walkable(x, z) || !m.geo.walkable(x, z + D) || m.blockedAt(x, z + D)) continue; const s = B.canStand('chest', x, z, 0); if (s.ok || !/steep|rough|tree|path/.test(s.why)) continue;
+      const close = [1, 2, 2.6].some((r) => about(x, z, r)); if (close && !out.near) out.near = { x, z, why: s.why }; else if (!close && !about(x, z, 3.6) && !about(x, z, 4.4) && [8, 11, 14, 18].some((r) => about(x, z, r)) && !out.far) out.far = { x, z, why: s.why };
+    }
+    for (const k of ['near', 'far']) {
+      const q = out[k]; if (!q) continue; P.x = q.x; P.z = q.z + D; m.camState.yaw = 0; run(40); P.x = q.x; P.z = q.z + D; m.camState.yaw = 0; m.tick(1 / 30); const f = I.camForward(); B.startPlacing('chest', { free: true });
+      for (let i = 0; i < 200 && !(k === 'near' ? B.placing().ok : /It can stand/.test(B.placing().why)); i++) { P.x = q.x - f.x * D; P.z = q.z - f.z * D; m.tick(1 / 30); }
+      const s = B.placing(); q.ok = s.ok; q.says = s.why; q.off = Math.hypot(s.x - q.x, s.z - q.z); B.stopPlacing(); m.tick(1 / 30);
+    }
+    return out;
+  });
+  expect(r.near, 'a spot that will not do, with good ground beside it').toBeTruthy(); expect(r.near.ok, JSON.stringify(r.near)).toBe(true); expect(r.near.off).toBeGreaterThan(0.5); expect(r.near.off).toBeLessThan(3.3);
+  if (r.far) { expect(r.far.ok).toBe(false); expect(r.far.says).toMatch(/\. It can stand \d+ m (ahead|behind you|to your left|to your right)$/); }
   noErrors(errors);
 });

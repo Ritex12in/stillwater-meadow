@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { clamp, smooth, rng } from './core/math.js';
 import { reduceMotion, debug } from './core/env.js';
 import { scene, camera, canvas, createRenderer } from './core/render.js';
+import './core/walk.js'; // (what is hidden or stands still is not reckoned anew for every picture)
 import { buildAhead, askAll, rehearse, shadersReady, askRest, tendShaders, shadersView } from './core/ahead.js';
 import { timeU, updateDetail, neonU, gustU, leafU } from './core/materials.js';
 import { forms } from './core/sculpt.js';
@@ -102,6 +103,9 @@ import { initMeteors, meteorView } from './world/meteors.js';
 import { initObservatory } from './world/observatory.js';
 import { initGoals, goalsView } from './features/goals.js';
 import { initOmens } from './features/omens.js';
+import { initWayTalk, wayTalkView } from './features/waytalk.js';
+import { initOthers, othersView } from './features/others.js';
+import { initComeUpon, comeUponView } from './features/comeupon.js';
 import { initEnding } from './features/ending.js';
 import { initRocket, rocketView } from './features/rocket.js';
 import { doom } from './systems/doom.js';
@@ -311,7 +315,7 @@ askAll(camera); // (the shaders of all that is there by now: the browser builds 
 
 await figuresReady('girl');
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initDiscovery, initArrival, initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initWorkshop, initGather: () => initGather((x, z) => travelTo(x, z)), initMachines, initJourney: () => initJourney(bringCompanions), initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initLamp, initMeals, initSleep: () => initSleep((x, z) => travelTo(x, z)), initClothes, initNeeds, initAsteroid: () => initAsteroid(renderer), initMeteors, initObservatory: () => initObservatory(renderer), initGoals, initOmens, initEnding, initRocket, initIceDance, initDanceCam, initDanceMusic, initFoley };
+const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initDiscovery, initArrival, initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initWorkshop, initGather: () => initGather((x, z) => travelTo(x, z)), initMachines, initJourney: () => initJourney(bringCompanions), initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initLamp, initMeals, initSleep: () => initSleep((x, z) => travelTo(x, z)), initClothes, initNeeds, initAsteroid: () => initAsteroid(renderer), initMeteors, initObservatory: () => initObservatory(renderer), initGoals, initOmens, initWayTalk, initComeUpon, initOthers, initEnding, initRocket, initIceDance, initDanceCam, initDanceMusic, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();
@@ -711,7 +715,7 @@ window.__meadow = {
   /** The machine you are on, and those that stand about the world (systems/ride.js). */
   get ride() { return rideView(); }, machines: machinesView,
   /** What you need, what you gather and build, what is coming, what to do now, how the rocket stands. */
-  get needs() { return needsView(); }, get gather() { return gatherView(); }, built, doom, rock: rockSeen, meteors: meteorView, get goals() { return goalsView(); }, get rocket() { return rocketView(); }, lamp: lampView,
+  get needs() { return needsView(); }, get gather() { return gatherView(); }, get comeUpon() { return comeUponView(); }, get wayTalk() { return wayTalkView(); }, get others() { return othersView(); }, built, doom, rock: rockSeen, meteors: meteorView, get goals() { return goalsView(); }, get rocket() { return rocketView(); }, lamp: lampView,
   /** The year: hold it at a phase (0 midwinter .. 0.5 midsummer; null lets it run), and how it is now. */
   year: { hold: holdPhase, get state() { return Object.assign({}, seasonState, { mapWeather: undefined }); } },
   /** The home lake's middle, and where you first arrive beside it. */

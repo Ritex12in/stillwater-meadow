@@ -1,5 +1,5 @@
-// Third-person camera that orbits you and pulls in instead of clipping into hills, tree
-// canopies or the boat roof. Photo mode and stargazing take over through `hooks.camera`.
+// Third-person camera that orbits you and pulls in instead of clipping into hills, walls or the
+// boat roof (trees open instead: see inLeaves). Photo mode and stargazing take over through `hooks.camera`.
 import * as THREE from 'three';
 import { camera, canvas } from '../core/render.js';
 import { reduceMotion } from '../core/env.js';
@@ -14,6 +14,7 @@ import { camState, joy } from './input.js';
 import { treeSpots } from '../world/vegetation.js';
 import { landUnder } from '../world/terrain.js';
 import { aloft } from '../world/aloft.js';
+import { railBy } from '../world/pathside.js';
 import { boat } from '../characters/boat.js';
 
 export const camTarget = new THREE.Vector3();
@@ -39,24 +40,41 @@ onRebase((dx, dz) => { for (const p of [at, camTarget, lastFocus, aim, camera.po
 /** For tests: how far the camera has come to rest (0..1), and how far it stands. */
 export const camView = () => ({ rest, still, dist });
 
-/** Whoever builds something to walk about in says here what the camera is to keep out of: `(x, y, z) => boolean`, a spot asked every half metre or so (world/observatory.js). */
+/** Whoever sets up something solid says here what the camera is to keep out of: `(x, y, z, you) => boolean`, a spot asked every half metre or so on its way back from `you`, the point it looks at (world/observatory.js, systems/build.js, features/rocket.js). */
 export const cameraWalls = [];
 /** The top of what lies at a spot: the land, or the water over it (the sea stands higher on the tides of the last weeks). */
 const topOf = (x, z) => Math.max(heightAt(x, z), seaLift() > 0 && seaAt(x, z) > 0.3 ? 0.05 + seaLift() : 0.05);
-// Rough solid shapes the camera should stay out of: tree crowns as vertical capsules.
-function blocked(x, y, z, near) {
-  for (const w of cameraWalls) if (w(x, y, z)) return true;
+/** What the camera cannot go through: what is built, the ground, the boat's roof. */
+function solid(x, y, z) {
+  for (const w of cameraWalls) if (w(x, y, z, camTarget)) return true;
   if (y < topOf(x, z) + 0.35) return true;
-  for (const t of near) {
-    const r = t.type === 'pine' ? 1.3 * t.s : 1.5 * t.s;
-    const bottom = t.y + (t.type === 'pine' ? 1.2 : 1.8) * t.s, top = t.y + (t.top || 5.2 * t.s);
-    if (y > bottom && y < top && (x - t.x) ** 2 + (z - t.z) ** 2 < r * r) return true;
-  }
   // the boat canopy (a box around the roof)
   const bx = x - boat.position.x, bz = z - boat.position.z;
-  if (Math.abs(y - (boat.position.y + 1.6)) < 0.45 && bx * bx + bz * bz < 1.6 * 1.6) return true;
+  return Math.abs(y - (boat.position.y + 1.6)) < 0.45 && bx * bx + bz * bz < 1.6 * 1.6;
+}
+/** The crowns of the kinds of tree, at scale 1 (m): how far out four fifths of the leaves lie, and how high they begin. Measured on the models; a bare tree has none. */
+const CROWN = { pine: [1.2, 2.2], slimpine: [2.4, 2.7], common: [1.3, 2.6], maple: [3.4, 1.9], birch: [2.1, 2.3], blossom: [2.1, 1.5], bonsai: [2.1, 1.5], normal: [2.9, 2.3], giant: [4, 2.5], willow: [3.3, 1.2], oak: [5.8, 2.3], japanesemaple: [2.4, 1.8], cloudpine: [3.7, 1.9], baobab: [3.7, 5.3], acacia: [4.1, 5], wisteria: [4.7, 2.3], bamboo: [3.2, 4], deadtree: [0, 0] };
+/**
+ * Is a spot among a tree's leaves (its crown as an upright barrel)? Trees do not stop the camera: leaves and bark open by themselves between it and you, and right before the lens (core/materials.js
+ * windowed). They pushed it in as walls do, and with a trunk at your back the picture was your hair. Only to stand in the midst of a crown is no good: there it looks for a clearer spot.
+ */
+function inLeaves(x, y, z, near) {
+  for (const t of near) {
+    const K = CROWN[t.family] || CROWN[t.type] || CROWN.common, r = K[0] * t.s, bottom = t.y + K[1] * t.s, top = t.y + (t.top || 5.2 * t.s), up = (2 * y - bottom - top) / (top - bottom);
+    if (up > -1 && up < 1 && (x - t.x) ** 2 + (z - t.z) ** 2 < r * r * (1 - up ** 4)) return true;
+  }
   return false;
 }
+/** Where it looks for one: at a share of its distance, and so much lower (rad), for under the leaves of a wood there is room; the nearest to where you have put it first. */
+const SPOTS = [[1, 0.1], [0.86, 0], [1, 0.19], [1.14, 0.06], [0.86, 0.14], [0.72, 0], [1.28, 0.1], [0.72, 0.16], [0.6, 0], [0.48, 0]];
+let lift = 0, leafy = 0, spot = null, shut = 0, dip = 0; // (lift: how much higher it stands for what is behind you; leafy: how long it has been among leaves; spot: the one of SPOTS it has found; shut: for how long that has not been clear; dip: how much lower it stands by now)
+
+/** How much higher the eye must stand for no rail of a fence to lie across the picture: the next two metres before it are asked. (To look up at the sky it stands low, and behind a fence there was a beam across the whole of it.) */
+function overRails(p, sn, cs) {
+  let up = 0; for (let d = 0.1; d < 2.3; d += 0.7) { const top = railBy(p.x - sn * d, p.z - cs * d, 0.7); if (top !== null) up = Math.max(up, top + 0.15 + 0.3 * d - p.y); }
+  return Math.min(1.7, up);
+}
+let rail = 0; // (by how much it does)
 
 // ── Riding (systems/ride.js) ───────────────────────────────────
 /**
@@ -121,24 +139,30 @@ export function updateCamera(dt, focus) {
   if (rest > 0.001) restYaw += REST_TURN * rest * dt;
   const yaw = camState.yaw + restYaw, pitch = camState.pitch + (REST_PITCH - camState.pitch) * 0.6 * rest, wantDist = camState.dist * (1 + REST_BACK * rest);
   lastKey = camState.yaw.toFixed(4) + ',' + camState.pitch.toFixed(4) + ',' + camState.dist.toFixed(3);
-  const cp = Math.cos(pitch), sx = Math.sin(yaw) * cp, sy = Math.sin(pitch), sz = Math.cos(yaw) * cp;
-  // walk out from the target toward the wanted distance and stop just before anything solid
-  const near = treeSpots.filter((t) => Math.abs(t.x - focus.x) < wantDist + 3 && Math.abs(t.z - focus.z) < wantDist + 3);
-  let free = wantDist;
-  const steps = 14;
-  for (let i = 1; i <= steps; i++) {
-    const d = (wantDist * i) / steps;
-    if (blocked(camTarget.x + sx * d, camTarget.y + sy * d, camTarget.z + sz * d, near)) { free = Math.max(1.2, d - 0.5); break; }
-  }
-  // snap in quickly when something is in the way, ease back out slowly
-  dist = free < dist ? damp(dist, free, 18, dt) : damp(dist, free, 2.5, dt);
+  const near = treeSpots.filter((t) => Math.abs(t.x - focus.x) < wantDist * 1.3 + 4 && Math.abs(t.z - focus.z) < wantDist * 1.3 + 4);
+  // how far one can draw back at a tilt before something solid comes
+  const sn = Math.sin(yaw), cs = Math.cos(yaw), hits = (test, p, d) => { const c = Math.cos(p) * d; return test(camTarget.x + sn * c, camTarget.y + Math.sin(p) * d, camTarget.z + cs * c, near); };
+  const room = (p) => { for (let i = 1; i <= 14; i++) { const d = (wantDist * i) / 14; if (hits(solid, p, d)) return Math.max(1.2, d - 0.5); } return wantDist; };
+  // (a bank or a wall close behind you: it rises over it rather than come up to your neck, if there is more room above)
+  let up = 0; const least = Math.min(3.4, wantDist * 0.7); let most = room(pitch); if (most < least) for (const u of [0.3, 0.6, 0.9]) { const p = Math.min(1.35, pitch + u), r = room(p); if (r > most + 0.5) { most = r; up = p - pitch; if (r >= least) break; } }
+  const cutTo = !init; lift = cutTo ? up : damp(lift, up, up > lift ? 5 : 1.6, dt);
+  // (in the midst of a crown for longer than it takes to run by: a little lower, nearer or further off, where there are no leaves)
+  leafy = hits(inLeaves, pitch + lift, wantDist) ? Math.min(1, leafy + dt) : Math.max(0, leafy - 2 * dt);
+  const clear = ([k, low]) => wantDist * k > 2.6 && !hits(inLeaves, pitch + lift - low, wantDist * k) && !hits(solid, pitch + lift - low, wantDist * k);
+  shut = spot && !clear(spot) ? shut + dt : 0; if (leafy < 0.35) spot = null; else if (!spot || shut > 0.3) { spot = SPOTS.find(clear) || null; shut = 0; }
+  dip = damp(dip, spot ? spot[1] : 0, 2.2, dt); const share = spot ? spot[0] : 1, tilt = pitch + lift - dip, wall = room(tilt);
+  const free = wall < wantDist ? Math.min(wall, wantDist * share) : wantDist * share;
+  // snap in quickly when something solid is in the way, else go gently, and ease back out slowly
+  dist = free < dist ? damp(dist, free, wall < dist && wall < wantDist ? 18 : 3.5, dt) : damp(dist, free, 2.5, dt);
+  const cp = Math.cos(tilt), sx = sn * cp, sy = Math.sin(tilt), sz = cs * cp;
   want.set(camTarget.x + sx * dist, camTarget.y + sy * dist, camTarget.z + sz * dist);
-  const floor = topOf(want.x, want.z) + 0.4;
+  const floor = topOf(want.x, want.z) + (pitch > 0.25 ? 1 : pitch > 0.1 ? 0.4 + (pitch - 0.1) * 4 : 0.4); // (over the grass of a slope behind you; near the ground only when you look up)
   if (want.y < floor) want.y = floor;
+  const beam = want.y < floor + 1.6 ? overRails(want, sn, cs) : 0; rail = cutTo ? beam : damp(rail, beam, beam > rail ? 4 : 1.2, dt); want.y += rail; // (and it looks the same way as before)
   if (!init || at.distanceToSquared(want) > 6400) { at.copy(want); init = true; dist = free; } // (set down somewhere else altogether: the camera is there at once. It used to fly over, and land was made ready all along its way)
   else at.lerp(want, 1 - Math.exp(-dt * 9));
   camera.position.copy(at);
   comingDown(dt, yaw);
   // (looking over the head, by a share of the distance: the child low in the frame, the land above it)
-  camera.lookAt(aim.set(camTarget.x, camTarget.y + dist * AIM_UP, camTarget.z));
+  camera.lookAt(aim.set(camTarget.x, camTarget.y + dist * AIM_UP + rail * 0.8, camTarget.z));
 }

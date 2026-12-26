@@ -45,8 +45,8 @@ export function growBack() {
 /** What a thing of the land is called here: 't' a tree, 'r' a boulder, 'b' a berry bush, then the square it grew in and its number there. */
 export const nameOf = (sort, it) => sort + it.cell + '.' + it.k;
 const even = (v, least, most) => 2 * Math.round(Math.min(most, Math.max(least, v)) / 2);
-/** How much wood a tree has, stone a boulder, berries a bush: by its size. (A stone smaller than half a metre is left alone.) */
-export const woodIn = (t) => even(8 * t.s * t.s + 4 * t.s, 8, 40), stoneIn = (r) => (r.s > 0.5 ? even(4 + 10 * r.s * r.s, 6, 60) : 0), berriesIn = (b) => 2 + Math.round(b.s * 3);
+/** How much wood a tree has, stone a boulder, berries a bush: by its size. (The small ones that lie about: a few pieces, by hand in a moment. They gave nothing, and said nothing, and were the first anybody tried.) */
+export const woodIn = (t) => even(8 * t.s * t.s + 4 * t.s, 8, 40), stoneIn = (r) => (r.s > 0.5 ? even(4 + 10 * r.s * r.s, 6, 60) : even(10 * r.s, 2, 4)), berriesIn = (b) => 2 + Math.round(b.s * 3);
 
 /** The whole of it, for features/gather.js and tests. */
 export const taken = V;

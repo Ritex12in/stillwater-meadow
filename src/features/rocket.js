@@ -18,6 +18,7 @@ import { player } from '../characters/player.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep } from '../systems/kept.js';
 import { cur } from '../systems/time.js';
+import { cameraWalls } from '../systems/camera.js';
 import { onQualityChange } from '../systems/quality.js';
 import { recipe } from '../systems/recipes.js';
 import { costText } from '../systems/items.js';
@@ -29,7 +30,7 @@ import { toast } from '../ui/hud.js';
 import { markOnMap } from '../ui/map.js';
 import { showCard } from './discovery.js';
 import { addGoal, comeBy } from './goals.js';
-import { SECTIONS, PLACES, RocketModel, rocketU, rocketMat, chalkU, farGeo, balloonGeo, sectionModel, readyAhead } from '../world/rocketmodel.js';
+import { SECTIONS, PLACES, girth, RocketModel, rocketU, rocketMat, chalkU, farGeo, balloonGeo, sectionModel, readyAhead } from '../world/rocketmodel.js';
 import { RocketFire } from '../world/rocketfire.js';
 import { Shape } from '../world/curioshapes.js';
 import { roar, bang, hiss, clang, arc, bell, lag } from './rocketsound.js';
@@ -260,6 +261,14 @@ export function initRocket() {
   const r = mine(); if (r.was) { const w = keep(r.was); if (!thePad()) setDown('pad', w.x, w.z, w.rot || 0, { quiet: true }); delete r.was; } // (you left while you were moving it)
   onQualityChange((o) => { const low = o.grass < 0.65; if (low === S.low) return; S.low = low; S.key = ''; if (S.fire && !flight.crew && !T) { S.fire.dispose(); S.fire = null; } }); // (in the middle of a launch or a try it burns on as it began)
   onCross(() => { laid = 0; }); onBuilt((it) => { if (it.kind === 'pad') { wake(); laid = 0; } });
+  // its table, the ship and the tower are in the camera's way as walls are (with your back to it, it stood inside the hull)
+  cameraWalls.push((x, y, z) => {
+    if (S.near > 60 || !has('pad')) return false;
+    const d2 = (x - S.x) ** 2 + (z - S.z) ** 2, up = y - S.y; if (d2 > 90) return false;
+    if (up < PLACES.table + 0.2 && d2 < PLACES.tableR ** 2) return true;
+    if (has('hull') && !S.away && up < PLACES.top && d2 < Math.max(girth(up) + 0.35, 4.5 - 0.17 * up) ** 2) return true; // (with the fins it stands on)
+    const t = spotOn(S, ...PLACES.tower); return up < PLACES.towerTop && (x - t.x) ** 2 + (z - t.z) ** 2 < 1.2;
+  });
   initRocketPanel({ PARTS, partOf, has, heldUp, thePad, rocketState, jobNow, hoursText, canMove, movePad, noTry, tryEngine, mendEngine, TRY, MEND, look: (id) => { if (S.look !== id) { S.look = id; wake(); } }, launch: () => startLaunch() });
   if (store.brought && !store.begun) { // (you came here in the rocket: what you had with you is unpacked)
     const got = store.brought.map(([type, key, n]) => addMany(type, key, n)).reduce((a, b) => a + (+b || 0), 0); delete store.brought; saveSoon(); if (got) unpacked = 40;

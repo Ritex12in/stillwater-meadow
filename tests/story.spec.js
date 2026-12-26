@@ -44,6 +44,11 @@ test('what to do now: one line at a time, done by doing it, and a page of it on 
   const now = await from(page, 'features/goals.js', (m) => m.goalNow().id); await from(page, 'features/goals.js', (m, id) => m.markGoal(id), now); await step(page, 5);
   expect(await line.textContent(), 'on to the next').not.toBe(before); expect(await from(page, 'features/goals.js', (m, id) => m.goalDone(id), now)).toBe(true);
   await press(page, 'KeyO', 0.5); await expect(page.locator('#goalsPanel')).toBeVisible(); await expect(page.locator('#goalsPanel .g-now h3')).toHaveText(await line.textContent()); await press(page, 'KeyO', 0.5); await expect(page.locator('#goalsPanel')).toBeHidden();
+  // the night is asked for in the evening, not in the afternoon sun
+  await cmd(page, 'need sleep 0.6'); const at = async (hour) => { await cmd(page, 'time ' + hour); await step(page, 5); /* (the clock on the screen goes there, it does not jump) */ return from(page, 'features/goals.js', (m) => m.goalNow().id); }; await cmd(page, 'goal star'); expect(await at(16), 'at four in the afternoon').not.toBe('sleep'); expect(await at(21), 'at nine in the evening').toBe('sleep');
+  // where a thing of the land lies: the nearest vein there is, not a country that is rich in it
+  const lies = await page.evaluate(async () => { const G = await window.mod('features/goals.js'), V = await window.mod('world/veins.js'), m = window.__meadow, p = m.player, out = {}; for (const key of ['clay', 'iron', 'coal', 'flax']) { let s = null; for (let i = 0; i < 600 && !s; i++) { s = G.landSpot(key); m.tick(1 / 30); } const v = V.nearestVein(p.x, p.z, key, 6); out[key] = [s && s.vein, v && Math.hypot(v.x - p.x, v.z - p.z) < 1050 ? v.id : null]; } return out; });
+  for (const [key, [told, is]] of Object.entries(lies)) if (is) expect(told, key).toBe(is); expect(Object.values(lies).some((q) => q[1]), 'and there is one').toBe(true);
   // whoever is ahead finds the goal done
   await page.evaluate(() => window.__meadow.command('item steel 1')); await step(page, 1); expect(await from(page, 'features/goals.js', (m) => m.goalDone('steel'))).toBe(true);
   // the night is ticked off by having slept, not by feeling less tired
@@ -118,4 +123,27 @@ test('from the last page on, and to another world: a new planet, on its first da
   await cmd(page, 'endnow 2'); await step(page, 16); await expect(page.locator('#ending .en-page h2')).toBeVisible(); await page.waitForTimeout(1200);
   await page.locator('#ending [data-do=other]').click(); await page.waitForURL((u) => new URL(u).searchParams.get('seed') !== '1' && !new URL(u).searchParams.has('any'), { timeout: 60000, waitUntil: 'commit' }); // (which planet it is, is settled before anything of it is loaded)
   await page.waitForFunction(() => localStorage.getItem('stillwater-meadow')); noErrors(errors);
+});
+
+test('in the last three weeks others leave: a ship climbs over the horizon, one every two or three days, and none where there is no rock', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''), gone = () => page.evaluate(() => window.__meadow.others.gone), toast = () => page.locator('#toast').textContent();
+  const go = async (day, secs) => { await cmd(page, 'day ' + day); await cmd(page, 'time 23'); await step(page, secs); };
+  await go(58, 60); expect(await gone(), 'none on day 58').toBe(0);
+  await go(61, 4); expect(await gone()).toBe(1); await step(page, 9); expect(await toast()).toContain('it goes on climbing');
+  await step(page, 60); expect(await gone(), 'and no other on the same evening').toBe(1);
+  await go(64, 4); expect(await gone()).toBe(2);
+  await cmd(page, 'doom off'); await go(70, 60); expect(await gone(), 'nobody has to go').toBe(2); await cmd(page, 'doom on');
+  noErrors(errors);
+});
+
+test('your friend speaks of what you are at, each line once; and by herself of what is new to you both', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'time 11'); await cmd(page, 'goal wheels'); await step(page, 1); // (those up to the wheels are done: now for the sea)
+  expect(await from(page, 'features/goals.js', (m) => m.goalNow().id)).toBe('sea');
+  const beside = () => from(page, 'features/friend.js', (m) => { const p = window.__meadow.player; Object.assign(m.friend.st, { together: true, met: true, x: p.x + 1, z: p.z }); });
+  const said = []; for (let i = 0; i < 6; i++) { await beside(); await press(page, 'KeyC', 0.3); said.push(await from(page, 'features/friend.js', (m) => m.friendView().said)); await step(page, 1); }
+  expect(said.filter((s) => s.includes('Is it true that it does not stop')).length, said.join(' | ')).toBe(1);
+  const told = () => page.evaluate(() => window.__meadow.wayTalk.told); await cmd(page, 'goto desert'); await step(page, 1); await beside();
+  for (let i = 0; i < 24 && !(await told()).includes('in:desert'); i++) { await beside(); await step(page, 9); }
+  expect(await told(), 'the first time in a desert').toContain('in:desert');
+  noErrors(errors);
 });

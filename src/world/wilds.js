@@ -101,7 +101,8 @@ function setRocks() {
   squares.forEach((q) => { if (q.near) for (const r of q.rocks) { const w = asLeft(r); if (w) rocks.push(w); } });
   rockBlocks.forEach((b) => { const i = obstacles.indexOf(b); if (i >= 0) obstacles.splice(i, 1); });
   rockBlocks = []; const none = world.setWildRocks ? world.setWildRocks(rocks) : 0; // (its shape is picked there the first time, and with it how wide it is)
-  for (const r of rocks) if (r.s > 0.6) { const b = r.block || (r.block = { x: r.x, z: r.z, r: r.s * (r.wide || 0.95) }); obstacles.push(b); rockBlocks.push(b); }
+  for (const r of rocks) if (r.s > (r.k >= 20 && r.k < 1000 ? 0.6 : 0.45)) { // (scree you walk over; any other as high as your knee is in the way: you walked into it, and it was all about you like green glass)
+     const b = r.block || (r.block = { x: r.x, z: r.z, r: r.s * (r.wide || 0.95) }); obstacles.push(b); rockBlocks.push(b); }
   rockCount = rocks.length;
   return none;
 }

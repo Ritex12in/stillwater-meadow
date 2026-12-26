@@ -1,6 +1,6 @@
 // What you see of your body's needs (systems/needs.js). Signs come first: breath in the cold air, a shiver, a yawn, slower
 // steps, a word from your friend, the picture's edge a little cooler or warmer. The five small rings under the clock show
-// only for what is below 0.6 (or has just been filled), and go again. The eyelids that close over a night or a faint are
+// only for what is below 0.6 (or has just been filled), each with its word for the first moments, and go again; all five while the backpack is open. The eyelids that close over a night or a faint are
 // here too, and the setting that turns all of it off.
 import './needs.css';
 import * as THREE from 'three';
@@ -16,20 +16,22 @@ import { store } from '../systems/save.js';
 import { burst } from '../systems/audio.js';
 import { wx } from '../systems/weather.js';
 import { onQualityChange } from '../systems/quality.js';
-import { friend, friendNear, friendPose, friendLines } from '../features/friend.js';
+import { friend, friendNear, friendPose, friendLines, saidWith } from '../features/friend.js';
 import { fireNear } from '../features/campfire.js';
 import { tentNear } from '../features/camp.js';
 import { waterNear } from '../features/meals.js';
 import { toast } from './hud.js';
 
 const icon = (b) => `<g fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" transform="translate(9 9) scale(0.750)">${b}</g>`;
-/** Each need: its colour, its picture, the word when it is low, the colour the picture's edge takes. */
+/** (Filled in the need's own colour: as outlines the drop and the flame were one and the same thing at this size.) */
+const FULL = 'style="fill: var(--c)"';
+/** Each need: its colour, its picture, what it is, the word when it is low, the colour the picture's edge takes. */
 const LOOK = {
-  food: { c: '#f2ab52', name: 'Hungry', edge: '70, 40, 10', pic: icon('<path d="M4 11h16c0 4.500-3 8-8 8s-8-3.500-8-8z"/><path d="M9 7c0-1.500 1.500-1.500 1.500-3M13.500 7c0-1.500 1.500-1.500 1.500-3"/>') },
-  water: { c: '#62bdf2', name: 'Thirsty', edge: '196, 126, 58', pic: icon('<path d="M12 3.500c3.500 4.500 6 7.500 6 10.500a6 6 0 0 1-12 0c0-3 2.500-6 6-10.500z"/>') },
-  warmth: { c: '#ff8763', name: 'Cold', edge: '112, 170, 226', pic: icon('<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 1 1 2 2 3-3z"/>') },
-  sleep: { c: '#b3a5f7', name: 'Tired', edge: '16, 14, 40', pic: icon('<path d="M19 14.500A8 8 0 1 1 10 5a6.500 6.500 0 0 0 9 9.500z"/>') },
-  air: { c: '#93e4d3', name: 'Thin air', edge: '150, 160, 190', pic: icon('<path d="M3 9h11a2.700 2.700 0 1 0-2.700-2.700M3 13h15a2.700 2.700 0 1 1-2.700 2.700M3 17h7"/>') },
+  food: { c: '#f2ab52', is: 'Food', name: 'Hungry', edge: '70, 40, 10', pic: icon(`<path ${FULL} d="M3 11.500h18c0 4.800-3.400 8.500-9 8.500s-9-3.700-9-8.500z"/><path d="M9 8c0-1.700 1.700-1.700 1.700-3.400M14 8c0-1.700 1.700-1.700 1.700-3.400"/>`) },
+  water: { c: '#62bdf2', is: 'Water', name: 'Thirsty', edge: '196, 126, 58', pic: icon(`<path ${FULL} d="M12 2.500c4 5.100 6.800 8.400 6.800 11.900a6.800 6.800 0 0 1-13.600 0c0-3.500 2.800-6.800 6.800-11.900z"/>`) },
+  warmth: { c: '#ff7a4a', is: 'Warmth', name: 'Cold', edge: '112, 170, 226', pic: icon(`<path ${FULL} stroke-width="1.300" d="M12.600 1.500c.6 3.300 4.800 4.700 4.800 9 0 3-2.200 5-5.200 5s-5.200-1.900-5.200-4.900c0-2.500 1.700-3.500 2-5.900 1.100.7 1.900 1.600 2.200 2.800.8-1.500 1.500-3.500 1.400-6z"/><path stroke-width="2.600" d="M3.500 22l17-4.500M3.500 17.500l17 4.500"/>`) },
+  sleep: { c: '#b3a5f7', is: 'Sleep', name: 'Tired', edge: '16, 14, 40', pic: icon(`<path ${FULL} d="M20 14.500A8.600 8.600 0 1 1 10 4a7 7 0 0 0 10 10.500z"/>`) },
+  air: { c: '#93e4d3', is: 'Air', name: 'Thin air', edge: '150, 160, 190', pic: icon('<path d="M3 9h11a2.700 2.700 0 1 0-2.700-2.700M3 13h15a2.700 2.700 0 1 1-2.700 2.700M3 17h7"/>') },
 };
 /** Your friend's words as each gets low, and then lower; and what a note says the first time, if she is not there to say it. */
 const WORDS = {
@@ -44,7 +46,11 @@ const AT_HAND = { water: 'I am thirsty. Let us drink here.', warmth: 'Brr. Come 
 const atHand = (k) => { if (k !== 'water') return !!(tentNear(12) || fireNear(player.x, player.z, 12)); const w = waterNear(player.x, player.z); return !!w && w.kind !== 'sea'; };
 /** Is it getting better by itself: cold, but warm where you are? Then nobody says a word about it. */
 const mending = (k) => k === 'warmth' && here.felt >= COSY;
-const wordOf = (k, low) => (AT_HAND[k] && (!low || k === 'water') && atHand(k) ? AT_HAND[k] : WORDS[k][low ? 1 : 0]);
+/** Fresh water within some forty metres? (She asked for a stream with the lake behind her.) */
+const TO_WATER = ['I am thirsty. Let us go down to the water.', 'My mouth is like sand. Quick, down to the water!'];
+const waterAbout = () => [8, 17, 28, 40].some((r) => { for (let i = 0; i < 12; i++) { const a = i * 0.5236 + r, w = waterNear(player.x + Math.sin(a) * r, player.z + Math.cos(a) * r); if (w && w.kind !== 'sea') return true; } return false; });
+const wordOf = (k, low) => (AT_HAND[k] && (!low || k === 'water') && atHand(k) ? AT_HAND[k] : (k === 'water' && waterAbout() ? TO_WATER : WORDS[k])[low ? 1 : 0]);
+saidWith('think', [WORDS.food[0], WORDS.water[0], TO_WATER[0], AT_HAND.water]); saidWith('worried', [WORDS.food[1], WORDS.water[1], TO_WATER[1], WORDS.warmth[0], WORDS.warmth[1], AT_HAND.warmth, WORDS.air[0], WORDS.air[1]]); saidWith('yawn', [WORDS.sleep[0], WORDS.sleep[1], AT_HAND.sleep]);
 const C = 2 * Math.PI * 15;
 let breath = 0; // (how much of it is to be seen just now: for tests)
 
@@ -52,9 +58,10 @@ export function initNeeds() {
   startNeeds(player);
   // ── the rings ──
   const row = document.createElement('div'); row.className = 'needs'; row.setAttribute('role', 'status');
-  row.innerHTML = NEEDS.map((k) => `<span class="need" data-k="${k}" style="--c:${LOOK[k].c}"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="t" cx="18" cy="18" r="15"/><circle class="a" cx="18" cy="18" r="15" transform="rotate(-90 18 18)" stroke-dasharray="${C}" stroke-dashoffset="0"/>${LOOK[k].pic}</svg></span>`).join('') + '<span class="need-word"></span>';
+  row.innerHTML = NEEDS.map((k) => `<span class="need" data-k="${k}" style="--c:${LOOK[k].c}"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="t" cx="18" cy="18" r="15"/><circle class="a" cx="18" cy="18" r="15" transform="rotate(-90 18 18)" stroke-dasharray="${C}" stroke-dashoffset="0"/>${LOOK[k].pic}</svg><em>${LOOK[k].is}</em></span>`).join('') + '<span class="need-word"></span>';
   const clockEl = document.getElementById('clock'); clockEl.parentNode.insertBefore(row, clockEl.nextSibling);
-  const rings = NEEDS.map((k) => { const el = row.querySelector(`[data-k="${k}"]`); return { k, el, arc: el.querySelector('.a'), at: 1, on: false }; }), word = row.querySelector('.need-word');
+  const rings = NEEDS.map((k) => { const el = row.querySelector(`[data-k="${k}"]`); return { k, el, arc: el.querySelector('.a'), at: 1, on: false, says: 0 }; }), word = row.querySelector('.need-word');
+  const packEl = document.getElementById('backpack');
   // ── the picture's edge, and the eyelids ──
   const edge = document.createElement('div'); edge.className = 'needs-edge'; edge.hidden = true; document.body.appendChild(edge);
   const lids = document.createElement('div'); lids.className = 'lids'; lids.hidden = true; lids.innerHTML = '<i class="up"></i><i class="low"></i><p aria-live="polite"></p>'; document.body.appendChild(lids);
@@ -103,10 +110,10 @@ export function initNeeds() {
     edge.hidden = tint < 0.012; if (!edge.hidden) edge.style.opacity = (tint * (cheap || k === 'sleep' ? 1 : 0.88 + 0.12 * Math.sin(beat.t * 2))).toFixed(cheap ? 1 : 3);
 
     // the rings
-    let any = 0;
+    let any = 0; const pack = !off && !!packEl && !packEl.hidden; // (you look what you have: then also how you are)
     for (const r of rings) {
-      const v = needs[r.k], show = !off && (v < 0.6 || (raised[r.k] !== undefined && beat.t - raised[r.k] < 5) || (r.on && v < 0.64)); r.at = Math.abs(r.at - v) > 0.004 ? r.at + (v - r.at) * 0.3 : v;
-      if (show !== r.on) { r.on = show; r.el.classList.toggle('on', show); } if (!show) continue; any++;
+      const v = needs[r.k], show = !off && (pack || v < 0.6 || (raised[r.k] !== undefined && beat.t - raised[r.k] < 5) || (r.on && v < 0.64)); r.at = Math.abs(r.at - v) > 0.004 ? r.at + (v - r.at) * 0.3 : v;
+      if (show !== r.on) { r.on = show; r.el.classList.toggle('on', show); if (show) r.says = beat.t + 7; } r.el.classList.toggle('says', show && (pack || beat.t < r.says)); if (!show) continue; any++;
       const o = (C * (1 - r.at)).toFixed(1); if (r.o !== o) { r.o = o; r.arc.style.strokeDashoffset = o; } r.el.classList.toggle('low', v < 0.25);
     }
     // a word for the least of them, and how warm the air is where that matters

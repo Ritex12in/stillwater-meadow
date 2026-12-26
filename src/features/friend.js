@@ -30,6 +30,7 @@ import { has } from '../systems/pack.js';
 import { cur } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
 import { spawnHeart } from '../world/effects.js';
+import { fenceAhead } from '../world/pathside.js';
 import { fireNear } from './campfire.js';
 import { emoteState, playEmote } from './emotes.js';
 
@@ -38,6 +39,9 @@ const WALK = 1.7, RUN = 5.6, GREET = 4.2, TALK = 3.4, SHOW = 95, POSE = 60, SIDE
 export let friend = null;
 /** Poses to lay over hers, once hers is set (eating, shivering): `fn(kid, dt, t)`. And what else she may have to say when you talk to her: `fn()` gives a line, or null; the first there is comes before all others. */
 export const friendPose = [], friendLines = [];
+const moods = new Map();
+/** With what face she says some lines ('worried', 'think', 'sad', 'calm', 'yawn': characters/kid.js): all others go with whatever she is doing, mostly a laugh. (She spoke of the end of the world waving, her eyes shut with joy.) */
+export const saidWith = (mood, lines) => { for (const l of [].concat(lines)) moods.set(l, mood); };
 /** For tests: where she is and what she is doing. */
 export const friendView = () => friend && { x: friend.st.x, z: friend.st.z, state: friend.st.state, mode: friend.st.mode, wave: friend.st.wave, together: friend.st.together,
   hold: friend.st.hold, sit: friend.st.sitAmt, ground: friend.st.ground, lie: friend.st.lie, gest: friend.st.gest, flower: !!store.friend.flower, said: friend.bubbleText() };
@@ -81,7 +85,7 @@ export function initFriend() {
   // ── speech bubble: a little card that floats over her head ──
   const bubble = document.getElementById('bubble'), headAt = new THREE.Vector3();
   let bubbleLeft = 0, bubbleText = '';
-  const say = (text, secs = 4.5) => { bubbleText = text; bubble.textContent = text; bubbleLeft = secs; };
+  const say = (text, secs = 4.5, mood = null) => { bubbleText = text; bubble.textContent = text; bubbleLeft = secs; st.mood = mood || moods.get(text) || null; };
   const tamed = () => animals.filter((a) => a.tamed);
   const species = () => Object.keys(store.journal || {}).length;
   const hello = () => (wx.rain > 0.3 ? 'Hi! You\'re getting soaked out here!' : cur.stars > 0.5 ? 'Hi! Couldn\'t sleep either?' : cur.eve > 0.5 ? 'Hi! Isn\'t the evening light lovely?' : seasonState.name === 'Winter' ? 'Hi! Brr. Mind the ice.' : 'Hi! Lovely day for the meadow.');
@@ -91,7 +95,7 @@ export function initFriend() {
     const L = [], lit = fireNear(st.x, st.z, 60);
     if (!has('rod')) L.push('The skipper has an old fishing rod. I hear he likes a good bouquet.');
     else if (!species()) L.push('You got the rod! The fish bite best off the end of the jetty.');
-    else L.push(`${species()} kinds of fish in your journal? I've only ever seen the minnows.`);
+    else L.push(`${species() === 1 ? 'One kind' : species() + ' kinds'} of fish in your journal? I've only ever seen the minnows.`);
     const pets = tamed();
     if (!pets.length) L.push('The cats run from me too. Leave them a fish and keep very still.');
     else L.push(`${pets[0].name || 'Your ' + pets[0].kind} follows you everywhere now. So sweet.`);
@@ -176,6 +180,7 @@ export function initFriend() {
   /** The bubble follows her head, and goes when its time is up or she is out of sight. */
   const bubbleTick = (dt, camera, camD) => {
   if (bubbleLeft > 0) {
+    if (document.querySelector('.panel:not([hidden]), .region-card.show.day')) { bubble.hidden = true; return; } // (the backpack or a book lies over the world, or the new day's name: her words wait till you look up)
     bubbleLeft -= dt;
     k.head.getWorldPosition(headAt); headAt.y += 0.75; headAt.project(camera);
     const on = bubbleLeft > 0 && headAt.z < 1 && camD < 30;
@@ -294,7 +299,10 @@ export function initFriend() {
     st.move = attached ? player.move : damp(st.move, Math.min(sp, RUN), 8, dt);
     st.y = damp(st.y, baseY !== null ? baseY : Math.max(groundAt(st.x, st.z), st.rescue ? ICE_Y : -99), 12, dt); // (on thawing ice: across the top of it)
     st.sitAmt = damp(st.sitAmt, wantSit, 5, dt); st.ground = damp(st.ground, wantGround, 5, dt); st.lie = damp(st.lie, wantLie, 4, dt); st.hold = damp(st.hold, wantHold, 7, dt);
-    k.root.position.set(st.x, st.y, st.z);
+    // (a rail fence in the way: over it in a hop, as you do)
+    if (!(st.hop > 0) && sp > 0.6 && fenceAhead(px, pz, (st.x - px) / (sp * dt), (st.z - pz) / (sp * dt), sp * 0.3) !== null) st.hop = 0.001;
+    if (st.hop > 0) st.hop = st.hop + dt / 0.66 < 1 ? st.hop + dt / 0.66 : 0;
+    k.root.position.set(st.x, st.y + (st.hop > 0 ? 4.8 * st.hop * (1 - st.hop) : 0), st.z);
     k.root.rotation.y = st.rot;
 
     bubbleTick(dt, camera, camD);
@@ -311,6 +319,7 @@ export function initFriend() {
     // gestures: her own wave or cheer, or yours given back (wave for wave, a cheer, a dance)
     if (st.waveT > 0) { st.waveT -= dt; gest = 'wave'; face = 'happy'; }
     if (st.cheerT > 0) { st.cheerT -= dt; gest = 'cheer'; face = 'love'; }
+    if (st.mood && bubbleLeft > 0) { face = st.mood; if (gest === 'wave') gest = null; } // (while she says it)
     if (!gest && dp < 8 && emoteState.amt > 0.5 && timeU.value - emoteState.at > 0.45 && st.ground < 0.3 && st.lie < 0.3 && st.sitAmt < 0.3 && !attached) { gest = emoteState.shown; face = 'happy'; st.rot = turnTo(st.rot, Math.atan2(dxp, dzp), dt * 4); }
     if (gest) st.gest = gest;
     st.gestAmt = damp(st.gestAmt, gest ? 1 : 0, gest ? 9 : 6, dt);

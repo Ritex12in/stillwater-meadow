@@ -57,6 +57,15 @@ test('jumping and falling: Space jumps about a metre, a running jump carries you
   expect(after.rolling).toBe(false);
   expect(after.act).toBe('free');
   expect(Math.hypot(after.x - before.x, after.z - before.z), 'the fall and the roll carried you forward').toBeGreaterThan(2);
+  // a rail fence: you walk up to it, and hop over it of your own accord
+  const there = await page.evaluate(async () => {
+    const m = window.__meadow, p = m.player, P = await import(performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/world/pathside.js'))), G = m.geo;
+    for (const f of P.fenceSpots(m.home.x, m.home.z, 900)) { const x = f.x + Math.cos(f.ry) * f.len / 2, z = f.z - Math.sin(f.ry) * f.len / 2, nx = Math.sin(f.ry), nz = Math.cos(f.ry); if ([-3, -2, -1, 0, 1, 2, 3].every((k) => G.walkable(x + nx * k, z + nz * k) && !m.blockedAt(x + nx * k, z + nz * k))) { m.travelTo(x - nx * 3, z - nz * 3); p.x = x - nx * 3; p.z = z - nz * 3; m.camState.yaw = Math.atan2(-nx, -nz); return { x, z, nx, nz }; } }
+    return null;
+  });
+  expect(there, 'a fence by a trail').toBeTruthy(); await T(page, 30); await page.keyboard.down('KeyW');
+  const over = await page.evaluate((f) => { const m = window.__meadow, p = m.player, out = { up: 0, past: 0 }; for (let i = 0; i < 180 && out.past < 1; i++) { m.tick(1 / 60); const d = (p.x - f.x) * f.nx + (p.z - f.z) * f.nz; if (Math.abs(d) < 0.25) out.up = Math.max(out.up, p.y - m.geo.heightAt(p.x, p.z)); out.past = d; } return out; }, there); await page.keyboard.up('KeyW');
+  expect(over.up, 'over the rails, not through them').toBeGreaterThan(0.85); expect(over.past).toBeGreaterThan(0.9);
   noErrors(errors);
 });
 

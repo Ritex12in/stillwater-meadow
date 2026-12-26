@@ -15,7 +15,9 @@ const covered = () => !!document.querySelector('.panel:not([hidden])');
 /**
  * @param {{ id: string, key: string, keyLabel: string, label: () => string, available: () => any,
  *           score?: () => number, run: () => void, urgent?: () => boolean, disabled?: () => boolean,
- *           modal?: boolean }} a
+ *           modal?: boolean, quiet?: () => boolean, idle?: boolean, sort?: () => string }} a
+ * `quiet`: the key does it, but nothing on the screen says so (Space to jump; a word on why something does not go).
+ * `idle`: it only passes the time (bread for the ducks), and stands after what is of use. `sort`: which of several things it offers just now, so that a goal can ask for that one.
  */
 export function registerAction(a) { actions.push(Object.assign({ score: () => 0 }, a)); }
 
@@ -23,6 +25,17 @@ export function registerAction(a) { actions.push(Object.assign({ score: () => 0 
 export function bindKey(code, fn, opts = {}) { hotkeys.set(code, { fn, modal: !!opts.modal }); }
 
 export function setActionBlocker(fn) { blocked = fn; }
+
+/** What the goal at hand asks for: `fn()` gives the names of such offers ('drink', or 'gather:tree' for one sort of them), or nothing (features/goals.js). */
+let asked = () => null; export const setAsked = (fn) => { asked = fn; };
+/** Does the goal at hand ask for this offer? */
+export const isAsked = (id, sort = '') => { const l = asked(); return !!l && (l.includes(id) || (!!sort && l.includes(id + ':' + sort))); };
+/**
+ * Where an offer stands on the screen; `score` only says who gets a key that two of them want, and the order within a rank. First what cannot wait, then what
+ * belongs to what you are in the middle of (seated, building: scores of 900 and more), what the goal at hand asks for, what is of use, what passes the time, and
+ * last what nobody needs to be told of, and what cannot be done here.
+ */
+const rank = (a, s) => (a.urgent && a.urgent() ? 5 : s >= 900 ? 4 : a.disabled && a.disabled() ? 0 : a.quiet && a.quiet() ? 0.5 : isAsked(a.id, a.sort && a.sort()) ? 3 : a.idle ? 1 : 2);
 
 let chosen = [];
 /** Recompute the best action per key. Returns them ordered for display (most relevant first). */
@@ -37,7 +50,8 @@ export function evaluateActions() {
     const cur = best.get(a.key);
     if (!cur || s > cur.s) best.set(a.key, { a, s });
   }
-  chosen = [...best.values()].sort((p, q) => (q.a.urgent && q.a.urgent() ? 1e6 : 0) + q.s - ((p.a.urgent && p.a.urgent() ? 1e6 : 0) + p.s)).map((x) => x.a);
+  for (const x of best.values()) x.r = rank(x.a, x.s);
+  chosen = [...best.values()].sort((p, q) => q.r - p.r || q.s - p.s).map((x) => x.a);
   return chosen;
 }
 

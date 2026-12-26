@@ -13,8 +13,8 @@ const FADE = [44, 58]; // (they thin out with distance as the kit's undergrowth 
 
 /** A builder of one plant's triangles, with a colour at every corner. */
 function builder() {
-  const pos = [], col = [], idx = [];
-  const v = (x, y, z, c) => { pos.push(x, y, z); col.push(c[0], c[1], c[2]); return pos.length / 3 - 1; };
+  const pos = [], col = [], idx = [], own = new Map(); // (own: corners that say themselves which way they are lit)
+  const v = (x, y, z, c, n) => { pos.push(x, y, z); col.push(c[0], c[1], c[2]); if (n) own.set(pos.length / 3 - 1, n); return pos.length / 3 - 1; };
   const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t);
   return {
     v, mix,
@@ -48,6 +48,12 @@ function builder() {
         prev = row;
       }
     },
+    /** A leaf: a small boat of two triangles out of `p` along `d`, lit as the roundness it sits on (its normal `n`). */
+    leaf(p, d, n, long, wide, c0, c1) {
+      const s = [d[1] * n[2] - d[2] * n[1], d[2] * n[0] - d[0] * n[2], d[0] * n[1] - d[1] * n[0]], k = wide / 2 / (Math.hypot(...s) || 1), at = (along, side, up) => p.map((q, i) => q + d[i] * along + s[i] * k * side + n[i] * up);
+      const root = v(...p, c0, n), a = v(...at(long * 0.48, 1, long * 0.1), mix(c0, c1, 0.7), n), b = v(...at(long * 0.48, -1, long * 0.1), mix(c0, c1, 0.7), n), tip = v(...at(long, 0, 0), c1, n);
+      idx.push(root, a, tip, root, tip, b);
+    },
     /** A small bead (a berry, a seed head): an octahedron. */
     bead(x, y, z, r, c) {
       const t = v(x, y + r, z, c), b = v(x, y - r, z, c.map((q) => q * 0.7)), s = [v(x + r, y, z, c), v(x, y, z + r, c), v(x - r, y, z, c), v(x, y, z - r, c)];
@@ -64,7 +70,7 @@ function builder() {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
       g.setIndex(idx);
-      g.computeVertexNormals();
+      g.computeVertexNormals(); own.forEach((n, i) => g.attributes.normal.setXYZ(i, n[0], n[1], n[2]));
       g.computeBoundingSphere();
       return g;
     },
@@ -82,16 +88,32 @@ function heather(low) {
   }
   return B.build();
 }
-/** A berry bush: a rounded dark shrub with red berries; `snowy`, white on its top; `bare`, picked of them. Full 6 lobes and 16 berries, Low 3 and 6. */
+/**
+ * A berry bush: leaves about a few dark lobes, and red berries by twos and threes among them; `snowy`, white on its top; `bare`, picked of them. Full 5 lobes, 210 leaves
+ * and 15 berries, Low 3, 34 and 6. (It was lobes alone, smooth and dark, and its berries hung in the air beside them: the first thing the game sends you to.)
+ */
 function berryBush(low, snowy, bare = false) {
-  const B = builder(), R = mulberry32(snowy ? 0xBE77 : 0xBE11), n = low ? 3 : 6, top = snowy ? C('#eef2f8') : C('#4f7a3a');
+  const B = builder(), R = mulberry32(snowy ? 0xBE77 : 0xBE11), n = low ? 3 : 5, tall = 0.85, lobes = [], white = C('#eef2f8');
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + R(), d = i === 0 ? 0 : 0.25 + R() * 0.15, r = 0.28 + R() * 0.14;
-    B.lobe(Math.cos(a) * d, 0.3 + R() * 0.2, Math.sin(a) * d, r, 0.85, C('#22381c'), top, R, low ? 0 : 1); // (the full form's lobes rounder)
+    const a = (i / n) * TAU + R(), d = i === 0 ? 0 : 0.27 + R() * 0.13, o = { x: Math.cos(a) * d, y: (i === 0 ? 0.42 : 0.28) + R() * 0.08, z: Math.sin(a) * d, r: (low ? 0.36 : 0.3) + R() * 0.08 };
+    lobes.push(o); B.lobe(o.x, o.y, o.z, o.r * (low ? 0.84 : 0.74), tall, C('#142210'), snowy ? C('#a4b0ae') : C('#26401b'), R);
   }
-  for (let i = 0, m = bare ? 0 : low ? 6 : 16; i < m; i++) {
-    const a = R() * TAU, h = 0.25 + R() * 0.45, d = 0.35 + R() * 0.2;
-    B.bead(Math.cos(a) * d, h, Math.sin(a) * d, 0.035 + R() * 0.015, C(R() < 0.8 ? '#c8202a' : '#e04040'));
+  /** A spot on the outside of it: on a lobe, in no other. */
+  const outside = (least, most) => {
+    for (let k = 0; k < 40; k++) {
+      const o = lobes[Math.floor(R() * n)], y = least + R() * (most - least), a = R() * TAU, q = Math.sqrt(1 - y * y), u = [Math.cos(a) * q, y, Math.sin(a) * q], p = [o.x + u[0] * o.r, o.y + u[1] * o.r * tall, o.z + u[2] * o.r];
+      if (p[1] > 0.05 && !lobes.some((w) => w !== o && (p[0] - w.x) ** 2 + ((p[1] - w.y) / tall) ** 2 + (p[2] - w.z) ** 2 < (w.r * 0.93) ** 2)) return { p, u };
+    }
+    return null;
+  };
+  for (let i = 0, m = low ? 34 : 210; i < m; i++) {
+    const at = outside(-0.45, 1); if (!at) continue;
+    const { p, u } = at, a = R() * TAU, e = [Math.cos(a), R() - 0.35, Math.sin(a)], on = e[0] * u[0] + e[1] * u[1] + e[2] * u[2], d = e.map((q, j) => (q - u[j] * on) * 0.9 + u[j] * 0.3), k = 1 / Math.hypot(...d), f = 0.82 + R() * 0.36, h = Math.min(1, p[1] / 0.75), lie = snowy ? Math.min(1, Math.max(0, u[1] * 1.8 - 0.35)) : 0;
+    const long = (low ? 0.27 : 0.16) + R() * 0.07; B.leaf(p.map((q, j) => q - u[j] * 0.05), d.map((q) => q * k), u, long, long * 0.66, B.mix(C('#27421d').map((q) => q * f), white, lie * 0.8), B.mix(B.mix(C('#3f6a2c'), C('#6f9f48'), h).map((q) => q * f), white, lie));
+  }
+  for (let i = 0, m = bare ? 0 : low ? 3 : 6; i < m; i++) {
+    const at = outside(-0.1, 0.8); if (!at) continue;
+    for (let j = 0, some = low ? 2 : 2 + (i % 2); j < some; j++) { const a = (j / some) * TAU + i, r = 0.036 + R() * 0.01; B.bead(at.p[0] + at.u[0] * 0.05 + Math.cos(a) * 0.036, at.p[1] + at.u[1] * 0.05 - 0.015 * j, at.p[2] + at.u[2] * 0.05 + Math.sin(a) * 0.036, r, C(R() < 0.75 ? '#d4222c' : '#ee4b3c')); }
   }
   return B.build();
 }

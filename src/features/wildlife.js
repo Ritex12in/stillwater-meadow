@@ -8,7 +8,7 @@ import { TAU, damp, smooth, rnd, mulberry32 } from '../core/math.js';
 const own = mulberry32(0x0F0C5), ownRnd = (a = 0, b = 1) => a + (b - a) * own();
 import { lakeAt, lakeT, heightAt, walkable, HOME, lakeIce, groveAt, sitesNear, heartSeat } from '../core/shape.js';
 import { footing } from '../core/footing.js';
-import { std, enableShadows, glowTex } from '../core/materials.js';
+import { std, enableShadows, glowTex, mergeLimbs } from '../core/materials.js';
 import { hooks, seasonState, world } from '../core/state.js';
 import { clock } from '../core/clock.js';
 import { player } from '../characters/player.js';
@@ -52,7 +52,7 @@ function makeHeron() {
     w.visible = false; g.add(w); wings.push(w);
   });
   g.add(body, neck);
-  enableShadows(g);
+  enableShadows(g); mergeLimbs(g, [neck, ...legs, ...wings]);
   scene.add(g);
   return { g, neck, legs, wings, spot: 0, state: 'stand', strikeIn: rnd(6, 14), strike: 0, fly: null, heading: 0 };
 }
@@ -108,7 +108,7 @@ export function initWildlife() {
     const throat = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), std('#d9d08a'));
     throat.scale.set(0.035, 0.03, 0.03); throat.position.set(0, 0.025, 0.06);
     [-1, 1].forEach((s) => { const e = new THREE.Mesh(new THREE.IcosahedronGeometry(0.022, 0), green); e.position.set(s * 0.035, 0.08, 0.04); g.add(e); });
-    g.add(body, throat);
+    g.add(body, throat); mergeLimbs(g, [throat]);
     if (pad) g.position.set(pad.x + rnd(-0.15, 0.15), 0.06, pad.z + rnd(-0.15, 0.15));
     g.rotation.y = rnd() * TAU;
     scene.add(g);

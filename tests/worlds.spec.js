@@ -1,13 +1,10 @@
 // Worlds: a new player gets a world of their own, kept in the save; each world keeps its own places.
 import { test, expect } from './harness.js';
-import { open, step, teleport, press, actions, pickFlowers, noErrors } from './helpers.js';
+import { open, heard, step, teleport, press, actions, pickFlowers, noErrors } from './helpers.js';
 
 /** Load the game at an address as it is (no world pinned), and wait for it. */
 async function visit(page, address) {
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/GL Driver|GPU stall/.test(m.text())) errors.push(m.text()); });
-  await page.goto(address);
+  const errors = heard(page); await page.goto(address);
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
   return errors;
 }

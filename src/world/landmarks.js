@@ -4,7 +4,7 @@
 // geometry shared) as often as sites near you need it, up to a few: nothing is built or thrown away
 // as you walk once those are made. Far ones are hidden; a castle shows from further than a hut.
 // Each standing building blocks the way with a few circles round its footprint.
-import { TAU } from '../core/math.js';
+import { TAU, smooth } from '../core/math.js';
 import { scene } from '../core/render.js';
 import { sitesNear, VOLCANO, heartLayout, heartSeat, groundAt, coldAt, snowOf, lakeT, trailDist } from '../core/shape.js';
 import { hooks, obstacles, tide } from '../core/state.js';
@@ -16,10 +16,13 @@ import { castleSteps, millSteps, kasbahSteps, NEAR_AT } from './castles.js';
 import { observatorySteps } from './observatory.js';
 import { quality, onQualityChange } from '../systems/quality.js';
 import { seats } from '../core/state.js';
-import { glowTex } from '../core/materials.js';
+import { glowTex, WIND_DIR } from '../core/materials.js';
+import { softPuffs } from './puffs.js';
+import { wx } from '../systems/weather.js';
 import { biomesAt } from '../core/biome.js';
 import { air } from './aloft.js';
 import { onRebase, onRefold } from '../core/fold.js';
+import { treadGrass } from './grassfield.js';
 
 /** Per kind: how far off it shows, how many can stand at once, its variants, and its footprint (blockers: [x, z, r] round its middle).
  * `unique(s)`: a model made for each site at once; `steps(s, low)`: one made for each site a little at a time over frames
@@ -101,6 +104,7 @@ function footprint(kind, made) {
   return out;
 }
 
+const STEAM = 14;
 const made = {}; // kind -> variant -> { proto, copies: [{ group, site, blocks }] }
 function copyFor(kind, v) {
   const K = KINDS[kind], byV = made[kind] || (made[kind] = []);
@@ -108,15 +112,15 @@ function copyFor(kind, v) {
   let c = slot.copies.find((q) => !q.site);
   if (!c && slot.copies.length < K.pool) {
     const group = slot.copies.length ? slot.proto.group.clone() : slot.proto.group;
+    for (const q of [...group.children]) if (slot.copies.length && q.userData.mine) group.remove(q); // (the first one's own steam and light)
     const sails = slot.proto.sails ? (slot.copies.length ? group.children[group.children.length - 1] : slot.proto.sails) : null;
     c = { group, sails, site: null, blocks: footprint(kind, slot.proto).map(([x, z, r]) => ({ lx: x, lz: z, r0: r, o: { x: 4e5, z: 4e5, r } })),
      
       seats: (slot.proto.seats || []).map((q) => ({ q, o: { name: kind === 'spring' ? 'spring' : 'bench', x: 4e5, z: 4e5, baseY: 0, top: q.top, rot: 0, standOff: 1.1, warm: !!q.warm } })), steam: null };
     if (slot.proto.steam) {
-      // steam rising from the water: a few soft puffs that climb, spread and fade
-      const smoke = slot.proto.steam.r > 20, mat = new THREE.SpriteMaterial({ map: glowTex, color: smoke ? '#5d5753' : '#f4f7fa', transparent: true, opacity: smoke ? 0.55 : 0.25, depthWrite: false });
-      c.steam = Array.from({ length: 14 }, (_, i) => { const sp = new THREE.Sprite(mat); sp.userData.t = i / 14; sp.userData.a = i * 2.39; group.add(sp); return sp; });
-      c.steamR = slot.proto.steam.r;
+      // steam rising from the water, smoke from a crater: soft puffs that climb, spread, lean with the wind and fade
+      const smoke = slot.proto.steam.r > 20;
+      c.steam = softPuffs(STEAM, { color: smoke ? '#5d5753' : '#f4f7fa', opacity: smoke ? 0.62 : 0.44 }); group.add(c.steam.mesh); c.steamR = slot.proto.steam.r; c.steamAt = 0;
     }
     group.visible = false;
     group.userData.pooledLandmark = true;
@@ -143,7 +147,12 @@ function place(c, s, kind) {
     [[3.6, 5.2], [7, 7.6], [11, 3.4], [2.4, 7.6], [15, 7.2]].forEach(([a, b], i) => { const wx = Q.seat.x - Q.ux * a + px * b, wz = Q.seat.z - Q.uz * a + pz * b, ex = wx - s.x, ez = wz - s.z; c.group.children[4].children[i].position.set(ex * cs - ez * sn, groundAt(wx, wz) - s.y - 0.05, ex * sn + ez * cs); });
   }
   setAbout(c);
-  if (kind === 'waystone') lightWaystone(c);
+  if (kind === 'waystone') lightWaystone(c); else if (kind === 'spring') clearPools();
+}
+/** No grass in the hot springs' water: a tuft of dry grass stood in the middle of each. */
+function clearPools() {
+  const list = []; for (const vs of made.spring || []) if (vs) for (const c of vs.copies) if (c.site) { if (!c.bare || c.bare.x !== c.site.x || c.bare.z !== c.site.z) c.bare = { x: c.site.x, z: c.site.z, r: c.steamR + 1.1 }; list.push(c.bare); }
+  treadGrass(list, 'springs');
 }
 /** What of a standing building is in your way, and its seats: where it stands. */
 function setAbout(c) {
@@ -158,7 +167,7 @@ function lightWaystone(c) {
   const on = c.group.getObjectByName('wayOn'), lit = awake(c.site.id);
   if (on) on.visible = lit;
   if (!c.glow) c.glow = c.group.getObjectByName('wayGlow');
-  if (!c.glow) { c.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#8fe6ff', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); c.glow.name = 'wayGlow'; c.glow.position.y = 2.2; c.glow.scale.setScalar(5); c.group.add(c.glow); }
+  if (!c.glow) { c.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#8fe6ff', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); c.glow.name = 'wayGlow'; c.glow.userData.mine = true; c.glow.position.y = 2.2; c.glow.scale.setScalar(5); c.group.add(c.glow); }
   c.glow.visible = lit;
 }
 function release(c) {
@@ -210,8 +219,8 @@ function finishJob(j) {
 /** How near (m) a building being made over frames must be to be made at once instead. */
 const NEAR_NOW = 80;
 function dropJobs(keep) { for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].key && !keep(jobs[i].key)) { jobs[i].it.return(); jobs.splice(i, 1); } }
-/** For tests: how many models are still being made; and make them all now. */
-export const landmarksPending = () => jobs.length;
+/** For tests: how many models are still being made (or how many of one site, by its id); and make them all now. */
+export const landmarksPending = (id) => (id === undefined ? jobs.length : jobs.filter((j) => j.key && String(j.key.id).startsWith(id + '@')).length);
 export function finishLandmarks() { while (jobs.length) runJobs(1e9); }
 /** A model made over frames is done: it stands at its site (in the first free slot), its far form beside it, hidden. */
 function madeFor(kind, s, model) {
@@ -260,7 +269,7 @@ onRebase((dx, dz) => {
   again = jobs.filter((j) => j.key && j.key.c).map((j) => j.key); dropJobs(() => false);
   for (const { c } of standing()) { c.site = Object.assign({}, c.site, { x: c.site.x + dx, z: c.site.z + dz }); c.group.position.x += dx; c.group.position.z += dz; }
 });
-onRefold(() => { if (!again) return; for (const { c } of standing()) setAbout(c); for (const { kind, c } of again) if (c.site) remake(kind, c); again = null; }); // (its seats only now: the one you sit on has been moved by whoever keeps you, characters/player.js)
+onRefold(() => { if (!again) return; for (const { c } of standing()) setAbout(c); clearPools(); for (const { kind, c } of again) if (c.site) remake(kind, c); again = null; }); // (its seats only now: the one you sit on has been moved by whoever keeps you, characters/player.js)
 /** Now and then: the buildings near (x, z) stand at their sites; those left behind are put away. */
 export function updateLandmarks(x, z) {
   for (const kind in KINDS) {
@@ -319,12 +328,14 @@ export function initLandmarks() {
     for (const vs of made.windmill || []) if (vs) for (const c of vs.copies) if (c.site && c.sails) c.sails.rotation.z += dt * 0.5;
     for (const k of ['castle']) for (const vs of made[k] || []) if (vs && vs.proto.spin) for (const c of vs.copies) if (c.site) for (const sl of vs.proto.spin) sl.rotation.z += dt * 0.5; // (the windmills round a meadow castle)
     for (const vs of made.ship || []) if (vs) for (const c of vs.copies) if (c.site) { c.group.rotation.z = Math.sin(t * 0.6 + c.site.x) * 0.03; c.group.position.y = tide.up - 0.05 + Math.sin(t * 0.8 + c.site.z) * 0.08; } // (riding the swell)
-    for (const k of ['spring', 'volcano', 'lavabridge']) for (const vs of made[k] || []) if (vs) for (const c of vs.copies) if (c.site && c.steam) for (const sp of c.steam) {
-      sp.userData.t = (sp.userData.t + dt * 0.12) % 1;
-      const t = sp.userData.t, r = c.steamR * 0.6 * Math.sqrt(t);
-      const big = c.steamR > 20 ? 1 : 0;
-      sp.position.set(Math.cos(sp.userData.a) * r, 0.3 + t * (3.5 + big * 120), Math.sin(sp.userData.a) * r);
-      sp.scale.setScalar(1.2 + t * (3.5 + big * 60));
+    for (const k of ['spring', 'volcano', 'lavabridge']) for (const vs of made[k] || []) if (vs) for (const c of vs.copies) if (c.site && c.steam) {
+      const big = c.steamR > 20 ? 1 : 0, rise = 3.5 + big * 120, cs = Math.cos(c.site.turn), sn = Math.sin(c.site.turn), blow = rise * (0.12 + wx.wind * 0.75), wx0 = (WIND_DIR[0] * cs - WIND_DIR[1] * sn) * blow, wz0 = (WIND_DIR[0] * sn + WIND_DIR[1] * cs) * blow;
+      c.steamAt = (c.steamAt + dt * 0.12) % 1;
+      for (let i = 0; i < STEAM; i++) {
+        const t = (c.steamAt + i / STEAM) % 1, r = c.steamR * 0.6 * Math.sqrt(t), a = i * 2.39, lean = t ** 1.6;
+        c.steam.put(i, Math.cos(a) * r + wx0 * lean, 0.3 + t * rise, Math.sin(a) * r + wz0 * lean, 1.2 + t * (3.5 + big * 60), smooth(0, 0.06, t) * (1 - smooth(0.6, 1, t)));
+      }
+      c.steam.done();
     }
   });
 }

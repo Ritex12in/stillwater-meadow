@@ -86,9 +86,11 @@ export function makePerson(c = {}) {
 // one eye in a second colour, a pink tongue out, a red bandana with a paw print. The cat after the
 // sheet's: round cheeks, pointed ears with pink insides, patches, a dark collar with a gold bell.
 
-/** Fur: vertex colours, matt, with the children's soft warm rim. */
+/** Fur: vertex colours, matt, with the children's soft warm rim. One for all the pets. */
+let FUR = null;
 function furMat() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  if (FUR) return FUR;
+  const m = FUR = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     const at = 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );';
     if (!sh.fragmentShader.includes(at)) throw new Error('shader: no "' + at + '"');

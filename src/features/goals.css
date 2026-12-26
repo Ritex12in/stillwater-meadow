@@ -33,6 +33,8 @@ body.arriving .goal, body.photo-mode .goal { opacity: 0; pointer-events: none; }
 .g-way .btn:disabled { opacity: 0.6; cursor: default; }
 .g-next { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .g-next li { display: grid; gap: 7px; font: italic 500 15.5px/1.25 var(--font-story); color: var(--ink); }
+.g-next li { align-content: start; }
+.g-next li small { font: 600 11.5px/1.35 var(--font-ui); color: var(--ink-soft); margin-top: -4px; }
 .g-next .g-pic { width: 100%; height: auto; aspect-ratio: 4 / 3; opacity: 0.78; }
 .g-done { display: grid; gap: 4px; }
 .g-done p { margin: 0; font-size: 13px; }

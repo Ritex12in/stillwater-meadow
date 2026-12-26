@@ -64,7 +64,7 @@ export function initRod() {
     told = true;
     toast(winter()
       ? `The skipper: "No flowers this time of year. Bring me ${CONES_NEEDED} pine cones from under the pines and my old rod is yours."`
-      : `The skipper: "Fancy fishing? Bring me a proper bouquet, ${BOUQUET_FULL} flowers of at least ${BOUQUET_KINDS} kinds, and my old rod is yours."`, 7);
+      : `The skipper: "Fancy fishing? Bring me a proper bouquet, ${BOUQUET_FULL} tall flowers of at least ${BOUQUET_KINDS} kinds, and my old rod is yours."`, 7);
   });
 
   // ── winter: pine cones under the pines, only while you still need them ──

@@ -11,7 +11,7 @@ import { hooks } from '../core/state.js';
 import { coarsePointer } from '../core/env.js';
 import { clamp } from '../core/math.js';
 import { player } from '../characters/player.js';
-import { bindKey } from '../systems/actions.js';
+import { bindKey, isAsked } from '../systems/actions.js';
 import { store } from '../systems/save.js';
 import { onPack, packSlots, kindOf, removeItem, add, addItem, addMany, count, SLOTS } from '../systems/pack.js';
 import { ITEM, iconOf, nameOf, costText } from '../systems/items.js';
@@ -68,7 +68,8 @@ function plainly(m, own) {
 function shoot(r) {
   const K = r.sort === 'machine' && machineOf(r.id), model = r.picture ? r.picture() : K ? K.make().g : modelOf(r.place); if (!model) return null;
   booth = booth || openBooth(); const { gl, room, cam, paper } = booth, v = new THREE.Vector3();
-  model.traverse((o) => { if (o.isSprite || o.isPoints || o.isLine || o.isLight) o.visible = false; if (!o.isMesh) return; const one = (m) => plainly(m, o.userData.own); o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
+  const not = []; model.traverse((o) => { if (o.isSprite || o.isPoints || o.isLine || o.isLight || !o.visible) { not.push(o); return; } if (!o.isMesh) return; const one = (m) => plainly(m, o.userData.own); o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
+  for (const o of not) if (o.parent) o.parent.remove(o); // (what is not seen takes no room: a lantern was a speck in the middle of its glow)
   room.add(model); model.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(model); b.min.y = Math.max(0, b.min.y); const mid = b.getCenter(new THREE.Vector3());
   cam.position.copy(mid).add(v.set(0.6, 0.46, 1).normalize().multiplyScalar(60)); cam.lookAt(mid); cam.updateMatrixWorld(true);
@@ -104,7 +105,7 @@ export function faceOf(r) {
 const SORTS = [['station', 'Build'], ['part', 'Parts'], ['tool', 'Tools'], ['food', 'Food'], ['machine', 'Machines'], ['rocket', 'Rocket']], BIG = new Set(['station', 'machine', 'rocket']);
 /** The order in which a yard is best built up, for "next". */
 const FIRST = ['bench', 'furnace', 'chest', 'machineshop', 'still', 'lab', 'windmill', 'splitter'];
-let box = null, at = null, coming = null, loose = false, tab = 'station', chosen = null, aim = null, inTabs = false, late = 0; // (loose: the station's list was opened from the big panel, not beside it)
+let box = null, at = null, coming = null, loose = false, tab = 'station', chosen = null, aim = null, inTabs = false, late = 0, led = null; // (led: the goal's thing at which the panel has opened by itself; loose: the station's list was opened from the big panel, not beside it)
 const open = () => !!box && !box.hidden;
 const part = (cls) => box.querySelector('.' + cls);
 const raws = new Map();
@@ -114,9 +115,12 @@ const heft = (r) => Object.values(rawly(r).raw).reduce((a, b) => a + b, 0);
 const owned = (r) => (r.place ? builtOf(r.place).length : r.sort === 'machine' ? (store.machines || []).filter((m) => m.kind === r.id).length : r.gives ? atHand(Object.keys(r.gives)[0]) : r.sort === 'tool' ? count('tool', r.id) : 0);
 const listOf = (sort) => recipes().filter((r) => r.sort === sort && !r.hidden());
 const shown = () => (at ? recipes(at.kind).filter((r) => !r.hidden()) : listOf(tab));
-/** The next bigger thing: the one you looked at last, else the first of the yard you have not built yet, else the lightest machine, else the rocket. */
+/** What the goal at hand asks you to make (features/goals.js `offers`), if there is such a thing. */
+const goals = () => recipes().find((r) => isAsked('make', r.id) && !r.hidden() && !r.blocked()) || null;
+/** The next bigger thing: the one you looked at last and have not built yet, else what the goal asks for, else the first of the yard you have not built yet, else the lightest machine, else the rocket. */
 function nextBig() {
-  const a = aim && recipeOf(aim); if (a && !a.hidden() && !a.blocked()) return a;
+  const a = aim && recipeOf(aim); if (a && !a.hidden() && !a.blocked() && !owned(a)) return a;
+  const g = goals(); if (g) return g;
   const st = FIRST.map(recipeOf).find((r) => r && !r.hidden() && !owned(r)); if (st) return st;
   return listOf('machine').filter((r) => !owned(r) && !r.blocked()).sort((p, q) => heft(p) - heft(q))[0] || listOf('rocket').find((r) => !r.blocked()) || null;
 }
@@ -124,7 +128,7 @@ const pic = (html) => `<span class="pic">${html}</span>`;
 const kbd = (k) => (coarsePointer ? '' : `<kbd>${k}</kbd>`);
 
 function drawNext() {
-  const r = at ? null : nextBig(), q = part('wk-next'); q.hidden = !r; if (!r) return;
+  const r = at ? null : nextBig(), q = part('wk-next'); q.hidden = !r; if (!r) return; q.dataset.do = 'go'; q.dataset.id = r.id; // (a click anywhere on it, not on the name alone)
   const c = costOf(r), all = Object.keys(shortOf(c)).length === 0;
   set(q, `<button type="button" class="wk-plain" data-do="go" data-id="${r.id}" title="${esc(r.says)}">${pic(faceOf(r))}<span class="nm"><small>${all ? 'All there' : 'Next'}</small>${esc(r.name)}</span></button><span class="wk-needs">${Object.entries(c).map(([id, n]) => {
     const h = atHand(id); return `<button type="button" class="wk-ring${h >= n ? ' full' : ''}" style="--k:${Math.round(clamp(h / n, 0, 1) * 100)}%" data-do="ask" data-id="${id}" title="${esc(nameOf(id))}: ${Math.min(h, n)} of ${n}">${iconOf(id)}<b>${h >= n ? n : h + '/' + n}</b></button>`;
@@ -241,13 +245,15 @@ function keysHere(e) {
   if (e.code === 'Enter') { const f = document.activeElement; if (f && f.tagName === 'BUTTON' && box.contains(f) && !f.closest('.wk-list, .wk-tabs')) return false; if (!e.repeat) { const r = recipeOf(chosen); make(e.shiftKey && r && r.gives ? Math.max(1, W.mostOf(r)) : 1); } return true; }
   return false;
 }
+/** It opens at what the goal asks for: the first time, and whenever that can be made now; else where you left it. (It opened at the tab used last, the rocket's, while the goal was an axe of stone.) */
+function toGoal() { const r = goals(); if (!r || (r.id === led && W.whyNot(r))) return; led = r.id; tab = r.sort; chosen = r.id; aim = BIG.has(r.sort) ? r.id : null; }
 /** The mouse is let go when a panel opens, and Tab begins in it. */
 function hold(q, open) { if (open) { if (document.pointerLockElement) document.exitPointerLock(); q.focus({ preventScroll: true }); } else if (q.contains(document.activeElement)) document.activeElement.blur(); }
 function buildPanel() {
   box = el('section', 'panel work', '<header><button type="button" class="wk-plain back" data-do="back" aria-label="Back to the workshop" hidden>‹</button><h2 class="title">Workshop</h2><span class="sum"></span><button type="button" class="btn quiet down" data-do="down" hidden>Take it down</button><button type="button" class="close" data-do="close" aria-label="Close">×</button></header><div class="wk-next"></div><div class="wk-tabs" role="tablist"></div><div class="wk-list" role="listbox" aria-label="What can be made"></div><div class="wk-what"></div><div class="wk-jobs"></div>');
   box.id = 'workPanel'; box.dataset.exclusive = '1'; box.hidden = true; box.tabIndex = -1; box.setAttribute('aria-label', 'Workshop'); document.body.appendChild(box);
   box.addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (!b || b.disabled) return; DO[b.dataset.do](b.dataset); if (e.detail > 0) b.blur(); draw(); });
-  onPanel('workPanel', (o) => { at = o ? coming : null; coming = null; loose = false; inTabs = false; hold(box, o); if (o) { stopPlacing(); draw(); } });
+  onPanel('workPanel', (o) => { at = o ? coming : null; coming = null; loose = false; inTabs = false; hold(box, o); if (o) { stopPlacing(); if (!at) toGoal(); draw(); } });
   bindKey('KeyN', () => { if (open() && at) { DO.back(); draw(); } else togglePanel('workPanel'); });
 }
 

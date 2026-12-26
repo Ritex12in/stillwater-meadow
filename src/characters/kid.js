@@ -285,7 +285,8 @@ function shape(layers, box, n, k = 0.02, o = {}) {
   const L = layers.map((l) => Object.assign({}, l, { kind: o.plain ? SKIN : l.kind !== undefined ? l.kind : typeof l.color === 'string' && KIND.has(l.color) ? KIND.get(l.color) : 1 }));
   return sculpt(L, box, Math.max(12, Math.round(n * DETAIL)), k, Object.assign({}, o, { ao: o.ao === undefined ? 0.32 : o.ao }));
 }
-function laid(parent, geo) { const m = new THREE.Mesh(geo, painted()); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+let CLOTH = null; // (one for all the figures: what tells their pieces apart is in the corners. One each, and of thirty-five pieces by the lake every one had the card's settings made anew)
+function laid(parent, geo, mat = CLOTH || (CLOTH = painted())) { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
 const part = (parent, layers, box, n, k, o) => laid(parent, shape(layers, box, n, k, o));
 
 // ───────────── cloth ─────────────
@@ -847,7 +848,7 @@ function child(spec) {
   { const P = seatG.attributes.position.array, W = new Float32Array((P.length / 3) * 2); // how much of each thigh's turn every point takes
     for (let i = 0; i < W.length / 2; i++) { const x = P[i * 3], h = P[i * 3 + 1] - HIP, w = ease(0.05, -0.075, h), b = 0.0005 + 0.04 * ease(-0.1, -0.03, h), r = ease(-b, b, x); W[i * 2] = w * (1 - r); W[i * 2 + 1] = w * r; }
     seatG.setAttribute('aLegs', new THREE.BufferAttribute(W, 2)); seatG.boundingSphere.radius += 0.1; }
-  const seat = laid(body, seatG); hipped(seat.material, legs, 'kidhips'); seat.customDepthMaterial = hipped(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), legs, 'kidhipsdepth');
+  const seat = laid(body, seatG, hipped(painted(), legs, 'kidhips')); seat.customDepthMaterial = hipped(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), legs, 'kidhipsdepth');
   // torso: a hoodie, with (for the boy) an open jacket over it; the hood, and the backpack's straps
   // (narrow and sloping at the shoulders, fullest just above the hem, which draws it in: the sheets' outline; it was a box)
   const chest = pivot(body, 0, HIP, 0); // bends a little at the waist
@@ -945,8 +946,8 @@ function child(spec) {
   skin.castShadow = skin.receiveShadow = true; head.add(skin);
   const hairU = { uSway: { value: new THREE.Vector3() }, uHairT: { value: 0 }, uHairWind: { value: 0 }, uLockOff: { value: Array.from({ length: MAXL }, () => new THREE.Vector3()) } };
   const freeLocks = [];
-  const hair = pivot(head, 0, 0, 0), hairMat = () => strands(swaying(painted({ side: THREE.DoubleSide, roughness: 0.8 }, HAIR), hairU));
-  const addLocks = (parent, build) => { const L = new Locks(C.hair, freeLocks); build(L); const m = new THREE.Mesh(L.geometry(), hairMat()); m.castShadow = true; m.receiveShadow = false; parent.add(m); return m; };
+  const hair = pivot(head, 0, 0, 0), hairMat = strands(swaying(painted({ side: THREE.DoubleSide, roughness: 0.8 }, HAIR), hairU));
+  const addLocks = (parent, build) => { const L = new Locks(C.hair, freeLocks); build(L); const m = new THREE.Mesh(L.geometry(), hairMat); m.castShadow = true; m.receiveShadow = false; parent.add(m); return m; };
   // the cap under the locks
   const fluffy = C.hairStyle === 'fluffy';
   part(hair, [{ f: cap, color: scalp }], [-0.37, 0.0, -0.36, 0.37, 0.62, 0.36], 36);

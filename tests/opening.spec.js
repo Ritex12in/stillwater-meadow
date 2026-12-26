@@ -2,9 +2,8 @@
 // world (features/arrival.js). A test's browser goes straight in, unless the address says `opening`.
 import { readFileSync } from 'node:fs';
 import { test, expect } from './harness.js';
-import { step, noErrors } from './helpers.js';
+import { step, heard, noErrors } from './helpers.js';
 
-const heard = (page) => { const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/GL Driver|GPU stall/.test(m.text())) errors.push(m.text()); }); return errors; };
 /** To the first screen of a world, with a save of ours in the browser (or none), once the world behind it is ready. */
 const come = async (page, seed, save) => {
   const errors = heard(page);

@@ -15,13 +15,13 @@ import { lot, angAt } from '../core/fold.js';
 import { aloft } from './aloft.js';
 
 const REACH = 200, MAX_STEPS = 700, MAX_EDGE = 900, RISER = 0.3, STEEP = 0.2, DROP = 0.9;
-let steps = null, edges = null, lastX = NaN, lastZ = NaN;
+let steps = null, edges = null, kerb = [], lastX = NaN, lastZ = NaN; // (kerb: the edging stones that lie there now)
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
 
 function build() {
   // a step: a rough slab, wider than the path's middle, its edges a little worn; an edging stone: a rounded block
   const slab = new THREE.BoxGeometry(2.3, 0.34, 1, 3, 1, 1), pos = slab.attributes.position;
-  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i); pos.setY(i, y - (y > 0 ? 0.035 * Math.abs(x) / 1.15 : 0)); }
+  for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i); pos.setY(i, y > 0 ? y - 0.035 * Math.abs(x) / 1.15 : y - 0.3); } // (deep enough that none of it hangs in the air where the ground falls away under it)
   slab.computeVertexNormals();
   const block = new THREE.DodecahedronGeometry(0.34, 0).scale(1, 0.55, 1); // (low and rounded: a kerb, not teeth)
   const mat = weatherize(std('#ffffff', { flatShading: true }), 'std');
@@ -55,7 +55,9 @@ export function trailStones(x, z, r = REACH) {
           carry -= RISER;
           const u = 1 - carry / Math.max(Math.abs(h1 - h0), 1e-3), sx = x0 + (x1 - x0) * u, sz = z0 + (z1 - z0) * u;
           // (a block as deep as the tread to the next step, level, so its riser shows on the downhill side and the stair reads whole)
-          st.push({ x: sx, y: heightAt(sx, sz) - 0.13, z: sz, ry, k: lot(sx, sz, 3), d: clamp(RISER / grade * 0.96, 0.5, 1.6) });
+          // (across the way it leans with the ground, not quite as far: dead level, one end hung over the slope, and the other was under it)
+          const ax = Math.cos(ry), az = -Math.sin(ry), lean = Math.atan2(heightAt(sx + ax * 1.1, sz + az * 1.1) - heightAt(sx - ax * 1.1, sz - az * 1.1), 2.2);
+          st.push({ x: sx, y: heightAt(sx, sz) - 0.13, z: sz, ry, k: lot(sx, sz, 3), d: clamp(RISER / grade * 0.96, 0.5, 1.6), lean: clamp(lean * 0.8, -0.5, 0.5) });
         }
       } else carry = 0;
       // edging: where the ground beside the path falls away by more than DROP, a stone every 1.4 m on that side
@@ -79,16 +81,18 @@ export function updateTrailStones(x, z, now = false) {
   if (!now && (aloft() || Math.hypot(x - lastX, z - lastZ) < 40)) return;
   lastX = x; lastZ = z;
   const T = trailStones(x, z), near = (a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z);
-  if (!T.steps.length && !T.edges.length && !steps) return;
+  kerb = T.edges; if (!T.steps.length && !T.edges.length && !steps) return;
   if (!steps) build();
   const list = [[steps, T.steps.sort(near).slice(0, MAX_STEPS), (q) => S.set(0.95 + 0.1 * q.k, 1, q.d)], [edges, T.edges.sort(near).slice(0, MAX_EDGE), (q) => S.set(q.s * 1.3, q.s * 0.8, q.s * 1.1)]];
   for (const [m, items, size] of list) {
     items.forEach((q, i) => {
-      M.compose(P.set(q.x, q.y, q.z), Q.setFromEuler(E.set(0, q.ry, (q.k - 0.5) * 0.06)), size(q));
+      M.compose(P.set(q.x, q.y, q.z), Q.setFromEuler(E.set(0, q.ry, (q.lean || 0) + (q.k - 0.5) * 0.06)), size(q));
       m.setMatrixAt(i, M); m.setColorAt(i, grey(q.k));
     });
     m.count = items.length; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
 }
+/** The edging stones within `r` metres of a spot: { x, y, z, s } each (features/gather.js: pieces can be broken off them). */
+export const kerbNear = (x, z, r) => kerb.filter((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < r * r);
 /** For tests and the report: how many of each are drawn. */
 export const trailStonesShown = () => ({ steps: steps ? steps.count : 0, edges: edges ? edges.count : 0 });

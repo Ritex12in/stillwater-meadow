@@ -25,7 +25,7 @@ import { toast } from '../ui/hud.js';
 import { initWorkshopPanel } from '../ui/workshop.js';
 import * as fires from './campfire.js';
 import * as goals from './goals.js';
-import { placeAt, spotOf, wayFrom } from '../core/fold.js';
+import { wayFrom } from '../core/fold.js';
 
 /** How many jobs a station has room for, how many makings go into one, and how far power reaches (m). */
 export const JOBS = 5, MOST = 60, POWER_REACH = 60;
@@ -117,9 +117,9 @@ export function whyNot(r, n = 1, at = null) {
 const lies = new Map();
 /** Where the land is rich in something it gives, from where you are: "To the south, 6 km", or '' for what lies about anywhere. */
 export function whereLies(id) {
-  if (!ITEM[id] || ITEM[id].sort !== 'raw' || ['wood', 'stone', 'clay'].includes(id) || !goals.landOf || !goals.wayText) return '';
-  const was = lies.get(id); if (was && dist(was, player) < 60) return was.text;
-  const L = goals.landOf(id), text = L ? goals.wayText(spotOf(placeAt(L.lat, L.lon))) : ''; lies.set(id, { x: player.x, z: player.z, text }); return text;
+  if (!ITEM[id] || ITEM[id].sort !== 'raw' || ['wood', 'stone'].includes(id) || !goals.landSpot || !goals.wayText) return '';
+  const was = lies.get(id), now = performance.now(); if (was && now < was.till) return was.text;
+  const text = goals.wayText(goals.landSpot(id)); lies.set(id, { text, till: now + (text ? 2000 : 300) }); return text; // (while the land about you is still being looked over there is no answer yet)
 }
 /** What a station is called. */
 export const stationName = (kind) => (kind === 'fire' ? 'fire' : (builtKind(kind) || { name: kind }).name.toLowerCase());
@@ -217,6 +217,7 @@ const HEARD = {
   waterwheel: [0.7, (it, n) => hit(it, 600 + (n * 131) % 300, 0.12, 0.8, 0.45, 'bandpass', 0.1)],
 };
 const givesPower = (id) => id === 'windmill' || id === 'waterwheel'; // (at work by itself)
+let eye = null, mouth = null, glowing = null; // (where the camera is; the furnace at work nearest to it, of those shown so far in this frame, and of the last frame)
 /** A station's looks go by how it stands: looked at twice a second, eased between. */
 function showing(id) {
   const L = LOOKS[id];
@@ -228,11 +229,12 @@ function showing(id) {
       s.busy = q && q.job && q.speed > 0.01 ? clamp(0.4 + 0.6 * q.speed, 0, 1) : 0; s.now = K.power ? source : id === 'splitter' ? Math.min(1, powerAt(it.x, it.z, undefined, it)) : 0;
     }
     s.work = damp(s.work, s.busy, 2.2, dt); if (s.work < 0.004) s.work = 0; s.power = damp(s.power, s.now, 1.5, dt); s.out = it.out || s.out; s.rot = it.rot || 0; s.night = cur.eve; s.day = cur.day; s.open = panel.at() === it;
-    L.show(v, dt, t, s);
+    if (v.level === 2) L.show(v, dt, t, s); else L.afar(v, dt, t, s);
+    if (id === 'furnace' && s.work > 0.02) { const d = Math.hypot(it.x - eye.x, it.z - eye.z); if (!mouth || d < mouth.d) mouth = { id: it.id, d, x: it.x + Math.sin(s.rot) * 1.2, y: v.g.position.y + 0.65, z: it.z + Math.cos(s.rot) * 1.2, k: s.work * (0.7 + 0.06 * Math.sin(t * 9) + 0.04 * Math.sin(t * 13.7)) }; } // (its fire lights the ground before it)
     const H = HEARD[id]; if (H && (givesPower(id) ? s.power > 0.05 : s.work > 0.3) && (s.hear -= dt) <= 0) { s.hear = H[0]; if (dist(it, player) < 24) H[1](it, s.n++); }
   };
 }
-const station = (id, def) => buildKind(id, Object.assign({ station: true, make: (low) => LOOKS[id].make(low), show: showing(id) }, def));
+const station = (id, def) => buildKind(id, Object.assign({ station: true, make: (low) => LOOKS[id].make(low), show: showing(id), afar: !!LOOKS[id].afar }, def));
 
 station('bench', { name: 'Workbench', says: 'Planks, cloth, gears and wire are made at it, and your first machines.', cost: { wood: 10, stone: 6 }, r: 0.95, tall: 1.4, lean: 0.5, slope: 0.4, blocks: [[-0.5, 0, 0.42], [0.5, 0, 0.42]] });
 station('furnace', { name: 'Furnace', says: 'Melts ore, fires clay, makes glass. Burns wood or coal.', cost: { stone: 20, clay: 10 }, r: 1.05, tall: 2.3, tone: 900, blocks: [[0, 0, 0.95], [1.0, 0.4, 0.35]], grass: [[0, 0.2, 1.35]] });
@@ -268,7 +270,7 @@ placeRule((x, z, r) => {
 let begun = false;
 export function initWorkshop() {
   if (begun) return; begun = true;
-  roundShow(beginPuffs, endPuffs); initBuild(); // (the smoke and the sparks of all stations are laid anew each frame, round their showing)
+  roundShow((camera) => { beginPuffs(camera); eye = camera.position; mouth = null; }, () => { endPuffs(); glowing = mouth; }); fires.addGlow(() => glowing); initBuild(); // (the smoke and the sparks of all stations are laid anew each frame, round their showing)
   panel = initWorkshopPanel({ JOBS, MOST, order, cancelJob, fetchFrom, stateOf, hoursOf, hoursText, madeText, costHere, mostOf, whyNot, canAt, stationsFor, stationName, powerAt, gustAt, whereLies });
   // what is done on a fire is fetched there
   const readyHere = () => builtNear(player.x, player.z, 2.6, (it) => it.bare && doneAt(it))[0] || null;

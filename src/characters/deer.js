@@ -7,7 +7,7 @@
 // forward), walking (a four-beat walk), bounding (all four legs together, the white tail up).
 import * as THREE from 'three';
 import { mulberry32, TAU, lerp, damp } from '../core/math.js';
-import { std, enableShadows } from '../core/materials.js';
+import { std, enableShadows, mergeLimbs } from '../core/materials.js';
 
 const coats = new Map();
 /** The body's coat, painted in code over the body's own wrap (u round it: 0.25 the chest, 0.75 the rump; v top to belly). */
@@ -62,10 +62,11 @@ const tapered = (r0, r1, len, seg = 8) => new THREE.CylinderGeometry(r1, r0, len
 
 /**
  * A deer. `kind`: 'doe', 'stag' or 'fawn'; `spotted`: a dappled coat (a fawn always is). Facing +z, standing on y = 0.
+ * `pieces`: leave its materials its own, for one that changes them (features/whitestag.js); else what hangs together is drawn as one.
  * Returns the rig: `g` (the whole), `neck`, `head`, `ears`, `tail`, `legs` (each { hip, knee, hind }), `spots`
  * (`spots.visible` dapples the coat), and the state `poseDeer` keeps.
  */
-export function makeDeer({ kind = 'doe', spotted = false, tone = 'brown' } = {}) {
+export function makeDeer({ kind = 'doe', spotted = false, tone = 'brown', pieces = false } = {}) {
   const fawn = kind === 'fawn', stag = kind === 'stag';
   const g = new THREE.Group(), root = new THREE.Group(); g.add(root);
   const coatMat = std('#ffffff', { map: coatTexture(spotted || fawn, tone), flatShading: false, roughness: 0.9 });
@@ -148,7 +149,7 @@ export function makeDeer({ kind = 'doe', spotted = false, tone = 'brown' } = {})
   const tailGeo = paint(sculpt((v, n) => { v.x *= 0.04; v.y *= 0.085; v.z *= 0.03; v.y -= 0.07; }, 10, 8), (v) => (v.z < -0.005 ? '#faf6ee' : side));
   const tailMesh = new THREE.Mesh(tailGeo, fur); tailMesh.rotation.x = 0.25; tail.add(tailMesh);
 
-  enableShadows(g);
+  enableShadows(g); if (!pieces) mergeLimbs(g, [root, neck, head, ...ears, tail, ...legs.flatMap((l) => [l.hip, l.knee])]);
   const scale = fawn ? 0.62 : stag ? 1.08 : 1;
   g.scale.setScalar(scale);
   const plain = coatTexture(false, tone), dappled = coatTexture(true, tone);

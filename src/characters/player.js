@@ -135,9 +135,8 @@ export function updatePlayer(dt, petting) {
     if (!rescued && wasOnIce) { toast('The ice is thawing. You hurry back to the shore.'); rescued = true; }
   }
   if (player.slide) {
-    const k = player.slide.rescue ? 2.2 : 10;
-    player.x = damp(player.x, player.slide.x, k, dt);
-    player.z = damp(player.z, player.slide.z, k, dt);
+    if (player.slide.walk) { const go = Math.min(1, (3.2 * dt) / (Math.hypot(player.slide.x - player.x, player.slide.z - player.z) || 1)); player.x += (player.slide.x - player.x) * go; player.z += (player.slide.z - player.z) * go; } // (a few steps to a thing, on your feet)
+    else { const k = player.slide.rescue ? 2.2 : 10; player.x = damp(player.x, player.slide.x, k, dt); player.z = damp(player.z, player.slide.z, k, dt); }
     if (player.slide.rescue) { player.move = 2.7; player.rot = turnTo(player.rot, Math.atan2(player.slide.x - player.x, player.slide.z - player.z), dt * 9); }
     const left = Math.hypot(player.slide.x - player.x, player.slide.z - player.z);
     if ((!player.slide.rescue && mag > 0.05) || left < 0.05) { player.slide = null; rescued = false; }
@@ -170,7 +169,7 @@ export function updatePlayer(dt, petting) {
     if (walkable(p.x, p.z)) { player.x = p.x; player.z = p.z; }
     player.rot = turnTo(player.rot, Math.atan2(dx, dz), dt * 9);
   }
-  if (!(player.slide && player.slide.rescue)) player.move = damp(player.move, mag > 0.05 ? speed : 0, 8, dt);
+  if (!(player.slide && player.slide.rescue)) player.move = damp(player.move, mag > 0.05 ? speed : player.slide && player.slide.walk ? 2.6 : 0, 8, dt);
   const floor = player.slide ? player.slide.minY : -99;
   // (the height follows the ground: closely over a slope, whatever the speed, so you neither sink into a hill climbing it nor float
   // over it going down (at the `speed` command's 10 a fixed rate fell 0.8 m behind up a slope and 0.5 m above one going down);

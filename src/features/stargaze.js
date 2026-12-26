@@ -23,7 +23,7 @@ export function initStargaze() {
   const getUp = () => activity.leave('lie');
   registerAction({ id: 'get-up', key: 'KeyZ', keyLabel: 'Z', score: () => 1000, available: () => activity.is('lie'), label: () => 'Get up', run: getUp });
   registerAction({
-    id: 'lie', key: 'KeyZ', keyLabel: 'Z', score: () => -1,
+    id: 'lie', key: 'KeyZ', keyLabel: 'Z', idle: true, score: () => -1,
     available: () => activity.free && cur.stars > 0.3 && !moving() && walkable(player.x, player.z),
     label: () => 'Lie down and watch the stars', run: lieDown,
   });

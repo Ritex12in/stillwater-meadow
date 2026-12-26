@@ -42,7 +42,7 @@ export function buildDockAndBench() {
       dock.add(post);
     }
   }
-  mergeStatic(dock); // (27 planks and posts drawn as 4)
+  mergeStatic(dock, { plain: true }); // (27 planks and posts drawn as 2)
   scene.add(dock);
 
   world.benchPos = BENCH_SPOT;
@@ -58,7 +58,7 @@ export function buildDockAndBench() {
     mesh.position.set(x, y, z); mesh.rotation.x = rx; mesh.castShadow = true;
     bench.add(mesh);
   });
-  mergeStatic(bench);
+  mergeStatic(bench, { plain: true });
   scene.add(bench);
   benchBlock = { x: 0, z: 0, r: 0.95 };
   benchSeat = { name: 'bench', x: 0, z: 0, baseY: 0, top: 0.515, rot: 0, standOff: 1.35 };
@@ -96,7 +96,7 @@ function makeChair(paint) {
   for (let i = 0; i < 4; i++) add(0.62, 0.035, 0.12, 0, 0.43 - i * 0.012, 0.2 - i * 0.135, -0.08); // seat slats
   for (let i = 0; i < 5; i++) add(0.1, 0.78, 0.03, -0.24 + i * 0.12, 0.8, -0.34, -0.32);           // back slats
   add(0.62, 0.06, 0.04, 0, 1.12, -0.46, -0.32);
-  return mergeStatic(g); // (17 pieces drawn as 1)
+  return mergeStatic(g, { plain: true }); // (17 pieces drawn as 1)
 }
 // two lawn chairs by the water, and one at the end of the jetty
 const chairs = [];

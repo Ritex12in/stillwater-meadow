@@ -131,6 +131,9 @@ test('flowers: pick a few and leave the bouquet on the bench', async ({ page }) 
   await teleport(page, b.x + Math.sin(b.rot) * 1.3, b.z + Math.cos(b.rot) * 1.3);
   await press(page, 'KeyG', 0.3);
   expect((await page.evaluate(() => window.__meadow.store.benchBouquet)).length, 'flowers on the bench').toBe(3);
+  // with none in reach G says which can be picked, and where
+  await page.evaluate(() => { const m = window.__meadow, p = m.player, near = () => m.flowers().some((f) => f.shown && Math.hypot(f.x - p.x, f.z - p.z) < 3); p.x = m.spawn.x; p.z = m.spawn.z; for (let n = 0; n < 80 && (n < 1 || near()); n++) { p.x += 1.2; for (let i = 0; i < 6; i++) m.tick(1 / 30); } });
+  await press(page, 'KeyG', 0.3); expect(await toastText(page)).toContain('Only the tall flowers can be picked');
   noErrors(errors);
 });
 

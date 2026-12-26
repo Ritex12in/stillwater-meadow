@@ -92,11 +92,20 @@ test('needs: a meal at the fire, and a drink out of your hands at the shore', as
   await press(page, 'KeyE', 0.8);
   expect(await activity(page)).toBe('free');
   const s = await page.evaluate(() => { const m = window.__meadow, g = m.geo; for (let a = 1; a < 7.3; a += 0.1) for (let t = 1; t < 1.3; t += 0.01) { const p = g.lakePoint(a, t); if (g.walkable(p.x, p.z)) { if (!g.onDock(p.x, p.z) && t < 1.12) return { x: p.x, z: p.z, fx: m.home.x - p.x, fz: m.home.z - p.z }; break; } } return null; });
+  // (a few steps off already, and before what only passes the time: it is what the goal asks for)
+  await cmd(page, 'goal eat'); const d = Math.hypot(s.fx, s.fz);
+  await teleport(page, s.x - (s.fx / d) * 2, s.z - (s.fz / d) * 2, s.fx, s.fz); await page.evaluate((q) => { window.__meadow.player.rot = Math.atan2(q.fx, q.fz); }, s); await step(page, 1);
+  expect((await actions(page))[0].id).toBe('drink');
   await teleport(page, s.x, s.z, s.fx, s.fz);
   await step(page, 0.6);
   expect((await actions(page)).map((x) => x.id)).toContain('drink');
   await press(page, 'KeyE', 4);
   expect((await needs(page)).water).toBeGreaterThan(0.95);
+  // at a well the flask is filled, thirsty or not
+  await page.evaluate(() => window.__meadow.pack.add('flask')); await cmd(page, 'goto well'); await step(page, 1);
+  await page.evaluate(() => { const m = window.__meadow, p = m.player, off = (q) => Math.hypot(q.x - p.x, q.z - p.z), c = m.wilds.curios().things.filter((q) => q.kind === 'well').sort((a, b) => off(a) - off(b))[0], k = (c.r + 0.5) / off(c); p.slide = null; p.x = c.x + (p.x - c.x) * k; p.z = c.z + (p.z - c.z) * k; p.rot = Math.atan2(c.x - p.x, c.z - p.z); });
+  await step(page, 0.6); const atWell = async () => (await actions(page)).find((a) => a.key === 'KeyE').label;
+  expect(await atWell()).toBe('Fill the flask'); await press(page, 'KeyE', 4.5); expect(await atWell(), 'it is full').toBe('Drink from the well');
   noErrors(errors);
 });
 

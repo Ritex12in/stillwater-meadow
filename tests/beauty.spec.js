@@ -97,7 +97,7 @@ test('D. the camera frames the world: it stands wider and higher, looks over the
   expect(r.dist, 'it stands further off than the 6.2 m it did').toBeGreaterThan(7.5);
   expect(r.max, 'and can be drawn out further').toBeGreaterThanOrEqual(20);
   // the child sits below the middle of the picture
-  const low = await page.evaluate(async () => { const m = window.__meadow; for (let i = 0; i < 60; i++) m.tick(1 / 30); const u = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/core/render.js')); const { camera } = await import(u); const T = await import(performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/.vite/deps/three.js'))); const v = new T.Vector3(m.player.x, m.player.y + 1.0, m.player.z).project(camera); return v.y; });
+  const low = await page.evaluate(async () => { const m = window.__meadow; for (let i = 0; i < 60; i++) m.tick(1 / 30); const u = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/core/render.js')); const { camera } = await import(u); return camera.position.clone().set(m.player.x, m.player.y + 1.0, m.player.z).project(camera).y; });
   expect(low, 'the child is low in the frame (below the middle)').toBeLessThan(-0.05);
   // stand still: it comes to rest, further off; move, and it comes back
   const rested = await page.evaluate(() => { const m = window.__meadow; for (let i = 0; i < 30 * 45; i++) m.tick(1 / 30); return m.camView(); });
@@ -744,8 +744,10 @@ test('N1. the sea: waves break along its shore on every level, and by night they
     const BEACH = window.__spots.beach, OTHER = window.__spots.darkBeach;
     const look = () => { const g = A.waterU.uGlow.value; shot(); const a = shot(); A.waterU.uGlow.value = 0; const b = shot(); A.waterU.uGlow.value = g; return more(a, b); };
     // (the breakers: the same picture with them and without)
-    const surf = (tier) => { const a = shot(); const full = tier !== 'low'; A.setWaterLook(full ? 2 : 0, 3, false, false); const b = shot(); A.setWaterLook(full ? 2 : 0, 3, false, true); return more(a, b); };
-    for (const tier of ['low', 'high']) { Q.setQuality(tier); const o = out[tier] = {}; o.noon = await go(BEACH, 12); o.surf = surf(tier); o.night = await go(BEACH, 23); o.glow = look(); }
+    // (a shader that changes is built beside the page, and the water wears the old one until it is there: core/ahead.js)
+    const worn = async () => { const t0 = performance.now(); do { shot(); await new Promise((res) => setTimeout(res, 40)); } while (m.shaders().building && performance.now() - t0 < 20000); };
+    const surf = async (tier) => { const full = tier !== 'low'; A.setWaterLook(full ? 2 : 0, 3, false, true); await worn(); const a = shot(); A.setWaterLook(full ? 2 : 0, 3, false, false); await worn(); const b = shot(); A.setWaterLook(full ? 2 : 0, 3, false, true); await worn(); return more(a, b); };
+    for (const tier of ['low', 'high']) { Q.setQuality(tier); const o = out[tier] = {}; o.noon = await go(BEACH, 12); o.surf = await surf(tier); o.night = await go(BEACH, 23); o.glow = look(); }
     out.other = await go(OTHER, 23); out.otherSea = A.seaShown();
     await go([m.spawn.x, m.spawn.z, m.home.x, m.home.z], 23); A.waterU.uGlow.value = 1; out.lake = look();
     return out;

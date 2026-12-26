@@ -60,8 +60,11 @@ test('the whole game, played: bare goods, every station, eight sections, an engi
     G.fromLand = (id, n) => { G.land[id] = (G.land[id] || 0) + n; for (let left = n; left > 0;) { const k = B.giveHere(id, left); if (!k) throw new Error('No room left for ' + id); left -= k; } };
     /** Set something down near you, where it may stand; what it costs is paid. */
     G.put = (kind) => {
-      const K = B.builtKind(kind); if (K.cost && !B.payHere(K.cost)) throw new Error('Not paid: ' + kind);
-      for (const [x, z] of kind === 'pad' ? [[pad.x, pad.z]] : rings(you.x, you.z, 3, 27, 1.5)) if (B.canStand(kind, x, z).ok) return B.setDown(kind, x, z, 0); throw new Error('Nowhere to put the ' + kind);
+      const K = B.builtKind(kind), why = {}; if (K.cost && !B.payHere(K.cost)) throw new Error('Not paid: ' + kind);
+      for (const [x, z] of kind === 'pad' ? [[pad.x, pad.z]] : rings(you.x, you.z, 3, 27, 1.5)) {
+        const s = kind !== 'pad' && Math.hypot(x - pad.x, z - pad.z) < 8 + K.r ? { why: 'kept for the launch site' } : B.canStand(kind, x, z); if (s.ok) return B.setDown(kind, x, z, 0); why[s.why] = (why[s.why] || 0) + 1;
+      }
+      throw new Error('Nowhere to put the ' + kind + ': ' + JSON.stringify(why));
     };
     return { pad, tried };
   });

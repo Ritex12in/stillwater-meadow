@@ -25,10 +25,10 @@ import { wx } from '../systems/weather.js';
 import { have } from '../systems/items.js';
 import { registerCommand } from '../ui/console.js';
 import { toast } from '../ui/hud.js';
-import { addFire, besideFire, burns, fireNear, hoursLeft, layOn, setFire } from './campfire.js';
+import { addFire, burns, fireNear, hoursLeft, layOn, setFire } from './campfire.js';
 import { tentNear, bedSpot, campSpot, campFire, inTent } from './camp.js';
 import { friend, friendNear } from './friend.js';
-import { leaveFire } from './meals.js';
+import { leaveFire, byTheFire } from './meals.js';
 import { dropJourney } from './journey.js';
 import { stopDance } from './icedance.js';
 import { markGoal } from './goals.js';
@@ -60,15 +60,38 @@ hooks.camera.unshift((dt, camTarget) => {
 });
 
 // ── Sleeping ───────────────────────────────────────────────────
-const wayOfSleep = () => { if (tentNear(3.3)) return 'tent'; return fireNear(player.x, player.z, 4.2) ? 'fire' : null; };
+/**
+ * Where you lie down by a fire, `r` metres from its middle, your feet to it: on the side `from` (radians) if there is room for the whole of you there (and for her at your side, `two`), else as near to
+ * that as there is. (There was asked for room to stand only: he slept with his head in a chest.)
+ */
+function bedBy(f, r, from, two) {
+  const about = obstacles.filter((o) => o !== f.block && Math.hypot(o.x - f.x, o.z - f.z) < o.r + r + 1.8); let best = null, bs = Infinity;
+  for (let i = 0; i < 24; i++) {
+    const n = Math.ceil(i / 2), a = from + (i % 2 ? 1 : -1) * n * 0.262, ux = Math.sin(a), uz = Math.cos(a); let s = n * 0.12 + (f.keepOff && f.keepOff(a) ? 6 : 0);
+    for (const side of two ? [0, 0.84] : [0]) for (const d of [-0.4, 0.05, 0.5, 0.95]) { // (from the feet to the head)
+      const x = f.x + ux * (r + d) - uz * side, z = f.z + uz * (r + d) + ux * side; s += Math.abs(heightAt(x, z) - f.y) * 1.2 + (walkable(x, z) ? 0 : 3) + (about.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.28) ? 4 : 0);
+    }
+    if (s < bs) { bs = s; best = { x: f.x + ux * r, z: f.z + uz * r, rot: a + Math.PI }; }
+  }
+  return best;
+}
+const beds = [];
+/** Another place with a bed: `fn(x, z)` gives null, or where you lie `{ x, z, rot, her: { x, z, rot }, up: { x, z, rot }, eye: [x, y, z], to: [x, y, z], tucked(you, her) }` (the round room of world/observatory.js). */
+export const addBed = (fn) => { beds.push(fn); };
+const bedHere = () => { for (const fn of beds) { const b = fn(player.x, player.z); if (b) return b; } return null; };
+const wayOfSleep = () => { if (tentNear(3.3)) return 'tent'; return bedHere() ? 'bed' : fireNear(player.x, player.z, 4.2) ? 'fire' : null; };
 let nap = null; // (while you sleep: { hours, gone, why })
 /** For tests. */
 export const sleepView = () => ({ sleeping: !!nap, gone: nap ? nap.gone : 0, hours: nap ? nap.hours : 0, stray: !!store.needs.stray, shot: !!shot });
+const mornings = [];
+/** Call `fn(bed)` when you have slept through to the morning. */
+export const onMorning = (fn) => { mornings.push(fn); };
 /** Lie down and sleep: in the tent, by a fire, or (`where` null) just where you are; `warm`: only till you are warm again. Resolves with the hours slept. */
 export async function sleep({ where = wayOfSleep(), warm = where === 'tent' && chilled(), hours = warm ? 5 : howLong() } = {}) {
   if (busy()) return 0; leaveFire(); if (player.seat) standUp();
-  const f = where === 'tent' ? campFire : where === 'fire' ? fireNear(player.x, player.z, 6) : null, bed = where === 'tent' ? bedSpot(0) : f ? besideFire(f, f.r + 1.35, Math.atan2(player.x - f.x, player.z - f.z)) : { x: player.x, z: player.z, rot: player.rot };
-  const with2 = !!friend && (friendNear(where === 'tent' ? 40 : 22) || friend.st.together), side = { x: Math.cos(bed.rot) * 0.84, z: -Math.sin(bed.rot) * 0.84 }, her = where === 'tent' ? bedSpot(1) : { x: bed.x + side.x, z: bed.z + side.z, rot: bed.rot }, was = { dawn: night(), x: player.x, z: player.z }, rate = wx.rate;
+  const with2 = !!friend && (friendNear(where === 'tent' ? 40 : 22) || friend.st.together);
+  const B = where === 'bed' ? bedHere() : null, f = where === 'tent' ? campFire : where === 'fire' ? fireNear(player.x, player.z, 6) : null, bed = where === 'tent' ? bedSpot(0) : B || (f ? bedBy(f, f.r + 1.35, Math.atan2(player.x - f.x, player.z - f.z), with2) : { x: player.x, z: player.z, rot: player.rot });
+  const side = { x: Math.cos(bed.rot) * 0.84, z: -Math.sin(bed.rot) * 0.84 }, her = where === 'tent' ? bedSpot(1) : B ? B.her : { x: bed.x + side.x, z: bed.z + side.z, rot: bed.rot }, was = { dawn: night(), x: player.x, z: player.z }, rate = wx.rate;
   // wood for the night, if you have it
   if (f && burns(f)) while (hoursLeft(f) < Math.min(hours, 14) + 0.3 && have('wood') && layOn(f)); else if (f && where === 'tent' && have('wood') && wx.rain < 0.4) { setFire(f, 3); while (hoursLeft(f) < Math.min(hours, 14) + 0.3 && layOn(f)); }
   const secs = 3.4 + Math.min(4.2, hours * 0.36), N = nap = { hours, gone: 0, why: null }; let k0 = 0;
@@ -76,7 +99,7 @@ export async function sleep({ where = wayOfSleep(), warm = where === 'tent' && c
   if (with2) friend.say('', 0.01); // (whatever she was saying)
   await play([
     { secs: 0.9, each: (k, dt) => { player.asleep = true; hero.face.flash('sleepy', 0.3); veil.set(smooth(0.35, 1, k), ''); if (where !== 'tent') player.rot += Math.atan2(Math.sin(bed.rot - player.rot), Math.cos(bed.rot - player.rot)) * Math.min(1, dt * 5); },
-      done: () => { lie(); player.lieAmt = 1; inTent.on = where === 'tent'; if (with2) { friend.st.nap = her; } shot = Object.assign(shotOf(where === 'tent' ? campSpot(0, 1.2).x : bed.x, where === 'tent' ? campSpot(0, 1.2).z : bed.z, where === 'tent' ? bed.rot : f ? Math.atan2(f.x - bed.x, f.z - bed.z) : bed.rot, where === 'tent' ? 6.4 : 5.6), { t: 0 }); } },
+      done: () => { lie(); player.lieAmt = 1; inTent.on = where === 'tent'; if (B) B.tucked(true, with2); if (with2) { friend.st.nap = her; } shot = Object.assign(B ? { at: new THREE.Vector3(...B.eye), to: new THREE.Vector3(...B.to) } : shotOf(where === 'tent' ? campSpot(0, 1.2).x : bed.x, where === 'tent' ? campSpot(0, 1.2).z : bed.z, where === 'tent' ? bed.rot : f ? Math.atan2(f.x - bed.x, f.z - bed.z) : bed.rot, where === 'tent' ? 6.4 : 5.6), { t: 0 }); } },
     { secs: 0.8, each: (k) => { lie(); veil.set(1 - smooth(0, 1, k), ''); hero.face.flash('sleepy', 0.3); } },
     { secs, each: (k, dt) => {
       lie(); hero.face.flash('sleepy', 0.4); if (N.up) return; const s = smooth(0, 1, k), dh = Math.min((s - k0) * hours, hours - N.gone); k0 = s; wx.rate = 2.5; wx.nextChange = Math.min(wx.nextChange, 0.05);
@@ -87,14 +110,15 @@ export async function sleep({ where = wayOfSleep(), warm = where === 'tent' && c
     } },
     { secs: 0.55, each: (k) => { lie(); hero.face.flash('sleepy', 0.3); veil.set(smooth(0, 1, k), ''); },
       done: () => {
-        wx.rate = rate; shot = null; inTent.on = false; if (friend) friend.st.nap = null; const out = where === 'tent' ? campSpot(0.95, 2.1) : bed; player.x = out.x; player.z = out.z; player.rot = where === 'tent' ? campSpot().rot : bed.rot; camState.yaw = player.rot + Math.PI - 0.35; camState.pitch = 0.27; if (where === 'tent') player.lieAmt = 0;
+        wx.rate = rate; shot = null; inTent.on = false; if (B) B.tucked(false, false); if (friend) friend.st.nap = null; const out = where === 'tent' ? campSpot(0.95, 2.1) : B ? B.up : bed; player.x = out.x; player.z = out.z; player.rot = where === 'tent' ? campSpot().rot : out.rot; camState.yaw = player.rot + Math.PI - 0.35; camState.pitch = 0.27; if (where === 'tent') player.lieAmt = 0;
         if (with2) { const q = where === 'tent' ? campSpot(-0.95, 2.1) : her; friend.st.x = q.x; friend.st.z = q.z; friend.st.lie = where === 'tent' ? 0 : 1; }
       } },
     { secs: 1.5, each: (k) => { player.asleep = false; veil.set(1 - smooth(0, 0.8, k), ''); hero.face.flash(k < 0.6 ? 'sleepy' : 'happy', 0.4); stretch = k; } },
   ]);
-  wx.rate = rate; shot = null; inTent.on = false; if (friend) friend.st.nap = null; player.asleep = false; nap = null; stretch = 0; veil.set(0, ''); lookAbout(); saveSoon();
+  wx.rate = rate; shot = null; inTent.on = false; if (B) B.tucked(false, false); if (friend) friend.st.nap = null; player.asleep = false; nap = null; stretch = 0; veil.set(0, ''); lookAbout(); saveSoon();
   const h = Math.round(N.gone), rested = needs.sleep > 0.75; if (rested || N.gone > 4) markGoal('sleep');
   toast(N.why === 'cold' ? (f ? 'You wake shivering: the fire is out, and the cold has crept in.' : 'You wake shivering.') : N.why === 'thirst' ? 'You wake with a dry mouth: you need water.' : N.why === 'rock' ? 'You wake. It is as light as day.' : N.why === 'warm' ? 'You are warm and dry again.' : was.dawn && N.gone > hours - 0.6 ? (rested ? 'Morning. You slept well.' : 'Morning.') : `You slept for ${h} ${h === 1 ? 'hour' : 'hours'}.`, 4);
+  if (!N.why && was.dawn) for (const fn of mornings) fn(bed);
   if (with2 && !N.why && was.dawn) friend.say(seasonState.nameHere === 'Winter' ? 'Good morning! Is there still some fire?' : 'Good morning! I dreamt we were flying.', 4);
   return N.gone;
 }
@@ -153,12 +177,12 @@ async function fall(why) {
   let set = false;
   const read = { secs: 3.4, each: (k) => {
     // (a moment later the fire there has found its place on the ground)
-    if (!set && k > 0.1) { set = true; const f = place.fire; if (f) { setFire(f, 5); const b = besideFire(f, f.r + 1.2, place.kind === 'camp' ? campSpot().rot + 0.9 : Math.atan2(player.x - f.x, player.z - f.z)); player.x = b.x; player.z = b.z; player.rot = b.rot; camState.yaw = b.rot + 0.8; } else camState.yaw = player.rot + 0.8; camState.pitch = 0.26; if (friend && (friend.st.together || friendNear(30) || place.kind !== 'haven')) { friend.st.x = player.x + Math.cos(player.rot) * 1.3; friend.st.z = player.z - Math.sin(player.rot) * 1.3; } }
+    if (!set && k > 0.1) { set = true; const f = place.fire; if (f) { setFire(f, 5); const b = bedBy(f, f.r + 1.2, place.kind === 'camp' ? campSpot().rot + 0.9 : Math.atan2(player.x - f.x, player.z - f.z), false); player.x = b.x; player.z = b.z; player.rot = b.rot; camState.yaw = b.rot + 0.8; } else camState.yaw = player.rot + 0.8; camState.pitch = 0.26; if (friend && (friend.st.together || friendNear(30) || place.kind !== 'haven')) { friend.st.x = player.x + Math.cos(player.rot) * 1.3; friend.st.z = player.z - Math.sin(player.rot) * 1.3; } }
     veil.set(1, k > 0.12 && k < 0.94 ? words : ''); hero.face.flash('sleepy', 0.4);
   } };
   const open = { secs: 2.6, each: (k) => { player.asleep = k < 0.55; hero.face.flash(k < 0.55 ? 'sleepy' : 'think', 0.4); veil.set(1 - smooth(0, 0.34, k) + 0.62 * Math.exp(-(((k - 0.45) / 0.08) ** 2)), ''); }, done: () => { player.asleep = false; veil.set(0, ''); } };
   const ok = await play([wentDown, gone, read, wait(0.1), open], { riding }); if (!ok) { goBack(); return false; }
-  if (friend && friendNear(9)) friend.say(why === 'food' ? 'You have to eat something! Here, sit by the fire.' : why === 'water' ? 'Drink something first. There is no hurry.' : why === 'warmth' ? 'You were as cold as ice. Stay by the fire a while.' : why === 'sleep' ? 'You fell asleep on your feet!' : why === 'air' ? 'The air is too thin up there. We need our own.' : 'You gave me a fright! Are you all right?', 5.5);
+  if (friend && friendNear(9)) friend.say(why === 'food' ? 'You have to eat something! Here, sit by the fire.' : why === 'water' ? 'Drink something first. There is no hurry.' : why === 'warmth' ? 'You were as cold as ice. Stay by the fire a while.' : why === 'sleep' ? 'You fell asleep on your feet!' : why === 'air' ? 'The air is too thin up there. We need our own.' : 'You gave me a fright! Are you all right?', 5.5, 'worried');
   saveSoon(); fainted({ why, hours: FAINT, from, to: { x: player.x, z: player.z } }); return true;
 }
 
@@ -167,8 +191,8 @@ export function initSleep(go) {
   travelTo = go; setFaint(fall);
   if (store.needs.stray) store.needs.stray = keep(store.needs.stray);
   strayFire = addFire({ id: 'stray', name: 'the fire', r: 0.5, logs: 0, at: () => store.needs.stray || null, state: () => store.needs.stray || {} });
-  const can = () => activity.free && !busy() && !moving() && player.move < 0.4 && !player.mode, wish = () => night() || needs.sleep < 0.7, words = () => (night() ? 'Sleep till morning' : 'Sleep for six hours'), tent = (reach) => tentNear(reach) && chilled();
-  registerAction({ id: 'sleep', key: 'KeyZ', keyLabel: 'Z', score: () => 6, available: () => can() && (wish() ? !!wayOfSleep() : tent(3.3)), label: () => (wish() ? words() : 'Warm up in the tent'), run: () => { sleep(); } });
+  const can = (sitting = false) => (activity.free || (sitting && (byTheFire() || (activity.is('sit') && player.seat && !player.seat.boat)))) && !busy() && !moving() && player.move < 0.4 && !player.mode, wish = () => night() || needs.sleep < 0.7, words = () => (night() ? 'Sleep till morning' : 'Sleep for six hours'), tent = (reach) => tentNear(reach) && chilled();
+  registerAction({ id: 'sleep', key: 'KeyZ', keyLabel: 'Z', score: () => 6, available: () => can(true) && (wish() ? !!wayOfSleep() : tent(3.3)), label: () => (wish() ? words() : 'Warm up in the tent'), run: () => { sleep(); } });
   registerAction({ id: 'sleep-tent', key: 'KeyE', keyLabel: 'E', score: () => 3, available: () => can() && (wish() ? tentNear(2.6) : tent(2.6)), label: () => (!wish() ? 'Warm up in the tent' : night() ? 'Sleep in the tent' : 'Rest in the tent for six hours'), run: () => { sleep({ where: 'tent' }); } });
   registerAction({ id: 'sleep-aboard', key: 'KeyZ', keyLabel: 'Z', score: () => 6, available: () => ride.on && activity.is('ride') && !busy() && ride.v < 1 && !ride.air && (ride.kind.home === 'water' || ride.kind.closed) && wish(), label: words, run: () => { sleepAboard(); } });
   hooks.pose.push(() => { if (stretch > 0) yawnPose(hero, Math.sin(Math.PI * Math.min(1, stretch * 1.15)) * 0.9); });

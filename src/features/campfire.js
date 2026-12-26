@@ -76,7 +76,7 @@ export const fire = {
 export function besideFire(f, r = 1.75, from = 0) {
   for (let i = 0; i < 20; i++) {
     const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.32, x = f.x + Math.sin(a) * r, z = f.z + Math.cos(a) * r;
-    if (walkable(x, z) && Math.abs(height(x, z) - f.y) < 0.7 && !obstacles.some((o) => o !== f.block && Math.hypot(o.x - x, o.z - z) < o.r + 0.35)) return { x, z, rot: a + Math.PI };
+    if (walkable(x, z) && Math.abs(height(x, z) - f.y) < 0.7 && !obstacles.some((o) => o !== f.block && Math.hypot(o.x - x, o.z - z) < o.r + 0.35) && !(f.seats || []).some((l) => Math.hypot(l.seat.x - x, l.seat.z - z) < 1.2)) return { x, z, rot: a + Math.PI }; // (nor right before the end of a log: that looks as if you had missed it)
   }
   return { x: f.x + Math.sin(from) * r, z: f.z + Math.cos(from) * r, rot: from + Math.PI };
 }
@@ -123,6 +123,9 @@ function gather(f) {
 
 // one lamp for all of them, at the nearest that burns (each more would be reckoned for everything that is drawn; and it is there from the first line on: with one light more every shader would have to be built anew)
 const lamp = new THREE.PointLight('#ff9a50', 0, 16, 2); scene.add(lamp);
+const others = [], held = { id: null, share: 0, k: 0 }; // (held: whose it is now, how far it has come up there, and how bright that fire is)
+/** Say that something else burns too, and lights what is about it: `fn()` gives `{ id, x, y, z, k, d }` for the one nearest to the camera (k: how bright, 0..1; d: how far off), or null. */
+export const addGlow = (fn) => { others.push(fn); };
 
 export function initCampfire() {
   lakeFire = addFire({ id: 'lake', name: 'the campfire', logs: 2, at: () => (KIT.fire === false ? null : C), state: lakes, facing: () => Math.atan2(LAKE.x - C.x, LAKE.z - C.z) });
@@ -157,8 +160,10 @@ export function initCampfire() {
       } else { if (f.hearth) { f.hearth.g.visible = false; f.hearth.lit = on ? 1 : 0; } f.lit = on ? 1 : 0; }
       if (f.lit > 0.01 && c < bd) { bd = c; best = f; }
     }
-    if (best) lamp.position.set(best.x, best.y + 0.9, best.z);
-    lamp.intensity = best && best.hearth ? best.lit * best.hearth.flick * 2.3 * clamp((SEEN - bd) / 30, 0, 1) : 0;
+    let to = best && best.hearth ? { id: best, x: best.x, y: best.y + 0.9, z: best.z, k: best.lit * best.hearth.flick, d: bd } : null; for (const fn of others) { const q = fn(); if (q && (!to || q.d < to.d)) to = q; }
+    // (from one fire to another it goes by way of the dark: it goes down where it is, and comes up there)
+    if (to && to.id === held.id) { held.share = Math.min(1, held.share + dt * 3); held.k = to.k * clamp((SEEN - to.d) / 30, 0, 1); lamp.position.set(to.x, to.y, to.z); } else if ((held.share = Math.max(0, held.share - dt * 4)) <= 0) held.id = to ? to.id : null;
+    lamp.intensity = held.k * held.share * (2.3 - 1.5 * cur.day); // (in full daylight a fire lights little: the grass about it was the green of a lime)
     gatherIn -= dt; if (gatherIn <= 0) { gatherIn = 3; for (const f of fires) if (burns(f)) gather(f); }
 
     if (!playing()) return;

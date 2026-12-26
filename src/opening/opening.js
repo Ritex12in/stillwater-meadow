@@ -7,7 +7,7 @@
 // The picture is drawn in a worker (opening/scene.worker.js), and the lines of the story are laid out in time
 // before they begin, so neither waits for the page, which is busy building the world. A browser that is run by a
 // test goes straight in, unless the address says `opening`.
-import { store, saveSoon, worldSeedText, worldSeed, seedOf, randomSeed, goToWorld } from '../systems/save.js';
+import { store, saveSoon, worldSeedText, worldSeed, seedOpen, seedOf, randomSeed, goToWorld } from '../systems/save.js';
 import { reduceMotion } from '../core/env.js';
 import { TITLE, RING_OUT, NUMBERS_OUT, fit } from './stage.js';
 import { numbersPicture, namesPicture } from './letters.js';
@@ -44,7 +44,7 @@ export function startOpening() {
   send({ still: reduceMotion });
 
   // ── The letters, laid out by the same measures as the picture ──
-  const eight = $('openEight'), pen = document.createElement('canvas').getContext('2d'), FACE = '"Bodoni Moda", Didot, "Bodoni 72", Georgia, serif';
+  const eight = $('openEight'), pen = document.createElement('canvas').getContext('2d'), FACE = '"Bodoni Moda", Didot, "Bodoni 72", Georgia, serif', SMALL = '"Manrope", system-ui, -apple-system, "Segoe UI", sans-serif';
   function layOut() {
     const W = window.innerWidth, H = window.innerHeight, u = H / 2 * fit(W / H); root.style.setProperty('--u', u + 'px');
     pen.font = `500 200px ${FACE}`; const m = pen.measureText('8'), tall = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, size = 200 * 2 * TITLE.r * RING_OUT * u / tall, k = size / 200, rise = (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 * k + size / 2;
@@ -52,14 +52,14 @@ export function startOpening() {
     send({ size: [W, H, window.devicePixelRatio || 1] });
   }
   layOut(); window.addEventListener('resize', layOut);
-  const letters = document.fonts && document.fonts.load ? Promise.all([document.fonts.load(`500 200px ${FACE}`, '8'), document.fonts.load(`italic 500 46px ${FACE}`, '0123456789')]) : Promise.resolve();
+  const letters = document.fonts && document.fonts.load ? Promise.all([document.fonts.load(`500 200px ${FACE}`, '8'), document.fonts.load(`italic 500 46px ${FACE}`, '0123456789'), document.fonts.load(`700 54px ${SMALL}`, 'Iron')]) : Promise.resolve();
   Promise.race([letters, new Promise((r) => setTimeout(r, 3000))]).catch(() => {}).then(() => {
     layOut(); if (!window.createImageBitmap) return;
-    numbersPicture(FACE).then((b) => send({ numbers: b }, [b])).catch(() => {}); namesPicture(FACE).then((b) => send({ names: b }, [b])).catch(() => {});
+    numbersPicture(FACE).then((b) => send({ numbers: b }, [b])).catch(() => {}); namesPicture(SMALL).then((b) => send({ names: b }, [b])).catch(() => {});
   });
 
   // ── The world's name, and the way to another ──
-  const world = $('openWorld'), name = document.createElement('b'), facts = document.createElement('span'); name.textContent = `World ${worldSeedText}`; name.title = 'Click to type another world\'s name: any word or number'; name.style.cursor = 'text'; world.append(name, facts);
+  const world = $('openWorld'), name = document.createElement('b'), facts = document.createElement('span'); name.textContent = seedOpen ? 'Looking for a world…' : `World ${worldSeedText}`; /* (one picked by chance may be passed over for another: core/seedcheck.js) */ name.title = 'Click to type another world\'s name: any word or number'; name.style.cursor = 'text'; world.append(name, facts);
   const leave = (to, any) => { if (state === 'gone') return; state = 'gone'; root.classList.add('telling'); $('openNext').parentElement.hidden = true; send({ show: 'dark' }); setTimeout(() => goToWorld(to, any), reduceMotion ? 50 : 900); };
   name.addEventListener('click', () => {
     const input = document.createElement('input'); input.maxLength = 64; input.placeholder = 'Any word or number'; input.setAttribute('aria-label', 'Name of the world to go to'); input.autocomplete = 'off'; input.spellcheck = false; name.replaceWith(input); input.focus();

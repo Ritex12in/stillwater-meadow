@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, lerp, rnd, turnTo } from '../core/math.js';
 import { lakeAt, lakeT, lakePoint, heightAt, onDock, waterAhead, lakeIce, HOME } from '../core/shape.js';
-import { std } from '../core/materials.js';
+import { std, mergeStatic } from '../core/materials.js';
 import { hooks, world } from '../core/state.js';
 import { player, hero } from '../characters/player.js';
 import { boat, boatSeat } from '../characters/boat.js';
@@ -44,7 +44,7 @@ function makeDuck(male) {
     ring.rotation.x = Math.PI / 2; ring.position.y = -0.065; head.add(ring);
   }
   [-1, 1].forEach((s) => { const e = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.015, 0.01), std('#111111')); e.position.set(s * 0.055, 0.02, 0.05); head.add(e); });
-  g.add(body, tail, head);
+  g.add(body, tail, head); mergeStatic(g, { plain: true }); mergeStatic(head, { plain: true }); // (nine pieces drawn as two: what swims, and what dips)
   scene.add(g);
   return { g, head };
 }
@@ -73,7 +73,7 @@ export function initDucks() {
   }
   let nearestDuck = Infinity;
   registerAction({
-    id: 'bread', key: 'KeyB', keyLabel: 'B',
+    id: 'bread', key: 'KeyB', keyLabel: 'B', idle: true,
     available: () => !frozen() && nearestDuck < 45 && canToss() && waterAhead(player, camForward()),
     label: () => 'Toss bread for the ducks', score: () => 0, run: tossBread,
   });

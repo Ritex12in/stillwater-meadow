@@ -84,5 +84,6 @@ Most of what you see is made in code. The rest is free to use (CC0), with its li
   ([Stylized Nature](https://quaternius.com/packs/stylizednaturemegakit.html), [Ultimate Stylized Nature](https://quaternius.com/packs/ultimatestylizednature.html),
   [Fantasy Props](https://quaternius.com/packs/fantasypropsmegakit.html), [Medieval Village](https://quaternius.com/packs/medievalvillagemegakit.html)).
 - Ground textures: [Cethiel](https://opengameart.org/users/cethiel).
+- The letters: Bodoni Moda, Cormorant Garamond and Manrope (these under the SIL Open Font License, not CC0).
 
 `tools/prepare_*.py` and `tools/obj_to_gltf.mjs` made the files in `public/assets/` from the downloaded packs.

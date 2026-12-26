@@ -484,7 +484,7 @@ export class RocketModel {
 
 /** One section by itself, for a picture of it. */
 export function sectionModel(id) {
-  const g = new THREE.Group(), s = sectionOf(id, true, () => 0); for (const k in s.parts) { if (k.startsWith('crew')) continue; const m = new THREE.Mesh(geoOf([s.parts[k]]), rocketMat()), j = JOINTS[k]; if (j) m.position.set(...j[1]); g.add(m); } sections.delete(id + ':low'); return g;
+  const g = new THREE.Group(), s = sectionOf(id, true, () => 0); for (const k in s.parts) { if (k.startsWith('crew')) continue; const m = new THREE.Mesh(geoOf([s.parts[k]]), rocketMat()), j = JOINTS[k]; if (j) m.position.set(...j[1]); if (id === 'cabin' && k === 'suits') m.position.set(3.3 - PLACES.rack[0], 17.4, 1.4 - PLACES.rack[1]); /* (beside it: they hang on the ground, seventeen metres under it, and the picture was two specks) */ g.add(m); } sections.delete(id + ':low'); return g;
 }
 /** The plain form for far off: the ship's body in a few faces, the tower a lattice of sticks. Of the sections that stand. */
 export function farGeo(done) {

@@ -2,8 +2,9 @@
 //
 // Every kind of thing that can be built is told here once (`buildKind`): the workbench and the furnace (features/workshop.js),
 // a bed, the rocket's pad. To build one you see it in front of you as a ghost, laid to the ground: green where it can
-// stand, red with the reason where it cannot; R turns it, E sets it down, Esc lets it be. What it costs is taken then, from
-// your backpack and from the chests near you.
+// stand; where it cannot, it slips to the nearest place that will do, or stands red with the reason while a paler one shows
+// where to go. R turns it, E sets it down, Esc lets it be. What it costs is taken then, from your backpack and from the
+// chests near you.
 //
 // What stands is `store.built`, a list of kept things (systems/kept.js): `{ id, kind, x, z, rot, …its own state }`. Each is in
 // your way, treads the grass down, is drawn whole near you, as one plain shape further off and not at all beyond that, and
@@ -26,6 +27,7 @@ import { daysGone } from './clock.js';
 import { activity } from './activity.js';
 import { registerAction } from './actions.js';
 import { camForward } from './input.js';
+import { cameraWalls } from './camera.js';
 import { onQualityChange } from './quality.js';
 import { voice, noise } from './audio.js';
 import { recipe } from './recipes.js';
@@ -53,7 +55,7 @@ export const stationRules = { use: null, label: null, can: null, tick: null, fre
  *   make(low)       its model, a THREE object: front toward +z, foot at y = 0; `low` for the cheap form. Made once and copied, so
  *                   what `show` moves is found by name (`view.part(name)`), and a mesh with `userData.own` gets a material of its own
  *   far()           the plain shape for further off (the cheap form in one piece if left out)
- *   show(it, view, dt, t)   each frame while it is drawn whole: its moving parts
+ *   show(it, view, dt, t)   each frame while it is drawn whole: its moving parts (with `afar` also while only its plain shape is drawn, `view.level` 1: a furnace's smoke)
  *   tick(it, hours)  what it does by the game's clock, near or far (`hours` of the game since the last time: a night slept through comes in one piece)
  *   use(it), label(it), can(it), reach     what E does beside it, in how many words, and whether it does now
  *   fresh()         the state a new one begins with
@@ -188,7 +190,7 @@ let low = false, awakeKey = '';
 function formOf(K, form) {
   const key = K.id + ':' + form; let f = forms.get(key);
   if (!f) {
-    if (form === 'far') { f = K.far ? K.far() : mergeStatic(K.make(true)); f.traverse((o) => { if (o.isSprite) o.visible = false; if (o.isMesh) o.castShadow = false; }); }
+    if (form === 'far') { f = K.far ? K.far() : mergeStatic(K.make(true), { plain: true, deep: true }); f.traverse((o) => { if (o.isSprite) o.visible = false; if (o.isMesh) o.castShadow = false; }); }
     else f = K.make(form === 'low');
     forms.set(key, f);
   }
@@ -312,6 +314,7 @@ export function takeDown(it, o = {}) {
 
 // ───────────── the ghost in front of you ─────────────
 const ghostMat = new THREE.MeshStandardMaterial({ color: '#7fd68a', emissive: '#2f7a3c', emissiveIntensity: 0.55, transparent: true, opacity: 0.62, roughness: 1, flatShading: true });
+const thereMat = ghostMat.clone();
 const ringGeo = new THREE.RingGeometry(0.93, 1, 48, 1), ringMat = new THREE.MeshBasicMaterial({ color: '#9dffb0', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
 const GOOD = [new THREE.Color('#8fe39a'), new THREE.Color('#2f7a3c')], BAD = [new THREE.Color('#f08a78'), new THREE.Color('#8a2a1c')];
 let P = null;
@@ -332,14 +335,35 @@ export function startPlacing(kind, o = {}) {
   const g = new THREE.Group(), body = formOf(K, 'low'), ring = new THREE.Mesh(ringGeo.clone().rotateX(-Math.PI / 2), ringMat); g.userData.pooledLandmark = true;
   body.traverse((q) => { if (q.isSprite || q.isPoints || q.userData.lightOnly) q.visible = false; if (q.isMesh) { q.material = ghostMat; q.castShadow = q.receiveShadow = false; q.renderOrder = 3; } });
   ring.frustumCulled = false; g.add(body); scene.add(g, ring);
-  P = { kind, K, o, g, ring, turn: 0, rot: 0, x: player.x, z: player.z, ok: false, why: '', from: { x: player.x, z: player.z }, locked: !!document.pointerLockElement, wait: 0 };
+  P = { kind, K, o, g, body, ring, turn: 0, rot: 0, x: player.x, z: player.z, ok: false, why: '', bad: '', short: '', to: null, hunt: null, there: null, t: 0, from: { x: player.x, z: player.z }, locked: !!document.pointerLockElement, wait: 0 };
   aimGhost(0); tellPlacing();
   return true;
 }
 export function stopPlacing() {
-  if (!P) return; const was = P; P = null; scene.remove(was.g, was.ring); was.ring.geometry.dispose();
+  if (!P) return; const was = P; P = null; scene.remove(was.g, was.ring); if (was.there) scene.remove(was.there); was.ring.geometry.dispose();
   if (!was.done && was.o.left) was.o.left();
   tellPlacing();
+}
+/**
+ * Where it could stand, when it cannot where you look: the nearest such place, looked for ring by ring, a little each frame. Within SLIP
+ * metres the ghost goes there of itself; further off a second, paler one stands there, and the words say which way. (Between ground that will
+ * do and ground that is too steep the eye sees no difference: somebody new tried a whole beach, spot by spot.)
+ */
+const RINGS = [1, 2, 3, 4.5, 6, 8, 10.5, 13.5, 17, 21, 26], SLIP = 3.2;
+function seek(x, z, rot, f) {
+  const up = heightAt(player.x, player.z), good = (a, b) => Math.abs(heightAt(a, b) - up) < 1.5 + 0.55 * Math.hypot(a - player.x, b - player.z) && canStand(P.kind, a, b, rot).ok; // (not at the top of a cliff, nor at its foot)
+  if (P.wait === 0.08 && P.to && !good(P.to.x, P.to.z)) P.to = null;
+  let H = P.hunt; if (!H || Math.hypot(H.x - x, H.z - z) > 3) H = P.hunt = { x, z, ring: 0, k: 0 };
+  for (const t0 = performance.now(); H.ring < RINGS.length && performance.now() - t0 < 1.2;) {
+    const R = RINGS[H.ring], n = Math.max(8, Math.round(TAU * R / 2)), a = Math.atan2(f.x, f.z) + (H.k % 2 ? 1 : -1) * Math.ceil(H.k / 2) * TAU / n, px = H.x + Math.sin(a) * R, pz = H.z + Math.cos(a) * R; // (before you first, then to either side)
+    if (++H.k >= n) { H.k = 0; H.ring++; }
+    if (P.to && Math.hypot(P.to.x - x, P.to.z - z) <= Math.hypot(px - x, pz - z)) H.ring = RINGS.length; else if (good(px, pz)) { P.to = { x: px, z: pz }; H.ring = RINGS.length; }
+  }
+}
+/** Which way a spot lies, and how far: "12 m to your left". */
+function whichWay(q, f) {
+  const dx = q.x - player.x, dz = q.z - player.z, a = Math.atan2(dz * f.x - dx * f.z, dx * f.x + dz * f.z), d = Math.max(1, Math.round(Math.hypot(dx, dz)));
+  return `${d} m ${Math.abs(a) < 0.6 ? 'ahead' : Math.abs(a) > 2.5 ? 'behind you' : a > 0 ? 'to your right' : 'to your left'}`;
 }
 /** The ghost goes where you look, a step or two before you; by another thing it falls in line with that (a yard looks better straight). */
 function aimGhost(dt) {
@@ -347,11 +371,17 @@ function aimGhost(dt) {
   let rot = Math.atan2(-f.x, -f.z) + P.turn; const by = builtNear(x, z, 9, (it) => !it.bare)[0];
   if (by) { const q = by.rot + Math.round((rot - by.rot) / (TAU / 8)) * (TAU / 8); if (Math.abs(angDiff(rot, q)) < 0.24) rot = q; }
   const to = K.snap && K.snap(x, z, rot); if (to) ({ x, z, rot } = to);
-  P.x = x; P.z = z; P.rot = rot; layOut(P.g, K, x, z, rot);
   if ((P.wait -= dt) <= 0) {
-    P.wait = 0.08; const s = canStand(P.kind, x, z, rot), short = P.o.free || !K.cost ? {} : shortOf(K.cost), why = !s.ok ? s.why : Object.keys(short).length ? `You need ${costText(short)} more` : '';
-    if ((why === '') !== P.ok || why !== P.why) { P.ok = why === ''; P.why = why; tellPlacing(); }
+    P.wait = 0.08; const s = canStand(P.kind, x, z, rot), short = P.o.free || !K.cost ? {} : shortOf(K.cost);
+    P.bad = s.ok ? '' : s.why; P.short = Object.keys(short).length ? `You need ${costText(short)} more` : '';
   }
+  if (P.bad && !K.snap && !K.water) seek(x, z, rot, f); else P.to = P.hunt = null;
+  const slips = P.to && Math.hypot(P.to.x - x, P.to.z - z) < SLIP; if (slips) ({ x, z } = P.to);
+  P.x = x; P.z = z; P.rot = rot; layOut(P.g, K, x, z, rot);
+  const why = P.bad && !slips ? P.bad + (P.to ? `. It can stand ${whichWay(P.to, f)}` : '') : P.short;
+  if ((why === '') !== P.ok || why !== P.why) { P.ok = why === ''; P.why = why; tellPlacing(); }
+  if (P.to && !slips && !P.there) { const there = P.there = new THREE.Group(); there.userData.pooledLandmark = true; there.add(P.body.clone(true)); there.traverse((q) => { if (q.isMesh) q.material = thereMat; }); scene.add(there); }
+  if (P.there) { P.there.visible = !!P.to && !slips; if (P.there.visible) { layOut(P.there, K, P.to.x, P.to.z, rot); thereMat.opacity = 0.42 + 0.16 * Math.sin((P.t += dt) * 4); } }
   const [c, e] = P.ok ? GOOD : BAD; ghostMat.color.copy(c); ghostMat.emissive.copy(e); ringMat.color.copy(c);
   const q = P.ring.geometry.attributes.position; // (the ring lies on the ground, however that goes)
   if (!P.unit) P.unit = Float32Array.from(q.array);
@@ -385,6 +415,11 @@ export const roundShow = (begin, end) => { rounds.push([begin, end]); };
 
 export function initBuild() {
   if (begun) return; begun = true;
+  // what stands is in the camera's way as a wall is (low down, to see the sky, it stood behind the furnace); but for what is close by you: over that it looks, and a camp is full of such things
+  cameraWalls.push((x, y, z, you) => (x - you.x) ** 2 + (z - you.z) ** 2 > 15 && store.built.some((it) => {
+    const dx = it.x - x, dz = it.z - z; if (dx > 4 || dx < -4 || dz > 4 || dz < -4) return false;
+    const K = kinds.get(it.kind); return !!K && !it.bare && K.blocks.length > 0 && dx * dx + dz * dz < (K.r * 0.9) ** 2 && y < heightAt(it.x, it.z) + K.tall;
+  }));
   hooks.frame.push((dt, t, camera) => {
     // the work goes on by the game's clock, a little at a time or a whole night at once
     if ((ticked -= dt) <= 0 || Math.abs(daysGone() - days) > 0.01) {
@@ -398,7 +433,8 @@ export function initBuild() {
       if (v.rise < 1) { v.rise = Math.min(1, v.rise + dt / 0.5); const k = v.rise, up = 1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2; v.g.scale.set(0.86 + 0.14 * k, Math.max(0.04, up), 0.86 + 0.14 * k); if (k >= 1) v.g.scale.setScalar(1); }
       else if (v.level === 1) { const d = Math.hypot(v.it.x - camera.position.x, v.it.z - camera.position.z), hide = v.K.hide * (low ? 0.6 : 1); v.g.scale.setScalar(Math.max(0.001, 1 - smooth(hide - 24, hide, d))); } // (comes up out of the ground with distance, so nothing pops)
       else if (v.g.scale.y !== 1) v.g.scale.setScalar(1);
-      if (v.level === 2) { if ((v.laid -= dt) <= 0) { v.laid = 2; layOut(v.g, v.K, v.it.x, v.it.z, v.it.rot || 0); } if (v.K.show) v.K.show(v.it, v, dt, t); } // (laid again now and then: the ground under it is drawn finer as you come near)
+      if (v.level === 2 && (v.laid -= dt) <= 0) { v.laid = 2; layOut(v.g, v.K, v.it.x, v.it.z, v.it.rot || 0); } // (laid again now and then: the ground under it is drawn finer as you come near)
+      if (v.K.show && (v.level === 2 || v.K.afar)) v.K.show(v.it, v, dt, t);
     }
     for (const [, end] of rounds) end();
     blowDust(dt);

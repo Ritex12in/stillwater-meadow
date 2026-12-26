@@ -40,8 +40,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 }
 
 /* ── quiet mode: the interface fades while you just look around ── */
-.auto-hide { transition: opacity 0.8s ease; }
-body.quiet .auto-hide { opacity: 0; pointer-events: none; }
+.auto-hide { transition: opacity 0.25s ease; }
+body.quiet:not(.under-way) .auto-hide, body.quiet .auto-hide:not(.compass, .goal) { opacity: 0; pointer-events: none; transition: opacity 0.8s ease; } /* (while you are on your way, the way stays: ui/hud.js) */
 body.quiet .brand { opacity: 0.45; }
 /* on a journey (features/journey.js) the view is the film's: only the prompts stay */
 body.journeying .auto-hide, body.journeying .brand, body.arriving .auto-hide, body.arriving .brand, body.arriving .prompts { opacity: 0; pointer-events: none; transition: opacity 0.8s; }
@@ -64,7 +64,7 @@ body.journeying .auto-hide, body.journeying .brand, body.arriving .auto-hide, bo
 .compass .pt, .compass .mark { position: absolute; top: 7px; left: 0; white-space: nowrap; translate: -50% 0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 0 10px rgba(0, 0, 0, 0.4); }
 .compass .pt { font: 600 10px var(--font-ui); letter-spacing: 0.12em; color: var(--ink-soft); }
 .compass .pt.main { font-size: 13px; color: var(--ink); }
-.compass .mark { top: 24px; display: flex; flex-direction: column; align-items: center; gap: 1px; font: 600 10.5px var(--font-ui); color: var(--ink); }
+.compass .mark { top: 24px; display: flex; flex-direction: column; align-items: center; gap: 1px; font: 600 10.5px/1.15 var(--font-ui); color: var(--ink); } /* (low lines: at the font's own height the distance lay over the coordinates below it) */
 .compass .mark::before { content: ""; position: absolute; top: -9px; left: 50%; translate: -50% 0; width: 6px; height: 6px; border-radius: 50%; background: #9fd8e8; box-shadow: 0 0 6px rgba(159, 216, 232, 0.8); }
 .compass .mark.home::before { background: #ffd27a; box-shadow: 0 0 6px rgba(255, 210, 122, 0.85); }
 .compass .mark.shrine::before { background: #ff9ec2; box-shadow: 0 0 6px rgba(255, 158, 194, 0.85); }
@@ -73,7 +73,7 @@ body.journeying .auto-hide, body.journeying .brand, body.arriving .auto-hide, bo
 .compass .mark.waystone::before { background: #7fe3ff; box-shadow: 0 0 6px rgba(127, 227, 255, 0.85); }
 .compass .mark b { font-weight: 700; }
 .compass .mark.dot b, .compass .mark.dot i { visibility: hidden; }
-.compass .where { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font: 600 10.5px var(--font-ui); letter-spacing: 0.06em; color: var(--ink-soft); font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 0 10px rgba(0, 0, 0, 0.4); }
+.compass .where { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font: 600 10.5px/1.15 var(--font-ui); letter-spacing: 0.06em; color: var(--ink-soft); font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 0 10px rgba(0, 0, 0, 0.4); }
 .compass .mark i { font-style: normal; font-size: 9.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 @media (max-width: 1240px) { .compass { top: calc(var(--top) + 50px); width: clamp(240px, 46vw, 400px); } } /* (and the messages below it: after their own rule, further down) */
 
@@ -171,11 +171,14 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .action.urgent { background: var(--sun); color: var(--chip-ink); border-color: transparent; animation: nudge 0.5s ease-in-out infinite alternate; }
 .action.urgent kbd { background: var(--chip-ink); color: var(--sun); }
 @keyframes nudge { from { transform: translateY(0); } to { transform: translateY(-3px); } }
-#promptExtra .action { font-size: 12.5px; padding: 6px 14px 6px 7px; }
+#promptExtra .action, #promptPrimary .action + .action { font-size: 12.5px; padding: 6px 14px 6px 7px; }
+#promptPrimary { align-items: center; }
 .lock-tip { position: fixed; left: 50%; bottom: calc(var(--bottom) + 52px); transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; font: 600 12.5px var(--font-ui); white-space: nowrap; pointer-events: none; }
 
-.toast { position: fixed; left: 50%; top: calc(var(--top) + 74px); transform: translate(-50%, -8px); max-width: min(520px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 12px; background: var(--glass-strong); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font: 600 13.5px/1.45 var(--font-ui); text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.4s ease, transform 0.4s ease; }
+.toast { position: fixed; z-index: 7; left: 50%; top: calc(var(--top) + 74px); transform: translate(-50%, -8px); max-width: min(520px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 12px; background: var(--glass-strong); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font: 600 13.5px/1.45 var(--font-ui); text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.4s ease, transform 0.4s ease; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+body:has(#workPanel:not([hidden])) .toast { left: calc((100vw - var(--right) - min(560px, 100vw - 32px)) / 2); max-width: min(520px, calc(100vw - var(--right) - min(560px, 100vw - 32px) - 32px)); } /* (beside the workshop, not under it) */
+@media (max-width: 900px) { body:has(#workPanel:not([hidden])) .toast { left: 50%; max-width: calc(100vw - 32px); } }
 
 .dialog { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8, 12, 14, 0.35); }
 .dialog form { width: min(340px, calc(100vw - 32px)); padding: 20px; border-radius: 16px; background: rgba(14, 20, 24, 0.92); border: 1px solid var(--line); display: grid; gap: 14px; }
@@ -250,7 +253,8 @@ body.photo-mode > *:not(#world):not(#ending):not(.lids):not(.photo-bar):not(.pho
 .pack-info .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .catches.places-found li { grid-template-columns: minmax(0, 1fr) auto auto; }
 /* The marker over what you are tracking (features/waypoints.js): placed each frame */
-.track-mark { position: fixed; left: 0; top: 0; z-index: 3; translate: -50% -50%; pointer-events: none; display: grid; justify-items: center; gap: 2px; white-space: nowrap; font: 700 11.5px var(--font-ui); color: #ffd27a; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 10px rgba(0, 0, 0, 0.5); }
+.track-mark { transition: opacity 0.4s ease; position: fixed; left: 0; top: 0; z-index: 3; translate: -50% -50%; pointer-events: none; display: grid; justify-items: center; gap: 2px; white-space: nowrap; font: 700 11.5px var(--font-ui); color: #ffd27a; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 10px rgba(0, 0, 0, 0.5); }
+body:has(.region-card.show) .track-mark { opacity: 0; } /* (the name of a land stands where the marker does) */
 .track-mark i { width: 11px; height: 11px; margin-bottom: 4px; border-right: 3px solid #ffd27a; border-bottom: 3px solid #ffd27a; rotate: 45deg; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
 .track-mark span { color: var(--ink); font-weight: 600; font-size: 10.5px; font-variant-numeric: tabular-nums; }
 /* Travelling to a waystone: the view fades out and in */
@@ -267,7 +271,7 @@ body.photo-mode > *:not(#world):not(#ending):not(.lids):not(.photo-bar):not(.pho
 .map-info { display: flex; align-items: center; gap: 12px; min-height: 36px; margin-top: 10px; font-size: 13px; color: var(--ink-soft); }
 .map-info span { min-width: 0; margin-right: auto; }
 .map-info b { color: var(--ink); }
-body:has(.panel:not([hidden])) .lock-tip, .hint:not(.gone) ~ .lock-tip { display: none; } /* (it would lie over the panel's foot; and the first hints say the same) */
+body:has(.panel:not([hidden])) .lock-tip, body.first-keys .lock-tip { display: none; } /* (it would lie over the panel's foot; and the first hints say the same, features/goals.js) */
 .postcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .postcards figure { margin: 0; padding: 6px 6px 4px; background: #f4ecdc; border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); transform: rotate(-0.6deg); }
 .postcards figure:nth-child(even) { transform: rotate(0.8deg); }

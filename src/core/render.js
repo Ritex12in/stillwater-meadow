@@ -1,6 +1,7 @@
 // Renderer, scene and camera. Created once at import; everything else adds to `scene`.
 import * as THREE from 'three';
 import { aimBend } from './bend.js';
+import { spare } from './sparing.js';
 
 export const canvas = document.getElementById('world');
 
@@ -8,12 +9,15 @@ export const canvas = document.getElementById('world');
 export let renderer = null;
 export function createRenderer() {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  spare(renderer.getContext());
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false; // the quality system decides when shadows refresh
   floatDepths(renderer);
+  // (what there are none of just now, as footprints or the flowers of another country, is left out: three makes all ready to draw it, and then draws nothing)
+  const draw = renderer.renderBufferDirect; renderer.renderBufferDirect = (cam, sc, geometry, material, o, group) => { if (o.count !== 0 || !o.isInstancedMesh) draw(cam, sc, geometry, material, o, group); };
   return renderer;
 }
 

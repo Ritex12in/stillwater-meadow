@@ -26,12 +26,16 @@ import { activity } from '../systems/activity.js';
 import { faint } from '../systems/needs.js';
 import { registerAction } from '../systems/actions.js';
 import { camState } from '../systems/input.js';
+import { store, saveSoon } from '../systems/save.js';
+import { coarsePointer } from '../core/env.js';
 import { toast, anyPanelOpen } from '../ui/hud.js';
+import { fenceAhead } from '../world/pathside.js';
 
 export const MOVES = {
   G: 18,            // gravity, m/s2 (brisker than the world's: a jump is over in 0.7 s)
   JUMP: 6.2,        // the speed you leave the ground at (1.07 m high)
   CROUCH: 0.09,     // s between the key and leaving the ground
+  HOP: 6.7,         // the speed you hop over a rail fence at (1.25 m high; its top rail is at 0.9 m)
   HEAVY: 2.2, ROLL: 6, FAINT: 18, // a fall of more than this many metres lands heavily; rolls; is too much for you
   CLIMB: 1.25,      // m/s along the face
   SLIDE: 7.5,       // m/s along the face, at most
@@ -43,7 +47,7 @@ export const MOVES = {
 const fresh = () => ({ ox: 0, oy: 0, oz: 0, crouch: 0, air: 0, vy: 0, run: 0, long: 0, land: 0, heavy: 0, roll: -1, climb: 0, cphase: 0, ctilt: 0.5, clook: 1, cmove: 0, cside: 0, shake: 0, hang: 0, top: -1, slide: 0, glide: 0, bank: 0, pitch: 0, open: 1 });
 /** What the poses read (characters/movepose.js). */
 export const mv = fresh();
-const S = { vy: 0, ax: 0, az: 0, peak: 0, crouchT: 0, pushT: 0, landT: 0, landDur: 0, lock: 0, rollT: -1, rollDir: null, v: 0, topT: -1, top: null, restT: 0, shakeT: -1, fallT: 0, launch: null };
+const S = { vy: 0, ax: 0, az: 0, peak: 0, crouchT: 0, pushT: 0, landT: 0, landDur: 0, lock: 0, rollT: -1, rollDir: null, v: 0, topT: -1, top: null, restT: 0, shakeT: -1, fallT: 0, launch: null, from: null };
 let P = null; // (the player: characters/player.js hands it over, so neither module needs the other to load first)
 const fx = { puff() {}, wing() {}, splash() {} };
 let hasGlider = () => false, onFall = () => {};
@@ -133,6 +137,13 @@ function splash(x, z) {
   toast(far < 14 ? 'Splash! You scramble out onto the bank.' : 'Splash! You swim back to the shore.', 3);
 }
 
+/** How the climb goes: how far up you are from where you left the ground, and how far it still is to where the face ends (m); null when you do not climb. */
+export function climbNow() {
+  if (!P || P.mode !== 'climb') return null; let x = P.x, z = P.z, n = 0;
+  for (; n < 80 && !walkable(x, z); n++) { const u = uphill(x, z); x += u.x * 0.9; z += u.z * 0.9; }
+  return { up: Math.max(0, P.y - (S.from ?? P.y)), left: n < 80 ? Math.max(0, groundAt(x, z) - P.y) : null };
+}
+
 // ── each frame ──
 /**
  * Move you if you are off the ground (or about to be). `c`: { dx, dz (the way you push, in the
@@ -144,7 +155,7 @@ export function updateMoves(player, dt, c) {
   dt = Math.min(dt, 0.05);
   S.in = c.mag > 0.05 ? { x: c.dx, z: c.dz } : null;
   ease(dt);
-  if (!P.mode) return ground(dt, c);
+  if (!P.mode) { S.from = P.y; return ground(dt, c); }
   if (P.mode === 'air') air(dt, c);
   else if (P.mode === 'glide') glide(dt, c);
   else if (P.mode === 'climb') climb(dt, c);
@@ -188,6 +199,11 @@ function ground(dt, c) {
     if (S.crouchT <= 0) { const run = c.mag > 0.05 ? c.speed : 0; launch(MOVES.JUMP - (run > 4 ? 0.5 : 0), c.dx * run, c.dz * run); return true; }
     return false; // (still on the ground: you may walk through the crouch)
   }
+  // a rail fence in your way: you hop over it by yourself, off the ground in time to be at your highest above its rails
+  if (c.mag > 0.05 && activity.free && !P.seat && !P.skating && !P.slide) {
+    const up = MOVES.HOP / MOVES.G, sp = Math.max(1.2, c.speed), d = fenceAhead(P.x, P.z, c.dx, c.dz, sp * up + 0.1);
+    if (d !== null) { const go = clamp(d / up, 0.9, sp); launch(MOVES.HOP, c.dx * go, c.dz * go); return true; }
+  }
   // pushing into ground too steep to walk: up it, take hold; down it, over the edge and slide
   if (c.mag > 0.05 && activity.free && !P.seat && !P.skating && !(P.slide && P.slide.rescue) && walkable(P.x, P.z)) {
     const nx = P.x + c.dx * 0.45, nz = P.z + c.dz * 0.45;
@@ -199,7 +215,7 @@ function ground(dt, c) {
         if (Math.abs(rising) > 0.25) {
           P.x = nx; P.z = nz; P.y = groundAt(nx, nz);
           setMode(rising > 0 ? 'climb' : 'slide');
-          if (rising > 0) { P.rot = Math.atan2(u.x, u.z); mv.cphase = 0; } else { S.v = 1.5; S.peak = P.y; }
+          if (rising > 0) { P.rot = Math.atan2(u.x, u.z); mv.cphase = 0; if (!store.climbed) { store.climbed = true; saveSoon(); toast(coarsePointer ? 'You climb: up is up, and you do not slip. A jump takes you off the wall.' : 'You climb: W is up, S is down, and you do not slip. Space jumps off.', 5); } } else { S.v = 1.5; S.peak = P.y; }
           return true;
         }
       }

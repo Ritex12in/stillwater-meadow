@@ -127,7 +127,7 @@ export function initPets() {
   };
 
   registerAction({
-    id: 'feed', key: 'KeyT', keyLabel: 'T', score: () => 5,
+    id: 'feed', key: 'KeyT', keyLabel: 'T', idle: true, score: () => 5,
     available: () => activity.free && target() && haveFood(target().a),
     disabled: () => { const t = target(); return t && t.a.kind === 'dog' && t.a.chewT > 0; },
     label: () => {
@@ -227,7 +227,7 @@ export function initPets() {
   };
   const endFetch = () => { if (fetch.dog && fetch.dog.goal && fetch.dog.goal.src === 'fetch') fetch.dog.goal = null; fetch.dog = null; fetch.phase = 'none'; };
   registerAction({
-    id: 'fetch', key: 'KeyY', keyLabel: 'Y', score: () => 2,
+    id: 'fetch', key: 'KeyY', keyLabel: 'Y', idle: true, score: () => 2,
     available: () => activity.free && fetch.phase === 'none' && !!fetchDog(),
     label: () => `Throw a stick for ${label(fetchDog())}`,
     run: () => {

@@ -6,6 +6,7 @@ import { height, rawHeight, walkable, cliffsAt, sitesNear, moistAt, rainAt, cold
 import { biomesAt } from '../core/biome.js';
 import { PLANET, BALL, SIDE, wayOut, spotOf, placeOfWay, wayFrom } from '../core/fold.js';
 import { aim, read, LW, LH } from '../core/planet.js';
+import { smooth } from '../core/math.js';
 
 /** How far the fine search reaches (m), and how finely (m between looks). */
 export const SEARCH_REACH = 2400;
@@ -25,9 +26,9 @@ const KINDS = [
   { id: 'snow', name: 'Snowy highlands', is: (c) => c.snow > ENOUGH },
   { id: 'tundra', name: 'Aurora tundra', is: (c) => tundraOf(c.cold, c.snow) > ENOUGH && c.h < 60 }, // (the wide cold lowlands past the last trees, not a mountain's bare shoulder)
   { id: 'cliffs', name: 'Windy cliffs', is: (c) => c.cliffs > ENOUGH },
-  { id: 'desert', name: 'Golden desert', is: (c) => c.b.desert > ENOUGH },
-  { id: 'swamp', name: 'Mystic swamp', is: (c) => c.b.swamp > ENOUGH },
-  { id: 'enchanted', name: 'Enchanted wood', is: (c) => c.b.enchanted > ENOUGH },
+  { id: 'desert', name: 'Golden desert', is: (c) => c.b.desert * smooth(0.3, 0.1, c.cold) > ENOUGH && c.b.volcanic < 0.3 }, // (a warm one; and at a fire mountain's foot that is what the country is called: features/seasons.js moodsAt)
+  { id: 'swamp', name: 'Mystic swamp', is: (c) => c.b.swamp > ENOUGH && c.b.volcanic < 0.3 },
+  { id: 'enchanted', name: 'Enchanted wood', is: (c) => c.b.enchanted > ENOUGH && c.b.volcanic < 0.3 && c.grove < 0.3 },
   { id: 'volcanic', name: 'Volcanic country', is: (c) => c.b.volcanic > ENOUGH },
   { id: 'coast', name: 'Coast and sea', is: (c) => c.b.beach > ENOUGH },
   { id: 'grotto', name: 'Crystal grotto', site: 'grotto', off: 16 },

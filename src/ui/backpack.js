@@ -1,7 +1,7 @@
 // The backpack (I, or the menu): a grid of the slots in systems/pack.js, each with a picture of
 // what is in it and how many. Click a thing to see what it is, what it is for, and what can be done with it (what can be
 // held is held, or put away; features add more: eat it, put it down). Drag one slot onto another to swap them.
-import { togglePanel, onPanel } from './hud.js';
+import { togglePanel, onPanel, toast } from './hud.js';
 import { bindKey } from '../systems/actions.js';
 import { packSlots, onPack, kindOf, held, hold, swap, tidy, SLOTS } from '../systems/pack.js';
 import { ITEM, TOOL, iconOf as picture } from '../systems/items.js';
@@ -49,7 +49,8 @@ export function initBackpack() {
     return b;
   });
   const neat = el('button', 'btn tidy', 'Tidy'); neat.type = 'button'; neat.addEventListener('click', () => tidy(orderOf)); if (sum) sum.after(neat);
-  let open = false, chosen = null;
+  let open = false, chosen = null, tall = 0, roomy = false;
+  const settle = () => { tall = Math.max(tall, info.offsetHeight); info.style.minHeight = `${tall}px`; }; // (while it is open it only grows: with the words under the grid gone it sprang down, and the next click missed)
   const render = () => {
     if (!open) return;
     const s = packSlots(), h = held();
@@ -70,7 +71,7 @@ export function initBackpack() {
     sum.textContent = `${used} of ${SLOTS}`; neat.hidden = used < 2;
     // what the chosen thing is, and what can be done with it
     const it = chosen ? s.find((q) => q && q.uid === chosen) : null; info.classList.toggle('one', !!it);
-    if (!it) { chosen = null; info.replaceChildren(el('p', 'note', used ? 'Choose something to see what it is.' : 'Nothing yet. What you gather, flowers you pick, fish you keep and what people give you go in here.')); return; }
+    if (!it) { chosen = null; info.replaceChildren(el('p', 'note', used ? 'Choose something to see what it is.' : 'Nothing yet. What you gather, flowers you pick, fish you keep and what people give you go in here.')); settle(); return; }
     const pic = el('div', 'pic'), what = el('div', 'what'), all = it.type === 'item' ? s.reduce((n, q) => n + (q && q.type === it.type && q.key === it.key ? q.n : 0), 0) : it.n;
     pic.innerHTML = iconOf(it); what.append(el('b', '', nameOf(it) + (all > 1 ? ` × ${all}` : '')));
     const text = [detailOf(it), feeds(it), it.type === 'tool' ? 'Q takes the next tool in your hand.' : ''].filter(Boolean).join(' '); if (text) what.append(el('span', '', text));
@@ -86,12 +87,15 @@ export function initBackpack() {
       b.addEventListener('click', () => { a.run(); render(); });
       row.appendChild(b);
     }
-    info.replaceChildren(pic, what, row);
+    info.replaceChildren(pic, what, row); settle();
   };
-  onPack(() => { for (const c of cells) c.dataset.key = ''; render(); });
+  onPack(() => {
+    for (const c of cells) c.dataset.key = ''; render();
+    const free = packSlots().filter((q) => !q).length; if (free > 3) roomy = true; else if (roomy && free < 3) { roomy = false; setTimeout(() => toast(`Your backpack is nearly full: ${free === 1 ? 'one place is' : free ? 'two places are' : 'no place is'} left. A chest holds more.`, 5), 1500); }
+  });
   onPanel('backpack', (o) => {
     open = o;
-    if (o) { if (document.pointerLockElement) document.exitPointerLock(); for (const c of cells) c.dataset.key = ''; render(); } // (the cursor is freed to use the grid)
+    if (o) { tall = 0; info.style.minHeight = ''; if (document.pointerLockElement) document.exitPointerLock(); for (const c of cells) c.dataset.key = ''; render(); } // (the cursor is freed to use the grid)
   });
   bindKey('KeyI', () => togglePanel('backpack'));
 }

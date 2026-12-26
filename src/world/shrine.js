@@ -10,13 +10,12 @@
 // once, on flat ground at the origin, and set down whole at the site nearest you; it moves on to
 // another only while it is out of sight. Nothing is built or thrown away when it moves.
 import * as THREE from 'three';
-import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { scene } from '../core/render.js';
 import { BEND_GLSL, bendU } from '../core/bend.js';
 import { onRefold, onRebase, arrivals } from '../core/fold.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { homeShrineSite, shrineSiteAt, shrineSitesNear } from '../core/shape.js';
-import { std, weatherize, addWind, cutoutDepth, glowTex, softEdges, neonAtNight } from '../core/materials.js';
+import { std, weatherize, addWind, cutoutDepth, glowTex, softEdges, neonAtNight, mergeStatic } from '../core/materials.js';
 import { kit } from '../core/assets.js';
 import { cherryHero } from './proctrees.js';
 import { world, obstacles, hooks } from '../core/state.js';
@@ -118,27 +117,6 @@ function lantern(mats) {
   add(g, new THREE.ConeGeometry(0.4, 0.26, 6).translate(0, 1.45, 0), stone);
   add(g, new THREE.SphereGeometry(0.07, 6, 4).translate(0, 1.62, 0), stone, false);
   return g;
-}
-
-/** Fuse every plain mesh under `root` into one mesh per material (and shadow flag): a few draw calls instead of hundreds. */
-function fuse(root) {
-  root.updateMatrixWorld(true);
-  const sets = new Map(), gone = [];
-  root.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh || o.material.transparent) return;
-    const key = o.material.uuid + (o.castShadow ? 'c' : 'n');
-    if (!sets.has(key)) sets.set(key, { mat: o.material, cast: o.castShadow, geos: [] });
-    const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
-    Object.keys(g.attributes).forEach((k) => { if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); });
-    sets.get(key).geos.push(g);
-    gone.push(o);
-  });
-  gone.forEach((o) => o.parent.remove(o));
-  for (const { mat, cast, geos } of sets.values()) {
-    const m = new THREE.Mesh(BufferGeometryUtils.mergeBufferGeometries(geos), mat);
-    m.castShadow = cast; m.receiveShadow = true;
-    root.add(m);
-  }
 }
 
 /** The cherry trees: the kit's twisted trees in blossom, or simple pink crowns without the kit. */
@@ -331,7 +309,7 @@ export function buildShrine(lampSpots) {
   const lamp = lampSpots && lampSpots.length < 12 ? new THREE.Vector3() : null;
   if (lamp) lampSpots.push(lamp);
 
-  fuse(group); // hall, gates and lanterns become one mesh per material
+  group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; }); mergeStatic(group, { plain: true, deep: true }); // (hall, gates and lanterns, some hundreds of pieces, drawn as a handful)
   // one great cherry stands alone behind the hall (the grove's ring of small ones is gone)
   const HERO = [-13, 1.2], hero = at(...HERO);
   mats.blossoms = [];

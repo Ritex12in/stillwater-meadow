@@ -29,9 +29,11 @@ const berryParts = () => [...Array.from({ length: 9 }, (_, i) => [ball(0.021, 1)
 const bowl = () => [[new THREE.SphereGeometry(0.095, 12, 6, 0, TAU, Math.PI / 2, Math.PI / 2), () => '#8a5c36'], [new THREE.TorusGeometry(0.094, 0.009, 4, 14).rotateX(Math.PI / 2), () => '#a87446'], [new THREE.CircleGeometry(0.086, 12).rotateX(-Math.PI / 2).translate(0, -0.016, 0), () => '#d9923c'],
   ...[0, 1, 2, 3, 4].map((i) => [ball(0.016, 0).translate(Math.cos(i * 2.1) * 0.045, -0.012, Math.sin(i * 2.1) * 0.045), () => ['#7da04a', '#e9d9b0', '#c4552a', '#e9d9b0', '#7da04a'][i]]), [rod(V(0.02, -0.02, 0), V(0.1, 0.085, 0.03), 0.007, 4), () => '#a87446']];
 
+const pailParts = () => [[new THREE.CylinderGeometry(0.09, 0.07, 0.14, 10, 1, true), (y) => (y > 0.5 ? '#9a7146' : '#855d38')], [new THREE.CircleGeometry(0.07, 10).rotateX(Math.PI / 2).translate(0, -0.069, 0), () => '#6f4c2c'], ...[0.045, -0.035].map((y) => [new THREE.TorusGeometry(y > 0 ? 0.088 : 0.078, 0.006, 4, 12).rotateX(Math.PI / 2).translate(0, y, 0), () => '#4d4b50']), [new THREE.CircleGeometry(0.082, 10).rotateX(-Math.PI / 2).translate(0, 0.045, 0), () => '#9ed3e6']];
+
 /** What you hold as you eat it: its middle at the origin. */
 export function makeBite(id) {
-  const g = new THREE.Group(), parts = id === 'cooked' ? [...fishParts(), [rod(V(0, 0, 0.16), V(0, -0.02, 0.42), 0.009, 4), () => '#7a5636']] : id === 'bread' ? breadParts() : id === 'soup' ? bowl() : id === 'berries' ? berryParts() : id === 'flask' ? bottleParts() : cakeParts();
+  const g = new THREE.Group(), parts = id === 'cooked' ? [...fishParts(), [rod(V(0, 0, 0.16), V(0, -0.02, 0.42), 0.009, 4), () => '#7a5636']] : id === 'bread' ? breadParts() : id === 'soup' ? bowl() : id === 'berries' ? berryParts() : id === 'pail' ? pailParts() : id === 'flask' ? bottleParts() : cakeParts();
   const o = mesh(parts); if (id === 'cooked') { o.rotation.set(0, Math.PI / 2, 0); o.scale.setScalar(0.72); } else if (id === 'bread') { o.rotation.set(0, Math.PI / 2, 0); o.scale.setScalar(0.85); } g.add(o);
   return g;
 }

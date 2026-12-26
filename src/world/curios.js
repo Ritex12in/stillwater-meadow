@@ -114,7 +114,7 @@ export function growCurio(ix, iz, trees = [], rocks = [], logs = [], kept = () =
     if (sum < 0.05) { spots.shift(); continue; }
     let t = roll * sum, i = 0; while (i < want.length - 1 && (t -= want[i]) > 0) i++;
     const kind = NAMES[i], K = CURIOS[kind], s = spots.find((q) => q.at === K.at && fits(q, K, x0, z0, trees, rocks, logs));
-    if (s) return setDown(s, kind, K, turn, size, tint, c.yaw);
+    if (s) return Object.assign(setDown(s, kind, K, turn, size, tint, c.yaw), { id: c.id });
   }
   return null;
 }
@@ -200,6 +200,8 @@ export function setCurios(list) {
   treadGrass(list);
   return lost;
 }
+/** Those that stand within `r` metres of a spot (their own breadth besides). */
+export const curiosNear = (x, z, r) => shown.filter((q) => (q.x - x) ** 2 + (q.z - z) ** 2 < (r + q.r) ** 2);
 /** The graphics level: Low draws the simpler shapes, and from less far. */
 export function setCuriosLow(isLow) {
   reachU.value = isLow ? 92 : 122;

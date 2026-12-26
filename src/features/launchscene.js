@@ -94,6 +94,16 @@ layout(location=0) in vec4 aAt; uniform vec4 uView; uniform vec2 uMid; uniform v
 void main() { vec3 a = normalize(cross(uSpot, vec3(0.31, 0.77, -0.55))), b = cross(uSpot, a); float g = aAt.x * 6.2831853, t = uAge, up = aAt.z * (0.10 * t - 0.0085 * t * t), out1 = aAt.y * 0.075 * t; vec3 p = normalize(uSpot + (a * cos(g) + b * sin(g)) * out1) * (1.0 + max(up, 0.0)) - uEye; float z = dot(p, uFront); vec2 q = vec2(dot(p, uRight), dot(p, uUp)) / z * uView.z + uMid; vK = step(0.0, up) * exp(-t * 0.16) * aAt.w; gl_Position = vec4(q.x / uView.x, q.y, 0.0, 1.0); gl_PointSize = (1.2 + 2.6 * aAt.w) * uDot + 1.0; }`;
 const GRAIN_FRAG = `#version 300 es
 precision highp float; in float vK; out vec4 o; void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float a = max(exp(-dot(p, p) * 3.0) - 0.05, 0.0) * vK; o = vec4(vec3(1.0, 0.62, 0.30) * a * 1.5, 0.0); }`;
+/** The others: ships that go up from other shores while you look, each a flame with a thread of light behind it. Every point of a thread goes the same way, only later. */
+const THREAD = 3.6, DOTS = 84;
+const OTHER_VERT = `#version 300 es
+layout(location=0) in vec3 aFrom; layout(location=1) in vec3 aLean; layout(location=2) in vec3 aWhen; uniform vec4 uView; uniform vec2 uMid; uniform vec3 uRight, uUp, uFront, uEye; uniform float uTime, uDot; out vec4 vLook; // aWhen: when it goes up (s), how long it is since the ship was here (s), 1 for the flame itself
+void main() {
+  float age = uTime - aWhen.x, t = max(age - aWhen.y, 0.0), h = 0.10 * t * t / (t + 2.6), a = 0.42 * h, old = aWhen.y / ${THREAD.toFixed(2)}; vec3 p = (aFrom * cos(a) + aLean * sin(a)) * (1.0 + h), d = p - uEye;
+  float far = length(d), past = -dot(uEye, d) / far, gap = sqrt(max(dot(uEye, uEye) - past * past, 0.0)), k = step(aWhen.y, age) * (past > 0.0 && past < far ? smoothstep(0.985, 1.0, gap) : 1.0) * exp(-max(age - 12.0, 0.0) * 0.06), z = dot(d, uFront);
+  vec2 q = vec2(dot(d, uRight), dot(d, uUp)) / max(z, 0.02) * uView.z + uMid; float beat = 0.86 + 0.14 * sin(uTime * 23.0 + aWhen.x * 9.0); vLook = vec4(mix(mix(vec3(1.0, 0.70, 0.38), vec3(0.66, 0.80, 1.0), sqrt(old)) * (1.0 - old) * (1.0 - old) * 0.62, vec3(1.0, 0.88, 0.68) * 1.5 * beat, aWhen.z), k);
+  gl_Position = z > 0.02 ? vec4(q.x / uView.x, q.y, 0.0, 1.0) : vec4(3.0, 3.0, 0.0, 1.0); gl_PointSize = mix(3.4 - 1.2 * old, 4.0 + 8.5 * smoothstep(0.0, 2.0, t), aWhen.z) * uDot + 1.0;
+}`;
 /** The cabin round the window, and who looks out of it: two children from behind, and a pet between them. */
 const CABIN = `#version 300 es
 precision highp float; precision highp int; in vec2 vAt; out vec4 o; uniform vec4 uView, uRim, uWho; uniform vec3 uGlow; uniform float uTime, uGone; // uRim: the window's middle and radius; uWho: your hair and your friend's (0 spikes, 1 a bun, -1 nobody), the pet's ears (0: no pet), a shake
@@ -113,7 +123,8 @@ float pet(vec2 p, float ears) {
   else if (ears < 3.5) d = min(d, oval(q, vec2(0.086, 0.030), vec2(0.036, 0.056))); else if (ears > 4.5) { d = min(d, tuft(q, vec2(0.036, 0.06), vec2(0.105, 0.225), 0.018)); d = min(d, tuft(q, vec2(0.070, 0.135), vec2(0.155, 0.170), 0.013)); }
   return d;
 }
-float crew(vec2 p) { float s = sin(uTime * 0.5) * 0.006, d = 9.0; if (uWho.x > -0.5) d = child(p - vec2(uWho.y > -0.5 ? -0.30 : -0.02, -0.735 + s * 0.4) - vec2(s, 0.0), uWho.x); if (uWho.y > -0.5) d = min(d, child((p - vec2(0.31, -0.765 - s * 0.4) + vec2(s, 0.0)) * 1.04, uWho.y)); if (uWho.z > 0.5) d = min(d, pet(p - vec2(uWho.y > -0.5 ? 0.012 : 0.33, -0.845 + s), uWho.z)); return d; }
+float box(vec2 p, vec2 c, vec2 h, float r) { vec2 d = abs(p - c) - h + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
+float crew(vec2 p) { float s = sin(uTime * 0.5) * 0.006, d = 9.0; if (uWho.x > -0.5) d = child(p - vec2(uWho.y > -0.5 ? -0.30 : -0.02, -0.735 + s * 0.4) - vec2(s, 0.0), uWho.x); if (uWho.y > -0.5) d = min(d, child((p - vec2(0.31, -0.765 - s * 0.4) + vec2(s, 0.0)) * 1.04, uWho.y)); if (uWho.z > 0.5) d = min(d, pet(p - vec2(uWho.y > -0.5 ? 0.012 : 0.33, -0.845 + s), uWho.z)); return max(d, -1.6 - p.y); }
 void main() {
   vec2 p = vec2(vAt.x * uView.x, vAt.y) - uRim.xy, q = p / uRim.z; float r = length(q), e = uView.y / uRim.z, a = smoothstep(1.0 - e, 1.0 + e, r); vec3 c = vec3(0.0), add = vec3(0.0);
   if (r > 0.97) {
@@ -134,6 +145,11 @@ void main() {
   if (q.y < -0.35 && abs(q.x) < 0.75) { float d = crew(q), k = smoothstep(e, -e, d); if (k > 0.0) {
     vec2 g = vec2(crew(q + vec2(0.004, 0.0)) - d, crew(q + vec2(0.0, 0.004)) - d) / 0.004; float rim = smoothstep(-0.028, 0.0, d) * max(dot(g, normalize(vec2(0.0, 0.25) - q)), 0.0) * smoothstep(1.12, 0.92, r), lamp = smoothstep(-0.07, 0.0, d) * max(dot(g, normalize(vec2(-0.6, 0.8))), 0.0);
     vec3 body = vec3(0.0085, 0.0062, 0.0052) + vec3(0.012, 0.0095, 0.0075) * smoothstep(-0.88, -1.0, q.y) + vec3(0.030, 0.020, 0.012) * lamp; c = mix(c, body + uGlow * vec3(0.95, 0.86, 0.80) * rim * rim * 0.75, k); a = mix(a, 1.0, k); add *= 1.0 - k; } }
+  // the bench they sit on: on a tall narrow picture there is room under the window
+  if (q.y < -1.2 && abs(q.x) < 1.2) {
+    float feet = min(box(q, vec2(-0.78, -2.05), vec2(0.055, 0.42), 0.02), box(q, vec2(0.78, -2.05), vec2(0.055, 0.42), 0.02)), back = box(q, vec2(0.0, -1.60), vec2(0.98, 0.30), 0.085), k = smoothstep(e, -e, min(back, feet)); float seam = abs(fract((q.x + 0.98) / 0.392) - 0.5) * 0.392, pad = smoothstep(0.0, 0.09, 0.196 - seam);
+    vec3 cloth = vec3(0.060, 0.022, 0.014) * (0.45 + 0.55 * pad) * (0.65 + 0.35 * smoothstep(-1.95, -1.35, q.y)) * (0.9 + 0.2 * fbm3(vec3(q * 14.0, 5.0), 2)) + vec3(0.075, 0.045, 0.026) * smoothstep(-0.045, -0.004, back) * smoothstep(-1.42, -1.30, q.y); c = mix(c, back < feet ? cloth : vec3(0.030, 0.019, 0.013), k); a = mix(a, 1.0, k);
+  }
   o = vec4(pow(1.0 - exp(-c * 1.25), vec3(0.4545)) * a + pow(1.0 - exp(-add * 1.25), vec3(0.4545)), a) * (1.0 - uGone);
 }`;
 /** One face of a cube map at a time, the way out at every point of it (the planet's own axes). */
@@ -148,8 +164,8 @@ export const windowAt = (A) => (A > 1.32 ? { x: Math.min(0.46, A / 2 - 0.42), y:
 /** Begin on a canvas. The shaders are put together on the side; `paint()` paints the planet, and then `course()` lays the way. */
 export function openFlight(canvas, { low = false } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, depth: true, powerPreference: 'high-performance' }); if (!gl) throw new Error('No WebGL2');
-  const flat = gl.TEXTURE_2D, cube = gl.TEXTURE_CUBE_MAP, P = { space: program(gl, WHOLE, SPACE, 'space'), mist: program(gl, WHOLE, MIST, 'mist'), star: program(gl, STAR_VERT, STAR_FRAG, 'stars'), spark: program(gl, PATCH_VERT, SPARK_FRAG, 'spark'), rock: program(gl, ROCK_VERT, ROCK_FRAG, 'rock'), grain: program(gl, GRAIN_VERT, GRAIN_FRAG, 'grains'), cabin: program(gl, WHOLE, CABIN, 'cabin'), paint: paintProgram(gl), clouds: program(gl, CUBE_VERT, CLOUDS, 'clouds') };
-  const none = gl.createVertexArray(), fb = gl.createFramebuffer(); let W = 2, H = 2, alive = true, painted = null, clouds = null, mist = null, ask = null, coarse = 1, slow = 0, way = null, cost = 0;
+  const flat = gl.TEXTURE_2D, cube = gl.TEXTURE_CUBE_MAP, P = { space: program(gl, WHOLE, SPACE, 'space'), mist: program(gl, WHOLE, MIST, 'mist'), star: program(gl, STAR_VERT, STAR_FRAG, 'stars'), spark: program(gl, PATCH_VERT, SPARK_FRAG, 'spark'), rock: program(gl, ROCK_VERT, ROCK_FRAG, 'rock'), grain: program(gl, GRAIN_VERT, GRAIN_FRAG, 'grains'), other: program(gl, OTHER_VERT, STAR_FRAG, 'others'), cabin: program(gl, WHOLE, CABIN, 'cabin'), paint: paintProgram(gl), clouds: program(gl, CUBE_VERT, CLOUDS, 'clouds') };
+  const none = gl.createVertexArray(), fb = gl.createFramebuffer(); let W = 2, H = 2, alive = true, painted = null, clouds = null, mist = null, ask = null, coarse = 1, slow = 0, way = null, threads = null, cost = 0;
   const R = lots(43), stars = (() => { const n = 11000, a = new Float32Array(n * 7); for (let k = 0; k < n; k++) { const z = 1 - 2 * R(), g = R() * TAU, s = Math.sqrt(1 - z * z), m = Math.min(1, 0.09 / (R() + 0.012)) * 0.9 + 0.1, h = R(), c = h < 0.55 ? [0.86, 0.91, 1] : h < 0.85 ? [1, 0.96, 0.89] : [1, 0.82, 0.64]; a.set([s * Math.cos(g), s * Math.sin(g), z, ...c.map((v) => v * (0.18 + 0.82 * m)), 0.7 + 2.6 * m], k * 7); } return mesh(gl, [3, 4], a); })();
   const grains = (() => { const n = 150, a = new Float32Array(n * 4); for (let k = 0; k < n; k++) a.set([R(), 0.2 + 0.8 * R(), 0.25 + 0.75 * R() ** 1.6, 0.25 + 0.75 * R() ** 2], k * 4); return mesh(gl, [4], a); })(), rock = rockMesh(gl, 5, low ? 40 : 64);
   function sized() { if (!ask) return; const [w, h, dots] = ask, ratio = Math.min(dots || 1, Math.sqrt((low ? 1.5e6 : 3.2e6) / (w * h))) * coarse; W = canvas.width = Math.max(2, Math.round(w * ratio)); H = canvas.height = Math.max(2, Math.round(h * ratio)); }
@@ -185,7 +201,10 @@ export function openFlight(canvas, { low = false } = {}) {
     // which way the window looks at first: over land and sea both, in the light, the sun not in your eyes; by night to where it will come up
     let swing = 0; best = -1e9; const land = (h) => { const d = toPlanet(h), j = clamp(Math.floor(90 - Math.asin(clamp(d[1], -1, 1)) / TAU * 360), 0, LH - 1), i = clamp(Math.floor(Math.atan2(d[2], d[0]) / TAU * 360 + 180), 0, LW - 1); return PLANET.shore[j * LW + i] > 0 ? 1 : 0; };
     for (let k = -11; k <= 12; k++) { const h = about(up0, n0, (k * TAU) / 24), r = cross(h, n0); let on = 0, lit = 0, m = 0; for (const d of [0.10, 0.2, 0.32, 0.46]) for (const b of [-0.5, -0.17, 0.17, 0.5]) { const p = sum([n0, Math.cos(d)], [h, Math.sin(d) * Math.cos(b)], [r, Math.sin(d) * Math.sin(b)]); on += land(p); lit += Math.max(0, dot(p, s)); m++; } on /= m; const w = 4 * on * (1 - on) + 1.1 * lit / m + (dot(n0, s) > 0 ? -0.9 * Math.max(0, dot(h, aside(s, n0)) - 0.2) : 1.4 * dot(h, aside(s, n0))) - 0.012 * Math.abs(k); if (w > best) { best = w; swing = (k * TAU) / 24; } }
-    way = { s, hit, left, size, n0, n1, up0, axis, turn, swing, year, pale, who, still, first: about(up0, n0, swing) }; const e = stand(FLIGHT); way.eye1 = e.eye; way.right1 = e.right; way.up1 = e.up; way.front1 = e.front;
+    // the others, if there is a rock to flee from: where they go up, and when. On land, in sight of where you end, well away from the pad and from where it strikes, and none beside another; they lean the way the ball turns
+    const others = [], L = lots((PLANET.seed | 0) ^ 0x5eed), most = left < 1e3 ? 5 + Math.floor(L() * 4) : 0; for (const apart of [0.42, 0.3, 0.2]) for (let k = 0; k < 500 && others.length < most; k++) { const y = 2 * L() - 1, g = L() * TAU, r = Math.sqrt(1 - y * y), n = [r * Math.cos(g), y, r * Math.sin(g)], off = Math.acos(clamp(dot(n, n1), -1, 1)); if (off > 0.3 && off < 1.2 && dot(n, n0) < 0.92 && !(hit && dot(n, hit) > 0.95) && land(n) && !others.some((o) => dot(o.n, n) > Math.cos(apart))) others.push({ n, lean: unit(cross(toHome([0, 1, 0]), n)), when: (hit ? 12.5 : 14) + others.length * 0.75 + 0.5 * L() }); }
+    if (threads) threads.free(); threads = null; if (others.length) { const a = new Float32Array(others.length * DOTS * 9); others.forEach((o, i) => { for (let k = 0; k < DOTS; k++) a.set([...o.n, ...o.lean, o.when, (k / DOTS) * THREAD, k ? 0 : 1], (i * DOTS + k) * 9); }); threads = mesh(gl, [3, 3, 3], a); }
+    way = { s, hit, left, size, n0, n1, up0, axis, turn, swing, year, pale, who, still, others, first: about(up0, n0, swing) }; const e = stand(FLIGHT); way.eye1 = e.eye; way.right1 = e.right; way.up1 = e.up; way.front1 = e.front;
   }
   /** Where the eye is at a moment, and which way it looks. */
   function stand(t) {
@@ -207,6 +226,7 @@ export function openFlight(canvas, { low = false } = {}) {
       tex(S, 'uMist', 0, flat, mist); tex(S, 'uColour', 1, cube, painted.colour); tex(S, 'uData', 2, cube, painted.data); tex(S, 'uClouds', 3, cube, clouds); tex(S, 'uNear', 4, flat, painted.near); tex(S, 'uNearData', 5, flat, painted.nearData); gl.drawArrays(gl.TRIANGLES, 0, 3); }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const clear = (1 - white) * smooth(0.45, 1.5, alt);
     if (clear > 0) { const S = P.star; S.use(); gl.uniform4fv(S.u('uView'), view); gl.uniform2fv(S.u('uMid'), mid); gl.uniformMatrix3fv(S.u('uWays'), false, [...local(w.right1), ...local(w.up1), ...local(w.front1)]); gl.uniform3fv(S.u('uBall'), local(sum([eye, -1]))); gl.uniform1f(S.u('uDot'), dots); gl.uniform1f(S.u('uLight'), clear); stars.draw(gl.POINTS); }
+    if (threads && t > w.others[0].when) { const S = P.other; S.use(); gl.uniform4fv(S.u('uView'), view); gl.uniform2fv(S.u('uMid'), mid); put3(S, { uRight: right, uUp: up, uFront: front, uEye: eye }); gl.uniform1f(S.u('uTime'), t); gl.uniform1f(S.u('uDot'), clamp(H / 1080, 0.6, 3)); threads.draw(gl.POINTS); }
     // the rock: a star with a tail while it is far off; later a stone that comes past, the larger the later you leave; and on the last day it goes down behind you
     const sunV = local(w.s), away = unit([-sunV[0], -sunV[1], 0]), patch = (S, cx, cy, h) => { S.use(); gl.uniform4fv(S.u('uView'), view); gl.uniform4f(S.u('uPatch'), cx, cy, h, h); gl.bindVertexArray(none); }, spark = (cx, cy, z, bright, tail, tint, reach) => { const S = P.spark; patch(S, cx, cy, reach); gl.uniform4f(S.u('uSpark'), z, bright, tail, reach); gl.uniform2f(S.u('uAway'), away[0], away[1]); gl.uniform1f(S.u('uTime'), t); gl.uniform3fv(S.u('uTint'), tint); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
     let x = 0, y = 0, rs = 0, far = 0;
@@ -219,6 +239,8 @@ export function openFlight(canvas, { low = false } = {}) {
   }
   return {
     paint, course, draw, stand: (t) => stand(t),
+    /** When each of the others goes up (s of the way out). */
+    get others() { return way ? way.others.map((o) => o.when) : []; },
     /** The size of the page, in its own points, and how many dots a point has. */
     size(w, h, dotsEach) { ask = [w, h, dotsEach]; sized(); },
     get ready() { return !!clouds; }, get view() { return { W, H, coarse, cost: Math.round(cost), ready: !!clouds, lost: gl.isContextLost() }; }, finish: () => gl.finish(),

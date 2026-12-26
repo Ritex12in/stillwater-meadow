@@ -7,7 +7,7 @@
 //
 // E at the telescope: you look through it (ui/telescope.js), and with that the story begins in earnest.
 import * as THREE from 'three';
-import { TAU, mulberry32, damp, angDiff } from '../core/math.js';
+import { smooth, TAU, mulberry32, damp, angDiff } from '../core/math.js';
 import { std, weatherize, glowTex } from '../core/materials.js';
 import { seenFar } from '../core/atmosphere.js';
 import { hooks } from '../core/state.js';
@@ -17,13 +17,16 @@ import { cur } from '../systems/time.js';
 import { doom } from '../systems/doom.js';
 import { addShelter, addHaven } from '../systems/needs.js';
 import { registerAction } from '../systems/actions.js';
+import { addBed } from '../features/sleep.js';
 import { cameraWalls } from '../systems/camera.js';
 import { player } from '../characters/player.js';
 import { Mason } from './ruins.js';
 import { treadGrass } from './grassfield.js';
+import { dry } from './particles.js';
 import { Bag, castleMats, boxAt, coneRoof, mul, GREY, ROOFS, WOOD, IRON, DARK } from './castles.js';
 import { buildingMats } from './buildings.js';
 import { lookThrough, telescopeOpen, setTelescopeRenderer, tendTelescope } from '../ui/telescope.js';
+import { goalDone } from '../features/goals.js';
 
 // ── Its measures (m), in its own frame: its front, the door toward home, is +z ─────
 const R = 5.1, THICK = 0.62, CH = 0.42, H = 11 * CH, RIM = 0.3, DR = 4.7, DY = H + RIM, SLIT = 1.5, BACK = 1.75; // (BACK: how far round over the top the slit runs, from the horizon in front)
@@ -33,7 +36,10 @@ const ARCHES = [{ a: TAU / 4, w: 3, s: 1.95 }, { a: 0.245, w: 2.1, s: 1.72 }, { 
 const PANES = [-2.129, -TAU / 4, -1.012].map((a) => ({ a, w: 0.56, y0: 7 * CH, y1: 9 * CH }));
 const TURRET = { x: -5.98, z: -2.79, r: 1.62, h: 26 * CH, slits: [[4, 2], [11, 3.5], [18, 1], [22, 3]].map(([c, k]) => [c * CH, (k * TAU) / 11]) }; // (its narrow windows: course and stone)
 const DESK = { a: -0.39, r: 3.35 }, POSTS = [[6.9, 3.9], [9.5, 1.3]], BENCH = { x: -3.6, z: 8.4 }, PIVOT = 2.75, LOWEST = 0.42, FLOOR = 0.065; // (the floor: world/landmarks.js sets a building 5 cm into the ground, so this is a finger's breadth over it. At 4.5 cm it lay under the grass)
+/** Where one sleeps here: the keeper's cot along the wall under the chart, and a bedroll beside it for whoever comes with you; the feet toward the door. */
+const COT = { a: 2.28, r: [3.86, 2.98], cloth: [[0.31, 0.45, 0.61], [0.72, 0.42, 0.47]], over: ['#7d9cc0', '#d08e9a'] };
 const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r], gap = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+const cot = (i) => { const [x, z] = at(COT.a, COT.r[i]); return { x, z, ry: Math.atan2(Math.sin(COT.a), -Math.cos(COT.a)) }; };
 /** Half the width of an arch at a height over the floor, `more` wider all round (0 over its top). */
 const halfAt = (A, y, more = 0) => { const r = A.w / 2 + more; return y <= A.s ? r : r * r > (y - A.s) ** 2 ? Math.sqrt(r * r - (y - A.s) ** 2) : 0; };
 
@@ -251,9 +257,15 @@ function things(low, r) {
     const [sx, sz] = to(0.35, 0.95); bag.geo(m.plain, new THREE.CylinderGeometry(0.19, 0.19, 0.05, 10).translate(sx, 0.5, sz), WOOD); for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU; bag.geo(m.plain, rod([sx + Math.cos(a) * 0.2, 0.04, sz + Math.sin(a) * 0.2], [sx + Math.cos(a) * 0.1, 0.5, sz + Math.sin(a) * 0.1], 0.022), WOOD); }
   }
   // books in heaps on the floor
-  for (const [a, q, n] of low ? [[-2.75, 3.75, 4]] : [[-2.78, 3.8, 6], [-0.72, 3.95, 4], [-2.62, 3.35, 3], [2.32, 4.05, 5]]) { const [x, z] = at(a, q); let y = FLOOR; for (let k = 0; k < n; k++) { const h = 0.045 + r() * 0.04; bag.box8(m.plain, boxAt(0.24 + r() * 0.08, h, 0.32 + r() * 0.08, x + (r() - 0.5) * 0.05, y, z + (r() - 0.5) * 0.05, r() * 0.9 - 0.4 + a), mul(BOOKS[Math.floor(r() * 8)], 0.9 + r() * 0.3)); y += h; } }
+  for (const [a, q, n] of low ? [[-2.75, 3.75, 4]] : [[-2.78, 3.8, 6], [-0.72, 3.95, 4], [-2.62, 3.35, 3], [0.84, 4.05, 5]]) { const [x, z] = at(a, q); let y = FLOOR; for (let k = 0; k < n; k++) { const h = 0.045 + r() * 0.04; bag.box8(m.plain, boxAt(0.24 + r() * 0.08, h, 0.32 + r() * 0.08, x + (r() - 0.5) * 0.05, y, z + (r() - 0.5) * 0.05, r() * 0.9 - 0.4 + a), mul(BOOKS[Math.floor(r() * 8)], 0.9 + r() * 0.3)); y += h; } }
+  // the cot, and the bedroll beside it: straw under a blanket, a pillow, the edge turned down
+  for (const i of [0, 1]) {
+    const q = cot(i), put = framed(bag, m.plain, q.x, q.z, q.ry), y = FLOOR + (i ? 0 : 0.045), c = COT.cloth[i], [px, pz] = [q.x - Math.sin(q.ry) * 0.76, q.z - Math.cos(q.ry) * 0.76];
+    if (!i) put(0.86, 0.07, 2.32, 0, FLOOR - 0.02, -0.06, WOOD); put(0.74, 0.085, 2.2, 0, y, -0.06, c); put(0.76, 0.05, 0.16, 0, y + 0.055, 0.96, c.map((v) => Math.min(1, v * 1.25)));
+    bag.geo(m.plain, new THREE.SphereGeometry(0.2, low ? 6 : 9, low ? 4 : 6).scale(1.35, 0.42, 0.85).rotateY(q.ry).translate(px, y + 0.1, pz), [0.94, 0.9, 0.82]);
+  }
   // the charts on the wall, either side of the front arch
-  [[0.86, 0], [TAU / 2 - 0.86, 0.5]].forEach(([a, u]) => { const w = 1.28, n = 5; for (let k = 0; k < n; k++) { const f = (q) => { const [x, z] = at(a + ((q / n - 0.5) * w) / (R - THICK), R - THICK - 0.03 - 0.02 * Math.sin((q / n) * 9)); return [x, z]; }, [x0, z0] = f(k), [x1, z1] = f(k + 1), v = (q) => u + 0.5 * (1 - q / n); bag.quad(M.chart, [x0, 1.45, z0], [x1, 1.45, z1], [x1, 2.6, z1], [x0, 2.6, z0], [x0 * 2, 2, z0 * 2], [1, 1, 1], [[v(k), 0.04], [v(k + 1), 0.04], [v(k + 1), 0.96], [v(k), 0.96]]); } });
+  [[0.86, 0], [TAU / 2 - 0.86, 0.5]].forEach(([a, u]) => { const w = 1.28, n = 5; for (let k = 0; k < n; k++) { const f = (q) => { const [x, z] = at(a + ((q / n - 0.5) * w) / (R - THICK), R - THICK - 0.03 - 0.02 * Math.sin((q / n) * 9)); return [x, z]; }, [x0, z0] = f(k), [x1, z1] = f(k + 1), v = (q) => u + 0.5 * (q / n); bag.quad(M.chart, [x0, 1.45, z0], [x1, 1.45, z1], [x1, 2.6, z1], [x0, 2.6, z0], [x0 * 2, 2, z0 * 2], [1, 1, 1], [[v(k), 0.04], [v(k + 1), 0.04], [v(k + 1), 0.96], [v(k), 0.96]]); } });
   // glass in the narrow windows and in the turret's slits; a lamp on a bracket either side of the front arch
   for (const P of PANES) { const [x, z] = at(P.a, R - 0.24), t = Math.atan2(x, z); bag.box8(b.glass, boxAt(P.w + 0.04, P.y1 - P.y0, 0.05, x, P.y0, z, t), [1, 1, 1]); { const [u, v] = at(P.a, R - 0.29); bag.box8(m.plain, boxAt(P.w + 0.04, P.y1 - P.y0, 0.03, u, P.y0, v, t), [0.09, 0.12, 0.2]); } if (!low) for (const q of [-0.14, 0.14]) bag.box8(m.plain, boxAt(0.03, P.y1 - P.y0, 0.07, x + q * Math.cos(t), P.y0, z - q * Math.sin(t), t), IRON); }
   const T = TURRET; /* (from inside, the night is behind that glass, not the lamp) */ if (!low) for (const [y, a] of T.slits) { const q = T.r * (1 - (0.06 * y) / T.h) - 0.17, x = Math.cos(a) * q, z = Math.sin(a) * q; bag.box8(b.glass, boxAt(0.5, CH, 0.12, T.x + x, y, T.z + z, Math.atan2(x, z)), [1, 1, 1]); }
@@ -285,19 +297,38 @@ function blocks() {
   return out;
 }
 
+/** How high the blanket stands over a sleeper, from the hips to the toes: along the bed, and up (m; measured on the sleeper). */
+const DRAPE = [[0.14, 0.44], [0.2, 0.485], [0.28, 0.46], [0.4, 0.415], [0.6, 0.41], [0.71, 0.5], [0.86, 0.525], [0.97, 0.44], [1.06, 0.13]];
+/** The blanket of a bed, drawn up over whoever sleeps there: down to the bed at both sides and round the feet, its upper edge turned down. */
+function blanket(i) {
+  const q = cot(i), n = 12, P = [], C = [], F = [], own = new THREE.Color(COT.over[i]);
+  DRAPE.forEach(([z, top], j) => {
+    for (let k = 0; k <= n; k++) {
+      const s = (k / n) * 2 - 1, on = 1 - smooth(0.42, 1, Math.abs(s)), legs = smooth(0.25, 0.4, z) * (1 - smooth(0.62, 0.7, z)), fold = 0.011 * Math.sin(s * 8 + j * 2.1 + i) + 0.008 * Math.sin(s * 19 - j * 1.3);
+      P.push(s * (0.43 + 0.012 * Math.sin(j * 2.3 + i)), 0.1 + (top - 0.1) * on + fold * (0.4 + on) - 0.035 * legs * Math.exp(-((s / 0.16) ** 2)), z + 0.02 * Math.sin(s * 5 + i) * (j < 3 ? 1 : 0));
+      const c = j < 3 ? [0.9, 0.87, 0.8] : [own.r, own.g, own.b]; C.push(...c);
+    }
+  });
+  for (let j = 0; j < DRAPE.length - 1; j++) for (let k = 0; k < n; k++) { const a = j * (n + 1) + k, b = a + n + 1; F.push(a, b, a + 1, a + 1, b, b + 1); }
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(F);
+  g = g.toNonIndexed(); { const c = g.attributes.color.array; for (let t = 0; t < c.length; t += 9) for (let v = 3; v < 9; v++) c[t + v] = c[t + (v % 3)]; } // (each face of one colour: the edge of the sheet is a clean line)
+  const o = new THREE.Mesh(g.rotateY(q.ry).translate(q.x, 0, q.z), std('#ffffff', { vertexColors: true, side: THREE.DoubleSide })); g.computeVertexNormals(); o.visible = false; o.receiveShadow = true; return o;
+}
+
 let now = null;
 /** The observatory for its site, made over some frames (world/landmarks.js). */
 export function* observatorySteps(s, low) {
   const col = GREY[2], r = mulberry32(80), group = new THREE.Group(), lods = [], put = (obj, form, more = {}) => { group.add(obj); lods.push({ obj, form, x: 0, z: 0, ...more }); return obj; };
   yield; if (!low) { const near = yield* stones(s, col), c = new Bag(); slabs(c, castleMats(), mul(col, 0.5), false, true); near.add(c.build()); put(near, 'near', { hasNear: true }); yield; }
   const bag = new Bag(); slabs(bag, castleMats(), col, low); put(bag.build(), 'mid', { hasNear: !low }); yield; yield* paintAll();
-  put(things(low, r), 'notfar'); yield;
+  const room = things(low, r), overs = [0, 1].map(blanket);
+  room.add(...overs); put(room, 'notfar'); yield;
   const dome = put(makeDome(low), 'notfar'); yield; const scope = put(makeScope(low), 'notfar'); yield;
   const far = put(outline(mul(col, 0.78)), 'far'); far.visible = false;
   // its light by night, to be seen from home
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffc37a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); glow.position.set(0, DY + 2, 0); glow.scale.setScalar(11); group.add(glow);
   const [dx, dz] = at(DESK.a, DESK.r), lamps = [[dx, 0.98, dz, 1.7], ...[-1, 1].map((k) => { const [x, z] = at(TAU / 4 + k * 0.44, R + 0.36); return [x, 2.62, z, 1.5]; })].map(([x, y, z, k]) => { const o = new THREE.Sprite(glow.material.clone()); o.position.set(x, y, z); o.scale.setScalar(k); group.add(o); return o; }); // (the lamp on the desk, and the two by the door)
-  group.userData.lods = lods; now = { group, dome, farDome: far.children[1], scope, glow, lamps, yaw: null, lift: 0.7 };
+  group.userData.lods = lods; now = { group, dome, farDome: far.children[1], scope, glow, lamps, overs, yaw: null, lift: 0.7 };
   return { group, radius: R + 1, height: TURRET.h + 4, blocks: blocks(), seats: [{ x: BENCH.x, z: BENCH.z, rot: 0, top: 0.55 }], lods, low };
 }
 
@@ -307,6 +338,12 @@ export const domeSpot = (lx, lz) => { const s = domeSite(), c = Math.cos(s.turn)
 /** How far a spot of the plane is from its middle, and whether it is in the round room. */
 const awayFrom = (x, z) => { const s = domeSite(); return Math.hypot(x - s.x, z - s.z); };
 export const inDome = (x, z) => awayFrom(x, z) < R - THICK;
+/** The cot for features/sleep.js: where you lie and which way (your feet that way), she beside you, where you stand up, and from where you are seen meanwhile. */
+function bedOfDome() {
+  const s = domeSite(), lie = (i) => { const q = cot(i), p = domeSpot(q.x + Math.sin(q.ry) * 0.87, q.z + Math.cos(q.ry) * 0.87); return { x: p.x, z: p.z, rot: q.ry + s.turn }; }, up = domeSpot(...at(COT.a - 0.06, 2.1)), eye = domeSpot(0.95, 1.05), to = domeSpot(...at(COT.a, 3.5));
+  return { ...lie(0), her: lie(1), up: { x: up.x, z: up.z, rot: s.turn + 0.5 }, eye: [eye.x, s.y + 1.25, eye.z], to: [to.x, s.y + 0.95, to.z], tucked: (you, her) => { if (now) [you, her].forEach((on, i) => { now.overs[i].visible = !!on; }); } };
+}
+const cotNear = (x, z) => { const q = cot(0), p = domeSpot(q.x, q.z); return Math.hypot(x - p.x, z - p.z) < 1.4; };
 const hammockAt = () => domeSpot((POSTS[0][0] + POSTS[1][0]) / 2, (POSTS[0][1] + POSTS[1][1]) / 2);
 /** The camera keeps out of its walls and its roof (systems/camera.js). */
 function walls(x, y, z) {
@@ -317,14 +354,17 @@ function walls(x, y, z) {
 
 export function initObservatory(renderer) {
   setTelescopeRenderer(renderer); cameraWalls.push(walls);
-  addShelter((x, z) => (inDome(x, z) ? { wind: 0.85, warm: 5, bed: false } : Math.hypot(x - hammockAt().x, z - hammockAt().z) < 1.5 ? { wind: 0.2, warm: 2, bed: true } : null));
+  addShelter((x, z) => (inDome(x, z) ? { wind: 0.85, warm: 5, bed: cotNear(x, z) } : Math.hypot(x - hammockAt().x, z - hammockAt().z) < 1.5 ? { wind: 0.2, warm: 2, bed: true } : null));
+  addBed((x, z) => (inDome(x, z) && Math.abs(player.y - domeSite().y) < 2 ? bedOfDome() : null));
   addHaven(() => { const p = domeSpot(1.6, 2.6); return { x: p.x, z: p.z, rot: domeSite().turn, name: 'the old observatory' }; });
   registerAction({ id: 'telescope', key: 'KeyE', keyLabel: 'E', score: () => 60, available: () => awayFrom(player.x, player.z) < 2.7 && Math.abs(player.y - domeSite().y) < 3 && !telescopeOpen(), label: () => 'Look through the telescope', run: () => lookThrough() });
+  registerAction({ id: 'keepers-list', key: 'KeyE', keyLabel: 'E', score: () => 61, available: () => { if (telescopeOpen() || !goalDone('scope') || Math.abs(player.y - domeSite().y) > 3) return false; const p = domeSpot(...at(DESK.a, DESK.r)); return Math.hypot(player.x - p.x, player.z - p.z) < 1.3; }, label: () => 'Read the keeper\'s list', run: () => lookThrough(true) }); // (the open book on the desk; before you have looked through the telescope that comes first)
   let trodden = null; // (no grass and no flowers in the room, and little by its walls)
   hooks.frame.push((dt) => {
     if (!trodden || trodden.x !== domeSite().x || trodden.z !== domeSite().z) treadGrass([trodden = { x: domeSite().x, z: domeSite().z, r: R + 0.6 }], 'dome');
-    tendTelescope(dt); const V = now; if (!V || !V.group.parent || !V.group.visible) return;
-    const s = domeSite(), far = Math.hypot(camera.position.x - s.x, camera.position.z - s.z), up = doom.on && doom.dir.y > 0.02, D = doom.dir;
+    tendTelescope(dt); const V = now, s = domeSite(), far = Math.hypot(camera.position.x - s.x, camera.position.z - s.z); dry.set(s.x, s.z, far < 90 ? R - THICK / 2 : 0, s.y + DY + DR); // (no rain or snow falls in the round room)
+    if (!V || !V.group.parent || !V.group.visible) return;
+    const up = doom.on && doom.dir.y > 0.02, D = doom.dir;
     // it turns after the rock while that is up, and waits for it where it will come up
     const yaw = Math.atan2(D.x, D.z) - s.turn, lift = up ? Math.max(LOWEST, Math.asin(D.y)) : 0.62; if (V.yaw === null) { V.yaw = yaw; V.lift = lift; }
     V.yaw += Math.max(-0.12 * dt, Math.min(0.12 * dt, angDiff(V.yaw, yaw))); V.lift = damp(V.lift, lift, 0.4, dt);

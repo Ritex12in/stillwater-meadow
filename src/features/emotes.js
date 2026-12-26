@@ -31,7 +31,7 @@ export function playEmote(which) {
 export function initEmotes() {
   let turn = 0;
   // touch screens get one button that plays them in turn (keys 1-4 are bound beside the photo filters)
-  if (coarsePointer) registerAction({ id: 'emote', key: 'Digit0', keyLabel: '', score: () => -90, available: () => activity.free && !moving() && player.move < 0.3, label: () => 'Wave, cheer, sit or dance', run: () => { playEmote(turn++ % EMOTES.length); } });
+  if (coarsePointer) registerAction({ id: 'emote', key: 'Digit0', keyLabel: '', idle: true, score: () => -90, available: () => activity.free && !moving() && player.move < 0.3, label: () => 'Wave, cheer, sit or dance', run: () => { playEmote(turn++ % EMOTES.length); } });
   // while he is sitting on the grass, the way up is on screen (like standing up from a bench)
   registerAction({ id: 'emote-up', key: 'KeyE', keyLabel: 'E', score: () => 900, available: () => emoteState.name === 'sit', label: () => 'Get up', run: () => { emoteState.name = null; } });
   hooks.pose.push((dt) => {

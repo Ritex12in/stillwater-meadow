@@ -2,14 +2,14 @@
 // begins; it goes on by itself until you walk off, press E again, the thing is used up or the backpack is full, or, if you keep E pressed, until you let go. By hand a
 // stroke gives 2, with a tool of stone 4, of steel 8; the tool that fits is taken in the hand by itself if you carry it, and Q takes the next one. What it looks and
 // sounds like is in features/gatherlook.js, what has been taken in systems/taken.js, where the veins lie in world/veins.js.
-import { hooks, world } from '../core/state.js';
+import { hooks, world, pushOut } from '../core/state.js';
 import { clamp, damp, turnTo, lerp } from '../core/math.js';
 import { walkable, heightAt } from '../core/shape.js';
-import { PLANET, spotOf, placeOfWay, travel } from '../core/fold.js';
+import { PLANET, spotOf, placeOfWay, travel, latLon } from '../core/fold.js';
 import { goodSpots } from '../core/goods.js';
-import { player } from '../characters/player.js';
+import { player, hero } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
-import { registerAction, bindKey, moving } from '../systems/actions.js';
+import { registerAction, bindKey, moving, isAsked } from '../systems/actions.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep } from '../systems/kept.js';
 import { dayNow } from '../systems/clock.js';
@@ -23,6 +23,8 @@ import { taken, leftOf, takeFrom, cut, growBack, woodIn, stoneIn, berriesIn } fr
 import { VEINS, VEIN_GOODS, VEIN_CELL, veinOf, veinsNear, nearestVein } from '../world/veins.js';
 import { updateVeins, setVeinsLow, struck, blocksOf, refreshVeins, veinsView } from '../world/veinview.js';
 import { takeables } from '../world/wilds.js';
+import { curiosNear } from '../world/curios.js';
+import { kerbNear } from '../world/trailstones.js';
 import { aloft } from '../world/aloft.js';
 import { fellFar } from '../world/farwoods.js';
 import { toast, onPanel } from '../ui/hud.js';
@@ -30,7 +32,7 @@ import { markOnMap } from '../ui/map.js';
 import { registerCommand } from '../ui/console.js';
 import { packActions, usesOf } from '../ui/backpack.js';
 import { countryName } from './flowers.js';
-import { chips, fall, handTool, moveLook, poseCarry, poseStroke, rises, setBundles, setStumps, shiver, sound } from './gatherlook.js';
+import { chips, fall, handTool, moveLook, poseCarry, poseShow, poseStroke, rises, setBundles, setStumps, shiver, sound } from './gatherlook.js';
 
 /** How many units a stroke gives: by hand, with a tool of stone, of steel. A stroke takes a second (more if you are hungry or tired), and strikes at HIT of it. */
 const UNITS = [2, 4, 8], STROKE = 1, HIT = 0.54;
@@ -63,6 +65,15 @@ export const takenWith = (id) => (HOW[id] ? { work: HOW[id].work, hard: !!HOW[id
 const AWAY = { axe: 0.64, pick: 0.5, shovel: 0.55, sickle: 0.48, hands: 0.34 };
 /** How far a boulder reaches from its middle (its shape's own breadth: world/kitplants.js). */
 const wideOf = (r) => r.s * (r.wide || 0.95);
+/** How far off a tree or a stone is offered (m, from its bark or its side): you walk up to it by yourself. And how much a stone of a path's edge gives: pieces off it, for it goes on holding up the path. */
+const REACH = 2, KERB = 4;
+/** What somebody left lying in the wild (world/curios.js), and what you may take of it, once: `at`, where in it that lies (its own x and z). */
+const GIFTS = {
+  picnic: { at: [-0.62, -0.35], gives: { bread: 2, berries: 6 }, does: 'Look into the basket', says: 'Bread and berries. Whoever spread this blanket will not come back for them.' },
+  woodpile: { at: [0, -0.35], gives: { wood: 8 }, does: 'Take an armful of wood', says: 'An armful of dry wood. The rest is somebody\'s winter.' },
+  driftwood: { at: [-0.3, 0], gives: { wood: 6 }, does: 'Gather driftwood' },
+  stooks: { at: [0.85, -1.2], gives: { grain: 4 }, does: 'Take a sheaf of grain', says: 'One sheaf. The field will not miss it.' },
+};
 /** What of the pack can be put down, as a bundle (what is one of a kind stays with you). */
 const LEAVE = new Set(['item', 'tool', 'cone', 'fish', 'flower', 'bouquet']), HEAPS = 24;
 
@@ -70,6 +81,7 @@ const low = (s) => s.charAt(0).toLowerCase() + s.slice(1), cap = (s) => s.charAt
 const best = (work) => packSlots().filter((it) => it && it.type === 'tool' && TOOL[it.key] && TOOL[it.key].work === work).sort((a, b) => TOOL[b.key].grade - TOOL[a.key].grade)[0] || null;
 const toolInHand = () => { const h = held(); return h && h.type === 'tool' && TOOL[h.key] ? h : null; };
 const onFoot = () => !player.mode && !player.seat && !player.slide && player.sitAmt < 0.3;
+const kerbId = (q) => { const p = latLon(q.x, q.z); return `e${p.lat.toFixed(3)}_${p.lon.toFixed(3)}`; };
 
 // ───────────── what is before you ─────────────
 let target = null, W = null, lookIn = 0;
@@ -84,7 +96,12 @@ function nearPart(v) {
 function inReach() {
   const out = [], put = (o) => { if (o.left > 0) out.push(o); };
   for (const v of veinsNear(player.x, player.z, 9)) { const left = leftOf(v.id, v.all), q = left > 0 ? nearPart(v) : null; if (q && q.d < 1.5) put(Object.assign(q, { sort: 'vein', id: v.id, good: v.good, all: v.all, left, of: v })); }
-  if (player.move < 3.4) for (const t of takeables(player.x, player.z, 1.7)) { // (not while you run through a wood)
+  for (const q of curiosNear(player.x, player.z, 2)) {
+    const G = GIFTS[q.kind]; if (!G) continue; const c = Math.cos(q.ry), n = Math.sin(q.ry), x = q.x + (G.at[0] * c + G.at[1] * n) * q.s, z = q.z + (G.at[1] * c - G.at[0] * n) * q.s;
+    put({ sort: 'gift', id: 'g' + q.id, good: Object.keys(G.gives)[0], all: 1, left: leftOf('g' + q.id, 1), x, z, r: 0.25, d: Math.hypot(x - player.x, z - player.z) - 0.25, of: q });
+  }
+  if (player.move < 3.4) for (const q of kerbNear(player.x, player.z, REACH + 0.4)) { const id = q.id || (q.id = kerbId(q)), r = 0.36 * q.s; put({ sort: 'kerb', id, good: 'stone', all: KERB, left: leftOf(id, KERB), x: q.x, z: q.z, r, d: Math.hypot(q.x - player.x, q.z - player.z) - r, of: q }); }
+  if (player.move < 3.4) for (const t of takeables(player.x, player.z, REACH)) { // (not while you run through a wood)
     if (t.sort === 'berry') { const n = berriesIn(t.it); put({ sort: 'berry', id: t.id, good: 'berries', all: n, left: n, x: t.x, z: t.z, r: 0.3, d: t.d - 0.3, of: t.it }); continue; }
     const tree = t.sort === 'tree', whole = t.it.of || t.it, all = tree ? woodIn(t.it) : stoneIn(whole), r = tree ? (t.it.br || 0.32) * t.it.s : wideOf(t.it);
     put({ sort: t.sort, id: t.id, good: tree ? 'wood' : 'stone', all, left: leftOf(t.id, all), x: t.x, z: t.z, r, d: t.d - r, of: t.it });
@@ -92,14 +109,14 @@ function inReach() {
   for (const h of taken.heaps) { const d = Math.hypot(h.x - player.x, h.z - player.z); if (d < 1.7) put({ sort: 'heap', id: 'heap', good: h.type + ':' + h.key, all: h.n, left: h.n, x: h.x, z: h.z, r: 0.2, d: d - 0.2, of: h }); }
   return out;
 }
-const FIRST = { vein: 1.2, heap: 1.0, berry: 0.6, rock: 0, tree: 0 }; // (a vein before the boulder beside it)
+const FIRST = { vein: 1.2, heap: 1.0, gift: 0.8, berry: 0.6, rock: 0, tree: 0, kerb: -0.4 }, STRICT = { tree: 1, rock: 1, kerb: 1 }; // (a vein before the boulder beside it; strict: you must look at it)
 /** What you mean by standing where you stand and looking where you look. */
 function choose(only) {
   const fx = Math.sin(player.rot), fz = Math.cos(player.rot); let pick = null, worst = Infinity;
   for (const t of inReach()) {
     if (only && !only(t)) continue;
-    const dx = t.x - player.x, dz = t.z - player.z, D = Math.hypot(dx, dz) || 1, c = t.open && D < t.r ? 1 : (dx * fx + dz * fz) / D, strict = t.sort === 'tree' || t.sort === 'rock';
-    if (c < (strict ? 0.45 : -0.2) || t.d > (strict ? 1.15 : 1.5)) continue;
+    const dx = t.x - player.x, dz = t.z - player.z, D = Math.hypot(dx, dz) || 1, strict = STRICT[t.sort], c = (t.open && D < t.r) || (strict && t.d < 0.45) ? 1 : (dx * fx + dz * fz) / D; // (right at it, it is what you mean, whichever way you look)
+    if (c < (strict ? 0.3 : -0.2) || t.d > (strict ? REACH : 1.5)) continue;
     const s = t.d + (1 - c) * 0.9 - FIRST[t.sort] - (target && target.id === t.id ? 0.25 : 0); if (s < worst) { worst = s; pick = t; }
   }
   return pick;
@@ -112,7 +129,7 @@ function whyNot(t) {
 }
 function label(t) {
   const why = whyNot(t); if (why) return why;
-  if (t.sort === 'heap') return `Pick up the ${low(heapName(t.of))}`; if (t.sort === 'berry') return 'Pick the berries';
+  if (t.sort === 'heap') return `Pick up the ${low(heapName(t.of))}`; if (t.sort === 'berry') return 'Pick the berries'; if (t.sort === 'gift') return GIFTS[t.of.kind].does;
   const H = HOW[t.good], it = best(H.work); return `${it ? H.does : `Gather ${low(nameOf(t.good))} by hand`} (${t.left})`;
 }
 const heapName = (h) => { const k = kindOf(h.type), n = typeof k.name === 'function' ? k.name({ type: h.type, key: h.key, n: h.n, list: h.list }) : k.name; return h.n > 1 ? `${n}, ${h.n}` : n; };
@@ -121,7 +138,7 @@ const heapName = (h) => { const k = kindOf(h.type), n = typeof k.name === 'funct
 let eDown = false, wWork = 0, wCarry = 0, lastHow = 'hands', lastHigh = 0, lastP = 0;
 function begin(t) {
   if (whyNot(t)) { sound('full', player.x, player.z); return; }
-  if (t.sort === 'berry') { pickBerries(t); return; } if (t.sort === 'heap') { pickUp(t.of); return; }
+  if (t.sort === 'berry') { pickBerries(t); return; } if (t.sort === 'gift') { takeGift(t); return; } if (t.sort === 'heap') { pickUp(t.of); return; }
   if (!activity.enter('work')) return;
   const h = held(); W = { t, p: 0, time: 0, byKey: eDown, last: false, got: 0, before: h && h.type !== 'tool' ? h.uid : null }; faceTo(t);
 }
@@ -130,8 +147,8 @@ function faceTo(t) {
   const H = HOW[t.good], it = best(H.work); W.t = t; W.H = H; W.tool = it ? it.key : null; W.how = it ? H.work : 'hands'; if ((held() || {}).uid !== (it ? it.uid : undefined)) hold(it ? it.uid : null);
   const dx = player.x - t.x, dz = player.z - t.z, D = Math.hypot(dx, dz) || 1, ux = dx / D, uz = dz / D;
   if (t.open && D < t.r + 0.4) { W.rot = player.rot; W.stand = null; } // (in among the grain, what is before you)
-  else { const far = t.r + AWAY[W.how], x = t.x + ux * far, z = t.z + uz * far; W.rot = Math.atan2(-ux, -uz); W.stand = Math.hypot(x - player.x, z - player.z) < 1.3 && walkable(x, z) ? { x, z } : null; }
-  const s = t.sort === 'rock' ? clamp(t.of.s * 0.62 - 0.3, 0, 0.75) : t.sort === 'vein' ? H.high * t.of.s : it ? H.high : 0.85; W.high = s; // (without an axe you break off its branches)
+  else { const far = t.r + AWAY[W.how], x = t.x + ux * far, z = t.z + uz * far; W.rot = Math.atan2(-ux, -uz); W.stand = Math.hypot(x - player.x, z - player.z) < REACH + 0.6 && walkable(x, z) ? { x, z } : null; } W.there = false; W.since = W.time;
+  const s = t.sort === 'kerb' ? 0 : t.sort === 'rock' ? clamp(t.of.s * 0.62 - 0.3, 0, 0.75) : t.sort === 'vein' ? H.high * t.of.s : it ? H.high : 0.85; W.high = s; // (without an axe you break off its branches)
 }
 /** Where the stroke lands. */
 function where() {
@@ -147,6 +164,7 @@ function strike() {
   sound(W.tool || !['wood', 'mow'].includes(H.sound) ? H.sound : 'pull', at.x, at.z, W.tool ? 1 : 0.55); if (!W.tool) sound('pull', at.x, at.z, 0.6);
   rises(at.x, at.y + 0.42, at.z, t.good, `+${got}`);
   if (t.sort === 'vein') { struck(t.of); if (H.work !== 'sickle' && t.good !== 'oil') dust(at.x, at.z, 0.35, 3, H.chips[1]); known(t.of, true); if (!left) { sound('crumble', at.x, at.z, 0.7); done(); } }
+  else if (t.sort === 'kerb') { dust(at.x, at.z, 0.3, 3, '#b8b2a6'); if (!left) done(); }
   else if (t.sort === 'rock') { dust(at.x, at.z, 0.4, 3, '#b8b2a6'); if (!left) { dust(t.x, t.z, t.of.s, 7, '#b8b2a6'); sound('crumble', at.x, at.z); chips(t.x, at.y, t.z, player.x, player.z, H.chips, 14, { size: 0.08, spread: 0.3 }); done(); } }
   else { leaves(t.of, 3 + grade); if (left) shiver(t.of, player.x, player.z); else { fell(t.of, t.id); done(); } }
   if (t.sort === 'rock' && left) { const now = takeables(t.x, t.z, 0.5).find((q) => q.id === t.id); if (now) { t.of = now.it; t.r = wideOf(now.it); faceTo(t); } } // (it is smaller now: a step nearer)
@@ -175,6 +193,16 @@ function pickBerries(t) {
   give('berries', n); gained('berries', n); cut(t.id); player.pickT = 0.6; sound('pick', t.x, t.z); rises(t.x, heightAt(t.x, t.z) + 0.9, t.z, 'berries', `+${n}`); saveSoon(); target = null; lookIn = 0.3;
 }
 
+/** What lay there for whoever comes by. */
+/** Goods found at a spot, into your backpack: each is seen to rise from there. How many kinds found room (for none: that is said). */
+export function takeGoods(gives, x, z) {
+  let n = 0; for (const id in gives) { const k = give(id, gives[id]); if (!k) continue; if (id !== 'bread') gained(id, k); rises(x, heightAt(x, z) + 0.6 + n * 0.3, z, id, `+${k}`); n++; }
+  if (!n) full(); return n;
+}
+function takeGift(t) {
+  const G = GIFTS[t.of.kind]; if (!takeGoods(G.gives, t.x, t.z)) return; takeFrom(t.id, 1, 1); player.pickT = 0.6; sound('pick', t.x, t.z); if (G.says) toast(G.says, 5); saveSoon(); target = null; lookIn = 0.3;
+}
+
 /** End it: the hands are free, and take up again what they held before. */
 function stop() {
   const w = W; W = null; lookIn = 0; if (activity.within('work')) activity.leave('work');
@@ -186,12 +214,16 @@ function work(dt) {
   if (W.over || moving() || !onFoot()) { stop(); return; }
   if (W.byKey && !eDown) { W.byKey = false; if (W.time > 0.4) W.last = true; } // (a tap goes on by itself; a key kept pressed goes on for as long)
   W.time += dt; player.rot = turnTo(player.rot, W.rot, dt * 9);
-  if (W.stand) { player.x = damp(player.x, W.stand.x, 9, dt); player.z = damp(player.z, W.stand.z, 9, dt); }
+  if (W.stand) {
+    const dx = W.stand.x - player.x, dz = W.stand.z - player.z, off = Math.hypot(dx, dz);
+    if (off > 0.3 && !W.there && W.time - W.since < 1.6) { const go = Math.min(1, (3.2 * dt) / off), p = { x: player.x + dx * go, z: player.z + dz * go }; pushOut(p, 0.28); if (walkable(p.x, p.z)) { player.x = p.x; player.z = p.z; } player.move = 2.6; return; } // (the last steps up to it, on your feet)
+    W.there = true; player.x = damp(player.x, W.stand.x, 9, dt); player.z = damp(player.z, W.stand.z, 9, dt);
+  }
   const was = W.p; W.p += (dt * pace()) / STROKE;
   if (was < 0.38 && W.p >= 0.38 && W.tool) sound('swing', player.x, player.z);
   if (was < HIT && W.p >= HIT) strike();
   if (W.p < 0.94) return;
-  if (W.done && !W.last) { const { t } = W, next = W.byKey || t.sort === 'rock' ? choose((q) => q.good === t.good && q.sort === t.sort && q.id !== t.id && !whyNot(q)) : null; if (next) { W.done = false; W.p = 0; faceTo(next); return; } }
+  if (W.done && !W.last) { const { t } = W, next = W.byKey || t.sort === 'rock' || t.sort === 'kerb' ? choose((q) => q.good === t.good && q.sort === t.sort && q.id !== t.id && !whyNot(q)) : null; if (next) { W.done = false; W.p = 0; faceTo(next); return; } }
   if (W.last || W.done) stop(); else if (W.p >= 1) W.p -= 1;
 }
 
@@ -206,7 +238,7 @@ function madeOf(good) {
 function known(v, quiet) {
   if (taken.known.some((k) => k.id === v.id)) return;
   taken.known.push(keep({ id: v.id, good: v.good, x: v.x, z: v.z, all: v.all, day: dayNow() })); saveSoon();
-  if (first(v.good, v.x, v.z) && !quiet) toast(`${VEINS[v.good].name}. ${madeOf(v.good)}`, 4.5);
+  const all = !Object.keys(taken.found || {}).length; if (first(v.good, v.x, v.z) && !quiet) toast(`${VEINS[v.good].name}. ${madeOf(v.good)}${all ? ' Whatever glints like this in the land, near or far, is there to be gathered.' : ''}`, all ? 8 : 4.5);
 }
 /** The first time you come upon a good: where, and on what day. */
 function first(good, x, z) { const f = taken.found || (taken.found = {}); if (f[good]) return false; f[good] = { where: countryName(x, z), day: dayNow() }; return true; }
@@ -259,7 +291,14 @@ function toldOfTools() { if (taken.told || !packSlots().some((it) => it && it.ty
 
 // ── their recipes ──
 const stoneCost = { axe: { wood: 2, stone: 2 }, pick: { wood: 2, stone: 2 }, shovel: { wood: 2, stone: 1 }, sickle: { wood: 1, stone: 2 } };
-for (const id in TOOL) { const T = TOOL[id], steel = T.grade === 2; recipe({ id, name: T.name, says: T.says, sort: 'tool', at: steel ? 'bench' : 'hand', cost: steel ? { steel: 2, plank: 1 } : stoneCost[T.work], hours: 0, made: () => give(id, 1) > 0 }); }
+for (const id in TOOL) { const T = TOOL[id], steel = T.grade === 2; recipe({ id, name: T.name, says: T.says, sort: 'tool', at: steel ? 'bench' : 'hand', cost: steel ? { steel: 2, plank: 1 } : stoneCost[T.work], hours: 0, made: () => justMade(id) }); }
+let proud = 0, wShow = 0;
+/** A tool is made: it is in your hand at once, and you hold it up to look at it. */
+function justMade(id) {
+  if (!(give(id, 1) > 0)) return false; const it = packSlots().find((q) => q && q.type === 'tool' && q.key === id); if (!it || W || !onFoot() || HIDES.has(activity.current)) return true;
+  hold(it.uid); proud = 2.2; hero.face.flash('happy', 2.4); const x = player.x + Math.sin(player.rot) * 0.3, z = player.z + Math.cos(player.rot) * 0.3, steel = TOOL[id].grade === 2;
+  sound('done', x, z); chips(x, player.y + 0.95, z, player.x, player.z, steel ? ['#ffd27a', '#fff2c4', '#c9d3dc'] : ['#e6c28c', '#cfa269', '#a5a199'], 9, { size: 0.03, up: 0.9 }); rises(x, player.y + 1.25, z, id, '+1'); return true;
+}
 
 export function initGather(travelTo) {
   world.setStumps = setStumps; if (world.refreshFarTrees) world.refreshFarTrees();
@@ -269,10 +308,10 @@ export function initGather(travelTo) {
   const typing = (e) => e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName || '');
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyE' && !typing(e)) eDown = true; }, true); window.addEventListener('keyup', (e) => { if (e.code === 'KeyE') eDown = false; }, true); window.addEventListener('blur', () => { eDown = false; });
   registerAction({
-    id: 'gather', key: 'KeyE', keyLabel: 'E', available: () => !!target && activity.free && onFoot(), label: () => label(target), disabled: () => !!whyNot(target),
-    score: () => ({ vein: 3, heap: 2.5, berry: 1, rock: -1.5, tree: -1.5 }[target.sort] - target.d), run: () => begin(target),
+    id: 'gather', key: 'KeyE', keyLabel: 'E', sort: () => (target ? target.sort : ''), available: () => !!target && activity.free && onFoot(), label: () => label(target), disabled: () => !!whyNot(target),
+    score: () => ({ vein: 3, heap: 2.5, gift: 2, berry: 1, rock: -2, tree: -2, kerb: -2.4 }[target.sort] - target.d + (isAsked('gather', target.sort) ? 1.5 : 0)), run: () => begin(target),
   });
-  registerAction({ id: 'gather-stop', key: 'KeyE', keyLabel: 'E', available: () => !!W && activity.is('work'), label: () => `Stop (${W.t.left} left)`, score: () => 50, run: () => { if (W.p > HIT) W.last = true; else stop(); } });
+  registerAction({ id: 'gather-stop', key: 'KeyE', keyLabel: 'E', available: () => !!W && activity.is('work'), label: () => `Stop (${W.t.left} left)`, score: () => 50, run: () => { if (!W.got && W.time < 1.2) return; /* (pressed twice at the start, as if each press were one stroke) */ if (W.p > HIT) W.last = true; else stop(); } });
   bindKey('KeyQ', nextTool);
   packActions((it) => (LEAVE.has(it.type) ? [...(it.n > 1 && it.type !== 'bouquet' ? [{ label: 'Drop one', run: () => putDown(it.uid, false) }] : []), { label: it.n > 1 && it.type !== 'bouquet' ? 'Drop all' : 'Drop', run: () => putDown(it.uid, true) }] : []));
   onPack(toldOfTools);
@@ -287,9 +326,10 @@ export function initGather(travelTo) {
   hooks.pose.push((dt) => {
     if (W) { lastHow = W.how; lastHigh = W.high; lastP = W.p; }
     const shows = toolShows(), it = shows ? toolInHand() : null; handTool(it ? it.key : null);
-    wWork = damp(wWork, W ? 1 : 0, W ? 16 : 11, dt); wCarry = damp(wCarry, it && !W ? 1 : 0, 9, dt);
+    wWork = damp(wWork, W && (W.there || !W.stand) ? 1 : 0, W ? 16 : 11, dt); wCarry = damp(wCarry, it && !W ? 1 : 0, 9, dt);
     if (wWork > 0.01 && onFoot()) poseStroke(it || lastHow === 'hands' ? lastHow : 'hands', lastP, wWork, lastHigh);
     if (it && wCarry * (1 - wWork) > 0.01) poseCarry(wCarry * (1 - wWork));
+    proud = moving() ? 0 : Math.max(0, proud - dt); wShow = damp(wShow, it && proud > 0 && !W ? 1 : 0, 8, dt); if (it && wShow > 0.01) poseShow(wShow);
   });
 
   // the veins you have found, on the map until they are used up: a stone in the good's own colour, a leaf for what grows

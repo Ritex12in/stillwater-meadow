@@ -12,9 +12,9 @@ import { reduceMotion } from '../core/env.js';
 import { TAU, clamp, smooth, lerp, rnd, mulberry32 } from '../core/math.js';
 import { hooks, obstacles } from '../core/state.js';
 import { BEND_GLSL, bendU } from '../core/bend.js';
-import { onCross, onRebase } from '../core/fold.js';
+import { BALL, onCross, onRebase } from '../core/fold.js';
 import { std, weatherize, glowTex, windWayU } from '../core/materials.js';
-import { heightAt, slopeAt, walkable, onIce, riverNear, tarnDepth, trailDist, siteAt, shrineSiteAt, lakeT } from '../core/shape.js';
+import { rawHeight, heightAt, slopeAt, walkable, onIce, riverNear, tarnDepth, trailDist, siteAt, shrineSiteAt, lakeT } from '../core/shape.js';
 import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
 import { registerAction, moving } from '../systems/actions.js';
@@ -44,47 +44,62 @@ const uT = { value: 0 }, uDay = { value: 1 };
 // ── Streaks: a head of light, a tail behind it, and the smoke it leaves ──────────────
 // A ribbon from where it began to where its head is now, always broadside on. `iFrom`, `iTo`: its two ends, and in the fourth when it began and how long it
 // flies; `iKind`: how broad, how long its tail (a share of its way), how much smoke, how bright. In the sky they are ways to look, on the dome; near you, places.
-function ribbons(n, near) {
-  const N = near ? 40 : 18, at = [], ix = [], g = new THREE.InstancedBufferGeometry();
+// (`slow`: not a thing that falls but one that climbs, half a minute long: faster and faster, straight up first and then leaning over; its thread of smoke
+// stands in the air for a while, and its light goes out as a star does behind thin cloud)
+function ribbons(n, near, slow = false) {
+  const LIFE = slow ? 60 : 9, GROWS = slow ? 0.075 : 0.55, FADES = slow ? 0.042 : 0.34, AFTER = slow ? 50 : 11, N = near ? 40 : slow ? 60 : 18, at = [], ix = [], g = new THREE.InstancedBufferGeometry();
   for (let i = 0; i <= N; i++) { at.push(i / N, -1, 0, i / N, 1, 0); if (i < N) { const a = i * 2; ix.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+  if (slow) { const a = at.length / 3; at.push(-1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1); ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } // (and the glow about its flame)
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix);
   const A = ['iFrom', 'iTo', 'iKind'].map((k) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; });
   for (let i = 0; i < n; i++) A[0].setW(i, -1e6);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    uniforms: Object.assign({ uT, uDay, uWay: windWayU }, bendU), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, defines: near ? { NEAR: 1 } : {},
-    vertexShader: `attribute vec4 iFrom, iTo, iKind; uniform float uT; uniform vec3 uWay; varying vec2 vP; varying vec4 vK; varying float vHead, vAge; ${BEND_GLSL}
+    uniforms: Object.assign({ uT, uDay, uWay: windWayU }, bendU), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, defines: near ? { NEAR: 1 } : slow ? { SLOW: 1 } : {},
+    vertexShader: `attribute vec4 iFrom, iTo, iKind; uniform float uT; uniform vec3 uWay; varying vec2 vP; varying vec4 vK; varying float vHead, vAge, vGlow; ${BEND_GLSL}
       void main() {
-        float t = uT - iFrom.w, k = t / iTo.w, head = clamp(k, 0.0, 1.0), s = head * position.x, age = max(t - s * iTo.w, 0.0); // (age: how long ago the head went by here)
+        float t = uT - iFrom.w, k = t / iTo.w, head = clamp(k, 0.0, 1.0); vGlow = position.z;
+        #ifdef SLOW
+          head = pow(head, 1.55); float s = head * mix(position.x, 1.0, position.z), age = max(t - pow(s, 1.0 / 1.55) * iTo.w, 0.0);
+        #else
+          float s = head * position.x, age = max(t - s * iTo.w, 0.0); // (age: how long ago the head went by here)
+        #endif
         vHead = head; vAge = age; vK = iKind; vP = vec2(s, position.y); vec4 p;
-        float wide = iKind.x * (1.0 + iKind.z * min(age, 9.0) * 0.55);
+        float wide = iKind.x * (1.0 + iKind.z * min(age, ${LIFE.toFixed(1)}) * ${GROWS});
         #ifdef NEAR
           vec3 a = mix(iFrom.xyz, iTo.xyz, s) + vec3(uWay.x, 0.12, uWay.y) * age * 1.6, to = cameraPosition - a; float far = length(to); vec3 side = normalize(cross(to, iTo.xyz - iFrom.xyz) + 1e-5);
           p = projectionMatrix * bent(viewMatrix * vec4(a + side * position.y * max(wide, far * 0.0016), 1.0));
         #else
-          vec3 a = normalize(mix(iFrom.xyz, iTo.xyz, s)), side = normalize(cross(a, iTo.xyz - iFrom.xyz));
+          #ifdef SLOW
+            vec3 up = vec3(iFrom.x, iTo.y * 0.8, iFrom.z), a = mix(mix(iFrom.xyz, up, s), mix(up, iTo.xyz, s), s), on = mix(up - iFrom.xyz, iTo.xyz - up, s), side = normalize(cross(a, on)); a = normalize(a);
+            a += side * iKind.x * 1.6 * sin(s * 31.0 + iFrom.w) * min(age * 0.05, 1.0); // (the winds up there draw it crooked)
+            if (position.z > 0.5) { wide = 0.075; a += normalize(on) * position.x * wide; vP = position.xy; }
+          #else
+            vec3 a = normalize(mix(iFrom.xyz, iTo.xyz, s)), side = normalize(cross(a, iTo.xyz - iFrom.xyz));
+          #endif
           p = projectionMatrix * modelViewMatrix * vec4((a + side * position.y * wide) * 640.0, 1.0); p.z = p.w;
         #endif
-        gl_Position = t < 0.0 || t > iTo.w + 1.0 + iKind.z * 11.0 ? vec4(0.0, 0.0, 2.0, 1.0) : p;
+        gl_Position = t < 0.0 || t > iTo.w + 1.0 + iKind.z * ${AFTER.toFixed(1)} ? vec4(0.0, 0.0, 2.0, 1.0) : p;
       }`,
-    fragmentShader: `uniform float uT, uDay; varying vec2 vP; varying vec4 vK; varying float vHead, vAge; ${NOISE3}
+    fragmentShader: `uniform float uT, uDay; varying vec2 vP; varying vec4 vK; varying float vHead, vAge, vGlow; ${NOISE3}
       void main() {
-        float grown = 1.0 + vK.z * min(vAge, 9.0) * 0.55, y = vP.y * grown, d = (vHead - vP.x) / vK.y, out1 = 1.0 - smoothstep(0.0, 0.5, vAge - d * 0.0) * step(1.0, vHead);
+        if (vGlow > 0.5) { float r = length(vP), g = max(exp(-r * 5.5) - 0.012, 0.0) + 1.6 * exp(-r * r * 420.0), f = (1.0 - smoothstep(0.62, 1.0, vHead)) * (0.90 + 0.10 * sin(uT * 31.0) * sin(uT * 17.0)) * mix(1.0, 0.55, uDay); if (r > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 0.66, 0.34) * g * f * 0.9, 0.0); return; }
+        float grown = 1.0 + vK.z * min(vAge, ${LIFE.toFixed(1)}) * ${GROWS}, y = vP.y * grown, d = (vHead - vP.x) / vK.y, out1 = ${slow ? '1.0 - smoothstep(0.62, 1.0, vHead)' : '1.0 - smoothstep(0.0, 0.5, vAge - d * 0.0) * step(1.0, vHead)'};
         float tail = pow(max(1.0 - d, 0.0), 2.4) * exp(-y * y * 4.0), core = exp(-y * y * 9.0) * exp(-d * 7.0);
         vec3 c = (vec3(1.0, 0.52, 0.2) * tail + vec3(1.0, 0.88, 0.7) * tail * tail + vec3(1.0, 0.97, 0.9) * core * 1.8) * vK.w * out1;
         float a = 0.0;
-        if (vK.z > 0.0) { float n = fbm3(vec3(vP.x * 46.0, vP.y * grown * 0.8, vAge * 0.25), 3); a = vK.z * smoothstep(1.0, 0.25, abs(vP.y)) * smoothstep(0.02, 0.35, vAge) * exp(-vAge * 0.34) * smoothstep(0.0, 0.12, vP.x) * smoothstep(0.25, 0.7, n + 0.18) * 0.8; }
-        vec3 smoke = mix(vec3(0.16, 0.17, 0.24), vec3(0.93, 0.9, 0.86), uDay);
+        if (vK.z > 0.0) { float n = fbm3(vec3(vP.x * 46.0, vP.y * grown * 0.8, vAge * ${slow ? 0.06 : 0.25}), 3); a = vK.z * smoothstep(1.0, 0.25, abs(vP.y)) * smoothstep(0.02, 0.35, vAge) * exp(-vAge * ${FADES}) * smoothstep(0.0, 0.12, vP.x) * smoothstep(0.25, 0.7, n + 0.18) * 0.8; }
+        vec3 smoke = mix(vec3(0.16, 0.17, 0.24), vec3(0.93, 0.9, 0.86), uDay);${slow ? ' smoke = mix(smoke, mix(vec3(0.55, 0.64, 0.86), vec3(1.0), uDay), smoothstep(0.12, 0.75, vP.x)); // (it climbs into the sun, which has set for you)' : ''}
         if (max(max(c.r, c.b), a) < 0.004) discard;
         gl_FragColor = vec4(c + smoke * a, a);
       }`,
   }));
   m.frustumCulled = false; m.visible = false; let next = 0, until = -1;
   return {
-    m, launch(from, to, secs, kind) { const i = next; next = (next + 1) % n; A[0].setXYZW(i, from.x, from.y, from.z, uT.value); A[1].setXYZW(i, to.x, to.y, to.z, secs); A[2].setXYZW(i, ...kind); A.forEach((b) => { b.needsUpdate = true; }); until = Math.max(until, uT.value + secs + 1 + kind[2] * 11); m.visible = true; return i; },
+    m, launch(from, to, secs, kind) { const i = next; next = (next + 1) % n; A[0].setXYZW(i, from.x, from.y, from.z, uT.value); A[1].setXYZW(i, to.x, to.y, to.z, secs); A[2].setXYZW(i, ...kind); A.forEach((b) => { b.needsUpdate = true; }); until = Math.max(until, uT.value + secs + 1 + kind[2] * AFTER); m.visible = true; return i; },
     step() { if (m.visible && uT.value > until) m.visible = false; },
   };
 }
-let inSky = null, nearYou = null, nextIn = 4;
+let inSky = null, climbs = null, nearYou = null, nextIn = 4;
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
 /** A falling star: it flies away from where the rock stands, the slower and the shorter the nearer to it. One in nine is a great one, that leaves smoke and is heard a while after. `ahead`: where you look. */
 function shootingStar(great = rnd() < 0.11, ahead = false) {
@@ -98,6 +113,14 @@ function shootingStar(great = rnd() < 0.11, ahead = false) {
     return true;
   }
   return false;
+}
+
+/** How high the land stands before the sky, looking out at a heading (radians over the level). */
+function skyline(yaw) { let m = 0; for (const d of [40, 80, 140, 220, 340, 500, 720, 1000, 1400, 1900, 2600, 3500]) m = Math.max(m, (rawHeight(player.x + Math.sin(yaw) * d, player.z + Math.cos(yaw) * d) - player.y - 1.6) / d - d / (2 * BALL)); return Math.atan(m); }
+/** Another ship, seen from the ground (features/others.js): within `about` of a heading, where the land hides least, it climbs from behind the skyline, and arcs over to the side `lean` (radians) says. */
+export function shipClimbs(yaw, lean = 0.8, about = 0.6, secs = 40) {
+  let best = yaw, low = Infinity; for (let k = -4; k <= 4; k++) { const a = yaw + (k / 4) * about, h = skyline(a) + skyline(a + lean * 0.4) * 0.5 + Math.abs(k) * 0.012; if (h < low) { low = h; best = a; } }
+  const from = skyline(best), high = Math.min(0.95, from + 0.44); climbs.launch(v1.set(Math.sin(best), Math.sin(from) - 0.035, Math.cos(best)), v2.set(Math.sin(best + lean) * Math.cos(high), Math.sin(high), Math.cos(best + lean) * Math.cos(high)), secs, [0.0042, 0.075, 0.95, 1.7]); later(8, () => rumble(0.12, 17));
 }
 
 // ── What is heard ──────────────────────────────────────────────
@@ -159,7 +182,7 @@ function thrown(x, y, z) {
 }
 const P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), M = new THREE.Matrix4(), E = new THREE.Euler(), C = new THREE.Color();
 function moveFalls(dt) {
-  if (nearYou) nearYou.step(); if (inSky) inSky.step();
+  if (nearYou) nearYou.step(); if (inSky) { inSky.step(); climbs.step(); }
   let lit = 0;
   for (let i = falls.length - 1; i >= 0; i--) {
     const f = falls[i], k = (T - f.t0) / f.secs; if (!halo) { halo = sprite('#ffb878', true); flashS = sprite('#ffe2bd', true); }
@@ -312,7 +335,7 @@ function tremble(q) {
 export const meteorView = () => ({ falling: falls.length, craters: craters().map((c) => ({ x: c.x, z: c.z, r: c.r, iron: c.iron, crystal: c.crystal })), shown: seen.size, stones: pebbles.list.filter((p) => p.life > 0).length, flash });
 
 export function initMeteors() {
-  inSky = ribbons(12, false); inSky.m.renderOrder = 4; sky.add(inSky.m);
+  inSky = ribbons(12, false); climbs = ribbons(3, false, true); for (const r of [inSky, climbs]) { r.m.renderOrder = 4; sky.add(r.m); }
   onQualityChange((o) => { low = o.grass < 0.65; });
   onDoom((what, more) => {
     if (what === 'fall') letFall(more.lot);

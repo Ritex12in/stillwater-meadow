@@ -136,23 +136,27 @@ async function rise(R) {
 }
 
 // ───────────── and out of it ─────────────
+/** The other ships that go up while you look (features/launchscene.js), and how many that is in words. */
+const others = (R) => (R.sky ? R.sky.others : []), COUNT_OF = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 /** What is said on the way, and when. */
 function lines(R) {
-  const L = R.left, night = R.sun[0] * R.up[0] + R.sun[1] * R.up[1] + R.sun[2] * R.up[2] < -0.05, f = R.friend;
+  const L = R.left, night = R.sun[0] * R.up[0] + R.sun[1] * R.up[1] + R.sun[2] * R.up[2] < -0.05, f = R.friend, n = others(R).length, count = `${f ? 'Your friend counts' : 'You count'} ${COUNT_OF[n] || n}.`;
   return [
     [2.2, 7.4, night ? 'Down there it is still night.' : 'There is the land you walked.'],
     [8.6, 14.2, f ? 'Your friend looks for the lake, and finds it.' : 'From here you can see all of it at once.'],
-    L === Infinity ? [15.4, 21.4, 'It is very quiet. Somewhere out there is another one.'] : [15.4, 20.2, 'It is very quiet.'],
-    ...(R.hit ? [[21.6, 25.8, 'Then the rock goes by.'], [STRIKES + 1.6, STRIKES + 6.2, 'It makes no sound out here.']] : L === Infinity ? [] : [[FLIGHT - 4.8, FLIGHT, L > 50 ? 'The rock is only a small light yet.' : L > 12 ? 'And there is the rock, on its way.' : 'The rock goes by, as big as a mountain, and turns.']]), // (as the window opens out it comes into sight)
+    L === Infinity ? [15.4, 21.4, 'It is very quiet. Somewhere out there is another one.'] : [15.4, n && !R.hit ? 18.2 : 20.2, 'It is very quiet.'],
+    ...(n && !R.hit ? [[18.4, 22, n === 1 ? 'And from another shore another small light goes up.' : 'From other shores, too, small lights go up. ' + count]] : []), // (whoever left the ashes warm, and the bread, and the word on the flag)
+    ...(R.hit ? [[21.6, 25.8, 'Then the rock goes by.'], [STRIKES + 1.6, STRIKES + (n ? 5.2 : 6.2), 'It makes no sound out here.'], ...(n ? [[STRIKES + 5.8, STRIKES + 10.4, n === 1 ? 'And there, gone up from another shore, is another small light.' : 'And all around it are small lights, gone up from other shores. ' + count]] : [])] : L === Infinity ? [] : [[FLIGHT - 4.8, FLIGHT, L > 50 ? 'The rock is only a small light yet.' : L > 12 ? 'And there is the rock, on its way.' : 'The rock goes by, as big as a mountain, and turns.']]), // (as the window opens out it comes into sight)
   ];
 }
 async function way(R) {
   R.at = 'way'; R.world = false; R.eye = null; R.power = 0; useOpening({ covering: true, step() {}, ready() {} }); R.page.sky.style.transitionDuration = R.jump ? '0.6s' : '1.2s'; R.page.sky.classList.add('in'); hush(true); if (!R.sky) shade(R, 1, 0.8);
-  const L = lines(R), end = R.hit ? STRIKES + 6.6 : FLIGHT + 0.4, marks = [...L.map((l) => l[0] - 0.2), end], S = R.sky; let said = -1, cut = false, bells = 0; R.quit = () => { R.jump = true; hurry(R); }; R.skip = () => { const t = R.now ? R.now.t : 0, m = marks.find((q) => q > t + 0.5); hurry(R, m); }; feet(R, 'Click, or press Space, to go on', 'Skip');
+  const L = lines(R), end = R.hit ? STRIKES + (others(R).length ? 10.8 : 6.6) : FLIGHT + 0.4, marks = [...L.map((l) => l[0] - 0.2), end], S = R.sky; let said = -1, cut = false, bells = 0, up = 0; const go = others(R); R.quit = () => { R.jump = true; hurry(R); }; R.skip = () => { const t = R.now ? R.now.t : 0, m = marks.find((q) => q > t + 0.5); hurry(R, m); }; feet(R, 'Click, or press Space, to go on', 'Skip');
   const quiet = R.jump ? null : chord([N(-24), N(-17), N(-8), N(-5)], 0.035, 5, FLIGHT - 6, 7); R.hum = quiet; if (R.jump) { say(R, ''); R.t = end; R.draw(0); return; }
   await part(R, end, (t, dt) => {
     R.t = t; if (R.jump) { R.t = end; return; } const k = L.findIndex((l) => t >= l[0] && t < l[1]); if (k !== said) { said = k; say(R, k < 0 ? '' : L[k][2]); }
     if (!cut && t > 7.2) { cut = true; if (R.roar) R.roar.stop(0.9); R.roar = null; } if (R.hit && t > STRIKES && !bells) { bells = 1; bell([N(-24)], 0.12, 0, 5, 'music'); }
+    if (up < go.length && t > go[up] + 0.4) { bell([N([12, 15, 19, 17, 22, 24, 27, 31][up % 8])], 0.016, 0, 3.4, 'music'); up++; }
     if (S) R.draw(dt);
   }, true);
   say(R, '');
@@ -164,7 +168,7 @@ const round = (km) => { const n = km / 80; return n < 0.3 ? '' : n < 0.62 ? ', a
 function tale(R) {
   const A = R.tale, left = R.left, days = Math.floor(left), head = left === Infinity ? `You left on day ${A.day}.` : R.hit ? 'You left at the very last.' : `You left on day ${A.day}, with ${some(days, 'day')} to spare.`, rows = [];
   rows.push(['How far you went', `${A.km < 10 ? A.km.toFixed(1) : Math.round(A.km).toLocaleString('en')} km${round(A.km)}`]);
-  const them = [...(A.friend ? ['your friend'] : []), ...A.pets.map((p) => p.name || `the ${p.kind}`)]; rows.push(['With you', them.length ? cap(list(them)) : 'Nobody. It is a quiet ship']); if (A.stay.length) rows.push(['Stayed behind', cap(list(A.stay))]);
+  const them = [...(A.friend ? ['your friend'] : []), ...A.pets.map((p) => p.name || `the ${p.kind}`)]; rows.push(['With you', them.length ? cap(list(them)) : 'Nobody. It is a quiet ship']); if (A.stay.length) rows.push(['Stayed behind', cap(list(A.stay))]); const n = others(R).length; if (n) rows.push(['From other shores', `${cap(COUNT_OF[n] || String(n))} more ${n > 1 ? 'ships' : 'ship'} went up that day`]);
   const seeds = [...(A.seeds ? [some(A.seeds, 'seed')] : []), ...(A.food >= 1 ? [`food for ${some(A.food, 'day')}`] : [])]; rows.push(['For the new land', seeds.length ? cap(list(seeds)) : 'Only what you wear']);
   const books = [...(A.fish ? [some(A.fish, 'kind of fish', 'kinds of fish')] : []), ...(A.flowers ? [some(A.flowers, 'flower')] : []), ...(A.finds ? [some(A.finds, 'small find')] : [])]; rows.push(['In your journal', books.length ? cap(list(books)) : 'Many empty pages']);
   if (A.places) rows.push(['Places you found', String(A.places)]); const old = (store.flights || []).length; if (old) rows.push(['Planets before this one', String(old)]);

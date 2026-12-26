@@ -5,7 +5,7 @@
 // comes in to a place, lit at dusk. Away from the paths the wild stays wild. (The blossom groves keep their own stone
 // lanterns, world/trailside.js; signposts stay out, the owner had them taken away on 2026-12-05.)
 //
-// The seed fixes them (from the trails, the rivers and the land), nothing is kept in the save, and they block nothing.
+// The seed fixes them (from the trails, the rivers and the land), nothing is kept in the save, and they block nothing: you and your friend hop over a fence (fenceAhead), cats and dogs slip under its rails.
 // Each has a full shape and a Low one (boxes); nothing is drawn beyond REACH.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
@@ -129,9 +129,29 @@ export function lampSpots(x, z, r = REACH) {
 }
 
 // ───────────── drawing ─────────────
-let posts = [];
+let posts = [], rails = [];
 /** The tops of the fence posts standing near a spot (for the songbirds to perch on, world/critters.js). */
 export const fencePostsNear = (x, z, r) => posts.filter((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r);
+/** How far off a rail fence crosses your way (dx, dz: which way you go, of length 1), if it does within `far` metres; else null. (You hop over it: characters/moves.js. Until 2026-12-26 one walked through it as through air.) */
+export function fenceAhead(x, z, dx, dz, far) {
+  let at = null;
+  for (const [ax, az, ux, uz] of rails) {
+    const px = ax - x, pz = az - z; if (px * px + pz * pz > 100) continue;
+    const across = dx * uz - dz * ux; if (Math.abs(across) < 1e-3) continue; // (it runs the way you go)
+    const d = (px * uz - pz * ux) / across, k = (px * dz - pz * dx) / across;
+    if (d >= 0 && d <= far && k >= 0 && k <= 1 && (at === null || d < at)) at = d;
+  }
+  return at;
+}
+/** How high the upper rail runs of a fence that passes within `r` metres of a spot (the highest of them), or null where there is none: the camera looks over it (systems/camera.js). */
+export function railBy(x, z, r) {
+  let top = null;
+  for (const [ax, az, ux, uz, y, up] of rails) {
+    const px = x - ax, pz = z - az; if (px * px + pz * pz > 100) continue;
+    const k = clamp((px * ux + pz * uz) / (ux * ux + uz * uz), 0, 1); if ((px - ux * k) ** 2 + (pz - uz * k) ** 2 < r * r) top = Math.max(top === null ? -1e9 : top, y + up * k + 0.92);
+  }
+  return top;
+}
 let fence = null, caps = null, lamp = null, glass = null, low = false, lastX = NaN, lastZ = NaN, nFence = 0, nLamp = 0, shapes = null;
 function build() {
   shapes = { fence: [fenceGeo(false), fenceGeo(true)], cap: [capGeo(false), capGeo(true)], lamp: [lampGeo(false), lampGeo(true)], glass: [glassGeo(false), glassGeo(true)] };
@@ -154,7 +174,7 @@ export function updatePathside(x, z, now = false) {
   fs.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
   let nc = 0;
   nFence = Math.min(FENCE_MAX, fs.length);
-  posts = fs.slice(0, nFence).map((f) => ({ x: f.x, y: f.y + 1.15, z: f.z }));
+  posts = fs.slice(0, nFence).map((f) => ({ x: f.x, y: f.y + 1.15, z: f.z })); rails = fs.slice(0, nFence).map((f) => [f.x, f.z, Math.cos(f.ry) * f.len, -Math.sin(f.ry) * f.len, f.y, Math.sin(f.pitch) * f.len]);
   for (let i = 0; i < nFence; i++) {
     const f = fs[i];
     M.compose(P.set(f.x, f.y, f.z), Q.setFromEuler(E.set(0, f.ry, f.pitch, 'YZX')), S.set(f.len, 1, 1));

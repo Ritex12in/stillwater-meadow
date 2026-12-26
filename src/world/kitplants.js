@@ -24,6 +24,12 @@ const tex = (n) => kit.tex[n];
 const crownStd = (map) => windowed(leafLight(softEdges(weatherize(addWind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0022, null, null, 0.07), 'std'))));
 /** Their trunks: they open too, or you stand hidden behind the very tree whose leaves have made way. */
 const barkStd = (map) => windowed(weatherize(std('#ffffff', { map, flatShading: false, vertexColors: true }), 'std'));
+/** Leaves lit by the roundness they make together, seen from either side: three turns the normal of a card's back round, and half the leaves of a bush in full sun were black. */
+function roundLit(mat) {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => { prev.call(mat, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal); geometryNormal = normal;'); };
+  mat.customProgramCacheKey = () => key + '|round'; return mat;
+}
 const pieces = (name) => kit.models[name];
 const first = (parts, re) => Object.entries(parts).find(([k]) => re.test(k))[1];
 /** The kit keeps wind weights in its vertex colours; give small plants a root-to-tip shade instead. */
@@ -299,7 +305,10 @@ function mossTop(mat) {
         vec3 mN = inverseTransformDirection(normalize(vNormal), viewMatrix);
         float mn = sin(vMossW.x * 1.7 + sin(vMossW.z * 2.3)) * sin(vMossW.z * 1.9 + vMossW.y * 2.1) * 0.5 + 0.5;
         float moss = smoothstep(0.35, 0.8, mN.y + (mn - 0.5) * 0.5) * uMoss;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.30, 0.42, 0.16) * (0.8 + mn * 0.4), moss * 0.85);
+        // (it lies in tufts, darker between them, and the stone's own light and dark show through. It was one flat green, the grass's own: a small stone in the grass looked like a lump of green glass)
+        vec2 mq = vMossW.xz * 9.0 + vMossW.y * 5.0, mi = floor(mq), mf = fract(mq); mf = mf * mf * (3.0 - 2.0 * mf); vec4 mh = fract(sin(vec4(dot(mi, vec2(12.99, 78.23)), dot(mi + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(mi + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(mi + 1.0, vec2(12.99, 78.23)))) * 437.585);
+        float tuft = mix(mix(mh.x, mh.y, mf.x), mix(mh.z, mh.w, mf.x), mf.y), stone = clamp(dot(diffuseColor.rgb, vec3(0.45)), 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.35, 0.14) * (0.45 + tuft * 0.6 + stone * 0.55), clamp(moss * (0.35 + tuft * 0.95), 0.0, 0.88));
       }`);
   };
   mat.customProgramCacheKey = () => baseKey + '|moss';
@@ -368,7 +377,7 @@ export function buildUndergrowth() {
   const bushPlain = roundNormals(first(fit(pieces('Bush_Common'), 1.0, 0.1), /Leaves/));
   const bushFl = fit(pieces('Bush_Common_Flowers'), 1.0, 0.1);
   Object.values(bushFl).forEach(roundNormals);
-  const leafMat = (map) => softEdges(weatherize(wind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.05), 'std'));
+  const leafMat = (map) => roundLit(leafLight(softEdges(weatherize(wind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.05), 'std'))));
   const bloom = softEdges(neonAtNight(bothSides(wind(new THREE.MeshLambertMaterial({ map: tex('flowers'), alphaTest: 0.5, vertexColors: true }), 0.05)), 0.8));
   const leafy = softEdges(bothSides(wind(new THREE.MeshLambertMaterial({ map: tex('leaves'), alphaTest: 0.5, vertexColors: true }), 0.3)));
   const leafyNear = softEdges(bothSides(addWind(new THREE.MeshLambertMaterial({ map: tex('leaves'), alphaTest: 0.5, vertexColors: true }), 0.3, [22, 32])));

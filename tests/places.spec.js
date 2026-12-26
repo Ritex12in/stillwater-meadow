@@ -399,18 +399,18 @@ test('ruins in the world: each ruin site has its building, of its biome\'s types
     const sites = SH.sitesNear(H.x, H.z, 8000, 'ruin').sort((a, b) => Math.hypot(a.x - H.x, a.z - H.z) - Math.hypot(b.x - H.x, b.z - H.z));
     const groundOf = (s) => { const cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05; return (lx, lz) => SH.groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0; };
     // 1. as the world makes them (world/ruins.js siteBuilding, the call world/landmarks.js makes): of the biome's types, nothing on air
-    const bad = [], types = {}, wrongType = [];
+    const bad = [], types = {}, wrongType = [], blocks = {};
     for (const s of sites.slice(0, 40)) {
       const sandy = BI.biomesAt(s.x, s.z, s.y).desert > 0.5, it = RU.siteBuilding(s, sandy, groundOf(s), false, 'list'); let q; while (!(q = it.next()).done);
-      const b = q.value, t = b.plan.type; types[t] = (types[t] || 0) + 1;
+      const b = q.value, t = b.plan.type; types[t] = (types[t] || 0) + 1; blocks[s.id] = b.blocks.length;
       if (!(sandy ? PL.DESERT_TYPES : PL.PLAINS_TYPES).includes(t)) wrongType.push({ id: s.id, t, sandy });
       if (b.floating.stones || b.floating.tufts || b.floating.leaves) bad.push({ id: s.id, t, ...b.floating, list: undefined, tuftList: undefined });
       b.group.traverse((o) => o.geometry && o.geometry.dispose()); b.outline.geometry.dispose();
     }
     Object.assign(out, { sites: sites.length, types, wrongType, bad });
-    // 2. in the world: the nearest ruin site, seen from 200 m: made over frames; then from 40 m, standing, blocking the way
+    // 2. in the world: the nearest ruin site with a good deal still standing, seen from 200 m: made over frames; then from 40 m, standing, blocking the way
     QM.setQuality('high');
-    const s = sites[0], form = () => L.landmarkForms().find((f) => f.id === s.id), go = (x, z) => { m.travelTo(x, z); m.tick(1); };
+    const s = sites.find((q) => blocks[q.id] > 5), form = () => L.landmarkForms().find((f) => f.id === s.id), go = (x, z) => { m.travelTo(x, z); m.tick(1); };
     go(s.x + 200, s.z);
     let ticks = 0; while (!form() && ticks < 900) { m.tick(1 / 30); ticks++; }
     go(s.x + 40, s.z); for (let i = 0; i < 3; i++) m.tick(1 / 30);
@@ -424,11 +424,11 @@ test('ruins in the world: each ruin site has its building, of its biome\'s types
     QM.setQuality('high'); m.tick(1);
     // 5. a ruin still being made when you go away: dropped, nothing left standing or queued
     const s2 = sites.find((q) => Math.hypot(q.x - s.x, q.z - s.z) > 2000), f2 = () => L.landmarkForms().find((f) => f.id === s2.id);
-    go(s2.x + 200, s2.z); out.queued = L.landmarksPending();
+    go(s2.x + 200, s2.z); out.queued = L.landmarksPending(s2.id);
     go(H.x, H.z); for (let i = 0; i < 3; i++) m.tick(1 / 30);
-    out.left = { pending: L.landmarksPending(), standing: !!f2(), first: !!form() };
+    out.left = { pending: L.landmarksPending(s2.id), standing: !!f2(), first: !!form() }; // (home's own dome and mill are being made again just then)
     // 6. arriving beside one (travelling to a place): there at once, blocking the way
-    const s3 = sites.find((q) => Math.hypot(q.x - s.x, q.z - s.z) > 2000 && Math.hypot(q.x - s2.x, q.z - s2.z) > 2000) || s2, f3 = () => L.landmarkForms().find((f) => f.id === s3.id);
+    const s3 = sites.find((q) => blocks[q.id] > 5 && Math.hypot(q.x - s.x, q.z - s.z) > 2000 && Math.hypot(q.x - s2.x, q.z - s2.z) > 2000) || s2, f3 = () => L.landmarkForms().find((f) => f.id === s3.id);
     go(s3.x + 30, s3.z); out.arrived = f3() ? { near: f3().near, blocks: f3().blocks } : null;
     return out;
   });

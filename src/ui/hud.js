@@ -1,7 +1,7 @@
 // The on-screen interface: toasts, action prompts, the clock label, panels and menus, and the
 // quiet mode that fades the interface away while you just look around.
 import { coarsePointer } from '../core/env.js';
-import { runAction } from '../systems/actions.js';
+import { runAction, moving } from '../systems/actions.js';
 import { onActivity } from '../systems/input.js';
 
 const $ = (id) => document.getElementById(id);
@@ -84,19 +84,20 @@ function renderPad(list) {
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-/** Show the best action prominently; the rest sit behind a "more" chip. */
+/** Show the best action prominently, and beside it, smaller, a second one that is of use too; the rest sit behind a "more" chip. (What only passes the time was shown, and "Drink" hidden behind it.) */
 export function renderPrompts(list) {
-  const key = list.map((a) => a.id + '|' + a.label() + '|' + (a.urgent && a.urgent() ? 1 : 0) + '|' + (a.disabled && a.disabled() ? 1 : 0)).join('§') + '|' + moreOpen;
+  const learns = document.body.classList.contains('first-keys'), key = list.map((a) => a.id + '|' + a.label() + '|' + (a.urgent && a.urgent() ? 1 : 0) + '|' + (a.disabled && a.disabled() ? 1 : 0)).join('§') + '|' + moreOpen + (going > 1.8) + learns;
   if (key === lastKey) return;
   lastKey = key;
   shown = list;
   if (coarsePointer) { renderPad(list); return; }
-  list = list.filter((x) => !(x.quiet && x.quiet())); // (a key everyone knows, Space to jump, is not prompted for; on a touch screen it is a button)
+  list = list.filter((x) => !(x.quiet && x.quiet()) && !(x.idle && (going > 1.8 || learns)) && !(learns && x.disabled && x.disabled())); // (while the first keys are shown, only what is of use. A key everyone knows, Space to jump, is not prompted for; on a touch screen it is a button. A pastime is for whoever stands still: "Lie down and watch the stars" stood there all through a night's run)
   primaryEl = primaryEl || $('promptPrimary');
   moreEl = moreEl || $('promptMore');
   extraEl = extraEl || $('promptExtra');
-  primaryEl.replaceChildren(...(list[0] ? [chip(list[0])] : []));
-  const rest = list.slice(1);
+  const second = list[1], front = second && !second.idle && !(second.disabled && second.disabled()) && window.innerWidth > 1000 ? 2 : 1;
+  primaryEl.replaceChildren(...list.slice(0, front).map(chip));
+  const rest = list.slice(front);
   moreEl.hidden = rest.length === 0;
   moreEl.textContent = moreOpen ? 'Less' : `+${rest.length} more`;
   moreEl.setAttribute('aria-expanded', String(moreOpen));
@@ -123,7 +124,7 @@ function syncMenuButtons() {
 export const anyPanelOpen = () => [...panels.keys()].some((id) => !$(id).hidden);
 
 // ── Quiet mode: fade the interface after a few idle seconds ────
-let idle = 0;
+let idle = 0, going = 0; // (going: while you are on your way, and a moment longer, the compass and the goal stay: the keys that are held down say nothing after the first moment)
 const wake = () => { idle = 0; document.body.classList.remove('quiet'); };
 
 export function initHud() {
@@ -142,6 +143,7 @@ export function updateHud(dt) {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.classList.remove('show'); }
   idle += dt;
   if (idle > 7 && !anyPanelOpen()) document.body.classList.add('quiet');
+  const was = going > 0; going = moving() ? 3 : Math.max(0, going - dt); if (was !== going > 0) document.body.classList.toggle('under-way', going > 0);
 }
 
 let clockEl = null, lastClock = '';

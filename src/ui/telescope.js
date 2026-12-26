@@ -16,7 +16,7 @@ import { timeCtl, NOON, TILT } from '../systems/time.js';
 import { doom, noRock } from '../systems/doom.js';
 import { iconOf, ITEM } from '../systems/items.js';
 import { quality } from '../systems/quality.js';
-import { drawRock } from '../world/asteroid.js';
+import { drawRock, FILLS } from '../world/asteroid.js';
 import { markGoal, goalDone, landOf, everHad, FAR } from '../features/goals.js';
 import { chime } from '../features/waypoints.js';
 import { globeChart } from './globemap.js';
@@ -33,7 +33,7 @@ export const telescopeOpen = () => on;
 // ── What is said ───────────────────────────────────────────────
 const count = () => { const n = daysLeft(); return n <= 0 ? 'Today' : n === 1 ? 'One day' : `${n} days`; };
 /** What the rock is like by now: one line under the days, later looks. */
-const state = () => { const s = doom.stage; return s < 1 ? 'A grain of light. It has not moved among the stars since you last looked.' : s < 2 ? 'You can see that it turns.' : s < 3 ? 'You can count its craters.' : s < 4 ? 'There are cracks in it, and dust comes off it.' : 'It is all there is to see.'; };
+const state = () => { const s = doom.stage; return s < 1 ? 'To the bare eye a grain of light. It has not moved among the stars since you last looked.' : s < 2 ? 'You can see that it turns.' : s < 3 ? 'You can count its craters.' : s < 4 ? 'There are cracks in it, and dust comes off it.' : 'It is all there is to see.'; };
 const FIRST = [['It was not there last spring.', 0.6, 4.2], ['Every night it is a little larger. It does not move among the stars.', 4.8, 9.6], ['That is how a thing looks that comes straight at you.', 10.2, 1e9]];
 
 // ── The rock ───────────────────────────────────────────────────
@@ -49,9 +49,9 @@ function drawField() {
   const grow = 0.46 + 0.16 * (doom.stage / 4), n = target ? target.width : quality.opts.grass < 0.65 ? 384 : 640;
   if (!target) { target = renderer.capabilities.isWebGL2 ? new THREE.WebGLMultisampleRenderTarget(n, n) : new THREE.WebGLRenderTarget(n, n); /* (or its rim is all steps) */ bytes = new Uint8Array(n * n * 4); glass = document.createElement('canvas'); glass.width = glass.height = n; }
   if ((drawIn -= 1) <= 0) { // (it turns slowly: every third picture is enough)
-    drawIn = 3; drawRock(target, { fit: 0.72, sun: SUN, glow: doom.glow }); renderer.readRenderTargetPixels(target, 0, 0, n, n, bytes); glass.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer), n, n), 0, 0);
+    drawIn = 3; drawRock(target, { sun: SUN, glow: doom.glow }); renderer.readRenderTargetPixels(target, 0, 0, n, n, bytes); glass.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer), n, n), 0, 0);
   }
-  const w = (grow / 0.72) * W, come = 1 + 0.035 * (1 - Math.exp(-t * 0.5)), q = w * come; // (it swims into place as the glass is set)
+  const w = (grow / FILLS) * W, come = 1 + 0.035 * (1 - Math.exp(-t * 0.5)), q = w * come; // (it swims into place as the glass is set)
   if (doom.glow > 0) { const h = g.createRadialGradient(half, half, q * 0.2, half, half, q * 0.75); h.addColorStop(0, `rgba(255,110,50,${0.55 * doom.glow})`); h.addColorStop(1, 'rgba(255,90,40,0)'); g.fillStyle = h; g.fillRect(0, 0, W, W); }
   g.save(); g.translate(half + sway[0] * half, half + sway[1] * half); g.scale(1, -1); if (t < 1.6) g.filter = `blur(${((1.6 - t) * W) / 130}px)`; g.drawImage(glass, -q / 2, -q / 2, q, q); g.restore();
 }
@@ -97,11 +97,11 @@ function show(n) {
   if (!n) { D.days.textContent = count(); D.line.textContent = first ? '' : state(); D.pages[0].classList.toggle('first', first); }
   else D.said.textContent = noRock() ? 'The keeper marked on this globe where everything is found.' : first ? 'The keeper had begun a list. It is all here, on this planet, but it lies far apart, and what you have at home will not do.' : 'The keeper\'s globe. What you have held is ticked.';
 }
-/** Look through it (E at the telescope, and the typed command `scope`). */
-export function lookThrough() {
+/** Look through it (E at the telescope, and the typed command `scope`). `list`: at the keeper's globe and list, which lie open on the desk. */
+export function lookThrough(list = false) {
   if (on || !renderer || !activity.enter('dialog')) return false; if (!box) build(); if (document.pointerLockElement) document.exitPointerLock();
   on = true; first = !goalDone('scope') && !noRock(); document.body.classList.add('looking'); box.hidden = false; void box.offsetWidth; box.classList.add('open');
-  const px = Math.round(Math.min(900, D.field.clientWidth * Math.min(2, window.devicePixelRatio || 1)) || 700); D.field.width = D.field.height = px; drawIn = 0; makeGlobe(); show(noRock() ? 1 : 0); chime(294); return true;
+  const px = Math.round(Math.min(900, D.field.clientWidth * Math.min(2, window.devicePixelRatio || 1)) || 700); D.field.width = D.field.height = px; drawIn = 0; makeGlobe(); show(noRock() || list ? 1 : 0); chime(294); return true;
 }
 function next() { if (page === 0) show(1); else close(); }
 function close() {

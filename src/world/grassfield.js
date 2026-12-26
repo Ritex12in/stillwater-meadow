@@ -12,7 +12,7 @@ import { biomesAt } from '../core/biome.js';
 import { countryTint, fieldAt, FIELDS } from '../core/fields.js';
 import { field as noiseField, noise1 } from '../core/fold.js';
 import { cliffsAt, lushOf, groveAt, heightAt, slopeAt, lakeAt, trailAt, riverBank, isleQ, nearReserved, onDock, BENCH_SPOT, coldBase, coldAt, dryOf, slopeLook, feltHeight, ASPECT, moistAt, snowCold, snowOf, tundraOf } from '../core/shape.js';
-import { weatherize, bothSides, timeU, windU, camU, gustU, wxU, windWayU } from '../core/materials.js';
+import { weatherize, bothSides, timeU, windU, camU, gustU, wxU, windWayU, windowU } from '../core/materials.js';
 import { onShrineGround } from './shrine.js';
 import { rockAmt, groundU, farHaze } from './terrain.js';
 import { waterU } from './water.js';
@@ -556,13 +556,13 @@ function plantMaterial(map, kind, K, fade) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       tGround: { value: map }, tLook: { value: lookTex }, tDrift: { value: driftTex }, uMapOrigin: mapU.origin, uMap: mapU.size, uTime: timeU, uMine: { value: FIELDS.map((f) => (f[1] === kind ? f[2] : -1)) }, uWith: { value: FIELDS.map((f) => (f[4][0] === kind ? f[4][1] + f[4][2] : -1)) }, uWind: windU, uGusts: gustU, uWay: windWayU, uCamG: camU, uSeason: seasonU, uYearHere: yearHereU, uFreshSnow: wxU.fresh,
-      uSpacing: { value: K.spacing }, uDensity: grassU.density, uFade: fade, uBloom: K.flower ? plantU.bloom : { value: 1 }, uShow: K.flower ? plantU.flowers : { value: 1 },
+      uSpacing: { value: K.spacing }, uOpen: windowU, uDensity: grassU.density, uFade: fade, uBloom: K.flower ? plantU.bloom : { value: 1 }, uShow: K.flower ? plantU.flowers : { value: 1 },
       uPatch: { value: new THREE.Vector3(K.cut, K.stray, K.dry) }, uSize: { value: new THREE.Vector2(K.size[0], K.size[1]) },
       uSeed: { value: Object.keys(KINDS).indexOf(kind) * 41.7 + 3.3 }, uPal: { value: pal },
     });
     sh.vertexShader = SEASON_GLSL + 'uniform vec2 uYearHere;\n' + `
       uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform float uGusts; uniform vec3 uWay; uniform vec3 uCamG;
-      uniform float uSpacing; uniform float uDensity; uniform float uFade; uniform float uBloom; uniform float uShow;
+      uniform float uSpacing; uniform float uDensity; uniform float uFade; uniform float uBloom; uniform float uShow; uniform vec4 uOpen;
       uniform vec3 uPatch; uniform vec2 uSize; uniform float uSeed; uniform vec3 uPal[12]; uniform float uMine[${FIELDS.length}]; uniform float uWith[${FIELDS.length}];
       attribute vec2 aCell;
     ` + GROUND_GLSL + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -590,6 +590,7 @@ function plantMaterial(map, kind, K, fade) {
           if (k <= 0.0) transformed = vec3(base.x, -1e4, base.y); // (does not show, as most copies: nothing more to work out)
           else {
           float sz = mix(uSize.x, uSize.y, h3) * smoothstep(0.0, 0.25, k);
+          if (uOpen.w > 0.0) sz *= smoothstep(0.45, 1.25, length(vec2(d, max(0.0, uCamG.y - g.x - uSize.y)))); // (right before the lens it ducks: core/materials.js addWind)
           float ang = h1 * 6.2832;
           vec3 p = position * sz;
           p.xz = vec2(cos(ang) * p.x - sin(ang) * p.z, sin(ang) * p.x + cos(ang) * p.z);

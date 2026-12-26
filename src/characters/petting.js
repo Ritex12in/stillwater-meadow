@@ -152,7 +152,7 @@ export function registerPetting() {
     run: () => { player.petTimer = PET_SECONDS; },
   });
   registerAction({
-    id: 'pet', key: 'KeyF', keyLabel: 'F',
+    id: 'pet', key: 'KeyF', keyLabel: 'F', idle: true,
     available: () => activity.free && nearestAnimal(),
     label: () => { const n = nearestAnimal(); return `Pet ${n.a.name || 'the ' + n.a.kind}`; },
     score: () => -nearestAnimal().d,

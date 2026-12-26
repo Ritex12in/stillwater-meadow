@@ -15,7 +15,7 @@ import { wx } from '../systems/weather.js';
 import { toast, anyPanelOpen } from '../ui/hud.js';
 import { markOnMap } from '../ui/map.js';
 import { onFall } from '../world/meteors.js';
-import { friend, friendLines, friendNear } from './friend.js';
+import { friend, friendLines, friendNear, saidWith } from './friend.js';
 import { goalDone } from './goals.js';
 import { tracked } from './waypoints.js';
 
@@ -35,20 +35,28 @@ const WORDS = [
 ];
 /** And on the last day. */
 const LAST = ['It is today.', 'I have watered the flowers. I did not know what else to do.', 'It is a beautiful evening, all the same.'];
-const DOME = ['Somebody used to live in the old dome on the hill. Whoever watches the stars would know what that one is.'];
+/** By day, or behind clouds, she cannot show it to you: she tells you of it; and then who would know what it is. */
+const HEARD = 'There is a new star in the evenings, a little orange. It was not there last spring.', DOME = ['Somebody used to live in the old dome on the hill. Whoever watched the stars from there would know what that new one is.'];
 const KNOWN = ['So it is coming here. Then we must be somewhere else by then.', 'Eighty days are not so few. We only have to begin.'];
+saidWith('think', [WORDS[0][0], WORDS[0][1], WORDS[1][0], WORDS[2][0], HEARD, DOME[0], 'Look, over there: that is the one I meant.']); saidWith('worried', [WORDS[1][1], WORDS[2][1], ...WORDS[3], KNOWN[0]]); saidWith('sad', [WORDS[4][0], WORDS[4][1], LAST[0], LAST[1]]); saidWith('calm', [WORDS[4][2], LAST[2], KNOWN[1]]);
 /** What she has to say of it just now, or null: each line once. */
 function herWords() {
   if (noRock() || doom.stage < 0) return null; const by = (name, list) => { for (let k = 0; k < list.length; k++) if (once(`${name}${k}`)) return list[k]; return null; };
+  if (doom.stage === 0 && !goalDone('scope') && !mine()['words0:0']) { if (starUp()) { once('words0:0'); return showsIt(); } if (once('heard')) return HEARD; }
   if (doom.left < 0.62) { const w = by('last', LAST); if (w) return w; }
-  return (goalDone('scope') ? by('known', KNOWN) : by('dome', DOME)) || by('words' + doom.stage + ':', WORDS[doom.stage]);
+  return (goalDone('scope') ? by('known', KNOWN) : by('dome', DOME)) || by('words' + doom.stage + ':', doom.stage === 0 && !starUp() ? [] : WORDS[doom.stage]);
 }
 
+/** Is it to be seen just now, as the star it is in the first weeks? */
+const starUp = () => cur.stars > 0.4 && doom.on && doom.dir.y > 0.06 && wx.cloud < 0.55;
+const showsIt = () => (mine().heard ? 'Look, over there: that is the one I meant.' : WORDS[0][0]);
+
 // ── One voice at a time ────────────────────────────────────────
-const waiting = [];
-/** Say it in so many seconds, or as soon after that as nothing else is going on. */
-const soon = (secs, fn) => { waiting.push({ in: secs, fn }); };
-const quiet = () => doom.fall === 0 && !anyPanelOpen() && !player.asleep && !activity.is('dialog') && !activity.is('rest') && !document.body.classList.contains('arriving');
+const waiting = []; let still = 0;
+/** Say it in so many seconds, or as soon after that as nothing else is going on and the last has been heard. */
+export const soon = (secs, fn) => { waiting.push({ in: secs, fn }); };
+/** Is nothing else going on: no window, no sleep, no falling rock? */
+export const quiet = () => doom.fall === 0 && !anyPanelOpen() && !player.asleep && !activity.is('dialog') && !activity.is('rest') && !document.body.classList.contains('arriving');
 
 const dome = { key: 'dome', name: 'The old dome', x: 0, z: 0, kind: 'dome' };
 export function initOmens() {
@@ -62,11 +70,12 @@ export function initOmens() {
   markOnMap(() => { const s = domeSite(); return (store.found || []).some((f) => f.id === s.id) ? [] : [{ id: s.id, kind: 'observatory', name: 'The old dome on the hill', x: s.x, z: s.z, what: 'Somebody watched the stars from it', far: true }]; });
   let t = 0;
   hooks.frame.push((dt) => {
-    for (let i = waiting.length - 1; i >= 0; i--) if ((waiting[i].in -= dt) <= 0 && quiet()) { waiting.splice(i, 1)[0].fn(); break; }
+    still -= dt; let next = null; for (const w of waiting) if ((w.in -= dt) <= 0 && (!next || w.in < next.in)) next = w;
+    if (next && still <= 0 && quiet()) { waiting.splice(waiting.indexOf(next), 1); still = 4; next.fn(); }
     if ((t -= dt) > 0) return; t = 1;
     const s = domeSite(), T = tracked(); dome.x = s.x; dome.z = s.z; world.domeMark = goalDone('scope') || (T && T.id === 'goal:dome') ? null : dome;
     // the first clear evening, if she is with you: she shows it to you
-    if (cur.stars > 0.4 && doom.on && doom.stage === 0 && doom.dir.y > 0.06 && wx.cloud < 0.55 && friendNear(12) && quiet() && Math.abs(camera.position.y - player.y) < 9 && once('words0:0')) friend.say(WORDS[0][0], 7);
+    if (doom.stage === 0 && starUp() && friendNear(12) && quiet() && Math.abs(camera.position.y - player.y) < 9 && once('words0:0')) friend.say(showsIt(), 7);
     // the last day: a word from her in the morning, and one line when it stands over the hills (about noon, from home; on the far side of the ball it does set again)
     if (!doom.on || doom.left > 0.56 || doom.left <= 0 || doom.fall > 0 || !quiet()) return;
     if (friendNear(14) && once('last0')) friend.say(LAST[0], 6); else if (Math.asin(doom.dir.y) + doom.size > 0.22 && doom.left < 0.45 && doom.far < 19000 && once('rising')) toast('There it comes. It will not set again.', 7);

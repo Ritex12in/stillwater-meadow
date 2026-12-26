@@ -8,7 +8,8 @@
 // Different fish bite at different times, weathers and seasons. In winter you fish through the ice.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
-import { TAU, clamp, lerp, damp, rnd } from '../core/math.js';
+import { coarsePointer } from '../core/env.js';
+import { TAU, clamp, lerp, damp, rnd, angDiff } from '../core/math.js';
 import { lakeT, lakeAt, lakeIce, lakeChill, groveAt, biomesAt, onIce, waterAhead, animalWalkable, onDock, heightAt, riverNear, riverIce, riverChill } from '../core/shape.js';
 import { std } from '../core/materials.js';
 import { clock } from '../core/clock.js';
@@ -18,7 +19,7 @@ import { animals } from '../characters/animals.js';
 import { boatSeat, ferry } from '../characters/boat.js';
 import { activity } from '../systems/activity.js';
 import { registerAction, bindKey, moving } from '../systems/actions.js';
-import { camForward } from '../systems/input.js';
+import { camForward, camState } from '../systems/input.js';
 import { store } from '../systems/save.js';
 import { timeCtl } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
@@ -324,12 +325,12 @@ export function initFishing() {
   registerAction({ id: 'fish-reel', key: 'KeyR', keyLabel: 'R', score: () => 900, available: () => F.state === 'wait', label: () => 'Reel in (wait for the float to go under)', run: strike });
   registerAction({ id: 'fish-throw', key: 'KeyR', keyLabel: 'R', score: () => 950, urgent: () => true, available: () => F.state === 'charge' && F.tapped, label: () => 'Cast!', run: throwLine });
   let spotCache = null;
-  registerAction({ // at the water without a rod: say where to get one
-    id: 'fish-norod', key: 'KeyR', keyLabel: 'R', score: () => -1,
+  registerAction({ // at the water without a rod: R says where to get one (nothing comes up by itself: it seemed to answer whatever you had just done)
+    id: 'fish-norod', key: 'KeyR', keyLabel: 'R', score: () => -1, quiet: () => !coarsePointer,
     available: () => !hasRod() && F.state === 'idle' && canFish() && !moving() && spotCache,
-    disabled: () => true,
+    disabled: () => coarsePointer,
     label: () => 'No rod yet: the skipper has one',
-    run: () => {},
+    run: () => toast('No rod yet: the skipper on the jetty has one.'),
   });
   registerAction({
     id: 'fish-cast', key: 'KeyR', keyLabel: 'R', score: () => 0,
@@ -364,6 +365,24 @@ export function initFishing() {
     scene.add(F.fish);
   };
 
+  /**
+   * You cast the way you look, so the float went down straight behind your own back, and whether it dipped was not to be seen. While the line is out the view steps a little aside, to the side
+   * the float is on already, and comes back when the line is in (you cast the way it looks: else each cast would go further round). Turn the mouse, and it is yours until the next cast.
+   */
+  let turned = 0, stood = null, yours = false;
+  const lookPast = (dt) => {
+    if (stood !== null && Math.abs(angDiff(stood, camState.yaw)) > 1e-4) { yours = true; turned = 0; }
+    if (F.state === 'idle' || F.state === 'charge') yours = false;
+    let want = 0;
+    if (F.state === 'cast' || F.state === 'wait' || F.state === 'bite' || F.state === 'fight') {
+      if (yours) { stood = camState.yaw; return; }
+      const dx = F.to.x - player.x, dz = F.to.z - player.z, off = angDiff(camState.yaw - turned + Math.PI, Math.atan2(dx, dz)), least = lerp(0.8, 0.42, clamp((Math.hypot(dx, dz) - 1.2) / 2.4, 0, 1));
+      if (Math.abs(off) < least) want = off - (off < 0 ? -least : least);
+    }
+    const by = damp(turned, want, 2.4, dt) - turned; if (Math.abs(by) > 1e-5) { turned += by; camState.yaw += by; }
+    stood = turned || want ? camState.yaw : null;
+  };
+
   const tmp = new THREE.Vector3();
   let spotIn = 0;
   hooks.frame.push((dt, t) => {
@@ -376,7 +395,7 @@ export function initFishing() {
     if (F.state !== 'idle' && F.iceHole && !icy()) stop('The ice is thawing. You pull your line out of the hole.');
     rod.updateMatrixWorld(true);
     tip.copy(tipLocal); rod.localToWorld(tip);
-    const held = rHeld || touchHeld;
+    const held = rHeld || touchHeld; if (dt > 0) lookPast(dt);
 
     if (F.state === 'charge') {
       F.t += dt;

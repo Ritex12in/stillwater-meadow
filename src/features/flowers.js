@@ -4,10 +4,12 @@
 // kept here. Picked flowers grow back after a few minutes; there are fewer in autumn and none in winter.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
-import { lerp } from '../core/math.js';
+import { lerp, smooth, turnTo } from '../core/math.js';
+import { coarsePointer } from '../core/env.js';
+import { wayFrom } from '../core/fold.js';
 import { yearOf } from '../core/shape.js';
 import { footing } from '../core/footing.js';
-import { std, bothSides } from '../core/materials.js';
+import { std, bothSides, glowTex } from '../core/materials.js';
 import { flowerHeadGeos, flowerCentreGeo, FLOWER_KINDS, FLOWER_CENTRE, BOUQUET_SHAPE, STEM_H } from '../world/detail.js';
 import { clock } from '../core/clock.js';
 import { hooks, seats, seasonState, world } from '../core/state.js';
@@ -25,10 +27,13 @@ import { packActions } from '../ui/backpack.js';
 import { ICONS } from '../ui/icons.js';
 import { flowerName } from '../world/vegetation.js';
 import { flowersOut } from '../core/year.js';
-import { coldAt, height, moistAt, groveAt, biomesAt, snowCold, tundraOf } from '../core/shape.js';
-import { onPanel } from '../ui/hud.js';
+import { coldAt, height, moistAt, groveAt, biomesAt, snowCold, tundraOf, walkable } from '../core/shape.js';
+import { wayTo } from './discovery.js';
+import { onPanel, togglePanel } from '../ui/hud.js';
 
 const MAX = 12, REGROW = 240;
+/** How far off a flower may stand to be picked, before you and behind you (m), and from how far you need not step nearer first. */
+const REACH = 1.9, BEHIND = 0.9, HAND = 0.75;
 let debugView = () => [];
 /** For tests: every flower with whether it is currently shown. */
 export const flowerView = () => debugView();
@@ -212,13 +217,50 @@ export function initFlowers() {
 
   const nearBench = () => benchSeat && Math.hypot(benchSeat.x - player.x, benchSeat.z - player.z) < 2.3;
   const scan = () => {
-    nearFlower = null;
-    let best = 1.2;
+    nearFlower = null; nearDist = 9; let least = Infinity; const fx = Math.sin(player.rot), fz = Math.cos(player.rot);
     for (const it of shown) {
-      const d = Math.abs(it.x - player.x) + Math.abs(it.z - player.z);
-      if (d < best) { best = d; nearFlower = it; }
+      const dx = it.x - player.x, dz = it.z - player.z, d = Math.hypot(dx, dz); if (d > REACH) continue;
+      const c = (dx * fx + dz * fz) / (d || 1); if (c < 0.2 && d > BEHIND) continue;
+      if (d - c * 0.4 < least) { least = d - c * 0.4; nearFlower = it; nearDist = d; } // (of two, the one you look at)
     }
-    nearDist = best;
+  };
+  /** The flower is yours: into the backpack, and into the journal. */
+  const pickIt = (f) => {
+    if (!add('flower', f.kind, '#' + f.color.getHexString())) return;
+    // the flower journal: each kind, how many, and the country it was first found in
+    const fj = store.flowerJournal || (store.flowerJournal = {}), first = !fj[f.kind];
+    fj[f.kind] = fj[f.kind] || { n: 0, where: countryName(f.x, f.z) };
+    fj[f.kind].n++;
+    if (first) toast(`A new flower for your journal: ${flowerName(f.kind)}.`, 3);
+    picked.set(f.id, clock.elapsed);
+    redraw();
+    player.pickT = 0.6;
+    if (!store.pickedOnce) {
+      store.pickedOnce = true;
+      toast(hasRod() ? 'Picked a flower: it is in your backpack (I). Tie flowers into a bouquet there to give one away.' : 'Picked a flower: it is in your backpack (I). Tie a bouquet of 12, of three kinds or more, and the skipper may trade you his fishing rod.', 5);
+    }
+    scan();
+  };
+  let going = null; // (a step or two to one: { f, t })
+
+  // The carpets of small flowers are not for picking, and nothing about them says so: G among them, with none in reach that can be picked, says it, and for some
+  // seconds there is a glint over those that can, or the way to the nearest.
+  const glints = []; let glintT = 0, saidAt = -9;
+  const showThem = () => {
+    if (clock.elapsed - saidAt < 3) return; saidAt = clock.elapsed;
+    const by = shown.map((f) => ({ f, d: Math.hypot(f.x - player.x, f.z - player.z) })).sort((a, b) => a.d - b.d), near = by.filter((q) => q.d < 16).slice(0, 12), one = by[0];
+    if (!one) { toast('No flower to pick here.', 3); return; }
+    if (!near.length) { toast(`Only the tall flowers can be picked. The nearest stand to the ${wayTo(player.x, player.z, one.f.x, one.f.z)}, ${Math.round(wayFrom(player.x, player.z, one.f.x, one.f.z).far / 5) * 5} m away.`, 4.5); return; }
+    toast('Only the tall flowers can be picked: those with a glint over them now.', 4.5); glintT = 6;
+    near.forEach(({ f }, i) => {
+      const s = glints[i] || (glints[i] = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#fff3c4', transparent: true, depthWrite: false, opacity: 0, blending: THREE.AdditiveBlending })));
+      if (!s.parent) scene.add(s); s.position.set(f.x, f.y + STEM_H * f.s * 1.25 + 0.1, f.z); s.userData.id = f.id; s.visible = true;
+    });
+    for (let i = near.length; i < glints.length; i++) glints[i].visible = false;
+  };
+  const glow = (dt) => {
+    if (glintT <= 0) return; glintT -= dt;
+    glints.forEach((s, i) => { if (!s.visible) return; if (glintT <= 0 || picked.has(s.userData.id)) { s.visible = false; return; } const k = smooth(0, 1, glintT) * smooth(6, 5.4, glintT), w = 0.5 + 0.5 * Math.sin(clock.elapsed * 5 + i * 1.7); s.material.opacity = k * (0.55 + 0.45 * w); s.scale.setScalar(0.55 + 0.25 * w); });
   };
 
   const flowerList = document.getElementById('flowerList');
@@ -274,40 +316,30 @@ export function initFlowers() {
       toast('You leave the bouquet on the bench.');
     },
   });
-  // with flowers but no bouquet, where one could be given: say how to make one
+  // with flowers but no bouquet beside the skipper, while he waits for one: to where it is tied
   registerAction({
     id: 'tie-hint', key: 'KeyG', keyLabel: 'G', score: () => -4,
-    available: () => activity.free && !giving() && has('flower') && (nearSkipper() || friendNear(2.6) || nearBench()),
-    disabled: () => true,
-    label: () => 'Tie your flowers into a bouquet first (backpack, I)',
-    run: () => {},
+    available: () => activity.free && !giving() && !hasRod() && has('flower') && nearSkipper(),
+    label: () => 'Tie your flowers into a bouquet',
+    run: () => togglePanel('backpack', true),
   });
+  registerAction({ id: 'pick-none', key: 'KeyG', keyLabel: 'G', score: () => -99, quiet: () => true, available: () => activity.free && !coarsePointer && !player.mode && !going, label: () => 'Pick a flower', run: showThem });
   registerAction({
     id: 'pick', key: 'KeyG', keyLabel: 'G', score: () => (nearDist < 0.7 ? 20 : 0), // standing on a flower picks it
     available: () => activity.free && !!nearFlower,
     disabled: () => !!nearFlower && !roomFor('flower', nearFlower.kind),
     label: () => (nearFlower && !roomFor('flower', nearFlower.kind) ? 'Backpack is full' : 'Pick a flower'),
     run: () => {
-      const f = nearFlower;
-      if (!f || !add('flower', f.kind, '#' + f.color.getHexString())) return;
-      // the flower journal: each kind, how many, and the country it was first found in
-      const fj = store.flowerJournal || (store.flowerJournal = {}), first = !fj[f.kind];
-      fj[f.kind] = fj[f.kind] || { n: 0, where: countryName(f.x, f.z) };
-      fj[f.kind].n++;
-      if (first) toast(`A new flower for your journal: ${flowerName(f.kind)}.`, 3);
-      picked.set(f.id, clock.elapsed);
-      redraw();
-      player.pickT = 0.6;
-      if (!store.pickedOnce) {
-        store.pickedOnce = true;
-        toast(hasRod() ? 'Picked a flower: it is in your backpack (I). Tie flowers into a bouquet there to give one away.' : 'Picked a flower: it is in your backpack (I). Tie a bouquet of 12, of three kinds or more, and the skipper may trade you his fishing rod.', 6);
-      }
-      scan();
+      const f = nearFlower; if (!f || going) return; if (nearDist <= HAND) { pickIt(f); return; }
+      const to = nearDist - 0.5, x = player.x + ((f.x - player.x) / nearDist) * to, z = player.z + ((f.z - player.z) / nearDist) * to; if (walkable(x, z)) player.slide = { x, z, minY: -99, walk: true };
+      going = { f, t: to / 3.2 + 0.06 };
     },
   });
 
   let refreshIn = 0, scanIn = 0;
   hooks.frame.push((dt) => {
+    glow(dt);
+    if (going) { const { f } = going; player.rot = turnTo(player.rot, Math.atan2(f.x - player.x, f.z - player.z), dt * 10); if ((going.t -= dt) <= 0) { going = null; if (activity.free && shown.includes(f) && Math.hypot(f.x - player.x, f.z - player.z) < 1.3) pickIt(f); } }
     refreshIn -= dt;
     if (refreshIn <= 0) { refresh(); refreshIn = 1; }
     scanIn -= dt;

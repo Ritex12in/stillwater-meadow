@@ -4,7 +4,8 @@
 // a pale brimstone, a peacock's eyes, a small tortoiseshell, an orange tip), fore and hind wings shaped, on a body with a
 // furred thorax and clubbed antennae. They flutter in fits, glide now and then, wander over the meadow and settle on
 // the grass a while, slowly opening and closing their wings, then go on. Out by day in fair weather (main.js says when);
-// 8 on Low, 14 on Medium, 20 on High, 24 on Ultra, round you as you go.
+// 8 on Low, 14 on Medium, 20 on High, 24 on Ultra, round you as you go. All of them are one draw: their wings are painted side by side on one picture, and the shader opens and
+// closes them (as a body and two wings each, they were seventy).
 import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { scene } from '../core/render.js';
@@ -12,7 +13,7 @@ import { TAU, mulberry32 } from '../core/math.js';
 import { heightAt } from '../core/shape.js';
 import { aloft } from './aloft.js';
 
-const MAX = 24;
+const MAX = 24, SPAN = 0.12; // (how long one side's wings are, of a kind of size 1)
 /** The kinds: name, how big, and how its wings are painted (on a 128-square, the hinge on the left edge, the head up). */
 const KINDS = [
   { name: 'monarch', size: 1.2, paint: (g) => wings(g, '#ee8a1e', { veins: '#1d140e', edge: '#1d140e', dots: '#fff6e8', base: '#c76a12' }) },
@@ -43,20 +44,23 @@ function tip(g, col, k = 0.4) { g.save(); forePath(g); g.clip(); g.fillStyle = c
 function spot(g, x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); }
 function eye(g, x, y, r) { spot(g, x, y, r, '#1a1410'); spot(g, x, y, r * 0.75, '#e9d27a'); spot(g, x, y, r * 0.5, '#3b6fc0'); spot(g, x - r * 0.15, y - r * 0.1, r * 0.25, '#1a1410'); }
 
-function wingTexture(kind) {
-  const cv = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), g = cv.getContext('2d');
-  kind.paint(g);
-  const t = new THREE.CanvasTexture(cv);
-  return t;
+/** All the kinds' wings on one picture, four to a row, each with a margin round it; the last field is the body's fur. */
+function wingsPicture() {
+  const cv = Object.assign(document.createElement('canvas'), { width: 640, height: 320 }), g = cv.getContext('2d');
+  KINDS.forEach((kind, k) => { g.save(); g.translate((k % 4) * 160 + 16, (k >> 2) * 160 + 16); kind.paint(g); g.restore(); });
+  g.fillStyle = '#241d18'; g.fillRect(480, 160, 160, 160);
+  return new THREE.CanvasTexture(cv);
 }
 
 // ── shapes ──
+/** What the shader has to know of a part: which wing it is (-1 the left one, 1 the right one, 0 the body). */
+const part = (geo, wing) => geo.setAttribute('aWing', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(wing), 1));
 /** One side's wings: a square, hinged at its inner edge, lying flat, the forewing toward the head (+z). */
 function wingGeo(left) {
-  const geo = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0).rotateX(Math.PI / 2); // (the painting's top, the forewing, toward the head)
-  const p = geo.attributes.position;
-  if (left) { for (let i = 0; i < p.count; i++) p.setX(i, -p.getX(i)); }
-  return geo;
+  const geo = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0).rotateX(Math.PI / 2).toNonIndexed(); // (the painting's top, the forewing, toward the head)
+  if (left) for (const { array: a, itemSize: s } of Object.values(geo.attributes)) for (let i = 0; i < a.length; i += s * 3) for (let k = 0; k < s; k++) { const q = a[i + s + k]; a[i + s + k] = a[i + 2 * s + k]; a[i + 2 * s + k] = q; } // (the same way out as the right one)
+  const p = geo.attributes.position; if (left) for (let i = 0; i < p.count; i++) p.setX(i, -p.getX(i));
+  return part(geo, left ? -1 : 1);
 }
 function bodyGeo() {
   const parts = [
@@ -68,11 +72,13 @@ function bodyGeo() {
     parts.push(new THREE.CylinderGeometry(0.0012, 0.0012, 0.05, 3).translate(0, 0.025, 0).rotateX(1.0).rotateZ(-s * 0.35).translate(s * 0.004, 0.006, 0.03));
     parts.push(new THREE.SphereGeometry(0.0032, 5, 4).translate(0, 0.05, 0).rotateX(1.0).rotateZ(-s * 0.35).translate(s * 0.004, 0.006, 0.03));
   }
-  return BufferGeometryUtils.mergeBufferGeometries(parts.map((g) => g.toNonIndexed()));
+  const geo = BufferGeometryUtils.mergeBufferGeometries(parts.map((g) => g.toNonIndexed())).scale(1 / SPAN, 1 / SPAN, 1 / SPAN), uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.875, 0.25);
+  return part(geo, 0);
 }
 
-export const flutters = [];
-let count = MAX, mats = null, weights = [1, 1, 1, 1, 1, 1, 1], share = 1;
+const flutters = [], D = new THREE.Object3D();
+let count = MAX, all = null, fly = null, weights = [1, 1, 1, 1, 1, 1, 1], share = 1;
 /**
  * The country you are in (its moods, main.js): which kinds come in, and how many (docs/beauty-and-discovery.md step E).
  * Monarchs, whites, blues and peacocks in the meadow; monarchs, brimstones and whites on the plains; peacocks,
@@ -92,35 +98,36 @@ const pickKind = (r) => { let s = 0; for (const x of weights) s += x; let t = r 
 
 /** Make the butterflies (once). */
 export function buildButterflies() {
-  const r = mulberry32(5150), body = bodyGeo(), bodyMat = new THREE.MeshLambertMaterial({ color: '#2a221c' });
-  const left = wingGeo(true), right = wingGeo(false);
-  mats = KINDS.map((k) => ((t) => new THREE.MeshLambertMaterial({ map: t, emissiveMap: t, emissive: '#3a3a3a', alphaTest: 0.5, side: THREE.DoubleSide }))(wingTexture(k))); // (a little light of their own: thin wings glow through, and a tilted white stays white)
+  const r = mulberry32(5150), picture = wingsPicture();
+  const mat = new THREE.MeshLambertMaterial({ map: picture, emissiveMap: picture, emissive: '#3a3a3a', alphaTest: 0.5, side: THREE.DoubleSide }); // (a little light of their own: thin wings glow through, and a tilted white stays white)
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute float aWing;\nattribute vec3 iFly; // (how far its wings are closed, and which field of the picture they are painted on)\n' + sh.vertexShader
+      .replace('#include <uv_vertex>', 'vUv = aWing == 0.0 ? uv : (iFly.yz + 0.1 + 0.8 * uv) / vec2(4.0, 2.0);')
+      .replace('#include <beginnormal_vertex>', 'float fa = aWing * iFly.x, fc = cos(fa), fs = sin(fa); // (each wing turns about the body)\n\tvec3 objectNormal = vec3(normal.x * fc - normal.y * fs, normal.x * fs + normal.y * fc, normal.z);')
+      .replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x * fc - position.y * fs, position.x * fs + position.y * fc, position.z);');
+  };
+  mat.customProgramCacheKey = () => 'butterflies';
+  const geo = BufferGeometryUtils.mergeBufferGeometries([bodyGeo(), wingGeo(true), wingGeo(false)]);
+  fly = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iFly', fly);
+  all = new THREE.InstancedMesh(geo, mat, MAX); all.instanceMatrix.setUsage(THREE.DynamicDrawUsage); all.frustumCulled = false; all.visible = false; scene.add(all);
   // (monarchs and whites most often, as in the owner's picture and any meadow)
   const pick = [0, 0, 1, 1, 0, 2, 3, 4, 5, 6, 0, 1, 2, 0, 5, 1, 0, 4, 3, 0, 1, 6, 2, 0];
-  for (let i = 0; i < MAX; i++) {
-    const k = pick[i % pick.length], kind = KINDS[k], g = new THREE.Group(), s = 0.12 * kind.size * (0.9 + r() * 0.2);
-    const L = new THREE.Mesh(left, mats[k]), R = new THREE.Mesh(right, mats[k]);
-    L.scale.setScalar(s); R.scale.setScalar(s);
-    const b = new THREE.Mesh(body, bodyMat); b.scale.setScalar(s / 0.12);
-    g.add(b, L, R);
-    g.visible = false;
-    scene.add(g);
-    flutters.push({ g, L, R, kind: kind.name, x: 0, y: 0, z: 0, h: r() * TAU, sp: 1.1 + r() * 0.7, alt: 0.6 + r() * 0.9, f: 11 + r() * 5, ph: r() * TAU, state: 'fly', t: 2 + r() * 10, placed: false, rnd: mulberry32(9000 + i) });
-  }
+  for (let i = 0; i < MAX; i++) flutters.push({ k: pick[i % pick.length], out: false, big: 0.9 + r() * 0.2, x: 0, y: 0, z: 0, h: r() * TAU, sp: 1.1 + r() * 0.7, alt: 0.6 + r() * 0.9, f: 11 + r() * 5, ph: r() * TAU, state: 'fly', t: 2 + r() * 10, placed: false, rnd: mulberry32(9000 + i) });
 }
 /** How many are out, by the settings. */
 export function setButterflyCount(n) { count = Math.max(0, Math.min(MAX, n)); }
 
 /** Once a frame: `on` says if it is butterfly weather (day, fair, the season's insects about). */
 export function updateButterflies(dt, t, center, on) {
+  let n = 0;
   flutters.forEach((b, i) => {
     const show = on && !aloft() && i < Math.round(count * share);
-    b.g.visible = show;
+    b.out = show;
     if (!show) { b.placed = false; return; }
     const R = b.rnd;
     // (a new one comes in from round about you when one is far behind)
     if (!b.placed || Math.hypot(b.x - center.x, b.z - center.z) > 34) {
-      if (mats) { const k = pickKind(R()); b.L.material = b.R.material = mats[k]; b.kind = KINDS[k].name; } // (a kind of this country)
+      b.k = pickKind(R()); // (a kind of this country)
       const a = R() * TAU, d = 6 + R() * 18; b.x = center.x + Math.cos(a) * d; b.z = center.z + Math.sin(a) * d; b.y = heightAt(b.x, b.z) + b.alt; b.state = 'fly'; b.t = 3 + R() * 10; b.placed = true;
     }
     const ground = Math.max(heightAt(b.x, b.z), 0);
@@ -136,20 +143,21 @@ export function updateButterflies(dt, t, center, on) {
       b.y += (want - b.y) * Math.min(1, dt * 2) + Math.sin(t * b.f * 0.5 + b.ph) * 0.012;
       const glide = Math.sin(t * 0.7 + b.ph * 3) > 0.8; // (now and then a glide, wings held up)
       open = glide ? 0.35 : Math.sin(t * b.f + b.ph) * 1.05 + 0.25;
-      b.g.rotation.set(-0.25, b.h, Math.sin(t * 1.3 + b.ph) * 0.15);
+      D.rotation.set(-0.25, b.h, Math.sin(t * 1.3 + b.ph) * 0.15);
       if (b.t <= 0) { b.state = 'land'; b.t = 3 + R() * 6; }
     } else {
       // settled on the grass: wings slowly opening and closing
       const top = ground + 0.3 + (b.ph % 0.2);
       b.y += (top - b.y) * Math.min(1, dt * 3);
       open = 0.15 + (0.5 + 0.5 * Math.sin(t * 2.2 + b.ph)) * 1.2;
-      b.g.rotation.set(0, b.h, 0);
+      D.rotation.set(0, b.h, 0);
       if (b.t <= 0) { b.state = 'fly'; b.t = 5 + R() * 12; b.alt = 0.5 + R() * 1.0; }
     }
     // (open: 0 flat out, up to near-closed over the back)
-    b.L.rotation.z = -open; b.R.rotation.z = open;
-    b.g.position.set(b.x, b.y, b.z);
+    D.position.set(b.x, b.y, b.z); D.scale.setScalar(SPAN * KINDS[b.k].size * b.big); D.updateMatrix(); D.matrix.toArray(all.instanceMatrix.array, n * 16);
+    fly.setXYZ(n++, open, b.k % 4, b.k < 4 ? 1 : 0);
   });
+  all.count = n; all.visible = n > 0; if (n) all.instanceMatrix.needsUpdate = fly.needsUpdate = true;
 }
 /** For tests: how many are out, and of what kinds. */
-export const butterflyView = () => ({ out: flutters.filter((b) => b.g.visible).length, kinds: [...new Set(flutters.filter((b) => b.g.visible).map((b) => b.kind))] });
+export const butterflyView = () => { const out = flutters.filter((b) => b.out); return { out: out.length, kinds: [...new Set(out.map((b) => KINDS[b.k].name))], at: out.map((b) => [b.x, b.y, b.z]) }; };

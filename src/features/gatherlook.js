@@ -119,6 +119,12 @@ export function poseCarry(w) {
   shaft.lerp(P.set(...C.shaft), k); edge.lerp(P.set(...C.edge), k); lay();
 }
 
+/** A tool held up at your side, to be looked at: you have just made it. */
+export function poseShow(w) {
+  hero.root.updateMatrixWorld(true); reach(hero, 1, hero.root.localToWorld(P.set(0.33, 1.02, 0.3)), w);
+  shaft.lerp(P.set(0.14, 0.97, 0.12), w); edge.lerp(P.set(-0.5, 0, 0.86), w); lay(); ease(hero.head.rotation, 'y', 0.5, w); ease(hero.head.rotation, 'x', -0.1, w);
+}
+
 // ───────────── chips ─────────────
 const CHIPS = 90, bits = []; let chipMesh = null, nextBit = 0;
 const M = new THREE.Matrix4(), E = new THREE.Euler(), S1 = new THREE.Vector3(), C = new THREE.Color();

@@ -29,7 +29,7 @@ function dissolve(mat) {
 }
 const it = { shown: false, x: 0, z: 0, heading: 0, state: 'stand', t: 0, phase: 0, fade: 0, seen: 0, count: 0 };
 function make() {
-  deer = makeDeer({ kind: 'stag', tone: 'white' }); deer.g.scale.multiplyScalar(1.3); // (larger than any other: you see it among the trees)
+  deer = makeDeer({ kind: 'stag', tone: 'white', pieces: true }); deer.g.scale.multiplyScalar(1.3); // (larger than any other: you see it among the trees)
   deer.g.visible = false; scene.add(deer.g); const mats = new Set();
   deer.g.traverse((o) => { if (o.isMesh) { mats.add(o.material); if (o.material.emissive && !o.material.color.equals(new THREE.Color('#120c08')) && !o.material.color.equals(new THREE.Color('#24180f'))) { o.material.emissive.set('#c9d8ff'); o.material.emissiveIntensity = 0.16; } } }); mats.forEach(dissolve);
   glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#dfe8ff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.set(5, 4, 1); glow.position.y = 1.1; deer.g.add(glow);

@@ -10,6 +10,7 @@ import { HOME, lakesNear, shrineSitesNear } from '../core/shape.js';
 import { wayFrom, bearingOf, latLon } from '../core/fold.js';
 import { hooks, world } from '../core/state.js';
 import { player } from '../characters/player.js';
+import { climbNow } from '../characters/moves.js';
 import { toast } from './hud.js';
 import { store } from '../systems/save.js';
 import { asleepNear, tracked } from '../features/waypoints.js';
@@ -22,6 +23,8 @@ const POINTS = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW',
 export const bearing = (fx, fz, tx, tz) => { const w = wayFrom(fx, fz, tx, tz); return bearingOf(fx, fz, w.x, w.z); };
 /** Where a spot is on the ball, as it is written down: "41.2° N, 3.5° E" (degrees east of home). */
 export function whereText(x, z) { const p = latLon(x, z), t = (v, a, b) => `${Math.abs(v).toFixed(1)}°${v > 0.05 ? ' ' + a : v < -0.05 ? ' ' + b : ''}`; return `${t(p.lat, 'N', 'S')}, ${t(p.lon, 'E', 'W')}`; }
+/** On a wall of rock, where you are is how high: how far up, and how far still. */
+function climbText() { const c = climbNow(); return c && (c.left === null ? `${Math.round(c.up)} m up` : `${Math.round(c.up)} m up, ${Math.max(1, Math.round(c.left))} m to the top`); }
 const far = (m) => (m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
 
 /** The named places worth a mark from here: `{ key, name, x, z, kind }`, nearest first after home. */
@@ -84,7 +87,7 @@ export function initCompass() {
     lookIn -= dt;
     if (lookIn <= 0) {
       lookIn = 0.5;
-      marks = marksFrom(player.x, player.z); where.textContent = whereText(player.x, player.z);
+      marks = marksFrom(player.x, player.z); where.textContent = climbText() || whereText(player.x, player.z);
       marks.forEach((m, i) => {
         const p = pin(i);
         p.el.className = 'mark ' + m.kind;

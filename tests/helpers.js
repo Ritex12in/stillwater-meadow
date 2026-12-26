@@ -3,10 +3,16 @@
 import { expect } from './harness.js';
 import { SPOTS } from './spots.js';
 
-export async function open(page, query = '', hash = '#14') {
+/** The list of what goes wrong on a page from now on. */
+export function heard(page) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/GL Driver|GPU stall/.test(m.text())) errors.push(m.text()); });
+  return errors;
+}
+
+export async function open(page, query = '', hash = '#14') {
+  const errors = heard(page);
   // (a new player gets a world at random: tests play world 1 unless they ask for another)
   if (!/(^|&)seed=/.test(query)) query = query ? query + '&seed=1' : 'seed=1';
   // (the year turns with the days of the game: tests play in midsummer unless they ask for another season, or for `season=auto`)

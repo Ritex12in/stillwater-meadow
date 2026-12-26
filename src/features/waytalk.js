@@ -1,0 +1,133 @@
+// What your friend says of the journey. (Somebody new talked to her on the beach, the first sea of their lives before them and the boat being
+// built at their backs, and heard that the cats run from her too.) Two sorts of lines, each said once:
+//  - when you talk to her (C), one about what you are at just now, by the goal at hand (features/goals.js);
+//  - by herself, when she is with you: the first time you two are in a country, on a machine, on the equator, at a pole, on the far side of
+//    the ball, high on a mountain, and on a few days that count. Never over another voice, and never soon after the last.
+// What she has said goes with her (`store.friend.told`), so in the next world she does not begin again from the start.
+import { hooks, seasonState } from '../core/state.js';
+import { latLon, wayFrom } from '../core/fold.js';
+import { HOME, continentAt, seaAt } from '../core/shape.js';
+import { player } from '../characters/player.js';
+import { dayNow } from '../systems/clock.js';
+import { noRock } from '../systems/doom.js';
+import { ride } from '../systems/ride.js';
+import { store, saveSoon } from '../systems/save.js';
+import { cur } from '../systems/time.js';
+import { countryNow } from './discovery.js';
+import { friend, friendLines, friendNear, saidWith } from './friend.js';
+import { goalNow } from './goals.js';
+import { quiet } from './omens.js';
+
+/** Of what you are at, by the goal's name: [what she says, with what face]. */
+const AT = {
+  eat: ['The bushes where the woods end have berries. I have tried them all, to be safe.', 'happy'],
+  axe: ['A stone, a stick, and something to tie them with. That is how everybody began.', 'calm'],
+  fire: ['I can hold the wood. I am very good at holding wood.', 'happy'],
+  scope: ['Somebody sat here every night, all alone, and knew it before anybody else.', 'sad'],
+  bench: ['A rocket, the two of us. Well then. First we need a table.', 'happy'],
+  pick: ['Under the grass it is all stone. I never thought about that before.', 'think'],
+  furnace: ['Clay is only mud that wants to become something.', 'calm'],
+  iron: ['Look for red rock. It rusts before anybody has made anything of it.', 'think'],
+  coal: ['Coal was a forest once. All that old sunshine, and it went black.', 'think'],
+  steel: ['When it runs out of the furnace it looks like a small sunset.', 'wow'],
+  flax: ['Flax is the blue one. Far too pretty for rope.', 'happy'],
+  wheels: ['If you build two wheels, I will sit behind you and tell you where to go.', 'happy'],
+  sea: ['I have never been to the sea. Is it true that it does not stop?', 'think'],
+  boat: ['A boat wants a name. I am thinking of one.', 'think'],
+  sail: ['When the land is gone behind us, which way do we look then?', 'worried'],
+  'land-copper': ['Green stains on a grey mountain: that is how copper gives itself away.', 'think'],
+  'land-rubber': ['A tree that gives us its milk and goes on growing. We should say thank you.', 'calm'],
+  'land-sulphur': ['It smells of old eggs there. If you smell it anywhere else, it was not me.', 'happy'],
+  'land-sand': ['A desert is mountains that had a great deal of time.', 'think'],
+  'land-bauxite': ['Red earth, and out of it comes the lightest metal there is. Who tried that first?', 'think'],
+  'land-obsidian': ['Glass that nobody has blown. The mountain made it all by itself.', 'wow'],
+  'land-titanium': ['The best things are always at the very top. That is not fair to short people.', 'think'],
+  'land-crystal': ['You go into the cave first, and then you call out that it is fine.', 'worried'],
+  'land-oil': ['Small creatures of an old sea, and a mountain sat on them. Now they drive an engine.', 'think'],
+  'land-ice': ['It has to be clean ice, for the rocket. So nobody licks it.', 'happy'],
+  still: ['First it stinks, and then it makes you fly.', 'happy'],
+  lab: ['If it turns blue, we run. Yes?', 'worried'],
+  windmill: ['All this time the wind has been working for nobody.', 'think'],
+  splitter: ['So water is two kinds of air, holding hands.', 'wow'],
+  fast: ['How fast is fast? Faster than a swallow?', 'happy'],
+  site: ['Stand here a moment. This is the last place on it where we will have stood.', 'calm'],
+  tanks: ['Knock on it. It sounds like something that wants to go.', 'happy'],
+  engine: ['All that work, only so that something can burn properly.', 'think'],
+  cabin: ['I get the window.', 'happy'],
+  guidance: ['And how does it know which way is up?', 'think'],
+  shield: ['All that black glass, so that the fire stays outside.', 'calm'],
+  fuel: ['Careful. Careful! Carefully, please.', 'worried'],
+  test: ['If it goes wrong, we laugh, and do it again. Promise.', 'worried'],
+  launch: ['I have packed seeds. One of every flower I could find.', 'calm'],
+};
+/** The first time you two are in a country (features/discovery.js). */
+const IN = {
+  coast: ['So that is the sea. It really does not stop.', 'wow'],
+  lush: ['Everything drips and squeaks and grows. I think it grew while I was saying this.', 'wow'],
+  plains: ['The grass makes waves. Then this is a sea we can walk on.', 'happy'],
+  heath: ['All of it gold, and nobody has ever counted it.', 'calm'],
+  savanna: ['From here you can see as far as tomorrow.', 'happy'],
+  snow: ['Listen. The snow eats every sound. Even this one.', 'wow'],
+  tundra: ['Nothing here is taller than I am. I like it.', 'happy'],
+  cliffs: ['Hold my hand, please. It is only because of the wind.', 'calm'],
+  desert: ['The only shade here is my own shadow, and it keeps walking behind me.', 'think'],
+  swamp: ['Something just said plop. It was not me.', 'worried'],
+  enchanted: ['If one of these trees says something, be polite.', 'wow'],
+  volcanic: ['The ground is warm right through my soles.', 'worried'],
+  grove: ['If it ever snowed pink, it would look like this.', 'love'],
+};
+/** Of these she speaks of the land's own colour and growth: not while snow lies on it. */
+const BARE = new Set(['lush', 'plains', 'heath', 'savanna', 'grove']);
+/** The first ride on each machine: `[after how many seconds, what, face]`; `over`: only at more than so many metres a second. */
+const ON = {
+  bicycle: [[7, 'Faster! No, slower! No, faster!', 'happy']],
+  sailboat: [[9, 'It leans. Is it supposed to lean?', 'worried'], [55, () => (noRock() ? 'I have a name for our boat: Tomorrow.' : 'I have a name for our boat: Day Eighty-One.'), 'happy']],
+  balloon: [[12, 'Do not look down. I am looking down. Oh, it is beautiful.', 'wow']],
+  buggy: [[8, 'It sounds like a very big bee.', 'happy']],
+  seaplane: [[14, 'It is a boat that has forgotten that it is a boat.', 'happy']],
+  jet: [[16, 'All the clouds are below us. I never knew that they had a top.', 'wow']],
+  supersonic: [[10, 'I said something just now. I think it is still behind us.', 'think', { over: 332 }]],
+};
+const deg = () => latLon(player.x, player.z).lat, far = () => wayFrom(player.x, player.z, HOME.x, HOME.z).far;
+/** Where you are on the ball, and what day it is: `[name, is it so, what, face]`, the first that holds and has not been said. */
+const SO = [
+  ['pole-n', () => deg() > 84, 'Every way from here is south. That makes it easy.', 'happy'],
+  ['pole-s', () => deg() < -84, 'Every way from here is north. That makes it easy.', 'happy'],
+  ['equator', () => Math.abs(deg()) < 1.5 && !ride.air, 'Is this the middle? I thought there would be a line.', 'think'],
+  ['south', () => deg() < -24 && cur.day > 0.8 && !ride.air, 'The sun has gone over to the other side. At noon our shadows point south here.', 'think'],
+  ['far-side', () => far() > 35000, 'If we dug straight down from here, we would come out at home.', 'think'],
+  ['other-land', () => { const c = continentAt(player.x, player.z), h = continentAt(HOME.x, HOME.z); return !!c && !!h && c.id !== h.id && !ride.on && seaAt(player.x, player.z) < 0.5; }, 'Another land. Nobody here knows us yet. Good day, everybody!', 'happy'],
+  ['height', () => player.y > 170 && !ride.on, 'Everything we have ever done fits under my thumb from here.', 'wow'],
+  ['day10', () => dayNow() >= 10 && dayNow() < 20 && !noRock(), 'Ten days already. I have got used to waking up under the sky.', 'calm'],
+  ['day40', () => dayNow() >= 40 && dayNow() < 44 && !noRock(), 'Forty days behind us, forty before us. We are standing right in the middle.', 'think'],
+  ['day60', () => dayNow() >= 60 && dayNow() < 66 && !noRock(), 'I count the days in the morning now. In the evening it is always one fewer.', 'sad'],
+];
+for (const list of [AT, IN]) for (const k in list) saidWith(list[k][1], [list[k][0]]);
+
+const told = () => { const F = store.friend; return F.told && typeof F.told === 'object' ? F.told : (F.told = {}); };
+const once = (k) => { const T = told(); if (T[k]) return false; T[k] = 1; saveSoon(); return true; };
+/** One about what you are at, when you talk to her. */
+const ofTheWay = () => { const g = goalNow(), l = g && AT[g.id]; return l && once('at:' + g.id) ? l[0] : null; };
+
+/** So many seconds she keeps quiet after a line of her own. */
+const REST = 45;
+let rest = 12, t = 0, aboard = 0, on = null;
+/** What she would say by herself just now: `[name, what, face]`, or null. */
+function byHerself() {
+  const T = told();
+  if (ride.on && ride.friend) for (const [k, [secs, says, face, more = {}]] of (ON[ride.kind.id] || []).entries()) if (aboard > secs && ride.v > (more.over || 2) && !T[`on:${ride.kind.id}${k}`]) return [`on:${ride.kind.id}${k}`, typeof says === 'function' ? says() : says, face];
+  for (const [k, is, says, face] of SO) if (!T[k] && is()) return [k, says, face];
+  const c = countryNow(); if (c && IN[c] && !T['in:' + c] && !(ride.on && ride.air) && !(BARE.has(c) && seasonState.coverFloor > 0.2)) return ['in:' + c, ...IN[c]];
+  return null;
+}
+export function initWayTalk() {
+  friendLines.push(ofTheWay);
+  hooks.frame.push((dt) => {
+    if (ride.on && ride.friend) { if (on !== ride.kind.id) { on = ride.kind.id; aboard = 0; } if (ride.v > 2) aboard += dt; } else on = null;
+    if (rest > 0) rest -= dt; if ((t -= dt) > 0) return; t = 1;
+    if (rest > 0 || !friend || !quiet() || friend.bubbleText() || !(ride.on ? ride.friend : friend.st.together && friendNear(7)) || player.sitAmt > 0.5) return;
+    const l = byHerself(); if (l && once(l[0])) { friend.say(l[1], 6, l[2]); rest = REST; }
+  });
+}
+/** For tests: what she has said, and what she would say now. */
+export const wayTalkView = () => ({ told: Object.keys(told()), next: friend ? byHerself() : null, at: goalNow() && !!AT[goalNow().id], lines: { at: Object.keys(AT), in: Object.keys(IN), on: Object.keys(ON) } });

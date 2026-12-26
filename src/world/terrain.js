@@ -35,6 +35,7 @@ import { setLand, horizon } from '../core/bend.js';
 import { TILE_N, CELL, V, GRID, KIN, KIN_STEP, LEVELS, SPLIT, tileSize, keyOf, tilesAbout, EDGE_OF, tileArrays, fillTile } from './tilefill.js';
 import { startLandWorker, landWorkerReady, inHand, askTile, takeFirst, hasFirst, firstDue, mine, dropFirst, fitFirst, landLearnt, landNews } from './landahead.js';
 import { air, noteAir, noAir, aloft } from './aloft.js';
+import { treeShadeU } from './treeshade.js';
 
 /**
  * Shared with the seasons and the sky: how much of the meadow is in flower, how far into autumn
@@ -425,7 +426,7 @@ function groundDetail(mat, textured) {
     sh.uniforms.uCam = camU;
     sh.uniforms.uFalls = fallsU; sh.uniforms.uShade = shadeU;
     sh.uniforms.uSeason = seasonU;
-    sh.uniforms.uFreshSnow = wxU.fresh; sh.uniforms.uWoods = groundU.woods;
+    sh.uniforms.uFreshSnow = wxU.fresh; sh.uniforms.uWoods = groundU.woods; sh.uniforms.uTreeShade = treeShadeU;
     sh.uniforms.uFieldAt = groundU.flowers; sh.uniforms.uHigh = groundU.high; sh.uniforms.uGrass = groundU.grass; sh.uniforms.uFieldOut = groundU.bloom;
     if (textured) {
       Object.assign(sh.uniforms, {
@@ -444,7 +445,7 @@ function groundDetail(mat, textured) {
       vLook = look;
       vGrove = grove.x; vSheer = grove.y; vWoods = grove.z;
       ${textured ? 'vSplat = splat;' : ''}`);
-    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uHigh; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0;\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
+    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uHigh; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\n#define TREE_SHADE vGround.xz, gWoodShade, distance(vGround.xz, uCam.xz)\nfloat gWoodShade = 0.0;\nvec2 gCrown = vec2(0.0);\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0;\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { vec3 a = fract(vec3(mod(p, 1024.0).xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); } // (not by sin(): in places its numbers fall into rows, and a field of flowers from the air was a weave)
       #define gPick gHash
@@ -742,21 +743,30 @@ function groundDetail(mat, textured) {
         diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, snowK);
         // a wood a long way off (docs/beauty-and-discovery.md U5): past the last tree drawn the land takes the colour of its crowns, in clumps, more of
         // them the thicker it stands; and some of it nearer, between the last trees
+        // (and past the sun's own shadow map its floor lies in the trees' shade: world/treeshade.js. Where they stand bare, core/year.js seasonMix, most of the light comes through)
+        float leafless = 0.0;
+        if (vWoods > 0.01) {
+          float most = vClime.x + 0.75 * vYear.x, fall = most < 0.24 || vYear.x < 0.25 ? 0.47 : min(0.47, most - 0.05);
+          leafless = smoothstep(fall - 0.05, fall + 0.04, chillNow(vClime.x, vYear)) * (1.0 - smoothstep(0.1, 0.5, vClime.x)); gWoodShade = (1.0 - exp(-0.9 * vWoods)) * (1.0 - 0.6 * leafless);
+        }
         if (vWoods > 0.12 && d > 215.0) {
           float seen = smoothstep(215.0, 300.0, d) * mix(uWoods.y, 1.0, smoothstep(uWoods.x * 0.75, uWoods.x, d));
-          float tops = n11 * 0.55 + gNoise(q * 0.3 + 7.0) * 0.45, soft = 0.07 + 0.25 * smoothstep(300.0, 1200.0, d), least = 0.9 - 0.75 * vWoods;
+          vec2 at3 = q * 0.3 + 7.0; float n3 = gNoise(at3), tops = n11 * 0.55 + n3 * 0.45, soft = 0.07 + 0.25 * smoothstep(300.0, 1200.0, d), least = 0.9 - 0.75 * vWoods;
           vec3 crown = mix(vec3(0.24, 0.38, 0.13), vec3(0.17, 0.3, 0.18), smoothstep(0.1, 0.5, vClime.x)); // (pines where it is cold)
           ${textured ? 'crown = mix(crown, vec3(0.72, 0.4, 0.14), uAutumn * 0.7 * (1.0 - smoothstep(0.1, 0.5, vClime.x)));' : ''}
           if (vField.a > 0.45) crown = mix(crown, vField.rgb / vField.a, smoothstep(0.45, 0.7, vField.a)); // (a stand of turned trees; the drifts of a meadow are thinner: world/tilefill.js)
-          crown = mix(crown, vec3(0.9, 0.56, 0.68), smoothstep(0.3, 0.8, vGrove)) * (0.62 + 0.76 * tops);
-          float stand = smoothstep(least - soft, least + soft, tops) * seen * 0.9;
+          crown = mix(crown, vec3(0.9, 0.56, 0.68), smoothstep(0.3, 0.8, vGrove)); crown = mix(crown, vec3(0.42, 0.38, 0.35), leafless) * (0.62 + 0.76 * tops);
+          float stand = smoothstep(least - soft, least + soft, tops) * seen * (0.9 - 0.35 * leafless);
+          // (seen along the ground as round crowns side by side, each with its light side and its shady one: gCrown leans the ground's normal. From the air the trees themselves stand there: world/skywoods.js)
+          float along = 1.0 - smoothstep(0.1, 0.3, (uCam.y - vGround.y) / d);
+          if (along > 0.0) { vec3 dome = abs(2.0 * vec3(n3, gNoise(at3 + vec2(0.4, 0.0)), gNoise(at3 + vec2(0.0, 0.4))) - 1.0); crown *= 1.0 + along * (0.5 * dome.x - 0.22); gCrown = (dome.x - dome.yz) * 1.1 * along * stand; }
           diffuseColor.rgb = mix(diffuseColor.rgb, crown, stand);
-          gSnowAmt *= 1.0 - 0.6 * stand;
+          gSnowAmt *= 1.0 - 0.6 * stand; gWoodShade *= 1.0 - stand;
         }
       }`);
     if (textured) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       if (gWall > 0.0) normal = normalize(mix(normal, normalize((viewMatrix * vec4(gFace, 0.0)).xyz), gWall));`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', 'normal = normalize(normal + (viewMatrix * vec4(gCrown.x, 0.0, gCrown.y, 0.0)).xyz);\n#include <lights_fragment_begin>').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {
         // (a heart's falls glow by night: their light on the rock beside them and the ground about the pool)
         totalEmissiveRadiance += vec3(0.95, 0.42, 0.68) * gPetal * uNightGlow * 0.5; // (the petals lying in a grove glow by night, as its trees do)

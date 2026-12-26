@@ -34,7 +34,7 @@ import { loadingStep, paint, loadingDone, covered, initScreen } from './ui/loadi
 import { buildDockAndBench, buildChairs, buildLamps, lampMat, lampGlows, lampSpots } from './world/props.js';
 
 import { buildWildflowers } from './world/wildflowers.js';
-import { buildFarForest } from './world/farforest.js';
+import { buildFarForest, cardsFrom } from './world/farforest.js';
 import { chooseShrineSite, buildShrine, shrineNear } from './world/shrine.js';
 import { buildClouds, showPuffs, buildFireflies, buildPollen, buildBirds, birds, birdMat, updateAmbientLife, tintClouds, ffMat, fireflies, pollen, pollenMat } from './world/ambient.js';
 import { buildButterflies, updateButterflies, setButterflyCount, setButterflyCountry, butterflyView } from './world/butterflies.js';
@@ -170,7 +170,7 @@ buildBiomeThings();
 if (kit) buildUndergrowth();
 buildMiddleLayer(); // (the middle layer of plants, made in code: heather, berries, dry shrubs, straw in the snow, reeds)
 if (kit) buildWildflowers();
-if (kit) buildFarForest(renderer);
+if (kit) await buildFarForest(renderer, paint);
 loadingStep(0.68, 'Raising the hills…'); await paint();
 // Where you begin: where you last were in this world (the save remembers), or `?at=x,z` in the
 // address, or by the home lake (world/begin.js). From here on everything is made for the place where you are.
@@ -591,6 +591,7 @@ export function tick(dt) {
   safe('cherry petals', () => updateCherryPetals(clock.elapsed, camera.position, Math.max(0.35 + 0.65 * Math.max(cur.day, 0.2), 0.4 + 0.6 * neonU.value), wx.wind, wx.rain));
   sunAim.set(camTarget.x, camTarget.y - 1.55, camTarget.z);
   placeSun(sunAim, lightDir);
+  if (TREE_REACH.value < Infinity) TREE_REACH.value = cardsFrom(MODEL_FAR, renderer.domElement.height); // (the grown trees give way to their cards where those look as good)
   safe('detail', () => updateDetail(camera, camTarget));
   safe('grass', () => { updateGrassMap(camera.position.x, camera.position.z); updateShoreline(); });
   updateAtmosphere(camera, sunDir, cur.glow, 1, withLights(withLamp(lampSpots), waterU.lampW.value), cur.eve);

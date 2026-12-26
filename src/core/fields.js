@@ -3,7 +3,7 @@
 // same green, and the field flowers stand in the same fields (world/grassfield.js); the trees of a stand are grown by world/wilds.js. Read from the land, so from the seed.
 import { TAU, hash, smooth } from './math.js';
 import { field, noise1, cellOf, cellCache, angAt, onHomeMoved } from './fold.js';
-import { HOME, SPAWN, WORLD, height, coldBase, coldAt, moistAt, dryOf, lushOf, snowOf, snowCold, biomesAt, groveAt, woodAt, heartAt, siteAt, lakeT, feltHeight, northness, hotLand, tundraOf, TREELINE } from './shape.js';
+import { HOME, wakingPlace, WORLD, height, coldBase, coldAt, moistAt, dryOf, lushOf, snowOf, snowCold, biomesAt, groveAt, intoWood, heartAt, siteAt, lakeT, feltHeight, northness, hotLand, tundraOf, TREELINE } from './shape.js';
 
 /** What the grass's green is multiplied by in a country: deep emerald in lush land, pale on the plains, grey-green on the windy cliffs, dark and dull in the swamp. (The mild meadow keeps the painter's green, and the heath its straw.) */
 const LUSH = [0.6, 0.88, 0.92], PLAINS = [1.2, 1.12, 1.28], CLIFFS = [0.98, 0.95, 1.4], SWAMP = [0.66, 0.68, 0.62];
@@ -16,6 +16,9 @@ export function countryTint(out, lush, plains, cliffs, swamp) {
   }
   return out;
 }
+
+/** And under the trees of a wood (`floor`, 0..1: core/shape.js floorOf) it is a deeper, quieter green. */
+export function shadeTint(out, floor) { out[0] *= 1 - 0.32 * floor; out[1] *= 1 - 0.22 * floor; out[2] *= 1 - 0.18 * floor; return out; }
 
 /** From the middle of one field to the next, about (m). */
 export const FIELD = 168;
@@ -33,7 +36,7 @@ export const FIELDS = [
   ['heather', 'buttercup', 3, [0.6, 0.36, 0.62], ['spike', 1, 0.12]],
   ['broom', 'daisy', 2, [0.96, 0.66, 0.14], ['spike', 3, 0.14]],
 ];
-const EDGES = field(0.06, 20), LEAVES = field(0.05, 21); // (how the edge of a field wanders, and of a stand of trees)
+const EDGES = field(0.06, 20), LEAVES = field(0.11, 21); // (how the edge of a field wanders, and of a stand of trees)
 const cells = cellCache(FIELD, 4000, 1500);
 /** The field of a cell (one or none): its middle and what grows in it (-1: nothing but the country's own grass). */
 function fieldOf(cx, cz) {
@@ -75,7 +78,7 @@ function woody(x, z, y = height(x, z)) {
 function standOf(cx, cz) {
   const known = stands.get(cx, cz); if (known) return known;
   const q = cellOf(cx, cz, TURN), sd = WORLD.seed | 0, h = (n) => hash(q.a * 23 + sd + n * 71, q.b * 37 - n * 43 + 3);
-  const c = { x: 0, z: 0, r: 20 + 20 * h(2), kind: -1 };
+  const c = { x: 0, z: 0, r: 20 + 20 * h(2), kind: -1, ang: q.ang, w: [h(4) * TAU, h(5) * TAU, h(6) * TAU] };
   if (h(1) < 0.5) {
     const spots = [];
     for (let k = 0; k < 9; k++) { const { x, z } = q.at((k % 3 + 0.5 + (h(10 + k) - 0.5) * 0.7) / 3, (Math.floor(k / 3) + 0.5 + (h(20 + k) - 0.5) * 0.7) / 3); spots.push([x, z, height(x, z)]); }
@@ -89,32 +92,35 @@ onHomeMoved(() => { homes = null; }); // (looked for again, and found where they
 /** The home valley's own three (whatever the seed): on its skyline as seen from the front door, where that is a green line, neither snow nor bare rock. */
 export function homeStands() {
   if (homes) return homes;
-  homes = []; const y0 = height(SPAWN.x, SPAWN.z) + 3, seen = [];
+  homes = []; const P = wakingPlace(), y0 = height(P.x, P.z) + 3, seen = [];
   for (let k = 0; k < 24; k++) {
-    const dx = Math.sin(k / 24 * TAU + HOME.ang), dz = -Math.cos(k / 24 * TAU + HOME.ang), at = (r) => { const x = SPAWN.x + dx * r, z = SPAWN.z + dz * r; return [x, z, height(x, z)]; };
+    const dx = Math.sin(k / 24 * TAU + HOME.ang), dz = -Math.cos(k / 24 * TAU + HOME.ang), at = (r) => { const x = P.x + dx * r, z = P.z + dz * r; return [x, z, height(x, z)]; };
     let up = 0.02, far = 0;
     for (let r = 60; r <= 420; r += 6) { const s = (at(r)[2] - y0) / r; if (s > up) { up = s; far = r; } }
     if (!far || far > 330) continue; // (a range further off: another country's)
     const [lx, lz, ly] = at(far); if (snowOf(snowCold(coldAt(lx, lz, ly), moistAt(lx, lz))) > 0.25) continue;
     // (at the skyline or as near below it as a wood would stand)
-    for (let r = far; r > Math.max(80, far - 90); r -= 6) { const [x, z, y] = at(r); if (woody(x, z, y)) { seen.push({ x, z, r: 20 + 0.04 * r, up: (y - y0) / r / up, k }); break; } }
+    for (let r = far; r > Math.max(80, far - 90); r -= 6) { const [x, z, y] = at(r); if (woody(x, z, y)) { seen.push({ x, z, r: 20 + 0.04 * r, up: (y - y0) / r / up, k, ang: HOME.ang, w: [k, k * 2.3, k * 4.1] }); break; } }
   }
   for (const s of seen.sort((a, b) => b.up - a.up)) if (homes.length < 3 && homes.every((q) => { const d = Math.abs(q.k - s.k); return Math.min(d, 24 - d) >= 3; })) { s.kind = [2, 0, 1][homes.length]; homes.push(s); }
   return homes;
 }
 const turn = { k: 0, kind: 0 };
-/** How far inside a stand a spot lies (its edge wanders), if further than in the last. */
+/**
+ * How far inside a stand a spot lies, if further than in the last. It has lobes and bays (`w`: where they are, about its middle), and its edge is a little ragged besides. (Until 2026-12-26 a noise alone
+ * drew it, with features of its own size: from the air a stand had square corners.)
+ */
 function within(c, x, z) {
   if (c.kind < 0) return;
-  const d = Math.hypot(x - c.x, z - c.z); if (d > c.r * 1.35) return;
-  const k = 1 - smooth(0.72, 1, d / (c.r * (0.72 + 0.6 * noise1(LEAVES, x, z))));
+  const d = Math.hypot(x - c.x, z - c.z); if (d > c.r * 1.5) return;
+  const a = Math.atan2(z - c.z, x - c.x) - c.ang, k = 1 - smooth(0.72, 1, d / (c.r * (1.02 + 0.2 * Math.sin(2 * a + c.w[0]) + 0.13 * Math.sin(3 * a + c.w[1]) + 0.08 * Math.sin(5 * a + c.w[2]) + 0.16 * (noise1(LEAVES, x, z) - 0.5))));
   if (k > turn.k) { turn.k = k; turn.kind = c.kind; }
 }
 /** How much a spot lies in a stand of turned trees (`k` 0..1), and which (`kind`, a number in TURNED). (The same object each time.) */
 export function turnedAt(x, z) {
   const gx = Math.floor(x / TURN), gz = Math.floor(z / TURN); turn.k = 0;
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) within(standOf(gx + i, gz + j), x, z);
-  if (Math.abs(x - SPAWN.x) < 420 && Math.abs(z - SPAWN.z) < 420) for (const c of homeStands()) within(c, x, z);
+  const P = wakingPlace(); if (Math.abs(x - P.x) < 420 && Math.abs(z - P.z) < 420) for (const c of homeStands()) within(c, x, z);
   return turn;
 }
 
@@ -140,7 +146,7 @@ export function driftedAt(x, z, dry) {
   return most;
 }
 
-/** How much a spot lies in a field of flowers (`amount` 0..1), and which (`kind`, a number in FIELDS): a wandering edge, a lane of grass to the next, none in the woods. (The same object each time.) */
+/** How much a spot lies in a field of flowers (`amount` 0..1), and which (`kind`, a number in FIELDS): a wandering edge, a lane of grass to the next, none in the woods nor under their eaves. (The same object each time.) */
 export function fieldAt(x, z) {
   const gx = Math.floor(x / FIELD), gz = Math.floor(z / FIELD); let own = null, d0 = Infinity;
   got.amount = 0;
@@ -149,6 +155,6 @@ export function fieldAt(x, z) {
   let edge = Infinity;
   for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const c = fieldOf(gx + i, gz + j); if (c !== own) edge = Math.min(edge, ((c.x - x) ** 2 + (c.z - z) ** 2 - d0) / (2 * Math.hypot(c.x - own.x, c.z - own.z))); }
   const a = smooth(5, 13, edge + (noise1(EDGES, x, z) - 0.5) * 22);
-  if (a > 0) { got.amount = a * (1 - smooth(0.12, 0.45, woodAt(x, z))); got.kind = own.kind; }
+  if (a > 0) { got.amount = a * smooth(-0.02, -0.09, intoWood(x, z)); got.kind = own.kind; }
   return got;
 }

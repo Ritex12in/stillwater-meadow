@@ -1,7 +1,7 @@
 // The woods as an aeroplane sees them. Near you every tree is grown one by one (world/wilds.js) and further off as a card of its own (world/farwoods.js);
 // at 70 metres a second and more there is no time for that, and from high up the land is seen for miles beyond where they stop. There the graphics card
 // sets the trees out itself: on a grid round you, wherever the ground under it says that woods stand (the tiles know it: world/tilefill.js), a card with the
-// picture of a tree (world/farforest.js: from the side, or from above), of the kind that grows there (the tiles know that too: world/species.js), in the season's colour. They are
+// picture of a tree (world/farforest.js: as it looks from where you are), of the kind that grows there (the tiles know that too: world/species.js), in the season's colour. They are
 // not the very trees that you find when you walk there, but a wood is a wood, as thick and as large, firs where firs stand, and a clearing a clearing. When you come down slowly enough the real ones are grown
 // first, then these sink away. (Crowns of a few faces until 2026-12-26: from a balloon's height they were green balls among the real trees.)
 //
@@ -13,18 +13,18 @@ import * as THREE from 'three';
 import { renderer, camera } from '../core/render.js';
 import { askSoon } from '../core/ahead.js';
 import { damp } from '../core/math.js';
-import { weatherize, softEdges, camU, wxU, neonU } from '../core/materials.js';
 import { hooks, seasonState as st } from '../core/state.js';
 import { seasonMix, snowFrom } from '../core/year.js';
 import { TURNED } from '../core/fields.js';
 import { quality, onQualityChange } from '../systems/quality.js';
 import { ride } from '../systems/ride.js';
 import { layOut, takeUp } from './grassfield.js';
-import { landRow, landReach, groundU, farHaze } from './terrain.js';
+import { landRow, landReach, groundU } from './terrain.js';
 import { farWoodsStats } from './farwoods.js';
-import { woodsU, cardGLSL, cardPictures, hazeOfTwigs, asBlossom } from './farforest.js';
+import { woodsU, cardPictures, cardMaterial, plainCard } from './farforest.js';
 import { WILD } from './wilds.js';
 import { FAM_KEYS } from './species.js';
+import { GROWN, KINDS } from './newtrees.js';
 import { TREE_COLOURS } from './vegetation.js';
 import { air, aloft, swift } from './aloft.js';
 
@@ -57,56 +57,37 @@ function readRows(x, z, step) {
   renderer.copyTextureToTexture(at.set(0, row), strip, tex); row = (row + ROWS) % SIZE;
 }
 
-/** One card, to be drawn many times: a metre square, its foot in the middle. */
-const quad = () => { const g = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3)); return g; };
-/** The kinds that never stand bare, and those that wear any of the woods' greens (world/vegetation.js), as the trees near you do; the others have a colour of their own. */
-const EVER = /^(pine|slimpine|cloudpine|bamboo|wisteria|deadtree)$/, MANY = /^(common|maple|birch|normal|willow|giant)$/;
-/** The kinds by number, as the tiles have them: FAM_KEYS, then the stands of turned trees, and last the blossom. Of each its picture, its height, whether it is ever green, and its colours in summer, from the darkest to the lightest. */
-function kindsOf(set) {
-  const of = (fam, lo, hi) => { const i = set.idx[fam] === undefined ? set.idx.common || 0 : set.idx[fam]; return { i, kind: new THREE.Vector4(i, set.aspects[i], set.high(fam), EVER.test(fam) ? 1 : 0), above: set.above[i], lo, hi }; };
-  const own = (fam) => { const g = set.greens(fam).map((c) => new THREE.Color(c)); return MANY.test(fam) ? [TREE_COLOURS.round[2], TREE_COLOURS.round[3]] : g.length > 2 ? [g[2], g[1]] : [g[0].clone().multiplyScalar(0.88), g[0].clone().multiplyScalar(1.12)]; };
+/** The kinds that never stand bare. */
+const EVER = /^(pine|slimpine|cloudpine|bamboo|wisteria|deadtree)$/;
+/** The kinds by number, as the tiles have them: FAM_KEYS, then the stands of turned trees, and last the blossom. Of each which pictures it has, how much larger than its model it grows, whether it is ever green, and its colours in summer, from the darkest to the lightest (those the trees near you wear: world/wilds.js dressTree). */
+function kindsOf(kinds) {
+  const of = (fam, lo, hi) => ({ kind: new THREE.Vector4(Math.max(0, kinds.indexOf(kinds.includes(fam) ? fam : 'common')), fam === 'giant' ? 1.7 : 1, EVER.test(fam) ? 1 : 0, 0), lo, hi });
+  const own = (fam) => { if (GROWN[fam]) return [0.94, 1.06].map((k) => new THREE.Color(KINDS[GROWN[fam]].leaf).multiplyScalar(k)); const C = /pine$/.test(fam) ? TREE_COLOURS.pine : TREE_COLOURS.round; return [C[2], C[3]]; };
   return [...FAM_KEYS.map((f) => of(f, ...own(f))), ...TURNED.map((q) => of(q[0], new THREE.Color(q[1][0]), new THREE.Color(q[1][1]))), of('blossom', ...[0.9, 1.08].map((k) => TREE_COLOURS.blossom[0].clone().multiplyScalar(k)))];
 }
 function material(band, set) {
-  const n = set.aspects.length, kinds = kindsOf(set), K = kinds.length, pink = K - 1, mat = new THREE.MeshLambertMaterial({ map: set.atlas, alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide });
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uNeon: neonU, tSky: skyU.map, uSky: skyU.at, uFrom: skyU.from, uCamS: camU, uBand: { value: band.reach }, uCell: { value: band.cell }, uFell: wxU.fresh, uKind: { value: kinds.map((q) => q.kind) }, uAbove: { value: kinds.map((q) => q.above) }, uShade: { value: kinds.flatMap((q) => [q.lo, q.hi]) } });
-    sh.vertexShader = `uniform sampler2D tSky; uniform vec2 uSky; uniform float uFrom; uniform vec3 uCamS; uniform vec2 uBand; uniform float uCell; uniform float uFell;
-      uniform vec4 uKind[${K}]; uniform vec2 uAbove[${K}]; uniform vec3 uShade[${K * 2}]; attribute vec2 aCell; varying float vSnowy; varying float vBare; varying float vBloss;
+  const kinds = kindsOf(set.kinds), K = kinds.length, pink = K - 1;
+  return cardMaterial('skywoods', `uniform highp sampler2D tSky; uniform vec2 uSky; uniform float uFrom; uniform vec2 uBand; uniform float uCell; uniform float uSnowFell; uniform vec4 uKind[${K}]; uniform vec3 uShade[${K * 2}]; attribute vec2 aCell;
       float pick(vec2 p) { vec3 a = fract(vec3(mod(p, 512.0).xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
-      vec4 landAt(vec2 i) { return texture2D(tSky, (mod(i, uSky.x) + 0.5) / uSky.x); }
-    ` + cardGLSL(n) + sh.vertexShader.replace('#include <uv_vertex>', `
-        vec2 cell = floor(uCamS.xz / uCell) + aCell; float h1 = pick(cell), h2 = pick(cell + 17.13), h3 = pick(cell + 31.71), h4 = pick(cell + 53.7), h5 = fract(h3 * 43.7 + h1 * 17.9), h6 = fract(h4 * 29.1 + h2 * 7.7);
-        vec2 base = (cell + 0.1 + 0.8 * vec2(h1, h2)) * uCell; float d = distance(base, uCamS.xz);
-        // (each band comes up out of the one beyond it, and all of them where the trees grown one by one leave off)
-        float k = smoothstep(uBand.x - uCell, uBand.x + uCell * 3.0, d) * (1.0 - smoothstep(uBand.y - uCell * 4.0, uBand.y, d)) * smoothstep(uFrom, uFrom * 1.12 + 10.0, d);
-        vec4 g = vec4(0.0); vec3 spot = vec3(base.x, -1e4, base.y), corner = vec3(0.0), leaf = vec3(1.0), fromTree = vec3(0.0, 0.0, 1.0); vSnowy = vBare = vBloss = 0.0; vUv = vec2(0.0);
-        if (k > 0.0) {
-          vec2 q = base / uSky.y, i = floor(q), f = q - i; vec4 a = landAt(i), b = landAt(i + vec2(1.0, 0.0)), c = landAt(i + vec2(0.0, 1.0)), e = landAt(i + 1.0);
-          vec4 own = f.y < 0.5 ? (f.x < 0.5 ? a : b) : (f.x < 0.5 ? c : e); g = vec4(mix(mix(a.x, b.x, f.x), mix(c.x, e.x, f.x), f.y), mix(mix(fract(a.y), fract(b.y), f.x), mix(fract(c.y), fract(e.y), f.x), f.y), own.zw);
-          g.y *= smoothstep(0.0, 0.05, fract(own.y)); // (none in the lake or on the sand for the sake of the wood beside it)
-          // (a cell of a wood holds a tree as often as the wood is thick; a wide cell, one that stands for several, larger the thicker they stand)
-          float wide = smoothstep(9.0, 18.0, uCell), want = mix(g.y, smoothstep(0.03, 0.3, g.y), wide); k *= step(h3, want) * mix(1.0, 0.55 + 0.45 * sqrt(clamp(g.y, 0.0, 1.0)), wide) * smoothstep(0.03, 0.08, g.y);
-        }
-        if (k > 0.0) {
-          float blossom = floor(g.z / 32.0) / 7.0, cold = floor(mod(g.z, 32.0)) / 32.0, snow = fract(g.z) / 0.98, winter = floor(g.w) / 15.0, turned = fract(g.w) / 0.98;
-          // (what it is, read a little beside it: so two stands meet with a mingled edge, as they do on the ground)
-          int of = h6 < blossom * 0.9 && cold < 0.6 ? ${pink} : int(landAt(floor((base + (vec2(h5, h4) - 0.5) * uSky.y * 2.6) / uSky.y)).y + 0.01); vec4 K = uKind[of]; float high = K.z * (0.95 + 0.45 * h1) * mix(1.0, 2.3, smoothstep(8.0, 36.0, uCell)), tall = high * K.y, view;
-          spot.y = g.x - 0.3; fromTree = uCamS - spot - vec3(0.0, high * 0.5, 0.0); fromTree /= max(length(fromTree), 0.01); view = seenFrom(fromTree.y, h6);
-          vBare = (1.0 - K.w) * step(0.1 + 0.8 * h2, winter); vBloss = of == ${pink} ? 1.0 - vBare : 0.0; vUv = onPicture(K.x, vBare, view, uv);
-          vec3 right = normalize(vec3(fromTree.z + 1e-4, 0.0, -fromTree.x));
-          if (view < 0.5) corner = right * position.x * tall * 0.5 + vec3(0.0, position.y * tall, 0.0);
-          else { // (as the cards of world/farforest.js: from nearly over it a tree is not turned with you as you pass)
-            if (view > 1.5) right = normalize(vec3(fromTree.y, -fromTree.x, 0.0));
-            corner = vec3(0.0, high * 0.5, 0.0) + (right * position.x + cross(fromTree, right) * (position.y - 0.5)) * high * (view < 1.5 ? uAbove[of].x : uAbove[of].y);
-          }
-          leaf = mix(uShade[of * 2], uShade[of * 2 + 1], h2); if (K.w < 0.5 && of < ${FAM_KEYS.length}) leaf = mix(leaf, mix(vec3(0.85, 0.36, 0.14), vec3(0.95, 0.72, 0.26), h1), turned * 0.85); // (the turned stands and the blossom keep their own)
-          leaf = mix(leaf, vec3(0.66, 0.6, 0.54), vBare);
-          vSnowy = max(uFell, snow) * (view > 0.5 ? 0.7 : 0.8 * smoothstep(0.1, 0.8, uv.y)) * (1.0 - 0.5 * vBare);
-        }`).replace('#include <color_vertex>', 'vColor.rgb = leaf;').replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(vec3(fromTree.x * 0.6, 1.0, fromTree.z * 0.6));').replace('#include <begin_vertex>', 'vec3 transformed = spot + corner * k;');
-    sh.fragmentShader = 'uniform float uNeon; varying float vSnowy; varying float vBare; varying float vBloss;\n#define SNOW_AMOUNT vSnowy\n' + asBlossom(hazeOfTwigs(sh.fragmentShader)); farHaze(sh);
-  };
-  mat.customProgramCacheKey = () => 'skywoods'; return softEdges(weatherize(mat, 'lam'));
+      vec4 landAt(vec2 i) { return texture2D(tSky, (mod(i, uSky.x) + 0.5) / uSky.x); }`, `
+      vec2 cell = floor(uCamF.xz / uCell) + aCell; float h1 = pick(cell), h2 = pick(cell + 17.13), h3 = pick(cell + 31.71), h4 = pick(cell + 53.7), h5 = fract(h3 * 43.7 + h1 * 17.9), h6 = fract(h4 * 29.1 + h2 * 7.7);
+      vec2 base = (cell + 0.1 + 0.8 * vec2(h1, h2)) * uCell; float d = distance(base, uCamF.xz);
+      // (each band comes in out of the one beyond it, and all of them where the trees grown one by one leave off)
+      float show = smoothstep(uBand.x - uCell, uBand.x + uCell * 3.0, d) * (1.0 - smoothstep(uBand.y - uCell * 4.0, uBand.y, d)) * smoothstep(uFrom, uFrom * 1.12 + 10.0, d), turn = h5 * 6.2832, own = h6, shape = floor(h4 * 5.0), kind = 0.0, bare = 0.0, snow = 0.0;
+      vec3 foot = vec3(base.x, 0.0, base.y), size = vec3(1.0, 1.0, 0.0), tint = vec3(1.0);
+      if (show > 0.0) {
+        vec2 q = base / uSky.y, i = floor(q), f = q - i; vec4 a = landAt(i), b = landAt(i + vec2(1.0, 0.0)), c = landAt(i + vec2(0.0, 1.0)), e = landAt(i + 1.0), here = f.y < 0.5 ? (f.x < 0.5 ? a : b) : (f.x < 0.5 ? c : e);
+        float wood = mix(mix(fract(a.y), fract(b.y), f.x), mix(fract(c.y), fract(e.y), f.x), f.y) * smoothstep(0.0, 0.05, fract(here.y)); // (none in the lake or on the sand for the sake of the wood beside it)
+        // (a cell of a wood holds a tree as often as the wood is thick; a wide cell, one that stands for several, larger the thicker they stand)
+        float wide = smoothstep(9.0, 18.0, uCell); show *= step(h3, mix(wood, smoothstep(0.03, 0.3, wood), wide)) * step(0.05, wood); size.xy *= mix(1.0, 0.55 + 0.45 * sqrt(clamp(wood, 0.0, 1.0)), wide);
+        foot.y = mix(mix(a.x, b.x, f.x), mix(c.x, e.x, f.x), f.y) - 0.15;
+        float blossom = floor(here.z / 32.0) / 7.0, cold = floor(mod(here.z, 32.0)) / 32.0, winter = floor(here.w) / 15.0, turned = fract(here.w) / 0.98; snow = max(uSnowFell, fract(here.z) / 0.98);
+        // (what it is, read a little beside it: so two stands meet with a mingled edge, as they do on the ground)
+        int of = h6 < blossom * 0.9 && cold < 0.6 ? ${pink} : int(landAt(floor((base + (vec2(h5, h4) - 0.5) * uSky.y * 2.6) / uSky.y)).y + 0.01); vec4 K = uKind[of];
+        kind = K.x; size.xy *= K.y * (0.95 + 0.45 * h1) * mix(1.0, 2.3, smoothstep(8.0, 36.0, uCell)); bare = (1.0 - K.z) * step(0.1 + 0.8 * h2, winter);
+        tint = mix(uShade[of * 2], uShade[of * 2 + 1], h2); if (K.z < 0.5 && of < ${FAM_KEYS.length}) tint = mix(tint, mix(vec3(0.85, 0.36, 0.14), vec3(0.95, 0.72, 0.26), h1), turned * 0.85); // (the turned stands and the blossom keep their own)
+        tint = mix(tint, vec3(0.47, 0.43, 0.38), bare);
+      }`, { tSky: skyU.map, uSky: skyU.at, uFrom: skyU.from, uBand: { value: band.reach }, uCell: { value: band.cell }, uKind: { value: kinds.map((q) => q.kind) }, uShade: { value: kinds.flatMap((q) => [q.lo, q.hi]) } });
 }
 const tierNow = () => (quality.level === 'low' ? 0 : quality.opts.grass < 1 ? 1 : quality.opts.view >= 2 ? 3 : 2);
 function build() {
@@ -116,8 +97,8 @@ function build() {
     strip = new THREE.DataTexture(new Float32Array(SIZE * ROWS * 4), SIZE, ROWS, THREE.RGBAFormat, THREE.FloatType); strip.magFilter = strip.minFilter = THREE.NearestFilter;
   }
   skyU.at.value.set(SIZE, T.step); let r0 = -100;
-  T.bands.forEach(([reach, cell], i) => { const inner = Math.max(0, r0); meshes.push(...layOut(quad(), material({ reach: new THREE.Vector2(r0, reach), cell }, set), { spacing: cell, inner, reach, grow: 14, lean: 0, rings: i ? [0, Infinity] : [0, 60, Infinity] })); r0 = reach - cell * 5; });
-  if (!on) askSoon(meshes); for (const m of meshes) { m.layers.set(0); m.receiveShadow = true; m.visible = on; } // (the clouds' shade comes with the sun's shadows, world/cloudshade.js: without it they stood bright among the darkened trees that are grown one by one)
+  T.bands.forEach(([reach, cell], i) => { const inner = Math.max(0, r0); meshes.push(...layOut(plainCard(), material({ reach: new THREE.Vector2(r0, reach), cell }, set), { spacing: cell, inner, reach, grow: 14, lean: 0, rings: i ? [0, Infinity] : [0, 60, Infinity] })); r0 = reach - cell * 5; });
+  if (!on) askSoon(meshes); for (const m of meshes) { m.layers.set(0); m.receiveShadow = true; m.visible = on; } // (the clouds' shade comes with the sun's shadows, world/cloudshade.js)
 }
 let had = 0; const from = new THREE.Vector2(); // (how many rows of the land were read beforehand, and from where)
 /** Before they are wanted: the cards, their shader, and `n` times a few rows of the land. True once all is there. (Taxied away from where it was read, on the ground: read anew.) */

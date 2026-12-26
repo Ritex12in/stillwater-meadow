@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { scene, camera } from '../core/render.js';
 import { TAU, clamp, smooth, mulberry32 } from '../core/math.js';
 import { field, noise4 } from '../core/fold.js';
-import { heightAt, walkable, slopeAt, lakeT, riverBank, tarnDepth, trailDist, coldAt, snowOf, woodAt } from '../core/shape.js';
+import { heightAt, walkable, slopeAt, lakeT, riverBank, tarnDepth, trailDist, coldAt, snowOf, intoWood } from '../core/shape.js';
 import { biomesAt } from '../core/biome.js';
 import { fieldAt } from '../core/fields.js';
 import { hooks } from '../core/state.js';
@@ -39,8 +39,8 @@ const dry = (x, z) => walkable(x, z) && lakeT(x, z) > 1.2 && riverBank(x, z, 2) 
 function open(x, z) {
   const dx = x - player.x, dz = z - player.z, l = Math.hypot(dx, dz);
   for (const t of treeSpots) {
-    const s = t.s || 1; if ((t.x - x) ** 2 + (t.z - z) ** 2 < (2.7 * s + 1) ** 2) return false;
-    const along = ((t.x - player.x) * dx + (t.z - player.z) * dz) / l; if (along > 2 && along < l && Math.abs((t.x - player.x) * dz - (t.z - player.z) * dx) / l < Math.max(2, 1.6 * (t.br || 0)) * s) return false; // (`br`: a clump of bamboo or a baobab is broad)
+    const s = Math.min(1.2, t.s || 1); if ((t.x - x) ** 2 + (t.z - z) ** 2 < (2.7 * s + 1) ** 2) return false;
+    const along = ((t.x - player.x) * dx + (t.z - player.z) * dz) / l; if (along > 2 && along < l && Math.abs((t.x - player.x) * dz - (t.z - player.z) * dx) / l < Math.max(2, 1.6 * (t.br || 0)) * s) return false; // (`br`: a clump of bamboo or a baobab is broad. A great tree has its crown overhead: it takes no more room down here than one of middling size)
   }
   return true;
 }
@@ -50,7 +50,7 @@ function place(tries = 24, near = false) {
   for (let i = 0; i < tries; i++) {
     const a = look + rnd(-0.9, 0.9) * (i < tries / 2 ? 0.6 : 2.2), r = rnd(near ? 19 : 30, near ? 27 : 56), x = player.x + Math.sin(a) * r, z = player.z + Math.cos(a) * r, h = heightAt(x, z);
     if (h < 0.5 || !dry(x, z) || slopeAt(x, z) > 0.4 || trailDist(x, z) < 5) continue; // (on dry, gentle ground)
-    const w = woodAt(x, z), b = biomesAt(x, z, h); if (!near && (w < 0.12 || w > 0.75 || Math.max(b.desert, b.volcanic, b.beach) > 0.3 || snowOf(coldAt(x, z, h)) > 0.6)) continue;
+    const w = intoWood(x, z), b = biomesAt(x, z, h); if (!near && (w < -0.1 || w > 0.15 || Math.max(b.desert, b.volcanic, b.beach) > 0.3 || snowOf(coldAt(x, z, h)) > 0.6)) continue;
     let clear = open(x, z); const eye = heightAt(player.x, player.z) + 1.5; for (let f = 0.12; clear && f < 0.97; f += 0.07) { const ax = player.x + (x - player.x) * f, az = player.z + (z - player.z) * f; clear = heightAt(ax, az) + (f < 0.5 ? 1 : 0.5) + 0.8 * fieldAt(ax, az).amount < eye + (h + 1.1 - eye) * f; } if (!clear) continue; // (in sight down to its chest, over the grass and the flowers: not behind a rise, nor in the leaves)
     if (!deer) make();
     Object.assign(it, { shown: true, x, z, heading: Math.atan2(player.x - x, player.z - z) + rnd(-1.1, 1.1), state: 'stand', t: 0, fade: 0, seen: 0 }); it.count++; deer.g.visible = true; return true;

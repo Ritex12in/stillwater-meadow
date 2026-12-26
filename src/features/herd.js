@@ -6,7 +6,7 @@
 // deer, features/wildlife.js, is there), and they lie hidden at night. Fewer on the lower settings.
 import { scene } from '../core/render.js';
 import { TAU, mulberry32 } from '../core/math.js';
-import { heightAt, walkable, lakeT, trailDist, groveAt, coldAt, snowOf, woodAt, HOME } from '../core/shape.js';
+import { heightAt, walkable, lakeT, trailDist, groveAt, coldAt, snowOf, intoWood, HOME } from '../core/shape.js';
 import { biomesAt } from '../core/biome.js';
 import { onRebase } from '../core/fold.js';
 import { hooks } from '../core/state.js';
@@ -28,8 +28,8 @@ function goodSpot(x, z) {
   if (h < 0.5) return false;
   const b = biomesAt(x, z, h);
   if (b.desert > 0.3 || b.volcanic > 0.3 || b.swamp > 0.4 || snowOf(coldAt(x, z, h)) > 0.3) return false;
-  const w = woodAt(x, z);
-  return w > 0.05 && w < 0.55; // (where the meadow meets the trees)
+  const w = intoWood(x, z);
+  return w > -0.3 && w < -0.03; // (where the meadow meets the trees: open ground before a wood's edge)
 }
 
 function place() {

@@ -910,10 +910,12 @@ were the cheapest with the most to show, plus Minecraft-style biomes the owner a
 - Past the kept squares, on High and Ultra (2026-12-25): `world/farwoods.js` grows the same squares out to 500 and 1200 m,
   sixteen at a time, and keeps only the cards of their trees (docs/beauty-and-discovery.md, U5).
 - Every tree in a kept square has a card (`world/farforest.js`: one mesh of 6,000 slots, refilled).
-  Cards grow in with distance in the vertex shader (`CARD_IN`), so nothing pops.
+  Cards come in with distance in the vertex shader (`cardIn`), so nothing pops. Since 2026-12-27 each is lit dot by dot,
+  as the tree it stands for (docs/how-it-works.md, section 6).
 - Squares near the camera also hand their trees to the real tree sets: `setWildTrees` in
   `world/vegetation.js` appends them to `treeSpots` (after the valley's, which stay first) and
-  refills the `lodSet`s through `world.roundTop.setItems`. Models stop at `MODEL_FAR`.
+  refills the `lodSet`s through `world.roundTop.setItems`. Models stop where `cardsFrom`
+  (`world/farforest.js`) says, at `MODEL_FAR` at the latest.
 - Seasons: each round tree carries its own palette (`pal`) and current colour (`shown`). The
   valley's are drawn from the runtime stream as before; wild trees hash their position.
 - Boulders and small plants (milestone 2c) are drawn by `slotSet`s (`core/materials.js`): one
@@ -2349,6 +2351,37 @@ later and bigger is the one left out); the pines' share 36% against 37%; the kin
 (same-kind nearest neighbour 0.79); growing a square no dearer (1.13 ms). Pictures: tree-map-gaps-zoom-before.png /
 -after.png (tools/tree-map.mjs R=100 X=1764 Z=336), woods-gap-above.png, woods-gap-ground.png (tools/woods-view.mjs,
 which now takes X and Z to look from somewhere other than home).
+
+### Woods that have grown (2026-12-26, WORLD_GEN 10)
+
+The owner: "rework on tree distribution and clustering". Until now a square threw 96 trees at itself and kept those that found
+room. From above that was dots of one size, evenly apart, with bright grass between them (crowns covered a quarter of the ground
+deep in a wood) and no edge to any wood.
+
+- **Where a wood is** (core/shape.js). `woodedOf` is now read as the share of the ground that is wood, and a weave of noise
+  (`weaveAt`, its waves bent by `swirlAt`) says which part of it: `intoWood(x, z)` is above 0 inside a wood and below it outside. So woods
+  have crooked edges, meadows are open, and dry or cold country has small copses instead of thin woods. Everything that asks for a
+  wood goes by it: the trees, the ground's colour and the far woods (tilefill.js), grass and flowers, the deer, the white stag, what you come upon.
+- **How they stand** (world/stands.js). Four layers on a grid of 14.4 m: old trees, full-grown, half-grown, young. A seed comes up by the
+  chance its place gives it, none stays under a greater tree, and of two alike the more vigorous stays. It needs only the seeds round about, never
+  the order they are asked in: no seams between squares or faces of the ball. Old wood is high and open, young wood low and close, by a
+  slow noise; where an old tree fell there is a gap with young ones round it; a wood's edge has low trees before the full height.
+- **Which kind** (world/species.js `kindsAt`). A wood has one leading kind and a companion in clumps; the young are of their
+  parent's kind; kinds that want light stand at the edge, in gaps and in the open. Willows and birches line brooks and shores. In open
+  country an old oak stands alone or with two to seven of its young to one side.
+- **Wild cherries** stand at the sunny edges and round the clearings of leafy woods in mild country, one edge tree in twelve to
+  fifteen, hardly any deep inside. They are the woods' only blossom since the ordinary trees no longer flower. On the dry heath only their own stands grow.
+- **The floor of a wood** is a deeper green with lower grass and fewer flowers (`floorOf`; `shadeTint` in core/fields.js); a trail through it
+  lies in the light. Past the reach of the trees' own shadows world/terrain.js darkens it. The meadows' drifts of flowers thin out under trees,
+  and a grove's moss and petals lie under its own trees and some ten metres about them (`petalsOf`): its glades are grass.
+- **The same woods after a visit.** What stands in the land asks for home's own waking place (`wakingPlace`), never for `SPAWN`: that goes with the
+  jetty and the fire to whatever settled lake you are at, so home's coloured stands moved and a visited lake's woods changed. Now none does (14 of 14 lakes before).
+
+Seeds 1, 3, 7: 58, 35 and 70 trees to the hectare (61, 33, 62 before); crowns cover 51 to 56% of the ground deep in a wood (20 to 28%); the
+middle tree is 9 m high (7.6), one in ten over 13 m (10). Growing a square: 0.82 ms in the mean (0.89). A picture at 1080p, on the
+card, five spots about home: High 30.0 ms (30.0), Low 12.1 (12.4); in each one's thickest wood High 27.6 (31.7), Low 12.2 (13.6), with 613 trees in nine squares (483). For that a tree well inside a
+wood (`amid`) goes over to its cheaper shape at 40 m, others at 55 (core/materials.js `lodSet`; not on Ultra, where its shadow would be missed).
+`node tools/tree-map.mjs` (SEED, AT=x,z, R, PX, OUT) draws the woods from above, as an aeroplane has them and by kind. It needs no browser.
 
 ## The owner's reports of 2026-12-03, and the evening
 

@@ -34,7 +34,7 @@ import { timeCtl, setManual, goLive, formatHour } from '../systems/time.js';
 import { dayNow, daysLeft, setDays, daysGone } from '../systems/clock.js';
 import { wx, setWeather, goAutoWeather, WX_ORDER } from '../systems/weather.js';
 import { setSeasonMode, seasonMode, SEASON_MODES } from './seasons.js';
-import { HOME, SPAWN, heartLayout, sitesNear, latitudeAt, beltOf, height, biomeAt, lakesNear, walkable } from '../core/shape.js';
+import { HOME, wakingPlace, heartLayout, sitesNear, latitudeAt, beltOf, height, biomeAt, lakesNear, walkable } from '../core/shape.js';
 import { player } from '../characters/player.js';
 import { clock } from '../core/clock.js';
 import { nearestCountries } from '../ui/countries.js';
@@ -102,7 +102,7 @@ export function initCommands({ go, visitLake, report }) {
   });
 
   registerCommand('tp', 'tp <x> <z> | tp 41.2N 3.5E | tp home', (a) => {
-    if ((a[0] || '').toLowerCase() === 'home') { go(SPAWN.x, SPAWN.z, HOME.x, HOME.z); return 'Home.'; }
+    if ((a[0] || '').toLowerCase() === 'home') { const p = wakingPlace(); go(p.x, p.z, HOME.x, HOME.z); return 'Home.'; }
     const deg = (t, p, m) => { const q = new RegExp(`^(\\d+(?:\\.\\d+)?)°?([${p}${m}])$`, 'i').exec((t || '').replace(',', '')); return q ? (q[2].toUpperCase() === m ? -q[1] : +q[1]) : NaN; }, lat = deg(a[0], 'N', 'S'), lon = deg(a[1], 'E', 'W');
     let x = +a[0], z = +a[1];
     if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90) ({ x, z } = spotOf(placeAt(lat, lon)));

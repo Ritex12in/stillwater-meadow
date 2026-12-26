@@ -543,8 +543,14 @@ export function groveAt(x, z) {
   if (g < 1 && sitesReady) { const s = heartAt(x, z, 10); if (s) return Math.max(g, 1 - smooth(s.R + 140, 240, Math.hypot(x - s.x, z - s.z))); } // (out past the seat of its view, core/shape.js heartSeat: it stopped at 150 m, and the view was taken from green grass under a blue sky)
   return g;
 }
-/** Where the woods are (0 open country .. 1 deep wood): broad patches. */
-export const woodAt = (x, z) => smooth(0.4, 0.62, noise4(WOODS, x, z));
+/**
+ * Noise runs along its own grid, and woods drawn from it alone have straight sides, square to one another, which show from the air. So a spot is asked for a little way off, by a slow swirl (`swirlAt`: how far, in
+ * metres, x and z; some 16, at most 50): it is the slope of another noise, turned a quarter round, which is the same however a face of the ball lies, and moves shapes about without making them larger or smaller.
+ */
+const SWIRL = [[0.0103, 147], [0.0164, 149], [0.0244, 150], [0.0345, 151]].map(([k, salt]) => field(k, salt)).reduce((a, F) => { a.n.push(F.n[0]); a.f.push(F.f[0]); a.s.push(F.s[0]); return a; }, { n: [], f: [], s: [] }), slope3 = [0, 0, 0], off = [0, 0];
+export function swirlAt(x, z, out) { noise4D(SWIRL, x, z, slope3); out[0] = -4200 * slope3[2]; out[1] = 4200 * slope3[1]; return out; }
+/** Where the woods are (0 open country .. 1 deep wood): broad patches. (`by`: the swirl there, for whoever has it.) */
+export const woodAt = (x, z, by = swirlAt(x, z, off)) => smooth(0.4, 0.62, noise4(WOODS, x + by[0], z + by[1]));
 /** How much of its woods a biome (B: biomesAt) leaves: a few trees even in the desert (acacias, baobabs) and the volcanic country (dead ones). */
 export const woodsLeft = (B) => (1 - B.desert * 0.93) * (1 - B.volcanic * 0.85) * (1 - B.plains * 0.85);
 /**
@@ -553,6 +559,27 @@ export const woodsLeft = (B) => (1 - B.desert * 0.93) * (1 - B.volcanic * 0.85) 
  * way off takes a wood's colour by it (world/terrain.js).
  */
 export const woodedOf = (wood, dry, lush, snow, grove, line, B, left = woodsLeft(B)) => Math.min(1, (0.06 + wood * 0.9) * (1 - dry * 0.8) * (1 - snow * 0.65) + lush * 0.45 * (1 - snow * 0.5) + grove * 0.6 + B.enchanted * 0.5) * (1 - line) * left;
+/**
+ * Where, in a country so wooded, the woods are. What woodedOf says was until 2026-12-26 how thickly trees were strewn, everywhere alike, and lush country was a thin wood without an end. Now it is a
+ * share of the ground: a noise with features some hundred metres across lies over the land, spread evenly over 0 to 1 (`weaveAt`), and where it is less than the share there is a wood, with bays, islands and an
+ * edge, and where it is more, open country. As much wood in all, but in woods (world/stands.js grows them, world/tilefill.js tells them from afar).
+ */
+const WEAVE = field(0.0095, 140);
+/** Noise heaps up about its middle: this spreads it evenly over 0..1, so that a third of the ground lies under 0.33. */
+export const evenly = (n) => { const z = (n - 0.5) / 0.132; return 0.5 + 0.5 * Math.tanh(z * (0.7979 + 0.0445 * z * z)); };
+export function weaveAt(x, z, by = swirlAt(x, z, off)) { return evenly(noise4(WEAVE, x + by[0], z + by[1])); }
+/** How much of the ground crowns cover, by how far inside a wood it is (`e`: the share less the weave, over 0 in a wood). `soft`: how blurred, for ground drawn too coarse for an edge. */
+export const coverOf = (e, soft = 0) => smooth(-0.015 - soft, 0.05 + soft, e);
+/** How far one is under a wood's trees (0 open ground .. 1): from the eaves inward, wholly some fifteen metres in. */
+export const underOf = (e, soft = 0) => smooth(-soft, 0.14 + soft, e);
+/** And how much the trees there shade the ground: that, and less in a copse, in country with a small `share` of wood. (So a wood's outermost trees stand in the light.) */
+export const floorOf = (e, share, soft = 0) => underOf(e, soft) * (0.35 + 0.65 * smooth(0.12, 0.42, share));
+/** How thickly trees stand (0..1), for the land seen from afar: a wood is thinner in its outermost metres, and in a copse. */
+export const thickOf = (e, share, soft = 0) => coverOf(e, soft) * (0.5 + 0.5 * underOf(e, soft)) * (0.6 + 0.4 * smooth(0.12, 0.42, share));
+/** How much of a grove's floor, moss and petals, lies at a spot: all of it under its trees and some ten metres about them, and wherever a heart is laid out; its glades are grass. (`grove`: groveAt; `e`: how far inside a wood.) */
+export const petalsOf = (x, z, grove, e) => (grove <= 0 || e > -0.03 || heartAt(x, z, 130) ? grove : grove * smooth(-0.13, -0.03, e));
+/** How far inside a wood a spot is, going by the rain and the great woods alone, not by height, cold or biome: for what wants open ground, or a wood's edge. */
+export function intoWood(x, z) { const rain = moistAt(x, z), by = swirlAt(x, z, off); return Math.min(1, (0.06 + woodAt(x, z, by) * 0.9) * (1 - dryOf(rain) * 0.8) + lushOf(rain) * 0.45) - weaveAt(x, z, by); }
 /** How much snow lies at a spot with this much cold (before the ragged edge the ground's shader gives it). */
 export const snowOf = (cold) => smooth(0.46, 0.62, cold);
 
@@ -646,6 +673,10 @@ export function kitOf(lake) {
 }
 /** The landmark spots of a lake, wherever the landmarks themselves are just now (worked out once, kept on the lake). */
 const marksOf = (lake) => lake.marks || (lake.marks = landmarksOf(lake));
+/** Where you wake at first, by the home lake. (SPAWN goes with the landmarks to whatever settled lake you are at: a rule of the land that asked it had other trees standing there after a visit.) */
+export const wakingPlace = () => marksOf(HOME).spawn;
+/** Is a spot within `r` metres of it? (Nothing to find and no ore lies there.) */
+export const nearWaking = (x, z, r = 45) => { const p = wakingPlace(); return (x - p.x) ** 2 + (z - p.z) ** 2 < r * r; };
 /**
  * Is a spot kept clear for something built? Trees, boulders and small plants keep off the path
  * round a settled lake and out of the way of its jetty, fire, bench, chairs and lamps, and off

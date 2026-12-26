@@ -1,351 +1,531 @@
-// Dense forest where you can't walk: the hills past the meadow's edge and the lower slopes of
-// the mountains. Thousands of trees, faked: each is one flat card that turns to face you, showing
-// a picture of one of the real tree models (pine, common, maple, birch, blossom) rendered into a
-// texture once at startup, so the far forest matches the trees you walk among. All the cards are
-// drawn in three draw calls (the hills, and one per mountain range). From a hilltop, a balloon or an aeroplane
-// you look down on them: then a card leans to face you, and shows a picture of its tree taken from above.
+// Trees far off, faked. A grown tree is thousands of leaves; past a hundred metres each is one flat card, turned to you, with a picture of that very tree on it. The pictures are taken
+// once, at the start, of the trees as they are drawn near you (world/kitplants.js formsOf): each shape of each kind from several ways round, and from four heights: along the ground, as from a
+// hilltop, as from the air, and straight down. So a card shows the tree's own shape, turned as it is turned, and what a wood looks like from above.
+// A picture holds no light, only what the light needs: what is there (wood, leaf or flower) and how bright, which way it faces, and how much of the dot it covers. The card is then lit dot by
+// dot by the game's own sun, sky and haze, with the sums the trees themselves are lit by, so a wood has its sunny side and its shady side and does not change as its trees give way to cards.
+// (The owner, 2026-12-26: "how to render far tree by faking, check best algorithm on internet": it is the way of Unreal's impostors, which Epic draws the trees of Fortnite with, but the views set in rings,
+// since trees are mostly seen from the side.)
+//
+// Three draw them: the cards here, the woods out to the horizon (world/farwoods.js: tree for tree) and the woods from the air (world/skywoods.js: set out by the graphics card).
 import * as THREE from 'three';
-import { scene } from '../core/render.js';
+import { scene, camera } from '../core/render.js';
 import { lot } from '../core/fold.js';
-import { weatherize, camU, timeU, softEdges, neonU, farCasters, farShade, leafU, pinkOf, THROUGH_GLSL } from '../core/materials.js';
-import { kit, fit } from '../core/assets.js';
+import { camU, timeU, wxU, snowU, neonU, leafU, farCasters, farShade, pinkOf, THROUGH_GLSL } from '../core/materials.js';
+import { kit } from '../core/assets.js';
 import { world } from '../core/state.js';
-import { TREE_HEIGHT, roundNormals } from './kitplants.js';
-import { bareCrown, redOf, twigPicture } from '../core/bare.js';
-import { GROWN } from './newtrees.js';
-import { groundU, farHaze } from './terrain.js';
+import { SEEN_GLSL } from '../core/atmosphere.js';
+import { redOf, twigPicture } from '../core/bare.js';
+import { CLOUD_LIGHT_GLSL } from './cloudshade.js';
+import { FAM_KEYS, PINE_KINDS } from './species.js';
+import { groundU } from './terrain.js';
+import { treeShade } from './treeshade.js';
 
-/** For a card's fragment shader. The pictures' colours come with their cover in them (where half of a dot is leaves, half the colour): it is taken out again, or a tree would be the darker the smaller it is drawn. And a bare tree (`vBare`: 0 or 1) shows by that cover, not by a cut edge: a haze of twigs. */
-export const hazeOfTwigs = (frag) => frag.replace('#include <map_fragment>', `#include <map_fragment>
-      float covers = texelColor.a; if (covers < 0.04) discard; diffuseColor.rgb = diffuse * texelColor.rgb / covers; if (vBare > 0.5) diffuseColor.a = 1.0;`).replace('#include <specularmap_fragment>', `if (vBare > 0.5) diffuseColor.a = min(1.0, covers * 1.5);
-      #include <specularmap_fragment>`);
-/**
- * For a card's fragment shader (`vBloss`: 0, or 1 on a blossom tree; `uNeon`: how deep in the night it is): a blossom crown as the tree itself wears it (world/kitplants.js crownShade,
- * core/materials.js blossomGlow): softer by day, with a little light of its own and never white; by night it glows.
- */
-export const asBlossom = (frag) => frag.replace('#include <color_fragment>', `#include <color_fragment>
-      if (vBloss > 0.5) {
-        vec3 own = texelColor.rgb / covers; float light = own.g / ${PAINT.blossom.leaf[1].toFixed(3)};
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3333))), 0.42 * ${pinkOf('diffuseColor')} * (1.0 - uNeon)) * 0.72;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))) * vec3(1.0, 0.93, 1.0), 0.5 * smoothstep(0.7, 1.08, light)); // (its petals in the light nearer white)
-        diffuseColor.rgb = mix(own, diffuseColor.rgb, smoothstep(0.3, 0.46, light)); // (its wood its own brown)
-      }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      if (vBloss > 0.5) totalEmissiveRadiance += diffuseColor.rgb * 0.12 * (1.0 - uNeon);`).replace('#include <fog_fragment>', `if (vBloss > 0.5) {
-        // (as the tree itself glows, core/materials.js blossomGlow: the owner found a far blossom tree glowing bright, then
-        // dimmer as it came near and its card gave way to the tree; the card had kept the old, strong glow)
-        vec3 bc = diffuseColor.rgb, soft = mix(bc, vec3(dot(bc, vec3(0.3333))), 0.35);
-        gl_FragColor.rgb = max(gl_FragColor.rgb, max(soft * 0.51 * uNeon, bc * 0.88 * (1.0 - uNeon)));
-        float cm = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); if (cm > 0.86) gl_FragColor.rgb *= (0.86 + 0.12 * (1.0 - exp(-(cm - 0.86) / 0.12))) / cm;
-      }
-      #include <fog_fragment>`);
 /** The card meshes, so the distant-forest setting can hide them. */
 export const farForest = [];
-/** Cards grow in across this band of distance (metres); nearer than it, the real tree models stand. */
-export const CARD_IN = [96, 114];
+/** Cards come in across this band of distance (metres, as the crow flies: from high up there are only cards); nearer than it, the real tree models stand. */
+export const cardIn = { value: new THREE.Vector2(96, 114) };
+/**
+ * Once a frame, with the height of the picture in dots: how far off the last grown trees are drawn just now (world/vegetation.js TREE_REACH), `most` at the furthest; the band goes with it. It is where a metre of tree comes
+ * to ten dots of the screen: the pictures have as many, and a card looks as good as the tree. (With 1080 lines 97 m. On Low 72, where it saves the most: not nearer than the trees that lie in the sun's own shadow map. Through
+ * a longer lens further off.)
+ */
+export function cardsFrom(most, dots) {
+  const far = Math.min(most, Math.max(72, dots / (20 * Math.tan(camera.fov * Math.PI / 360))));
+  cardIn.value.set(far - 21, far - 5); return far;
+}
 const CARD_SLOTS = 6000;   // how many cards can be drawn at once
 /** The woods beyond (world/farwoods.js): how far they reach, and from how far off a square is theirs (world/wilds.js keeps the nearer ones, from 235 m in: over a few metres both show the same cards). */
 export const woodsU = { value: 0 }, NEAR_WOODS = 225;
 
-const CELL_W = 256, CELL_H = 512, TOP = 128, HIGH = (CELL_H + TOP) * 2; // (TOP: a picture from above, two of them side by side in a kind's column; HIGH: all rows together)
-/** How much of the pictures' (empty) edges is left out: there the graphics card mixes in what lies beside it, more so the smaller a tree is drawn, and the feet of the bare trees stood as dark dashes in the sky over the green ones. */
-const RIM = 0.0175;
-/** From how steeply above the two pictures from above are taken (radians over the horizon). */
-const ABOVE = [0.75, 1.36];
-/**
- * GLSL, for `n` kinds of trees: which picture of a tree is to be seen from where you look (0 from the side, 1 and 2 from above; `rise` is the sine of how steeply you look down on it,
- * and each tree, by its own number `r`, changes at its own moment), and where on the pictures a corner of its card lies.
- */
-export const cardGLSL = (n) => `float seenFrom(float rise, float r) { return step(0.366 + 0.1 * (r - 0.5), rise) + step(0.87 + 0.05 * (r - 0.5), rise); }
-      vec2 onPicture(float cell, float bare, float view, vec2 at) { at = view < 0.5 ? vec2(0.5 + (at.x - 0.5) * ${(1 - 2 * RIM).toFixed(3)}, at.y * ${(1 - 2 * RIM).toFixed(3)}) : 0.5 + (at - 0.5) * ${(1 - 4 * RIM).toFixed(3)}; return view < 0.5 ? vec2((cell + at.x) / ${n.toFixed(1)}, (at.y + bare) * ${(CELL_H / HIGH).toFixed(5)}) : vec2((cell + (at.x + view - 1.0) * 0.5) / ${n.toFixed(1)}, ${(2 * CELL_H / HIGH).toFixed(5)} + (at.y + bare) * ${(TOP / HIGH).toFixed(5)}); }
-    `;
-// which model each atlas cell shows, its leaf texture and bark texture
-const FAMILIES = [
-  { name: 'pine', model: 'Pine_2', leaves: 'pine_leaves', bark: 'pine_bark' },
-  { name: 'common', model: 'CommonTree_2', leaves: 'common_leaves', bark: 'common_bark' },
-  { name: 'maple', model: 'MapleTree_2', leaves: 'maple_leaves', bark: 'maple_bark' },
-  { name: 'birch', model: 'BirchTree_2', leaves: 'birch_leaves', bark: 'birch_bark' },
-  { name: 'blossom', model: 'CherryTree_2', leaves: 'cherry_leaves', bark: 'cherry_bark', cherry: true }, // (world/blossomtrees.js)
-  { name: 'normal', model: 'NormalTree_2', leaves: 'normal_leaves', bark: 'normal_bark' },
-  { name: 'slimpine', model: 'PineTree_2', leaves: 'slimpine_leaves', bark: 'slimpine_bark' },
-  { name: 'giant', model: 'GiantTree_2', leaves: 'giant_leaves', bark: 'giant_bark' },
-  { name: 'willow', model: 'WillowTree_2', leaves: 'willow_leaves', bark: 'willow_bark' },
-  // (the kinds grown from code since: world/newtrees.js GROWN)
-  ...Object.entries(GROWN).map(([name, kind]) => ({ name, model: kind + '_2', leaves: name + '_leaves', bark: name + '_bark', flowers: name + '_flowers' })),
-];
+// ───────────── the pictures ─────────────
+/** From how steeply above they are taken, in degrees, and how steep a look at a tree (its sine) goes over from one height to the next. */
+const RINGS = [5, 33, 62, 90].map((a) => [Math.sin(a * Math.PI / 180), Math.cos(a * Math.PI / 180)]), OVER = [0.326, 0.737, 0.97];
+/** How many are taken at each height, in leaf and bare: of how many of a kind's shapes, and from how many ways round. (From the side over half a turn: from behind, a tree's outline is the same one mirrored.) */
+const TAKE = { leaf: [[5, 4], [2, 5], [2, 3], [2, 1]], bare: [[5, 4], [1, 4], [1, 2], [1, 1]] };
+/** How large: dots to a metre of tree, at each height (they are all made smaller alike if they do not fit), the largest picture, and the empty edge round each (there the graphics card mixes in what lies beside it, the more so the smaller a tree is drawn). */
+const FINE = [14, 11, 10, 10], TILE = 192, EDGE = 6;
+/** The sheet with all of them; the numbers that go with them, in rows of this many; and rows for each kind, and for each picture. */
+const SHEET = [4096, 2048], ROW = 64, OF_KIND = 12, OF_PICTURE = 3;
+/** How the red of a picture tells wood, leaf and flower apart: from where to where each goes, and what is darkest and what brightest there (of its own mean). A kind with flowers has less room for its leaves. (Wood goes the other way round, its darkest
+ * beside the darkest leaf: a dot of the picture on the border between the two is something between them. Both going up, each branch had a black rim, and a white one inside it. And no more room than they need: flowers had a rim round them, light and dark.) */
+const WOOD = [0.22, 0.02, 0.65, 1.6], LEAF = [0.26, 1, 0.4, 1.8], LEAF_F = [0.26, 0.58, 0.5, 1.5], FLOWER = [0.62, 1, 0.6, 1.5];
 
-/**
- * What the parts of a kind's picture are multiplied with, so that a wood of cards has the colours of the same wood grown (measured in the game, both from above and aslant, at eleven on a
- * summer's morning). A card has one tint for the whole of its tree: where the trunk or the flowers are not to have the leaves' green, their picture makes up for it.
- */
-const PAINT = {
-  pine: { leaf: [1.136, 1.144, 1.129] }, slimpine: { leaf: [0.725, 0.75, 0.712] }, common: { leaf: [0.593, 0.646, 0.622], wood: [0.432, 0.471, 0.457] },
-  maple: { leaf: [0.685, 0.673, 0.632], wood: [0.548, 0.553, 0.587] }, birch: { leaf: [0.604, 0.595, 0.607], wood: [0.671, 0.623, 0.585] }, blossom: { leaf: [0.823, 0.845, 0.913], wood: [0.685, 0.692, 0.712] },
-  normal: { leaf: [0.627, 0.627, 0.632], wood: [0.49, 0.5, 0.546] }, oak: { leaf: [0.709, 0.694, 0.678], wood: [0.521, 0.507, 0.494] }, willow: { leaf: [0.591, 0.588, 0.575], wood: [0.475, 0.48, 0.527] },
-  giant: { leaf: [0.757, 0.746, 0.703], wood: [0.55, 0.549, 0.515] }, bamboo: { leaf: [0.741, 0.691, 0.785], wood: [0.662, 0.653, 0.662] }, acacia: { leaf: [0.423, 0.472, 0.443], wood: [0.375, 0.4, 0.435] },
-  baobab: { leaf: [0.652, 0.673, 0.583], wood: [1.095, 0.848, 1.517] }, wisteria: { leaf: [0.278, 0.486, 0.139], flower: [0.475, 0.52, 0.505], wood: [0.475, 0.596, 0.392] }, japanesemaple: { leaf: [0.543, 0.643, 0.63], wood: [0.395, 0.468, 0.458] },
+const f1 = (v) => v.toFixed(4), brightOf = ([from, to, dark, light]) => `mix(${f1(dark)}, ${f1(light)}, clamp((c.r - ${f1(from)}) / ${f1(to - from)}, 0.0, 1.0))`; // (and back again, in GLSL: how bright, from the red `c.r`)
+/** What a part of a tree is. */
+const partOf = (f) => (!(f.mat.alphaTest > 0) ? 'wood' : f.colored ? 'leaf' : 'flower');
+
+/** The shapes of a kind, as the trees near you are drawn (`formsOf`: trunk, leaves, flowers). Trees are made up until each shape has come up. */
+function shapesOf(fam) {
+  const type = /^(blossom|bonsai)$/.test(fam) ? 'blossom' : PINE_KINDS.has(fam) ? 'pine' : 'round', found = new Map();
+  for (let i = 0; i < 120 && found.size < 5; i++) { const forms = world.roundTop.formsOf({ x: i * 7.3 + 1, z: i * 3.1 + 2, type, family: fam }); if (forms.length && !found.has(forms[0].geo)) found.set(forms[0].geo, forms); }
+  return [...found.values()];
+}
+/** The points of a shape that can lie on its outline from anywhere: of each small piece of its height and each way round, the one furthest out and the highest. Three numbers each, and how high and how low the tree and its crown are, and how wide. */
+function outlineOf(forms, bare) {
+  const A = 32, H = 26, far = new Float32Array(A * H * 4).fill(-1), high = new Float32Array(A * H * 4).fill(-1), all = { lo: Infinity, hi: -Infinity, crown: Infinity, wide: 0, points: [] }, use = [];
+  for (const f of forms) {
+    const part = partOf(f), p = f.geo.attributes.position, twig = bare && part === 'leaf' ? f.geo.attributes.aTwig : null; if (bare && (part === 'flower' || (part === 'leaf' && !twig))) continue;
+    use.push([p.array, twig]); for (let i = 0; i < p.count; i++) { if (twig && twig.array[i * 4 + 3] < 0.5) continue; const y = p.array[i * 3 + 1]; if (y < all.lo) all.lo = y; if (y > all.hi) all.hi = y; if (part !== 'wood' && y < all.crown) all.crown = y; }
+  }
+  all.lo = Math.max(all.lo, -0.3); const k = H / Math.max(0.1, all.hi - all.lo);
+  for (const [p, twig] of use) for (let i = 0; i * 3 < p.length; i++) {
+    if (twig && twig.array[i * 4 + 3] < 0.5) continue;
+    const x = p[i * 3], y = Math.max(p[i * 3 + 1], -0.3), z = p[i * 3 + 2], r = Math.hypot(x, z), at = (Math.min(H - 1, Math.floor((y - all.lo) * k)) * A + Math.min(A - 1, Math.floor((Math.atan2(z, x) / Math.PI + 1) * A / 2))) * 4;
+    if (r > far[at]) { far[at] = r; far[at + 1] = x; far[at + 2] = y; far[at + 3] = z; } if (y > high[at] || high[at + 3] === -1) { high[at] = y; high[at + 1] = x; high[at + 2] = y; high[at + 3] = z; }
+    if (r > all.wide) all.wide = r;
+  }
+  for (const a of [far, high]) for (let i = 0; i < a.length; i += 4) if (far[i] >= 0) all.points.push(a[i + 1], a[i + 2], a[i + 3]);
+  return all;
+}
+/** How those points lie in a picture taken from `turn` round and as steeply as `ring`: its middle and half its size (m), and how much of each corner is empty (left and low, right and low, left and high, right and high). */
+function frameOf(P, turn, [s, c]) {
+  const ca = Math.cos(turn), sa = Math.sin(turn), at = new Float32Array(P.length / 3 * 2); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0, k = 0; i < P.length; i += 3, k += 2) { const x = P[i] * ca - P[i + 2] * sa, y = P[i + 1] * c - (P[i] * sa + P[i + 2] * ca) * s; at[k] = x; at[k + 1] = y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = (x1 - x0) / 2, h = (y1 - y0) / 2, m = [0, 0, 0, 0];
+  for (let k = 0; k < at.length; k += 2) { const u = (at[k] - cx) / w, v = (at[k + 1] - cy) / h; m[0] = Math.max(m[0], -u - v); m[1] = Math.max(m[1], u - v); m[2] = Math.max(m[2], v - u); m[3] = Math.max(m[3], u + v); }
+  return { cx, cy, w, h, cut: m.map((v) => Math.min(0.97, Math.max(0, 2 - v))) };
+}
+/** Set the pictures out on the sheet in rows, the tallest first. How high that comes to; Infinity if it is too much. */
+function setOut(list, smaller) {
+  for (const q of list) { const room = (m) => Math.min(TILE, Math.ceil((2 * m * FINE[q.ring] * smaller + 2 * EDGE) / 16) * 16); q.wide = room(q.box.w); q.high = room(q.box.h); }
+  const rows = []; let top = 0;
+  for (const q of [...list].sort((a, b) => b.high - a.high || b.wide - a.wide)) {
+    let r = rows.find((o) => o.high >= q.high && o.x + q.wide <= SHEET[0]); if (!r) { rows.push(r = { x: 0, y: top, high: q.high }); top += q.high; }
+    q.x = r.x; q.y = r.y; r.x += q.wide;
+  }
+  return top;
+}
+/** The mean colour of a picture where something is on it. */
+function meanOf(tex) {
+  let d = tex.image.data; if (!d) { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 32; x.drawImage(tex.image, 0, 0, 32, 32); d = x.getImageData(0, 0, 32, 32).data; }
+  const m = [0, 0, 0], step = Math.max(1, Math.floor(d.length / 4 / 9000)) * 4; let n = 0;
+  for (let i = 0; i < d.length; i += step) if (d[i + 3] > 127) { m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; n++; }
+  return m.map((v) => v / Math.max(1, n) / 255);
+}
+/** The mean colour of a part of a tree: its picture, its corners' own shade and its material's colour together. */
+function colourOf(f) {
+  const m = meanOf(f.mat.map), c = f.geo.attributes.color, k = f.mat.color, s = [1, 1, 1];
+  if (c) { s.fill(0); let n = 0; for (let i = 0; i < c.count; i += 7) { s[0] += c.getX(i); s[1] += c.getY(i); s[2] += c.getZ(i); n++; } for (let i = 0; i < 3; i++) s[i] /= n; }
+  return [m[0] * s[0] * k.r, m[1] * s[1] * k.g, m[2] * s[2] * k.b];
+}
+
+/** The camera that takes them: each copy of a shape is turned for its own picture and put into its own place on the large sheet they are first drawn on. `what`: a part of a tree (partOf), 'twig' (a spray of twigs in place of leaves) or 'cane' (a bamboo's: as green and as bright as its leaves, and taken for one of them; as wood, each dot between the two came out dark). */
+const taker = (f, what, mean) => new THREE.ShaderMaterial({
+  extensions: { derivatives: true }, side: THREE.DoubleSide,
+  uniforms: { map: { value: what === 'twig' ? twigPicture() : f.mat.map }, tone: { value: new THREE.Vector4(...(what === 'wood' ? WOOD : what === 'flower' ? FLOWER : f.few ? LEAF_F : LEAF)) }, mean: { value: what === 'twig' ? 1 : 3 / Math.max(0.02, mean[0] + mean[1] + mean[2]) }, how: { value: new THREE.Vector4(/wood|cane/.test(what) ? 0 : what === 'twig' ? 2 : 1, /\|round/.test(f.mat.customProgramCacheKey()) ? 1 : 0, ...(/\|crownshade/.test(f.mat.customProgramCacheKey()) ? [0.14, 0.44] : /\|edgeon/.test(f.mat.customProgramCacheKey()) ? [0.07, 0.24] : [-2, -1])) }, ink: { value: f.mat.color } },
+  vertexShader: `attribute vec3 color; attribute vec4 aTwig, aTurn, aPlace, aFrame; uniform vec4 how; varying vec2 vAt; varying vec3 vShade, vN, vP;
+    void main() {
+      vec3 right = vec3(aTurn.x, 0.0, -aTurn.y), up = vec3(-aTurn.y * aTurn.w, aTurn.z, -aTurn.x * aTurn.w), toward = vec3(aTurn.y * aTurn.z, aTurn.w, aTurn.x * aTurn.z);
+      vP = vec3(dot(position, right), dot(position, up), dot(position, toward)); vN = vec3(dot(normal, right), dot(normal, up), dot(normal, toward)); vShade = color; vAt = uv;
+      gl_Position = vec4(aPlace.xy + (vP.xy - aFrame.xy) * aFrame.zw * aPlace.zw, -vP.z / 30.0, 1.0);
+      if (how.x > 1.5) { float k = floor(fract(aTwig.z * 41.7) * 4.0); vAt = vec2(mod(k, 2.0), floor(k * 0.5)) * 0.5 + 0.5 * aTwig.xy; if (aTwig.w < 0.5) gl_Position = vec4(0.0, 0.0, 2.0, 1.0); } // (a spray of twigs where the leaves were: core/bare.js)
+    }`,
+  // (what a tree shows a hundred metres off, not close to: there its leaves' picture is read from one of its small versions, and its leaves are the fuller for it, core/materials.js edgeOn)
+  fragmentShader: `uniform sampler2D map; uniform vec4 tone; uniform float mean; uniform vec4 how; uniform vec3 ink; varying vec2 vAt; varying vec3 vShade, vN, vP;
+    void main() {
+      vec4 c = texture2D(map, vAt, ${f1(AWAY)}); vec3 face = normalize(cross(dFdx(vP), dFdy(vP))), n = normalize(vN); float b = dot(c.rgb * vShade * ink, vec3(0.3333)) * mean;
+      if (how.x < 0.5) { if (!gl_FrontFacing) discard; }
+      else {
+        vec2 ux = dFdx(vAt) * 1024.0, uy = dFdy(vAt) * 1024.0; float p = dot(ux, ux), q = dot(uy, uy);
+        if (how.x > 1.5) { b = 0.8 * vShade.g; if (c.a * 2.0 < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard; } // (the same dots for all of them, as near you: two thin sprays one over the other are no thicker than one)
+        else if (c.a * (1.0 + 0.125 * max(0.0, log2(max(max(min(p, q), max(p, q) / 16.0), 1e-6)) + ${f1(2 * AWAY)})) * smoothstep(how.z, how.w, abs(face.z)) < 0.5) discard;
+        if (how.y < 0.5 && !gl_FrontFacing) n = -n;
+      }
+      vec2 p = n.xy / max(1.0 + n.z, 0.001); p *= min(1.0, 1.7 / max(length(p), 0.001)); // (the whole ball of ways laid flat, but for the last bit straight away from you)
+      gl_FragColor = vec4(mix(tone.x, tone.y, clamp((b - tone.z) / (tone.w - tone.z), 0.0, 1.0)), p / 3.5 + 0.5, 1.0);
+    }`,
+});
+/** How many of its smaller versions further down a leaf's picture is read. */
+const AWAY = 2.3;
+/** Each is drawn four times as wide and as high as it is kept, and brought down: what is there times how much of the dot it covers. */
+const BIG = 2048, PLACES = 4; // (the large sheet, and how many places it has along each side at the most; for larger pictures fewer)
+const bringDown = () => {
+  const g = new THREE.BufferGeometry(), n = PLACES * PLACES; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 12), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 8), 2));
+  g.setIndex(Array.from({ length: n * 6 }, (_, i) => Math.floor(i / 6) * 4 + [0, 1, 2, 2, 1, 3][i % 6]));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: { big: { value: null } }, blending: THREE.NoBlending, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D big; varying vec2 at; void main() { vec2 o = vec2(1.0, -1.0) / ${f1(BIG)}; gl_FragColor = 0.25 * (texture2D(big, at + o.xx) + texture2D(big, at + o.xy) + texture2D(big, at + o.yx) + texture2D(big, at + o.yy)); }`,
+  }));
+  m.frustumCulled = false; return m;
 };
-/** A fir's boughs, layer over layer: light at their tips and dark toward the trunk. (Every needle looks up into the light: a fir was a flat, pale leaf shape in its picture, from the side and most of all from above.) */
-function layered(mat, g) {
-  const p = g.attributes.position, reach = new Array(16).fill(0.05); // (how far out the boughs reach, by their height: the tree is 2 units tall)
-  for (let i = 0; i < p.count; i++) { const k = Math.min(15, Math.max(0, Math.floor(p.getY(i) * 8))); reach[k] = Math.max(reach[k], Math.hypot(p.getX(i), p.getZ(i))); }
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uReachOut = { value: reach };
-    sh.vertexShader = 'uniform float uReachOut[16]; varying float vOut;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      float k = clamp(position.y * 8.0 - 0.5, 0.0, 15.0); vOut = length(position.xz) / mix(uReachOut[int(k)], uReachOut[min(15, int(k) + 1)], fract(k));`);
-    sh.fragmentShader = 'varying float vOut;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(0.4, 0.9, smoothstep(0.2, 0.95, vOut));');
-  };
-}
 
 /**
- * A blossom crown in soft clouds, each light on top and in shade underneath, by what its sprays carry (world/blossomtrees.js shadeAll). (Lit card by card, a wood of them was folded paper, crimson and white; lit as one round, one flat
- * pink; and a spray seen from its back is lit as its face is, or the tops were brown.) The shade is never deeper than the tree's own; what PAINT says is multiplied in after that.
+ * Take all the pictures. `rest`: awaited now and then, so that the page is not held up (ui/loading.js paint). Gives the sheet (`sheet`), the numbers that go with it (`numbers`, read by CARD_GLSL),
+ * the kinds in order (`kinds`: their names), the colour of the flowers of the one kind that has any (`flowers`: the wisteria), and for each shape (its trunk) which kind and which of its shapes it is (`of`: kind * 8 + shape).
  */
-function crowned(mat, g) {
-  roundNormals(g); const { min, max } = g.boundingBox;
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uCrown = { value: new THREE.Vector2(min.y + 0.1, max.y) };
-    sh.vertexShader = 'uniform vec2 uCrown; varying float vCrownH;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCrownH = clamp((position.y - uCrown.x) / (uCrown.y - uCrown.x), 0.0, 1.0);');
-    sh.fragmentShader = 'varying float vCrownH;\n' + sh.fragmentShader.replace(/gl_FrontFacing/g, 'true').replace('#include <map_fragment>', `#include <map_fragment>
-      diffuseColor.rgb *= mix(vec3(0.94, 0.88, 0.91), vec3(1.0), smoothstep(0.0, 0.8, vCrownH)) * mix(0.55, 1.0, smoothstep(0.84, 1.12, vColor.g));`).replace('#include <fog_fragment>', `#include <fog_fragment>
-      float lit = max(gl_FragColor.g / diffuse.g, 0.001); gl_FragColor.rgb *= mix(0.55, 1.1, smoothstep(0.3, 1.12, lit)) / lit;`);
-  };
-}
+async function takePictures(renderer, rest) {
+  const kinds = [], flowers = new THREE.Color(1, 1, 1), of = new Map(), list = [], numbers = new Float32Array(ROW * ROW * 4), put = (row, ...v) => numbers.set(v, row * 4);
+  let since = performance.now(); const pause = async (ms = 24) => { if (rest && performance.now() - since > ms) { await rest(); since = performance.now(); } };
+  for (const fam of [...FAM_KEYS, 'blossom', 'bonsai']) {
+    const shapes = shapesOf(fam); if (!shapes.length) continue;
+    const kind = kinds.length, at = kind * OF_KIND, first = shapes[0], has = (p) => first.find((f) => partOf(f) === p), leaf = has('leaf'), flower = has('flower'), wood = has('wood'), sets = []; kinds.push(fam);
+    shapes.forEach((forms, i) => { of.set(forms[0].geo, kind * 8 + i); if (flower) forms.forEach((f) => { f.few = true; }); });
+    if (leaf) sets.push('leaf'); if (!leaf || (leaf.geo.attributes.aTwig && !/bamboo|wisteria/.test(fam))) sets.push('bare'); // (the evergreens are never bare)
+    const sum = { hi: 0, wide: 0, crown: 0 };
+    for (const set of sets) {
+      const outlines = shapes.map((forms) => outlineOf(forms, set === 'bare')); if (set === sets[0]) for (const o of outlines) { sum.hi += o.hi / shapes.length; sum.wide += o.wide * 0.85 / shapes.length; sum.crown += (o.crown === Infinity ? 0 : o.crown) / shapes.length; }
+      TAKE[set].forEach(([n, views], ring) => {
+        const count = Math.min(n, shapes.length), step = (ring ? 2 : 1) * Math.PI / views; put(at + (set === 'bare' ? 4 : 0) + ring, list.length, count, views, step); if (sets.length === 1) put(at + (set === 'bare' ? 0 : 4) + ring, list.length, count, views, step);
+        for (let shape = 0; shape < count; shape++) for (let v = 0; v < views; v++) list.push({ kind, set, shape, ring, turn: v * step, n: list.length, forms: shapes[shape], box: frameOf(outlines[shape].points, v * step, RINGS[ring]) });
+      });
+      await pause();
+    }
+    const c = (f) => (f ? colourOf(f) : [1, 1, 1]), C = { wood: c(wood), leaf: c(leaf), flower: c(flower) }; if (fam === 'bamboo') C.wood = C.leaf.map((v) => v * 0.7); // (its leaves are tinted yet, its canes are not)
+    for (const f of shapes.flat()) f.mean = C[partOf(f)];
+    put(at + 8, ...C.leaf, PINE_KINDS.has(fam) ? 1 : /^(blossom|bonsai)$/.test(fam) ? 2 : 0); put(at + 9, ...C.wood, flower ? 1 : 0); if (flower) flowers.setRGB(...C.flower); put(at + 11, sum.hi * 0.5, sum.hi, sum.wide, sum.crown);
+  }
+  let smaller = 1; while (setOut(list, smaller) > SHEET[1]) smaller *= 0.985;
+  const begin = kinds.length * OF_KIND;
+  for (const q of list) {
+    const row = begin + q.n * OF_PICTURE, b = q.box, inner = [(q.wide / 2 - EDGE), (q.high / 2 - EDGE)];
+    put(row, (q.x + q.wide / 2) / SHEET[0], (q.y + q.high / 2) / SHEET[1], inner[0] / SHEET[0], inner[1] / SHEET[1]); put(row + 1, b.cx, b.cy, b.w, b.h); put(row + 2, ...b.cut);
+  }
+  const table = new THREE.DataTexture(numbers, ROW, ROW, THREE.RGBAFormat, THREE.FloatType); table.needsUpdate = true;
 
-/**
- * Each picture is taken larger than it is kept (twice from the side, four times from above) and brought down by this: thin leaves were lost between the dots, so that an acacia seen from
- * above was bare. `fill` 1: where a crown is so thin that it would be gone altogether once it is a few dots tall, it is made denser (0.6 of the ground about there is covered then: more, and a crown you can see through was a solid dome).
- */
-const bringDown = () => new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-  uniforms: { big: { value: null }, part: { value: new THREE.Vector2(1, 1) }, fill: { value: 1 }, about: { value: 3 } }, blending: THREE.NoBlending, depthTest: false, depthWrite: false,
-  vertexShader: 'uniform vec2 part; varying vec2 at; void main() { at = (position.xy * 0.5 + 0.5) * part; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-  fragmentShader: `uniform sampler2D big; uniform float fill; uniform float about; varying vec2 at;
-    void main() { vec4 c = texture2D(big, at); float dense = texture2D(big, at, about).a, a = min(1.0, c.a * mix(1.0, clamp(0.6 / max(dense, 0.01), 1.0, 2.2), fill)); gl_FragColor = c.a > 0.004 ? vec4(c.rgb * (a / c.a), a) : vec4(0.0); }`,
-}));
-
-/** Render each family's tree, side on, into one texture (grey leaves: the cards tint them); in a second row over them the trees that lose their leaves, bare, as those near you stand in winter (core/bare.js). Over these, smaller, both as seen from above. */
-function bakeAtlas(renderer) {
-  const fams = FAMILIES.filter((f) => kit.models[f.model]);
-  const rt = new THREE.WebGLRenderTarget(CELL_W * fams.length, HIGH, { format: THREE.RGBAFormat }), big = new THREE.WebGLRenderTarget(CELL_W * 2, CELL_H * 2, { format: THREE.RGBAFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), down = bringDown();
-  rt.texture.minFilter = THREE.LinearMipmapLinearFilter; rt.texture.generateMipmaps = false; // (its smaller sizes are made once, with the last picture)
-  down.frustumCulled = false; down.material.uniforms.big.value = big.texture;
-  const mini = new THREE.Scene();
-  mini.add(new THREE.HemisphereLight(0xffffff, 0x6a7050, 0.85));
-  const sun = new THREE.DirectionalLight(0xffffff, 0.75);
-  sun.position.set(-0.4, 1, 0.8);
-  mini.add(sun);
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-  const prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha(), prevTarget = renderer.getRenderTarget();
-  renderer.setClearColor(0x000000, 0);
-  renderer.setRenderTarget(rt);
-  renderer.clear();
-  const aspects = [], above = [], twigs = new THREE.MeshLambertMaterial({ map: twigPicture(), transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  twigs.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.a = min(1.0, texture2D(map, vUv).a * 2.2);'); }; // (thin as they are at this size)
-  fams.forEach((f, i) => {
-    const parts = fit(Object.fromEntries(Object.entries(kit.models[f.model]).map(([k, g]) => [k, g.clone()])), 2);
-    const group = new THREE.Group(), bare = new THREE.Group();
-    const wood = parts[Object.keys(parts).find((k) => /Bark/.test(k))];
-    Object.entries(parts).forEach(([name, g]) => {
-      const leaf = /Leaves/.test(name), flower = /Flowers/.test(name), K = PAINT[f.name] || {}, paint = new THREE.Color(...(flower ? K.flower || [1, 1, 1] : leaf ? K.leaf || [1, 1, 1] : K.wood || [0.733, 0.733, 0.733]));
-      const mat = new THREE.MeshLambertMaterial({ map: flower ? kit.tex[f.flowers] : leaf ? kit.tex[f.leaves] : kit.tex[f.bark], alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: leaf && !!f.cherry, color: paint }); // (a cherry's sprays carry their own light and shade)
-      if (leaf && /^(slim)?pine$/.test(f.name)) layered(mat, g); else if (leaf && f.cherry) crowned(mat, g);
-      group.add(new THREE.Mesh(g, mat));
-      if (!flower && !/pine|bamboo|wisteria/.test(f.name)) bare.add(new THREE.Mesh(leaf ? bareCrown(g, wood) : g, leaf ? twigs : new THREE.MeshLambertMaterial({ map: kit.tex[f.bark], side: THREE.DoubleSide })));
+  const rt = new THREE.WebGLRenderTarget(SHEET[0], SHEET[1], { format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, depthBuffer: false, stencilBuffer: false }), big = new THREE.WebGLRenderTarget(BIG, BIG, { format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, stencilBuffer: false });
+  const stage = new THREE.Scene(), print = new THREE.Scene(), down = bringDown(), cam = new THREE.Camera(), takers = new Map(), own = 'aTurn aPlace aFrame'.split(' '); print.add(down); down.material.uniforms.big.value = big.texture;
+  const clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), target = renderer.getRenderTarget(), auto = renderer.autoClear, set = () => { renderer.autoClear = false; renderer.setClearColor(0x000000, 0); }, back = () => { renderer.setRenderTarget(target); renderer.setClearColor(clear, alpha); renderer.autoClear = auto; };
+  set(); renderer.setRenderTarget(rt); renderer.clear();
+  const P = down.geometry.attributes.position, U = down.geometry.attributes.uv, room = (q) => Math.min(PLACES, Math.floor(BIG / 4 / Math.max(q.wide, q.high)));
+  for (let i = 0, next = 0; i < list.length; i = next) {
+    const side = room(list[i]), groups = new Map(); while (next < list.length && next - i < side * side && room(list[next]) === side) next++;
+    const some = list.slice(i, next), last = next >= list.length;
+    some.forEach((q, k) => {
+      const px = (k % side + 0.5) / side, py = (Math.floor(k / side) + 0.5) / side, w = q.wide * 4 / BIG, h = q.high * 4 / BIG, [s, c] = RINGS[q.ring]; // (the middle and the size of its place, 0..1)
+      const g = q.forms[0].geo.uuid + q.set, o = groups.get(g) || groups.set(g, { q, aTurn: [], aPlace: [], aFrame: [] }).get(g);
+      o.aTurn.push(Math.cos(q.turn), Math.sin(q.turn), c, s); o.aPlace.push(px * 2 - 1, py * 2 - 1, (q.wide * 4 - 8 * EDGE) / BIG, (q.high * 4 - 8 * EDGE) / BIG); o.aFrame.push(q.box.cx, q.box.cy, 1 / q.box.w, 1 / q.box.h);
+      for (let v = 0; v < 4; v++) { const x = v & 1, y = v >> 1; P.setXYZ(k * 4 + v, ((q.x + x * q.wide) / SHEET[0]) * 2 - 1, ((q.y + y * q.high) / SHEET[1]) * 2 - 1, 0); U.setXY(k * 4 + v, px + (x - 0.5) * w, py + (y - 0.5) * h); }
     });
-    const box = new THREE.Box3().setFromObject(group), w = f.cherry ? 2 * Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) : Math.max(box.max.x - box.min.x, box.max.z - box.min.z); // (a cherry leans: measured from its foot, or its crown was cut off straight at one side)
-    // frame the tree (2 units tall, base at the bottom edge) in a cell twice as tall as it is wide;
-    // a wide crown makes the frame taller than the tree, so remember the ratio for the card size
-    const half = Math.max(w / 2 * 1.09, 0.5375), top = Math.max(2.15, half * 4);
-    cam.left = -half; cam.right = half; cam.top = top; cam.bottom = 0; cam.updateProjectionMatrix();
-    aspects.push(top / 2 * (1 - 2 * RIM));
-    cam.position.set(0, 0, 40); cam.lookAt(0, 0, 0);
-    const take = (x, y, wide, high, times) => [group, bare].forEach((g, row) => {
-      big.viewport.set(0, 0, wide * times, high * times); big.scissorTest = false;
-      renderer.setRenderTarget(big); renderer.clear();
-      mini.add(g);
-      renderer.render(mini, cam);
-      mini.remove(g);
-      const u = down.material.uniforms; u.part.value.set(wide * times / big.width, high * times / big.height); u.fill.value = row ? 0 : 1; u.about.value = times === 2 ? 4 : 3;
-      rt.viewport.set(x, y + row * high, wide, high);
-      rt.scissor.set(x, y + row * high, wide, high);
-      rt.scissorTest = true; rt.texture.generateMipmaps = row === 1 && y > 0 && x + wide === rt.width;
-      renderer.setRenderTarget(rt);
-      renderer.render(down, cam);
-    });
-    take(i * CELL_W, 0, CELL_W, CELL_H, 2);
-    // from above: a square about the tree's middle (its half side in half tree heights is kept, for the size of the card)
-    above.push(new THREE.Vector2(...ABOVE.map((up, k) => {
-      const r = Math.max(w / 2, Math.cos(up) + Math.sin(up) * w / 2) * 1.12;
-      cam.left = cam.bottom = -r; cam.right = cam.top = r; cam.updateProjectionMatrix();
-      cam.position.set(0, 1 + Math.sin(up) * 40, Math.cos(up) * 40); cam.lookAt(0, 1, 0);
-      take(i * CELL_W + k * TOP, CELL_H * 2, TOP, TOP, 4);
-      return r * (1 - 4 * RIM);
-    })));
-  });
-  rt.scissorTest = false;
-  rt.viewport.set(0, 0, rt.width, rt.height);
-  renderer.setRenderTarget(prevTarget); big.dispose(); down.geometry.dispose(); down.material.dispose();
-  renderer.setClearColor(prevClear, prevAlpha);
-  return { texture: rt.texture, fams, aspects, above };
+    for (const o of groups.values()) for (const f of o.q.forms) {
+      const part = partOf(f), bare = o.q.set === 'bare'; if (bare && (part === 'flower' || (part === 'leaf' && !f.geo.attributes.aTwig))) continue;
+      const what = bare && part === 'leaf' ? 'twig' : part === 'wood' && kinds[o.q.kind] === 'bamboo' ? 'cane' : part, key = f.mat.uuid + what; if (!takers.has(key)) takers.set(key, taker(f, what, f.mean));
+      const g = new THREE.InstancedBufferGeometry(); g.index = f.geo.index; for (const name of ['position', 'normal', 'uv', 'color', 'aTwig']) if (f.geo.attributes[name]) g.setAttribute(name, f.geo.attributes[name]);
+      for (const name of own) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(o[name]), 4)); g.instanceCount = o.aTurn.length / 4;
+      const m = new THREE.Mesh(g, takers.get(key)); m.frustumCulled = false; stage.add(m);
+    }
+    renderer.setRenderTarget(big); renderer.clear(); renderer.render(stage, cam);
+    P.needsUpdate = U.needsUpdate = true; down.geometry.setDrawRange(0, some.length * 6); rt.texture.generateMipmaps = last; // (its smaller versions are made once, with the last picture)
+    renderer.setRenderTarget(rt); renderer.render(print, cam);
+    for (const m of [...stage.children]) { stage.remove(m); const g = m.geometry; g.index = null; for (const name in g.attributes) if (!own.includes(name)) g.deleteAttribute(name); g.dispose(); } // (the shapes themselves belong to the trees)
+    if (!last) { back(); await pause(); set(); }
+  }
+  { const gl = renderer.getContext(), t = renderer.properties.get(rt.texture).__webglTexture; if (renderer.capabilities.isWebGL2 && t) { renderer.state.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 4); renderer.state.unbindTexture(); } } // (smaller still, and one tree would run into the next)
+  back(); big.dispose(); down.geometry.dispose(); down.material.dispose(); takers.forEach((m) => m.dispose());
+  return { sheet: rt.texture, numbers: table, kinds, flowers, of, begin, smaller, count: list.length };
 }
 
+// ───────────── how a card is drawn ─────────────
+/** What a card's shader hands on to its dots. */
+const HANDED = `varying vec3 vAt; varying vec4 vHaze; varying vec4 vLamp; varying vec3 vFarAt; varying vec4 vLeaf; varying vec4 vWood; varying vec4 vSun; varying vec4 vTop; varying vec4 vWhat;
+    #ifdef TWO_VIEWS
+    varying vec3 vAt2; varying vec4 vIn; varying vec4 vSpin;
+    #endif
+  `;
+/** The numbers that go with the pictures, and which of a tree's is to be seen. */
+const READ = (begin) => `uniform highp sampler2D tNumbers;
+    vec4 row(float i) { return texture2D(tNumbers, (vec2(mod(i, ${ROW}.0), floor(i / ${ROW}.0)) + 0.5) / ${ROW}.0); }
+    // (Q: a kind's pictures at one height: the first, of how many shapes, from how many ways round, the angle between two; m: which way round, counted from the tree's own front; flip: -1 where it is to be shown mirrored)
+    float pictureOf(vec4 Q, float ring, float shape, float twin, float m, out float flip) {
+      float v = mod(m, ring < 0.5 ? 2.0 * Q.z : Q.z); flip = twin; if (ring < 0.5 && v > Q.z - 0.5) { v -= Q.z; flip = -twin; }
+      return ${begin}.0 + ${OF_PICTURE}.0 * (Q.x + mod(shape, Q.y) * Q.z + v);
+    }
+    // One picture of a tree, and how it is to lie on the card, seen from the direction 'to' (toward you) and 'way' round (from the tree's front): at the height 'ring' the nearest one, or ('next') the one beside that
+    struct View { float p, off, flip, tall; vec2 spin, mid, wide; vec4 where; }; // (its number; how far from it you are, from one to the next; mirrored; how much taller it is shown than it was taken; how far it is turned in its own plane (cosine and sine); its middle and half its size on the card (m); where it lies on the sheet)
+    View viewOf(float at, float ring, float shape, vec3 to, float way, bool next, vec4 about) {
+      vec2 steep = ring < 0.5 ? vec2(${RINGS[0].map(f1)}) : ring < 1.5 ? vec2(${RINGS[1].map(f1)}) : ring < 2.5 ? vec2(${RINGS[2].map(f1)}) : vec2(${RINGS[3].map(f1)});
+      View V; vec4 Q = row(at + ring); float twin = shape > Q.y - 0.5 && mod(floor(shape / Q.y), 2.0) > 0.5 ? -1.0 : 1.0, x = twin * way / Q.w, m = floor(x + 0.5); V.off = x - m; if (next) m += V.off < 0.0 ? -1.0 : 1.0;
+      V.p = pictureOf(Q, ring, shape, twin, m, V.flip); V.where = row(V.p); vec4 box = row(V.p + 1.0);
+      float a = ring > 1.5 ? twin * (x - m) * Q.w * steep.x : 0.0; V.spin = vec2(cos(a), sin(a)); // (from high up it turns under you as you fly round it)
+      // (seen a little steeper or less steeply than it was taken, it is that much shorter or taller: so a tree keeps its height as one picture gives way to the next)
+      float flat1 = length(to.xz); vec2 half1 = vec2(about.z, about.y - about.x); V.tall = ring > 1.5 ? length(half1 * vec2(to.y, flat1)) / length(half1 * steep) : 1.0; // (from high up as an egg would be)
+      float up1 = ring > 1.5 ? 1.0 : ((about.y - about.x) * flat1 + about.z * max(to.y, 0.0)) / ((about.y - about.x) * steep.y + about.z * steep.x), down1 = ring > 1.5 ? 1.0 : flat1 / steep.y;
+      vec2 e = vec2(box.y - box.w, box.y + box.w) - about.x * steep.y; e *= vec2(e.x < 0.0 ? down1 : up1, e.y < 0.0 ? down1 : up1); V.mid = vec2(V.flip * box.x, 0.5 * (e.x + e.y)); V.wide = vec2(box.z, 0.5 * (e.y - e.x)); return V;
+    }
+  `;
+/** Every tree its own lean, twist and stretch, as core/materials.js treeWarp gives them to the trees near you (word for word: the card must stand as its tree does). */
+const WARP = `
+    float twHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float twNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(twHash(i), twHash(i + vec2(1.0, 0.0)), f.x), mix(twHash(i + vec2(0.0, 1.0)), twHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+  `;
+/** The haze, worked out at a card's corners: its colour, and how much of it. Where the trees near you give way to the cards it is theirs, with what pools in low ground (core/atmosphere.js); further off, by degrees, that of the far land they stand on (world/terrain.js farHaze). */
+const HAZE = `vec4 landHaze() {
+      #ifdef USE_FOG
+      float off = length(vFogPos), fog0 = smoothstep(fogNear, fogFar, fogDepth), near0 = fogHeight.w > 0.5 ? 1.0 - (1.0 - fog0) * exp(-lowHaze(vFogPos)) : fog0;
+      float gFog = max(mix(near0, fog0 * uHazeCap + (1.0 - uHazeCap) * (1.0 - exp(-off / 3500.0)), smoothstep(100.0, 240.0, off)), seaMist());
+      ${SEEN_GLSL}return vec4(meadowHazeCool(meadowHaze(fogColor, fogGlow, seen, fogSunView), seen, fogSunView, fogCool), gFog);
+      #else
+      return vec4(0.0);
+      #endif
+    }
+  `;
 /**
- * How far a card stands out of the ground (0 to 1, and more far off). Near you it grows as you leave its tree behind and sinks back as you come near, where the
- * real tree stands (each at its own distance, so a wood doesn't change as one). In the woods beyond (`far`) it stands only while its square is too far off to be one
- * of those kept round you; it rises when its square has just been grown; and the further off, the fewer stand, each the larger, down to none at the woods' reach.
+ * A card's vertex shader. `place`: GLSL that says which tree it is: `foot` (where it stands), `turn` (how it is turned), `own` (a number of its own), `kind`, `shape`, `size` (how wide, how high, how far
+ * bent), `tint`, `bare` (0 or 1), `show` (how much of it is there, 0..1) and `snow` (how much lies on it).
  */
-const growGLSL = (far) => (far ? `vec2 sq = floor(aPos.xz / 57.6) * 57.6; float off = distance(aPos.xz, uCamF.xz), few = smoothstep(450.0, 1000.0, off), turn = fract(aRand * 57.31);
-        float grow = step(${NEAR_WOODS.toFixed(1)}, length(max(max(sq - uCamF.xz, uCamF.xz - sq - 57.6), 0.0))) * (1.0 + 0.4 * few) * (1.0 - smoothstep(0.0, 0.06, turn - 1.0 + 0.55 * few))
-          * (1.0 - smoothstep(0.92, 1.0, off / (uReach * (0.75 + 0.25 * turn)))) * smoothstep(0.0, 1.5, uTimeF - aBorn);` : `float grow = smoothstep(${CARD_IN[0].toFixed(1)}, ${CARD_IN[1].toFixed(1)}, distance(aPos.xz, uCamF.xz) + (aRand - 0.5) * 8.0);`);
-/** GLSL: is this card's tree bare (0 or 1)? Its colour's red says how bare (`eighths`: core/bare.js redOf); each card changes at its own moment. */
-const BARE_GLSL = 'float eighths = floor(color.r * 0.5 + 0.001), bare = step(0.1 + 0.8 * fract(aRand * 31.7), eighths / 8.0);';
-const growHead = (far) => (far ? 'uniform float uReach; uniform float uTimeF; attribute float aBorn; ' : '');
-
-function cardMaterial(atlas, cells, far, aspects, above) {
-  const mat = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide });
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uCamF = camU;
-    sh.uniforms.uAutumn = groundU.autumn;
-    sh.uniforms.uTall = { value: aspects }; sh.uniforms.uAbove = { value: above }; sh.uniforms.uReach = woodsU; sh.uniforms.uTimeF = timeU;
-    sh.vertexShader = growHead(far) + `uniform vec3 uCamF; uniform float uAutumn; uniform float uTall[${cells}]; uniform vec2 uAbove[${cells}];
-      attribute vec3 aPos; attribute vec2 aSize; attribute float aCell; attribute float aRand; attribute float aLeafy;
-      varying float vBloss; varying vec3 vFarAt; varying vec3 vLit; varying vec2 vOnCrown; varying float vBare;
-    ` + cardGLSL(cells) + sh.vertexShader
-      .replace('#include <beginnormal_vertex>', `vec3 toCam = uCamF - aPos; toCam.y = 0.0; toCam = normalize(toCam + vec3(1e-4, 0.0, 0.0));
-        vec3 objectNormal = normalize(vec3(toCam.x * 0.6, 1.0, toCam.z * 0.6));`)
-      .replace('#include <begin_vertex>', `vec3 right = vec3(toCam.z, 0.0, -toCam.x), upward = vec3(0.0, 1.0, 0.0), outward = toCam;
-        ${growGLSL(far)}
-        vec3 transformed = aPos + (right * position.x * aSize.x + vec3(0.0, position.y * aSize.y, 0.0)) * grow;
-        float half2 = view < 1.5 ? uAbove[int(aCell + 0.5)].x : uAbove[int(aCell + 0.5)].y;
-        if (view > 0.5) { // (from above: the card faces you, about the tree's middle; from nearly over it, it is not turned with you as you pass, or the woods under you would spin)
-          if (view > 1.5) right = normalize(vec3(fromTree.y, -fromTree.x, 0.0));
-          outward = fromTree; upward = cross(outward, right);
-          transformed = aPos + (vec3(0.0, high * 0.5, 0.0) + (right * (position.x * 2.0 * aSize.x / aSize.y) + upward * (position.y - 0.5)) * high * half2) * grow;
-        }
-        // for the far shadows (Ultra, world/lights.js). The light as the card sees it: from the right, from above, from your side.
-        #if NUM_DIR_LIGHTS > 0
-        vLit = vec3(dot(directionalLights[0].direction, normalMatrix * right), dot(directionalLights[0].direction, normalMatrix * upward), dot(directionalLights[0].direction, normalMatrix * outward));
-        #endif
-        // A place on the card asks for its shade where the card turned to the light stands (cardShadow), so that a tree never lies in its own, and one just behind another does so a little (all those cards are parallel: a sharp line between lit and shaded came out as dots);
-        // the crown's own light and dark side come from its roundness (below)
-        float flat2 = max(length(vLit.xz), 0.05), ahead = position.x * aSize.x * grow * vLit.x / flat2;
-        vFarAt = (viewMatrix * vec4(transformed - ahead * vec3((right.x * vLit.x + toCam.x * vLit.z) / flat2, min(vLit.y / flat2, 4.0), (right.z * vLit.x + toCam.z * vLit.z) / flat2), 1.0)).xyz;
-        vOnCrown = vec2(position.x * 2.0, position.y * uTall[int(aCell + 0.5)] * 2.0 - 1.16);
-        if (view > 0.5) { vFarAt = (viewMatrix * vec4(aPos + vec3(0.0, high * 0.9 * grow, 0.0), 1.0)).xyz; vOnCrown = vec2(position.x, position.y - 0.5) * 2.0 * half2; }`)
-      .replace('#include <uv_vertex>', `#include <uv_vertex>
-        ${BARE_GLSL}
-        float high = aSize.y / uTall[int(aCell + 0.5)]; vec3 fromTree = uCamF - aPos - vec3(0.0, high * 0.5, 0.0); fromTree /= max(length(fromTree), 0.01);
-        float view = seenFrom(fromTree.y, aRand); vBare = bare; vUv = onPicture(aCell, bare, view, uv);`)
-      .replace('#include <color_vertex>', `#include <color_vertex>
-        // autumn: the broadleaf trees (not pines) turn orange, red and gold
-        vColor.r -= 2.0 * eighths;
-        vBloss = aLeafy < -0.5 ? 1.0 - bare : 0.0; // (a blossom tree: its card glows by night as the tree does)
-        if (aLeafy > 0.5) vColor.rgb = mix(vColor.rgb, mix(vec3(0.85, 0.36, 0.14), vec3(0.95, 0.72, 0.26), aRand), uAutumn * 0.85);`);
-    sh.uniforms.uNeon = neonU; sh.uniforms.uLeaf = leafU;
-    sh.fragmentShader = THROUGH_GLSL + 'uniform float uNeon; varying float vBloss; varying vec3 vFarAt; varying vec3 vLit; varying vec2 vOnCrown; varying float vBare;\n#define FAR_AT vFarAt\n#define FAR_GAP( g ) smoothstep( 1.0, 5.0, g )\n' + sh.fragmentShader.replace('getShadowMask();', `1.0;
-      float lightHere = getShadowMask(); reflectedLight.directDiffuse *= lightHere;
-      #ifdef USE_SHADOWMAP
-      if (farLook.z > 0.5) { // (its clumps of leaves break the line between the two sides)
-        float side = dot(vec3(vOnCrown, sqrt(max(0.0, 1.0 - dot(vOnCrown, vOnCrown)))), vLit) + (texelColor.g / covers - 0.55) * 0.9;
-        reflectedLight.directDiffuse *= mix(0.25, 1.0, smoothstep(-0.25, 0.4, side));
+const vertexOf = (begin, head, place) => `${HANDED}${head}
+    uniform vec3 uCamF; uniform float uHazeCap; uniform vec4 uLeaf;
+    #include <common>
+    #include <packing>
+    #include <bsdfs>
+    #include <lights_pars_begin>
+    #include <fog_pars_fragment>
+    #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+    uniform sampler2D directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];
+    ${CLOUD_LIGHT_GLSL}
+    #endif
+    ${HAZE}${READ(begin)}${WARP}
+    void main() {
+      ${place}
+      if (show <= 0.004) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+      float at = kind * ${OF_KIND}.0; vec4 leafy = row(at + 8.0), woody = row(at + 9.0), about = row(at + 11.0); // (about: the height of its middle and of its top, half its width, and where its crown begins)
+      vec2 lean = vec2(0.0); float stretch = 0.0;
+      if (leafy.w != 1.0) { // (firs stand as they were made)
+        vec2 ip = foot.xz; turn += (twHash(ip + 7.7) - 0.5) * 1.5 * smoothstep(1.0, 5.0, about.y * 0.7); stretch = (twHash(ip + 11.3) - 0.5) * 0.2;
+        lean = (vec2(twNoise(ip * 0.018), twNoise(ip * 0.018 + 17.3)) - 0.5) * 1.6 + (vec2(twHash(ip), twHash(ip + 3.1)) - 0.5) * 1.1;
+      }
+      vec3 middle = foot + vec3(0.0, about.x * size.y, 0.0), to = uCamF - middle; float away = max(length(to), 0.01); to /= away; to = normalize(to + vec3(0.0, 0.0, 1e-4));
+      // from how steeply above, and which way round, it is seen: the pictures nearest to that (each tree goes over from one height to the next at a moment of its own)
+      vec3 over = to.y - vec3(${f1(OVER[0])}, ${f1(OVER[1])}, ${f1(OVER[2])}) - (fract(own * 57.31) - 0.5) * vec3(0.09, 0.09, 0.03); float ring = dot(step(0.0, over), vec3(1.0)), way = atan(to.x, to.z) - turn; at += bare * 4.0;
+      View A = viewOf(at, ring, shape, to, way, false, about); vec2 lo = A.mid - A.wide, hi = A.mid + A.wide, trim = vec2(0.0);
+      #ifdef TWO_VIEWS
+      // (near the middle between two of them, beside one another or one above the other, the second comes in: so a tree turns as you pass it, and does not jump. k2: how far that has gone, 1 at the middle, where they change places)
+      vec3 close = 1.0 - abs(over) / vec3(0.035, 0.035, 0.012); float k2 = smoothstep(0.4, 0.5, abs(A.off)) * step(ring, 2.5), k3 = smoothstep(0.0, 1.0, max(close.x, max(close.y, close.z))), ring2 = ring;
+      if (k3 > k2) { k2 = k3; vec3 o = step(over, vec3(0.0)); ring2 = close.x > 0.0 ? o.x : close.y > 0.0 ? 1.0 + o.y : 2.0 + o.z; }
+      View B = viewOf(at, ring2, shape, to, way, ring2 == ring, about); mat2 unA = mat2(A.spin.x, A.spin.y, -A.spin.y, A.spin.x), unB = mat2(B.spin.x, B.spin.y, -B.spin.y, B.spin.x), spin = unA * mat2(B.spin.x, -B.spin.y, B.spin.y, B.spin.x); float t2 = B.tall / A.tall; // (spin: from the second's own plane to that of the first)
+      if (k2 > 0.0) { mat2 back = unA * mat2(B.spin.x, -B.spin.y * t2, B.spin.y, B.spin.x * t2); vec2 mid = back * B.mid, wide = abs(back[0]) * B.wide.x + abs(back[1]) * B.wide.y; lo = min(lo, mid - wide); hi = max(hi, mid + wide); } else
+      #endif
+      if (position.z > 0.5) { vec4 c = row(A.p + 2.0); bool r = A.flip * position.x > 0.0; float k = position.y < 0.0 ? (r ? c.y : c.x) : (r ? c.w : c.z); trim = position.z > 1.5 ? vec2(k, 0.0) : vec2(0.0, k); } // (the empty corners left out)
+      vec2 dot2 = mix(lo, hi, position.xy * (1.0 - trim) * 0.51 + 0.5), in1 = vec2(A.flip, 1.0) * (dot2 - A.mid) / A.wide; vAt.xy = A.where.xy + in1 * A.where.zw; // (where on the card: metres from its tree's middle, to the right as you see it and up)
+      #ifdef TWO_VIEWS
+      vec2 in2 = vec2(B.flip, 1.0) * (unB * vec2(A.spin.x * dot2.x + A.spin.y * dot2.y, (A.spin.x * dot2.y - A.spin.y * dot2.x) / t2) - B.mid) / B.wide; vAt2 = vec3(B.where.xy + in2 * B.where.zw, k2); vIn = vec4(in1, in2); vSpin = vec4(A.flip * B.flip * spin[0].x, B.flip * spin[0].y, A.flip * spin[1].x, spin[1].y);
+      #endif
+      // the card faces you, about the middle of its tree; seen from along the ground it stands upright
+      vec3 side = normalize(vec3(to.z, 0.0, -to.x)), up = cross(to, side), stand = normalize(mix(vec3(0.0, 1.0, 0.0), up, smoothstep(0.08, 0.26, to.y))); vec2 on = vec2(A.spin.x * dot2.x + A.spin.y * dot2.y, (A.spin.x * dot2.y - A.spin.y * dot2.x) * A.tall);
+      float flat1 = length(to.xz), tall = clamp(about.x + on.y * flat1, 0.0, about.y), h = clamp(tall / 6.5, 0.0, 1.4);
+      vec3 from = side * (on.x * size.x) + stand * (on.y * mix(size.x, size.y, flat1) / max(dot(stand, up), 0.3));
+      vec3 transformed = middle + from; transformed.xz += lean * h * h; transformed.y += tall * size.y * stretch * smoothstep(0.3, 0.75, h);
+      if (size.z != 0.0) { float t = tall * size.y; transformed.z += t * sin(size.z); transformed.y -= t * (1.0 - cos(size.z)); } // (bent by the wind)
+      #include <project_vertex>
+      // (one distance for the whole of a card, its tree's middle, or from above a little nearer: of two trees one stands before the other. Each at its own, two that touch cut each other along a straight line)
+      { float vz = (viewMatrix * vec4(middle, 1.0)).z + 0.6 * about.z * size.x * smoothstep(0.1, 0.5, to.y); gl_Position.z = (projectionMatrix[2].z * vz + projectionMatrix[3].z) / -vz * gl_Position.w; }
+      // the light, as the card sees it: from its right, from above, from your side; and how much of it the clouds let through
+      vec3 L = vec3(0.0, 1.0, 0.0);
+      #if NUM_DIR_LIGHTS > 0
+      L = inverseTransformDirection(directionalLights[0].direction, viewMatrix);
+      #endif
+      { vec3 r = A.flip * (A.spin.x * side - A.spin.y * up), u = A.spin.y * side + A.spin.x * up; vSun = vec4(dot(L, r), dot(L, u), dot(L, to), 1.0); vTop = vec4(r.y, u.y, to.y, snow); }
+      #ifdef USE_FOG
+      vFogPos = (viewMatrix * vec4(middle, 1.0)).xyz;
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+      vSun.w = cloudLight( directionalShadowMap[ 0 ] );
+      #endif
+      fogDepth = -mvPosition.z; vFogPos = mvPosition.xyz;
+      #endif
+      vHaze = landHaze();
+      vLamp = vec4(0.0);
+      #ifdef USE_FOG
+      vLamp.rgb = meadowLamps(vFogPos) * 1.4;
+      #endif
+      #if NUM_POINT_LIGHTS > 0
+      {
+        GeometricContext g; IncidentLight lamp; g.position = mvPosition.xyz; g.normal = vec3(0.0, 0.0, 1.0); g.viewDir = vec3(0.0, 0.0, 1.0);
+        #pragma unroll_loop_start
+        for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) { getPointDirectLightIrradiance( pointLights[ i ], g, lamp ); if ( lamp.visible ) vLamp.rgb += lamp.color * 0.5; }
+        #pragma unroll_loop_end
       }
       #endif
-      #if NUM_DIR_LIGHTS > 0
-      if (uLeaf.y > 0.0) { // (light through the crown toward the sun, as the trees near you have it: core/materials.js leafLight. The more the nearer its rim, where it is thin)
-        float toward = max(dot(normalize(vFogPos), directionalLights[0].direction), 0.0), deep = mix(2.5, 3.5 * sqrt(max(0.0, 1.0 - dot(vOnCrown, vOnCrown))), uLeaf.w); toward *= toward;
-        reflectedLight.directDiffuse += leafThrough(diffuseColor.rgb) * directionalLights[0].color * (lightHere * uLeaf.y * toward * toward * exp(-0.6 * deep));
+      vLamp.w = (tall - about.w - 0.3) / max(about.y - about.w - 0.3, 0.1); // (how high in its crown)
+      if (bare > 0.5) tint = mix(vec3(dot(tint, vec3(0.3333))), tint, 0.65); // (grey-brown wood)
+      vLeaf = vec4((bare > 0.5 ? tint : tint * leafy.rgb) * (1.0 - 0.07 * smoothstep(0.2, 0.6, to.y)), 1.0 - bare); vWood = vec4(woody.rgb, leafy.w > 1.5 ? -leafy.g : woody.w); // (w: over 0, it has flowers; under it, how bright a blossom's petals are)
+      float through = max(-vSun.z, 0.0), sheen = 1.0 - sqrt(max(0.0, 0.5 + 0.5 * vSun.z)); through *= through; sheen *= sheen; sheen *= sheen * (1.0 - sqrt(max(0.0, 0.5 + 0.5 * vSun.z)));
+      vAt.z = 0.46 * (0.04 + 0.96 * sheen); // (what the sun glances off them)
+      vWhat = vec4(show, leafy.w > 1.5 ? 1.0 - bare : leafy.w > 0.5 ? -1.0 : 0.0, smoothstep(0.2, 0.5, to.y), uLeaf.y * through * through * 0.32); // (light through its leaves, toward the sun: core/materials.js leafLight, through the metres of crown it takes where no shadow map says)
+      // for the far shadows (Ultra, world/lights.js) a place on the card asks for its shade where the card turned to the light stands (cardShadow), so that a tree never lies in its own, and one just behind another does so a little
+      // (all those cards are parallel: a sharp line between lit and shaded came out as dots); the crown's own light and dark side come from its roundness
+      if (to.y < 0.33) { vec3 v = vec3(dot(L, side), dot(L, up), dot(L, to)), out1 = normalize(vec3(to.x, 0.0, to.z)); float flat2 = max(length(v.xz), 0.05), ahead = on.x * size.x * v.x / flat2; vFarAt = (viewMatrix * vec4(transformed - ahead * vec3((side.x * v.x + out1.x * v.z) / flat2, min(v.y / flat2, 4.0), (side.z * v.x + out1.z * v.z) / flat2), 1.0)).xyz; }
+      else vFarAt = (viewMatrix * vec4(foot + vec3(0.0, about.y * size.y * 0.9, 0.0), 1.0)).xyz;
+    }`;
+/** Its dots: what is there and how it lies, from the picture; then the light the trees near you are lit by (world/kitplants.js crownStd and crownShade, core/materials.js weatherize, leafLight and blossomGlow). */
+const FRAGMENT = `${HANDED}
+    #define FAR_AT vFarAt
+    #define FAR_GAP( g ) smoothstep( 1.0, 5.0, g )
+    #define SNOW_AMOUNT vTop.w
+    uniform sampler2D map; uniform float uNeon; uniform float uWet; uniform vec3 uFlower; ${THROUGH_GLSL}
+    #include <common>
+    #include <packing>
+    #include <bsdfs>
+    #include <lights_pars_begin>
+    #include <fog_pars_fragment>
+    #include <shadowmap_pars_fragment>
+    void main() {
+      vec4 t = texture2D(map, vAt.xy, -0.7); // (a little sharper than it would be read of itself: at the nearest a dot of it is a dot of the screen)
+      #ifdef TWO_VIEWS
+      vec2 dx = dFdx(vAt.xy) * vec2(${SHEET.map((v) => v.toFixed(1))}), dy = dFdy(vAt.xy) * vec2(${SHEET.map((v) => v.toFixed(1))});
+      if (vAt2.z > 0.0) { // (on the whole of a card or nowhere: so it is told how small it is read, and all the others are spared the second look)
+        vec4 u = textureLod(map, vAt2.xy, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6)) - 0.7), on = step(abs(vIn), vec4(1.06)); u.gb = 0.5 * u.a + mat2(vSpin.xy, vSpin.zw) * (u.gb - 0.5 * u.a); t *= on.x * on.y; u *= on.z * on.w;
+        // (the second comes in spray by spray, the brightest first, until at the middle of each place the brighter of the two is seen, whichever is the first: so a crown is whole and sharp all the while. Blended it was blurred, and where only the second had leaves a ghost of a tree)
+        // (at a rim the one shows behind the other: else a thin line of ground ran between them)
+        vec2 come = clamp(10.0 * (u.r + 0.1 * u.a + 1.2 * (vAt2.z - 1.0) - vec2(0.0, t.r + 0.1 * t.a)) + 0.5, 0.0, 1.0); t = mix(t + (1.0 - t.a) * come.x * u, u + (1.0 - u.a) * t, come.y);
       }
-      #endif`);
-    sh.fragmentShader = asBlossom(hazeOfTwigs(sh.fragmentShader));
-    farHaze(sh); // (the same haze as the ground they stand on, or they would glow pale against it)
+      #endif
+      float cover = (vLeaf.w < 0.5 ? clamp(1.3 * t.a - 0.08, 0.0, 1.0) : t.a) * clamp(8.0 * (vLeaf.w < 0.5 ? -t.r / max(t.a, 0.004) : t.r / max(t.a, 0.004) - 1.0) + 9.2 * vWhat.x, 0.0, 1.0); // (twigs are thinner than a dot of the picture: a little more there, a little less between, or a bare crown was a cloud. And as a card comes or goes it is there spray by spray, the brightest first and the wood last, or where it is bare the wood first: as a veil it was a ghost beside its own tree, wherever the two outlines differ)
+      #if __VERSION__ >= 300
+      cover += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.24 * (1.0 - abs(2.0 * cover - 1.0)); // (each dot has four samples to fill: between two fifths and three, now the one, now the other)
+      if (cover < 0.1) discard;
+      #else
+      if (cover < 0.42) discard;
+      #endif
+      vec3 c = t.rgb / t.a; vec2 p = (c.gb - 0.5) * 3.5; float q = dot(p, p); vec3 n = vec3(2.0 * p, 1.0 - q) / (1.0 + q); // (many leaves face away from you: those of a crown's far side, through its gaps)
+      float leaf = smoothstep(0.2, 0.28, c.r), nl = dot(n, vSun.xyz), sunny = 0.5 * (nl + sqrt(nl * nl + 0.015)), up = dot(n, vTop.xyz); // (one dot holds many leaves that lie this way and that: where the sun only grazes them as a whole, some still catch it)
+      float bright = vWood.w > 0.5 ? ${brightOf(LEAF_F)} : ${brightOf(LEAF)};
+      float hue = vWhat.y > 0.5 || vLeaf.w < 0.5 ? 0.0 : clamp(0.25 * (bright - 1.0), -0.12, 0.12); // (as on the trees: the brighter a spray of leaves, the yellower)
+      vec3 d = mix(vWood.rgb * ${brightOf(WOOD)}, vLeaf.rgb * bright * vec3(1.0 + hue, 1.0 + 0.25 * hue, 1.0 - hue), leaf);
+      if (vWood.w > 0.5) d = mix(d, uFlower * ${brightOf(FLOWER)}, smoothstep(0.56, 0.64, c.r));
+      vec3 own = vec3(0.0); bool blossom = vWhat.y > 0.5 && c.r > 0.24;
+      if (blossom) { // (in one soft mass, rose underneath and paler on top; a little light of its own)
+        float h = clamp(mix(vLamp.w, 0.5 + 0.55 * up, vWhat.z), 0.0, 1.0);
+        d *= mix(vec3(0.94, 0.88, 0.91), vec3(1.0), smoothstep(0.0, 0.8, h)); d = mix(d, vec3(dot(d, vec3(0.3333))), 0.42 * ${pinkOf('d')} * (1.0 - uNeon)) * 0.74;
+        d = mix(d, vec3(max(d.r, max(d.g, d.b))) * vec3(1.0, 0.93, 1.0), 0.22 * smoothstep(0.55, 1.0, h) + 0.36 * smoothstep(0.55, 1.0, -vWood.w * bright)); own = d * 0.12 * (1.0 - uNeon);
+      }
+      d = mix(d * (1.0 - uWet * 0.38), vec3(0.93, 0.95, 0.99), SNOW_AMOUNT * (vWhat.y < -0.5 ? smoothstep(0.22, 0.74, up * 0.55 + 0.14 + 0.27 * vTop.z) : smoothstep(0.3, 0.75, up)));
+      vec3 light = ambientLightColor + vLamp.rgb;
+      #if NUM_HEMI_LIGHTS > 0
+      light += mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, 0.5 + 0.5 * up);
+      #endif
+      vec3 lit = own;
+      #if NUM_DIR_LIGHTS > 0
+      float here = vSun.w; vec3 sun = directionalLights[0].color;
+      #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+      if (farLook.z > 0.5) here *= farMapLight(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, 0.0) * mix(0.25, 1.0, smoothstep(-0.25, 0.4, nl)); // (where there are shadows in the middle distance a crown lies in its own on the side away from the sun)
+      #endif
+      light += sun * (sunny * here); lit += sun * (sunny * here * vAt.z);
+      lit += leafThrough(d) * sun * (leaf * (uLeaf.z * (1.0 - min(sunny, 1.0)) + vWhat.w));
+      #endif
+      lit += d * light;
+      if (blossom) { // (held below white in its own hue, and never below a rose; by night it glows)
+        lit = max(lit, d * 0.88 * (1.0 - uNeon)); float m = max(lit.r, max(lit.g, lit.b)); if (m > 0.86) lit *= (0.86 + 0.12 * (1.0 - exp(-(m - 0.86) / 0.12))) / m;
+        lit = max(lit, mix(d, vec3(dot(d, vec3(0.3333))), 0.35) * 0.513 * uNeon);
+      }
+      gl_FragColor = vec4(meadowGrade(mix(lit, vHaze.rgb, vHaze.a)), cover);
+    }`;
+
+/** The material of a mesh of cards: `head` and `place` as in vertexOf, `uniforms` those they ask for. `key`: its name. (Without WebGL2 a tree goes over from one of its views to the next at once.) */
+export function cardMaterial(key, head, place, uniforms = {}) {
+  const mat = new THREE.MeshLambertMaterial({ map: set.sheet, side: THREE.DoubleSide }); mat.alphaToCoverage = true; if (set.gl2) mat.defines = { TWO_VIEWS: '' };
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { tNumbers: { value: set.numbers }, uCamF: camU, uHazeCap: groundU.haze, uLeaf: leafU, uNeon: neonU, uWet: wxU.wet, uFlower: { value: set.flowers }, uSnowFell: wxU.fresh, tSnowLies: snowU.map, uSnowLies: snowU.at }, uniforms);
+    sh.vertexShader = vertexOf(set.begin, head, place); sh.fragmentShader = FRAGMENT;
   };
-  mat.customProgramCacheKey = () => 'farforest' + (far ? '-far' : '');
-  return mat;
+  mat.customProgramCacheKey = () => key; return mat;
 }
 
-/** The cards as the far shadow map sees them (Ultra, world/lights.js): each turned to the light, so that it casts the whole tree. */
-function cardShadow(atlas, cells, far) {
+/** Which tree a card stands for, from the numbers it is given (writeCard). A tree's red says how bare it is (core/bare.js redOf); each card changes at its own moment. */
+const TREE = `vec3 foot = aPos.xyz, size = aSize.xyz; float turn = aPos.w, own = aSize.w, kind = floor(aTint.w / 8.0 + 0.01), shape = aTint.w - kind * 8.0, eighths = floor(aTint.r * 0.5 + 0.001), bare = step(0.1 + 0.8 * fract(own * 31.7), eighths / 8.0);
+      vec3 tint = vec3(aTint.r - 2.0 * eighths, aTint.gb);`;
+const HEAD = 'attribute vec4 aPos; attribute vec4 aSize; attribute vec4 aTint; uniform sampler2D tSnowLies; uniform vec3 uSnowLies; uniform float uSnowFell;', SNOW = 'float snow = max(uSnowFell, texture2D(tSnowLies, (foot.xz - uSnowLies.xy) * uSnowLies.z).r);';
+/**
+ * How much of a card is there. Near you it comes in as you leave its tree behind and goes as you come near, where the real tree stands (each at its own distance, so a wood doesn't change as one). In the
+ * woods beyond (`far`) it stands only while its square is too far off to be one of those kept round you; it comes when its square has just been grown; and the further off, the fewer stand, each the
+ * larger, down to none at the woods' reach.
+ */
+const shown = (far) => (far ? `vec2 sq = floor(foot.xz / 57.6) * 57.6; float off0 = distance(foot.xz, uCamF.xz), few = smoothstep(450.0, 1000.0, off0), lot1 = fract(own * 57.31);
+      float show = step(${NEAR_WOODS.toFixed(1)}, length(max(max(sq - uCamF.xz, uCamF.xz - sq - 57.6), 0.0))) * (1.0 - smoothstep(0.0, 0.06, lot1 - 1.0 + 0.55 * few)) * (1.0 - smoothstep(0.97, 1.0, off0 / (uReach * (0.75 + 0.25 * lot1)))) * smoothstep(0.0, 1.5, uTimeF - aBorn);
+      size.xy *= 1.0 + 0.4 * few;` : 'float show = smoothstep(uCardIn.x, uCardIn.y, distance(foot, uCamF) + (own - 0.5) * 8.0);');
+const headOf = (far) => HEAD + (far ? ' uniform float uReach; uniform float uTimeF; attribute float aBorn;' : ' uniform vec2 uCardIn;');
+
+/** The cards as the far shadow map sees them (Ultra, world/lights.js): each turned to the light, so that it casts the whole tree, with the picture taken from there. */
+function cardShadow(far) {
   const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uCamF = camU; sh.uniforms.uToSun = { value: farShade.toSun }; sh.uniforms.uAtlas = { value: atlas }; sh.uniforms.uReach = woodsU; sh.uniforms.uTimeF = timeU;
-    sh.vertexShader = growHead(far) + 'uniform vec3 uCamF; uniform vec2 uToSun; attribute vec3 aPos; attribute vec2 aSize; attribute float aCell; attribute float aRand; attribute vec3 color; varying vec2 vCard;\n' + cardGLSL(cells) + sh.vertexShader.replace('#include <begin_vertex>', `${growGLSL(far)}
-      vec3 transformed = aPos + (vec3(uToSun.y, 0.0, -uToSun.x) * position.x * aSize.x + vec3(0.0, position.y * aSize.y, 0.0)) * grow;
-      ${BARE_GLSL}
-      vCard = onPicture(aCell, bare, 0.0, uv);`);
-    sh.fragmentShader = 'uniform sampler2D uAtlas; varying vec2 vCard;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (texture2D(uAtlas, vCard).a < 0.35) discard;');
+    Object.assign(sh.uniforms, { uCamF: camU, uToSun: { value: farShade.toSun }, uSheet: { value: set.sheet }, tNumbers: { value: set.numbers }, uReach: woodsU, uTimeF: timeU, uCardIn: cardIn });
+    sh.vertexShader = headOf(far).replace(/uniform sampler2D tSnowLies.*?uSnowFell;/, '') + 'uniform vec3 uCamF; uniform vec2 uToSun; varying vec2 vCard;\n' + READ(set.begin) + WARP + sh.vertexShader.replace('#include <begin_vertex>', `${TREE} ${shown(far)}
+      float at = kind * ${OF_KIND}.0; vec4 about = row(at + 11.0), Q = row(at + bare * 4.0); float flip, m = floor((atan(uToSun.x, uToSun.y) - turn) / Q.w + 0.5), p = pictureOf(Q, 0.0, shape, 1.0, m, flip); vec4 where = row(p), box = row(p + 1.0);
+      vec3 transformed = foot + (vec3(uToSun.y, 0.0, -uToSun.x) * ((flip * box.x + position.x * box.z) * size.x) + vec3(0.0, (box.y + position.y * box.w) * size.y, 0.0)) * step(0.5, show); vCard = where.xy + position.xy * vec2(flip, 1.0) * where.zw;`);
+    sh.fragmentShader = 'uniform sampler2D uSheet; varying vec2 vCard;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (texture2D(uSheet, vCard).a < 0.35) discard;');
   };
-  mat.customProgramCacheKey = () => 'farforest-shadow' + (far ? '-far' : '');
+  mat.customProgramCacheKey = () => 'farforest-shadow' + (far ? '-far' : ''); mat.side = THREE.DoubleSide;
   return mat;
 }
 
-const SIZES = { aPos: 3, aSize: 2, aCell: 1, aRand: 1, aLeafy: 1, color: 3 };
+// ───────────── the cards ─────────────
+const SIZES = { aPos: 4, aSize: 4, aTint: 4 }; // (where it stands and how it is turned; how wide and how high, how far bent, a number of its own; its colour, and which kind and shape)
 let set = null, beyond = null;
-const base = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+/** A card's shape: a square less its corners (each corner of a picture is as empty as it is), or a plain one. `z`: 0 the corner itself, 1 and 2 the two ends of the edge that cuts it off. */
+const shape = (eight) => {
+  const g = new THREE.BufferGeometry(), v = eight ? [[-1, -1, 1], [-1, -1, 2], [1, -1, 2], [1, -1, 1], [1, 1, 1], [1, 1, 2], [-1, 1, 2], [-1, 1, 1]] : [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3)); g.setIndex(eight ? [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 7, 4, 5, 6, 4, 6, 7] : [0, 1, 2, 0, 2, 3]); return g;
+};
+const EIGHT = shape(true), FOUR = shape(false);
+/** The plain card, for whoever sets the trees out some other way (world/skywoods.js). */
+export const plainCard = () => shape(false);
 
 /** One mesh of `slots` cards, all its buffers made once at full size (their contents are rewritten as trees come and go). */
-function cards(slots, sizes, mat, shadow) {
-  const g = new THREE.InstancedBufferGeometry();
-  g.index = base.index;
-  ['position', 'normal', 'uv'].forEach((k) => g.setAttribute(k, base.attributes[k]));
-  const arr = {};
-  for (const k in sizes) { arr[k] = new Float32Array(slots * sizes[k]); g.setAttribute(k, new THREE.InstancedBufferAttribute(arr[k], sizes[k])); }
+function cards(slots, sizes, base, mat, shadow) {
+  const g = new THREE.InstancedBufferGeometry(); g.index = base.index; g.setAttribute('position', base.attributes.position);
+  const arr = {}; for (const k in sizes) { arr[k] = new Float32Array(slots * sizes[k]); g.setAttribute(k, new THREE.InstancedBufferAttribute(arr[k], sizes[k])); }
   g.instanceCount = 0;
   const m = new THREE.Mesh(g, mat);
   m.customDepthMaterial = shadow; m.userData.castsFar = true; farCasters.add(m);
   m.receiveShadow = true;
   return { mesh: m, geo: g, arr };
 }
+/** The same cards laid on the land away from the light, each with the picture of its tree as the light sees it: the shade of the trees past the sun's own shadow map (world/treeshade.js). */
+function laidOut(geo) {
+  const g = new THREE.InstancedBufferGeometry(); g.index = FOUR.index; g.setAttribute('position', FOUR.attributes.position); for (const k in SIZES) g.setAttribute(k, geo.attributes[k]); g.instanceCount = 0;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: { tNumbers: { value: set.numbers }, uSheet: { value: set.sheet }, uSquare: treeShade.uSquare, uSun: treeShade.uSun },
+    side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, // (where two shades fall on one another it is no darker)
+    vertexShader: `attribute vec4 aPos, aSize, aTint; uniform vec3 uSquare; uniform vec4 uSun; varying vec2 vCard; ${READ(set.begin)}
+    void main() {
+      ${TREE}
+      float at = kind * ${OF_KIND}.0; vec4 about = row(at + 11.0); vec3 to = vec3(uSun.x * uSun.w, uSun.z, uSun.y * uSun.w), over = step(vec3(${f1(OVER[0])}, ${f1(OVER[1])}, ${f1(OVER[2])}), vec3(to.y));
+      View A = viewOf(at + bare * 4.0, dot(over, vec3(1.0)), shape, to, atan(to.x, to.z) - turn, false, about); vec2 dot2 = A.mid + position.xy * A.wide, off = vec2(A.spin.x * dot2.x + A.spin.y * dot2.y, (A.spin.x * dot2.y - A.spin.y * dot2.x) * A.tall); vCard = A.where.xy + vec2(A.flip, 1.0) * position.xy * A.where.zw;
+      // (seen along the light; what stands so high over the foot in that picture lies on level ground that much further behind it)
+      float high = about.x * uSun.w + off.y;
+      vec2 land = foot.xz + size.x * off.x * vec2(uSun.y, -uSun.x) - uSun.xy * (size.y * max(high, -about.z * uSun.z) / uSun.z); gl_Position = vec4((land - uSquare.xy) * uSquare.z, 0.0, 1.0);
+    }`,
+    fragmentShader: 'uniform sampler2D uSheet; varying vec2 vCard; void main() { gl_FragColor = vec4(min(1.0, texture2D(uSheet, vCard).a * 1.1)); }',
+  }));
+  m.frustumCulled = false; return m;
+}
 /** Are there pictures of the trees at all? (Without the nature models there are none, and nothing far off can be drawn with them.) */
 export const hasCards = () => !!set;
-/** The pictures themselves, for whoever sets the trees out some other way (world/skywoods.js): `{ atlas, idx: which column a kind has, aspects, above }`, and what greens a kind is and how tall. Null without them. */
-export const cardPictures = () => set && { atlas: set.atlas, idx: set.idx, aspects: set.aspects, above: set.above, greens: (fam) => GREENS[fam] || GREENS.common, high: (fam) => (TREE_HEIGHT[fam] || 6.2) * (fam === 'giant' ? 1.7 : 1) };
+/** Which kinds there are pictures of, by number (world/skywoods.js), and how large they came out (for tests). Null without them. */
+export const cardPictures = () => set && { kinds: set.kinds, sheet: set.sheet, smaller: set.smaller, count: set.count, took: set.took, numbers: set.numbers.image.data, begin: set.begin };
 /** A mesh of cards for a stretch of the woods beyond (world/farwoods.js): the same pictures, each card with the moment it was grown. */
 export function cardBlock(slots) {
-  if (!beyond) beyond = [softEdges(weatherize(cardMaterial(set.atlas, set.aspects.length, true, set.aspects, set.above), 'lam')), cardShadow(set.atlas, set.aspects.length, true)];
-  return cards(slots, Object.assign({ aBorn: 1 }, SIZES), ...beyond);
+  if (!beyond) beyond = [cardMaterial('farforest-far', headOf(true), TREE + SNOW + shown(true), { uReach: woodsU, uTimeF: timeU }), cardShadow(true)];
+  return cards(slots, Object.assign({ aBorn: 1 }, SIZES), FOUR, ...beyond);
 }
 
-const GREENS = { oak: ['#58823a', '#4f7834'], japanesemaple: ['#e04a30', '#c9402a'], cloudpine: ['#517f4a', '#47733f'], baobab: ['#6f9447'], acacia: ['#9db354', '#8fa64a'], wisteria: ['#bba2f2'], bamboo: ['#8fba55', '#7fae4a'], deadtree: ['#ffffff'], pine: ['#3d6b45', '#4a7a4c', '#355f40'], slimpine: ['#3f6e47', '#4b7d4e'], common: ['#6fa04a', '#7fb050', '#5d9142'], normal: ['#7aab4e', '#8ab85a'], maple: ['#76a64c', '#86b356'], birch: ['#9cc061', '#8db857'], blossom: ['#f0b8c8', '#e9a6bc'] };
-const tmp = new THREE.Color();
-/** The card that stands for a tree: its picture, size and tint (fixed by where the tree stands). */
-function cardOf(t) {
-  const fam = set.idx[t.family] !== undefined ? t.family : t.type === 'pine' ? 'pine' : t.type === 'blossom' && set.idx.blossom !== undefined ? 'blossom' : 'common';
-  const cell = set.idx[fam] !== undefined ? set.idx[fam] : 0;
-  const r1 = lot(t.x, t.z, 7, 11), r2 = lot(t.x, t.z, 7, 0, 23), r3 = lot(t.x, t.z, 7, -5, -9), greens = GREENS[fam] || GREENS.common;
-  tmp.set(greens[Math.floor(r1 * greens.length)]).multiplyScalar(0.9 + r2 * 0.2);
-  const k = (TREE_HEIGHT[fam] || 6.2) * set.aspects[cell], h = k * (t.sy || t.s); // the card is taller than the tree when the crown is wide (and a squat tree at the treeline has a squat card)
-  return { h, w: k * (t.sx || t.s) * (CELL_W / CELL_H), cell, r: r3, c: [tmp.r, tmp.g, tmp.b], leafy: /common|normal|maple|birch/.test(fam) ? 1 : 0 }; // (leafy ones turn in autumn; pines and blossom don't)
-}
-
-/** Write one tree's card into slot `i` of a mesh's arrays. */
+/** Write one tree's card into slot `i` of a mesh's arrays: the tree's own shape, turn, size and colour. */
 export function writeCard(a, i, t) {
-    const c = t.card || (t.card = cardOf(t));
-    a.aPos[i * 3] = t.x; a.aPos[i * 3 + 1] = t.y - 0.25; a.aPos[i * 3 + 2] = t.z;
-    a.aSize[i * 2] = c.w; a.aSize[i * 2 + 1] = c.h;
-    a.aCell[i] = c.cell; a.aRand[i] = c.r;
-    // broadleaf and blossom trees wear the colour the season gives that very tree (so it does not
-    // change as you walk up and its card gives way to the real thing); pines keep their card's green
-    if (t.type !== 'pine' && world.tintTree) world.tintTree(t);
-    const season = t.type !== 'pine' && t.family !== 'wisteria' && t.shown; // (the wisteria's tint is its flowers': the green of its leaves is in its picture)
-    a.aLeafy[i] = t.type === 'blossom' ? -1 : season ? 0 : c.leafy;
-    a.color[i * 3] = season ? redOf(t.shown.r, t.bare) : c.c[0]; a.color[i * 3 + 1] = season ? t.shown.g : c.c[1]; a.color[i * 3 + 2] = season ? t.shown.b : c.c[2];
+  if (t.card === undefined) { const forms = world.roundTop.formsOf(t), of = forms.length ? set.of.get(forms[0].geo) : undefined; t.card = of === undefined ? Math.max(0, set.kinds.indexOf(t.type === 'pine' ? 'pine' : 'common')) * 8 : of; }
+  // (the broadleaf and blossom trees wear the colour the season gives that very tree, so it does not change as you walk up and its card gives way to the real thing)
+  if (t.type !== 'pine' && world.tintTree) world.tintTree(t);
+  const c = t.shown || t.color, k = i * 4; a.aPos[k] = t.x; a.aPos[k + 1] = t.y; a.aPos[k + 2] = t.z; a.aPos[k + 3] = t.ry || 0;
+  a.aSize[k] = t.sx || t.s; a.aSize[k + 1] = t.sy || t.s; a.aSize[k + 2] = t.rx || 0; a.aSize[k + 3] = lot(t.x, t.z, 7, -5, -9);
+  a.aTint[k] = redOf(c.r, t.shown ? t.bare : 0); a.aTint[k + 1] = c.g; a.aTint[k + 2] = c.b; a.aTint[k + 3] = t.card;
 }
-/** Show a card for each of these trees (replacing the last lot). Returns how many found no free slot. */
+const NEARER = 48, rank = new Uint8Array(65536), begins = new Uint32Array(NEARER + 1);
+/** Show a card for each of these trees (replacing the last lot), the nearest first: what they hide need not be drawn. Returns how many found no free slot. */
 export function setFarTrees(trees) {
   if (!set) return 0;
-  const n = Math.min(trees.length, CARD_SLOTS);
-  for (let i = 0; i < n; i++) writeCard(set.arr, i, trees[i]);
-  set.geo.instanceCount = n;
+  const n = Math.min(trees.length, CARD_SLOTS), { x, z } = camU.value; begins.fill(0);
+  for (let i = 0; i < n; i++) { rank[i] = Math.min(NEARER - 1, Math.hypot(trees[i].x - x, trees[i].z - z) / 6); begins[rank[i] + 1]++; }
+  for (let k = 0; k < NEARER; k++) begins[k + 1] += begins[k];
+  for (let i = 0; i < n; i++) writeCard(set.arr, begins[rank[i]]++, trees[i]);
+  set.geo.instanceCount = treeShade.mesh.geometry.instanceCount = n; treeShade.stale = true;
   if (n) for (const k in SIZES) { const at = set.geo.attributes[k]; at.updateRange.offset = 0; at.updateRange.count = n * SIZES[k]; at.needsUpdate = true; }
   return trees.length - n;
 }
 
-/** Paint the tree pictures (this needs the renderer, once) and make the cards. They stay empty until setFarTrees. */
-export function buildFarForest(renderer) {
-  if (!kit) return;
-  const { texture, fams, aspects, above } = bakeAtlas(renderer);
-  set = cards(CARD_SLOTS, SIZES, softEdges(weatherize(cardMaterial(texture, fams.length, false, aspects, above), 'lam')), cardShadow(texture, fams.length, false));
-  set.mesh.frustumCulled = false; scene.add(set.mesh); set.atlas = texture;
-  set.idx = Object.fromEntries(fams.map((f, i) => [f.name, i]));
-  set.aspects = aspects; set.above = above;
-  farForest.push(set.mesh);
+/** Take the tree pictures (this needs the renderer, once) and make the cards. They stay empty until setFarTrees. `rest`: see takePictures. */
+export async function buildFarForest(renderer, rest) {
+  if (!kit || !world.roundTop || !world.roundTop.formsOf) return;
+  const t0 = performance.now(), taken = await takePictures(renderer, rest); set = Object.assign(taken, { took: Math.round(performance.now() - t0), gl2: renderer.capabilities.isWebGL2 });
+  Object.assign(set, cards(CARD_SLOTS, SIZES, EIGHT, cardMaterial('farforest', headOf(false), TREE + SNOW + shown(false), { uCardIn: cardIn }), cardShadow(false)));
+  set.mesh.frustumCulled = false; scene.add(set.mesh); farForest.push(set.mesh); treeShade.mesh = laidOut(set.geo);
 }

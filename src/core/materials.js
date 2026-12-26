@@ -469,7 +469,7 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
   const wide = nearGeos.map((g) => { g.computeBoundingBox(); const b = g.boundingBox; return Math.hypot(Math.max(-b.min.x, b.max.x), Math.max(-b.min.z, b.max.z), Math.max(b.max.y - lift, lift - b.min.y)) + 1.5; }); // (with room for its lean: treeWarp)
   const nearM = nearGeos.map((g, v) => mk(g, counts[v], !!opts.cast));
   const farM = farGeos.map((g, v) => mk(g, counts[v], false, opts.farMat || mat, !!opts.cast));
-  // state per item: bit 1 = near shape drawn, bit 2 = far shape drawn (both while it changes: bit 16 to the far one, 32 to the near), bit 4 = near and in view, bit 8 = far shape for its shadow only
+  // state per item: bit 1 = near shape drawn, bit 2 = far shape drawn (both while it changes: bit 16 to the far one, 32 to the near), bit 4 = near and in view, bit 8 = far shape for its shadow only, bit 64 and 128 = the far shape coming and going at the end of its reach
   const fill = new Int32Array(nearGeos.length * 2);
   let on = true;
   const set = {
@@ -487,21 +487,23 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
       let changed = dirty;
       const max2 = reach.value ** 2, now = lodClock.value;
       for (let i = 0; i < n; i++) {
-        const it = items[i], dx = it.x - cam.x, dz = it.z - cam.z, d2 = dx * dx + dz * dz, sc = it.s || 1;
+        const it = items[i], dx = it.x - cam.x, dz = it.z - cam.z, d2 = dx * dx + dz * dz, dy = it.y - cam.y, seen = d2 + dy * dy < max2, sc = it.s || 1; // (`seen`: near enough as the crow flies; from high up something cheaper stands for it, and it is there for its shadow only)
+        if (seen !== it.lodSeen) { if (it.lodSeen !== undefined) it.seenAt = now; it.lodSeen = seen; } const turn = now - it.seenAt < SWAP; // (it goes and comes bit by bit, as it changes its shape)
         let st = 0;
         if (on && kind[i] >= 0) {
-          // (which shape it has is kept on the item: its trunk and its crown are two sets, and change together)
-          const far = d2 > out2 || (d2 > in2 && (it.lodFar === undefined ? d2 > mid2 : it.lodFar));
+          // (which shape it has is kept on the item: its trunk and its crown are two sets, and change together. A tree well inside a wood, `amid` others, changes at 40 m where the rest do at 55: it is hardly
+          // seen there, and a thick wood has half of its near trees between the two. Not on Ultra, where the shadow it casts until then would be missed)
+          const dn = it.amid && !farShade.on ? d2 * 1.9 : d2, far = dn > out2 || (dn > in2 && (it.lodFar === undefined ? dn > mid2 : it.lodFar));
           if (far !== it.lodFar) { if (it.lodFar !== undefined) it.lodAt = now; it.lodFar = far; }
           const swap = now - it.lodAt < SWAP;
-          if (!far || swap) { SPH.center.set(it.x, it.y + lift * sc, it.z); SPH.radius = wide[kind[i]] * sc; st |= FR.intersectsSphere(SPH) ? 5 : 1; }
+          if (!far || swap) { SPH.center.set(it.x, it.y + lift * sc, it.z); SPH.radius = wide[kind[i]] * sc; st |= seen && FR.intersectsSphere(SPH) ? 5 : 1; }
           const shade = farShade.on && opts.cast && d2 > farShade.from2;
-          if ((far || swap || shade) && d2 < max2) {
+          if ((far || swap || shade) && (seen || turn)) {
             SPH.center.set(it.x, it.y + lift * sc, it.z); SPH.radius = radius * sc;
             if ((far || swap) && FR.intersectsSphere(SPH)) st |= 2;
             else if (shade) { SPH.center.x += farShade.x; SPH.center.z += farShade.z; SPH.radius += farShade.r; if (FR.intersectsSphere(SPH)) st |= 8; }
           }
-          if (swap && st) st |= far ? 16 : 32;
+          if (swap && st) st |= far ? 16 : 32; if (turn && st & 2) st |= seen ? 64 : 128;
         }
         if (st !== state[i]) { state[i] = st; changed = true; }
       }
@@ -518,7 +520,7 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
           fill[kind[i] * 2 + f]++;
           m.instanceMatrix.array.set(mats.subarray(i * 16, i * 16 + 16), k * 16);
           if (colors[i] && m.instanceColor) colors[i].toArray(m.instanceColor.array, k * 3);
-          m.geometry.attributes.lodSwap.array[k] = state[i] & 48 ? (f === (state[i] & 16 ? 1 : 0) ? items[i].lodAt : -items[i].lodAt) : 0;
+          m.geometry.attributes.lodSwap.array[k] = f && state[i] & 192 ? (state[i] & 64 ? items[i].seenAt : -items[i].seenAt) : state[i] & 48 ? (f === (state[i] & 16 ? 1 : 0) ? items[i].lodAt : -items[i].lodAt) : 0;
         }
         if (part === 5) nearM.forEach((m, v) => { m.userData.seen = fill[v * 2]; }); else if (part === 2) farM.forEach((m, v) => { m.userData.seen = fill[v * 2 + 1]; });
       }
@@ -690,10 +692,10 @@ export function leafLight(mat) {
         reflectedLight.indirectDiffuse += glow * (uLeaf.z * (1.0 - saturate(dot(geometry.normal, toSun))));
         float toward = dot(-geometry.viewDir, toSun);
         if (uLeaf.y > 0.0 && toward > 0.0) {
-          float deep = 2.5; // (metres of leaves, where no map says)
+          float deep = 1.9; // (metres of leaves, where no map says: what lets as much through as a crown does on the whole, measured on four kinds. The far trees' cards take the same: world/farforest.js)
           #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && __VERSION__ >= 300
           vec3 at = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;
-          float inside = uLeaf.w * smoothstep(0.0, 0.1, min(min(at.x, 1.0 - at.x), min(at.y, 1.0 - at.y)));
+          float inside = uLeaf.w * smoothstep(0.0, 0.1, min(min(at.x, 1.0 - at.x), min(at.y, 1.0 - at.y))) * (1.0 - smoothstep(40.0, 54.0, length(vViewPosition))); // (trees further off do not cast into it: lodSet's band)
           if (inside > 0.0) deep = mix(deep, max(0.0, at.z - unpackRGBAToDepth(textureLod(directionalShadowMap[0], vec2(at.x * farLook.x, at.y), 0.0))) * 319.0, inside);
           #endif
           toward *= toward;

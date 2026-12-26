@@ -40,6 +40,7 @@ test('the landmarks follow you from lake to lake: everything works there, and no
   await page.evaluate((id) => { window.__meadow.visitLake(id); }, there.id);
   await step(page, 0.5);
   expect(await page.evaluate(() => window.__meadow.anchor())).toBe(there.id);
+  expect(await page.evaluate(() => { const m = window.__meadow, h = m.waypoints.points.find((p) => p.kind === 'home'); return Math.hypot(h.ax - m.home.x, h.az - m.home.z) - m.home.rmax; }), 'the way home leads to the home lake, not to this one').toBeLessThan(60);
   // the bench: its seat is at the lake's bench spot, and you can sit on it
   const b = await page.evaluate(() => { const g = window.__meadow.geo, s = g.bench(); return { x: s.x, z: s.z, rot: s.rot, off: Math.hypot(s.x - g.BENCH_SPOT.x, s.z - g.BENCH_SPOT.z), dry: g.height(s.x, s.z) }; });
   expect(b.off).toBeLessThan(0.01);

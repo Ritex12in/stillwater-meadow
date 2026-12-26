@@ -16,7 +16,7 @@ import { growSquare, standing, WILD } from './wilds.js';
 import { cardBlock, hasCards, writeCard, farForest, woodsU, NEAR_WOODS } from './farforest.js';
 import { air, swift } from './aloft.js';
 
-const S = TILE_N * CELL, SIDE = 4, B = S * SIDE, SLOTS = 1100; // (SLOTS: the most trees one block can show)
+const S = TILE_N * CELL, SIDE = 4, B = S * SIDE, SLOTS = 1500; // (SLOTS: the most trees one block can show)
 const group = new THREE.Group(), blocks = new Map(), spare = [], line = [];
 let reach = 0, job = null, dropped = 0, seenX = Infinity, seenZ = Infinity, made = 0, season = NaN, round = null;
 
@@ -62,7 +62,7 @@ function turnLeaves() {
   if (done) round = null; else if (b.card && b.card.mesh.visible && b.season !== seasonState.season) {
     b.season = seasonState.season; let any = false;
     for (let k = 0; k < b.leafy.length; k += 2) if (world.tintTree(b.leafy[k + 1])) { writeCard(b.card.arr, b.leafy[k], b.leafy[k + 1]); any = true; }
-    if (any) b.card.geo.attributes.color.needsUpdate = true;
+    if (any) b.card.geo.attributes.aTint.needsUpdate = true;
   }
 }
 function newCard() { made++; const c = cardBlock(SLOTS); c.geo.boundingSphere = new THREE.Sphere(); group.add(c.mesh); return c; }
@@ -72,7 +72,7 @@ export function fellFar(t) {
   const k = Math.floor(t.x / B) + ':' + Math.floor(t.z / B), b = blocks.get(k); if (!b) return;
   if (!b.card) { if (job && job.of === b) { release(b, k); seenX = Infinity; } return; }
   const { arr, geo } = b.card, x = Math.fround(t.x), z = Math.fround(t.z);
-  for (let i = 0; i < geo.instanceCount; i++) if (arr.aPos[i * 3] === x && arr.aPos[i * 3 + 2] === z) { arr.aSize[i * 2] = arr.aSize[i * 2 + 1] = 0; geo.attributes.aSize.needsUpdate = true; b.cut = true; return; }
+  for (let i = 0; i < geo.instanceCount; i++) if (arr.aPos[i * 4] === x && arr.aPos[i * 4 + 2] === z) { arr.aSize[i * 4] = arr.aSize[i * 4 + 1] = 0; geo.attributes.aSize.needsUpdate = true; b.cut = true; return; }
 }
 // (one that has grown again: the blocks with felled trees in them are grown anew)
 onTaken((id, what) => { if (id[0] !== 't' || what !== 'back') return; blocks.forEach((b, k) => { if (b.cut) release(b, k); }); seenX = Infinity; });

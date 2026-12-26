@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
 const { SEED } = await import('./world.mjs');
 const S = await import('../../src/core/shape.js'), { nearestCountries } = await import('../../src/ui/countries.js'), { moodsAtSpot } = await import('../../src/features/seasons.js'), { wayFrom, spotOf } = await import('../../src/core/fold.js');
-const { height, rawHeight, lakeT, lakesNear, sitesNear, trailDist, walkable, seaAt, coldAt, moistAt, rainAt, woodAt, snowCold, snowOf, SPAWN: A } = S;
+const { height, rawHeight, lakeT, lakesNear, sitesNear, trailDist, walkable, seaAt, coldAt, moistAt, rainAt, intoWood, snowCold, snowOf, SPAWN: A } = S;
 
 const r1 = (v) => Math.round(v * 10) / 10, steep = (x, z, f = height, d = 3) => Math.hypot(f(x + d, z) - f(x - d, z), f(x, z + d) - f(x, z - d)) / (2 * d);
 const snowAt = (x, z) => { const h = height(x, z); return snowOf(snowCold(coldAt(x, z, h), moistAt(x, z))); };
@@ -39,7 +39,7 @@ function inside(c, mood, most, more, sea) {
 const { growSquare } = await import('../../src/world/wilds.js'), SQ = 57.6;
 /** The trees within `r` metres of a spot, as they are grown there. */
 function treesBy(x, z, r) { const l = []; for (let i = Math.floor((x - r) / SQ); i <= Math.floor((x + r) / SQ); i++) for (let j = Math.floor((z - r) / SQ); j <= Math.floor((z + r) / SQ); j++) for (const t of growSquare(i, j)) if (Math.hypot(t.x - x, t.z - z) < r) l.push(t); return l; }
-const { stagCountry } = await import('../../src/features/whitestag.js'), { whaleCoast } = await import('../../src/features/whales.js'), { glowCoast } = await import('../../src/world/water.js'), { fenceSpots } = await import('../../src/world/pathside.js');
+const { fieldAt } = await import('../../src/core/fields.js'), { stagCountry } = await import('../../src/features/whitestag.js'), { whaleCoast } = await import('../../src/features/whales.js'), { glowCoast } = await import('../../src/world/water.js'), { fenceSpots } = await import('../../src/world/pathside.js');
 /** A flat beach: dry sand to stand on with the open sea before you, on a coast that passes `ok`. Where to stand, and a spot out to sea. */
 function beach(ok) {
   const c = nearestCountries(A.x, A.z, 'coast')[0]; if (c.far === null) return null;
@@ -60,16 +60,16 @@ function beach(ok) {
 const FIND = {
   meadow: () => middle('meadow'), plains: () => middle('plains'), heath: () => middle('heath'), desert: () => middle('desert'), snow: () => middle('snow', 'snow', 0.86, (x, z) => snowAt(x, z) > 0.8), swamp: () => middle('swamp'), lush: () => middle('lush'),
   coast: () => middle('coast', 'coast', 0.5, () => true, 0.5),
-  // a wood of the white stag's country, open enough to see it: where to stand, and which way to look
-  stag: () => { for (const [x, z] of rings(A.x, A.z, 150, 6000, 450)) { if (seaAt(x, z) > 0.01 || stagCountry(x, z) < 0.9 || woodAt(x, z) < 0.45 || !open(x, z, 0.2) || snowAt(x, z) > 0.1) continue; return [x, z, x - 50, z]; } return null; },
-  // four places deep under pines on gentle ground (the trees themselves are counted: woodAt() is the pattern of the woods, and part of it lies above the treeline, where nothing stands)
-  pines: () => { const got = []; for (const [x, z] of rings(A.x, A.z, 110, 6000, 220)) { if (seaAt(x, z) > 0.01 || woodAt(x, z) < 0.8 || !open(x, z, 0.25) || got.some((p) => Math.hypot(p[0] - x, p[1] - z) < 300)) continue; const l = treesBy(x, z, 34); if (l.length < 30 || l.filter((t) => t.type === 'pine').length < l.length * 0.85) continue; got.push([x, z]); if (got.length === 4) break; } return got.length ? got : null; },
+  // before the edge of a wood in the white stag's country, on open ground with no field of tall flowers in the way: where to stand, and which way to look (the edge some forty metres off)
+  stag: () => { for (const [x, z] of rings(A.x, A.z, 150, 6000, 450)) { if (seaAt(x, z) > 0.01 || stagCountry(x, z) < 0.9 || intoWood(x, z) > -0.05 || !open(x, z, 0.2) || snowAt(x, z) > 0.1 || treesBy(x, z, 30).length > 2) continue; for (let k = 0; k < 8; k++) { const a = k * 0.7854, X = x + Math.cos(a) * 50, Z = z + Math.sin(a) * 50, w = intoWood(x + Math.cos(a) * 42, z + Math.sin(a) * 42); if (w > 0 && w < 0.12 && open(X, Z, 0.3) && treesBy(X, Z, 20).length > 3 && ![0, 0.4, 0.8].some((f) => fieldAt(x + (X - x) * f, z + (Z - z) * f).amount > 0)) return [x, z, X, Z]; } } return null; },
+  // four places deep under pines on gentle ground (the trees themselves are counted: intoWood() knows the woods by the rain alone, and part of them would lie above the treeline, where nothing stands)
+  pines: () => { const got = []; for (const [x, z] of rings(A.x, A.z, 110, 6000, 220)) { if (seaAt(x, z) > 0.01 || intoWood(x, z) < 0.12 || !open(x, z, 0.25) || got.some((p) => Math.hypot(p[0] - x, p[1] - z) < 300)) continue; const l = treesBy(x, z, 34); if (l.length < 30 || l.filter((t) => t.type === 'pine').length < l.length * 0.85) continue; got.push([x, z]); if (got.length === 4) break; } return got.length ? got : null; },
   // a trail in lush or mild country with fences on it
   fences: () => { const c = nearestCountries(A.x, A.z, 'lush')[0]; for (const [x, z] of rings(c.x, c.z, 160, 3200)) { if (seaAt(x, z) > 0.01 || rawHeight(x, z) < 1 || trailDist(x, z) > 60 || S.lushOf(rainAt(x, z)) < 0.5) continue; const f = fenceSpots(x, z, 60); if (f.length < 9) continue; const p = f[f.length >> 1]; if (walkable(p.x + 4, p.z + 4)) return [p.x + 4, p.z + 4]; } return null; },
   // woods a good way from home (for what is left behind on a journey)
-  far: () => { for (const [x, z] of rings(A.x, A.z, 200, 6000, 1900)) { if (seaAt(x, z) > 0.01 || woodAt(x, z) < 0.6 || !open(x, z)) continue; return [x, z]; } return null; },
+  far: () => { for (const [x, z] of rings(A.x, A.z, 200, 6000, 1900)) { if (seaAt(x, z) > 0.01 || intoWood(x, z) < 0.12 || !open(x, z) || treesBy(x, z, 34).length < 20) continue; return [x, z]; } return null; },
   // high, green, open ground looking out over lower land
-  high: () => { for (const [x, z] of rings(A.x, A.z, 130, 14000, 300)) { if (offSquare(x, z) || seaAt(x, z) > 0.01) continue; const h = rawHeight(x, z); if (h < 30 || h > 62 || !open(x, z, 0.28) || snowAt(x, z) > 0.02 || woodAt(x, z) > 0.35 || moodsAtSpot(x, z).meadow + moodsAtSpot(x, z).plains < 0.7) continue; for (let k = 0; k < 8; k++) { const a = k * 0.7854, X = x + Math.cos(a) * 70, Z = z + Math.sin(a) * 70; if (h - rawHeight(X, Z) > 7 && h - rawHeight(X, Z) < 22) return [x, z, X, Z]; } } return null; },
+  high: () => { for (const [x, z] of rings(A.x, A.z, 130, 14000, 300)) { if (offSquare(x, z) || seaAt(x, z) > 0.01) continue; const h = rawHeight(x, z); if (h < 30 || h > 62 || !open(x, z, 0.28) || snowAt(x, z) > 0.02 || intoWood(x, z) > -0.1 || moodsAtSpot(x, z).meadow + moodsAtSpot(x, z).plains < 0.7) continue; for (let k = 0; k < 8; k++) { const a = k * 0.7854, X = x + Math.cos(a) * 70, Z = z + Math.sin(a) * 70; if (h - rawHeight(X, Z) > 7 && h - rawHeight(X, Z) < 22) return [x, z, X, Z]; } } return null; },
   // out on the ice of a frozen lake, with snow round it
   ice: () => {
     const all = []; for (let f = 0; f < 6; f++) { const m = spotOf({ face: f, a: 0, b: 0 }); for (const L of lakesNear(m.x, m.z, 14200)) if (L.frozen && !L.isle && L.R0 > 14) all.push([wayFrom(A.x, A.z, L.x, L.z).far, L]); }

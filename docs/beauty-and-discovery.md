@@ -368,7 +368,8 @@ each lays its shadow on the ground, and the trees of a wood shade one another.
   shadow is no longer than a tree's (at most 140 m), or a wooded hill in front of the sun drew its trees on the valley.
 - *The cards* (past 100 m) were lit flat. On Ultra a crown has a light side and a dark side, as if round, its leaf clumps
   breaking the line between them, and stands in its neighbours' shade. (Tried first: a card in the shade of its own twin in
-  the map. Each showed a straight fold down its middle.)
+  the map. Each showed a straight fold down its middle.) Since 2026-12-27 every level lights them dot by dot, from pictures
+  that say which way each leaf faces (docs/how-it-works.md, section 6).
 - *Every tier:* a shadow map now keeps its depths as one float, not packed into the four bytes of a colour (core/render.js
   `floatDepths`). The Iris Xe wipes such a picture ten times as fast, and it is wiped each time it is drawn: on Ultra 0.5 ms
   a frame instead of 6.4 with both maps in it (4.2 with the near one alone). That paid for the far map.

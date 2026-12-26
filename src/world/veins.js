@@ -8,7 +8,7 @@
 import { clamp } from '../core/math.js';
 import { cellOf, streamOf, cellCache } from '../core/fold.js';
 import { goodsOf } from '../core/lodes.js';
-import { SPAWN, height, lakeAt, lakesNear, riversNear, riverNear, clearingAt, siteAt, heartAt, gladeAt, trailDist, seaAt } from '../core/shape.js';
+import { nearWaking, height, lakeAt, lakesNear, riversNear, riverNear, clearingAt, siteAt, heartAt, gladeAt, trailDist, seaAt } from '../core/shape.js';
 
 /** The side of a vein's cell (m), how far within it a vein keeps, how many spots are tried, and how much of all that could be there is there where the land holds many things. */
 export const VEIN_CELL = 210;
@@ -71,7 +71,7 @@ function findVein(cx, cz) {
   return null;
 }
 /** Is a spot clear of everything that has a place of its own? */
-const clearOf = (x, z, r) => (x - SPAWN.x) ** 2 + (z - SPAWN.z) ** 2 > 45 * 45 && !clearingAt(x, z) && !siteAt(x, z, r + 14) && !heartAt(x, z, 10) && !gladeAt(x, z);
+const clearOf = (x, z, r) => !nearWaking(x, z) && !clearingAt(x, z) && !siteAt(x, z, r + 14) && !heartAt(x, z, 10) && !gladeAt(x, z);
 /** How the ground lies across `r` metres either way: which way it falls, how steep it is, and how uneven (m). */
 function lieAt(x, z, r) {
   const a = height(x + r, z), b = height(x - r, z), c = height(x, z + r), d = height(x, z - r), h = height(x, z);
@@ -97,7 +97,7 @@ function bankIn(c, mid, R) {
   let asked = 0;
   for (const s of spots) {
     if (++asked > 14) break;
-    const { x, z } = s, td = trailDist(x, z); if (td < K.r + 3.2 || (x - SPAWN.x) ** 2 + (z - SPAWN.z) ** 2 < 45 * 45 || siteAt(x, z, K.r + 14) || heartAt(x, z, 10) || gladeAt(x, z)) continue;
+    const { x, z } = s, td = trailDist(x, z); if (td < K.r + 3.2 || nearWaking(x, z) || siteAt(x, z, K.r + 14) || heartAt(x, z, 10) || gladeAt(x, z)) continue;
     const L = lakeAt(x, z); if (L.settled && (L.path(x, z) > 0.02 || clearingAt(x, z))) continue;
     if (L.t(x, z) < 1.01) continue; const rv = riverNear(x, z); if (rv && rv.d < rv.w / 2 + 1.9) continue; // (its own water in front of it, but not another's under it)
     const h = height(x, z), lie = lieAt(x, z, 2); if (h < 0.3 || lie.steep > K.steep || (seaAt(x, z) > 0 && h < 1)) continue;

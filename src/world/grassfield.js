@@ -9,9 +9,9 @@ import { scene, camera } from '../core/render.js';
 import { smooth } from '../core/math.js';
 import { SEASON_GLSL, seasonU, yearHereU } from '../core/year.js';
 import { biomesAt } from '../core/biome.js';
-import { countryTint, fieldAt, FIELDS, DRIFTING } from '../core/fields.js';
+import { countryTint, shadeTint, fieldAt, FIELDS, DRIFTING } from '../core/fields.js';
 import { field as noiseField, noise1 } from '../core/fold.js';
-import { cliffsAt, lushOf, groveAt, heightAt, slopeAt, lakeAt, trailAt, riverBank, isleQ, nearReserved, onDock, BENCH_SPOT, coldBase, coldAt, dryOf, slopeLook, feltHeight, ASPECT, moistAt, snowCold, snowOf, tundraOf } from '../core/shape.js';
+import { cliffsAt, lushOf, groveAt, heightAt, slopeAt, lakeAt, trailAt, riverBank, isleQ, nearReserved, onDock, BENCH_SPOT, coldBase, coldAt, dryOf, slopeLook, feltHeight, ASPECT, moistAt, snowCold, snowOf, tundraOf, woodAt, woodedOf, swirlAt, weaveAt, floorOf, petalsOf, aboveTrees, trailDist } from '../core/shape.js';
 import { weatherize, bothSides, timeU, windU, camU, gustU, wxU, windWayU, windowU } from '../core/materials.js';
 import { onShrineGround } from './shrine.js';
 import { rockAmt, groundU, farHaze } from './terrain.js';
@@ -45,9 +45,11 @@ export const driftOf = (name) => { const k = DRIFTS.indexOf(name); return `drift
 /** The two layers of noise each is made of: how wide they are (m), and the share of the first. */
 const layersOf = (name) => (KINDS[name] ? [KINDS[name].patch, KINDS[name].patch * 0.37, 0.75] : name.endsWith('hue') ? [74, 31, 0.7] : { lush: [9, 3.3, 0.6], long: [14, 14, 1], tone: [21, 6.5, 0.7], pebbles: [10, 10, 1] }[name]);
 let driftTex = null, layers = null, driftData = new Uint8Array(MAP_N * MAP_N * 12), driftNext = new Uint8Array(MAP_N * MAP_N * 12);
-function driftsAt(drift, o, x, z) {
+// (and in a wood's shade, `floor` 0..1, how much less of each: low grass, no long hay, few flowers but the tall blue ones, more broad leaves. The flowers stand in the open, at the eaves and in the gaps)
+const SHADY = { lush: -0.2, long: -0.35, daisy: -0.15, buttercup: -0.17, spike: -0.03, seedgrass: -0.4, rosette: 0.1 }, shady = DRIFTS.map((name) => SHADY[name] || 0), swirl = [0, 0];
+function driftsAt(drift, o, x, z, floor) {
   layers = layers || DRIFTS.map((name, k) => { const [a, b, w] = layersOf(name); return [noiseField(1 / a, 120 + k * 2), noiseField(1 / b, 121 + k * 2), w]; });
-  for (let k = 0; k < 12; k++) { const [a, b, w] = layers[k]; drift[o + (k >> 2) * MAP_N * MAP_N * 4 + (k & 3)] = 0.5 + 255 * (w < 1 ? noise1(a, x, z) * w + noise1(b, x, z) * (1 - w) : noise1(a, x, z)); }
+  for (let k = 0; k < 12; k++) { const [a, b, w] = layers[k]; drift[o + (k >> 2) * MAP_N * MAP_N * 4 + (k & 3)] = Math.max(0, Math.min(255, 0.5 + 255 * ((w < 1 ? noise1(a, x, z) * w + noise1(b, x, z) * (1 - w) : noise1(a, x, z)) + shady[k] * floor))); }
 }
 let beaches = 0; // (how many spots of the map are beach)
 /** The maps, where they begin and how large they are, and how much beach is on them: for what else is strewn over the ground by the graphics card (world/shoreline.js). */
@@ -84,14 +86,16 @@ function trodden(x, z) {
 function spotAt(map, look, drift, o, x, z) {
   const h = heightAt(x, z), base = coldBase(x, z), lie = slopeLook(x, z, h, base), north = lie.north, scree = lie.scree, wet = moistAt(x, z), chill = coldAt(x, z, h + ASPECT * north, base), cold = snowCold(chill, wet);
   // (on the tundra, cold country too dry for snow, the grass is sparse, low and tawny)
-  const tundra = tundraOf(chill, snowOf(cold)), B = biomesAt(x, z, h, base, wet);
+  const snow = snowOf(cold), tundra = tundraOf(chill, snow), B = biomesAt(x, z, h, base, wet), grove = groveAt(x, z);
+  // (how far into a wood's shade: by the rule that grows the trees; a trail through it lies in the light)
+  swirlAt(x, z, swirl); const share = woodedOf(woodAt(x, z, swirl), dryOf(wet), lushOf(wet), snow, grove * (1 - snow), aboveTrees(feltHeight(x, z, h, north, base)), B), inside = share - weaveAt(x, z, swirl), floor = inside > 0 ? floorOf(inside, share) * smooth(3, 9, trailDist(x, z)) : 0;
   // (and little grass on scree)
-  map[o] = h; map[o + 1] = grassy(x, z, h, north, base) * (1 - 0.55 * tundra) * (1 - 0.85 * scree) * biomeGrass(B) * (1 - 0.7 * groveAt(x, z)) * trodden(x, z); // (in a blossom grove the grass is thin: moss and petals show)
+  map[o] = h; map[o + 1] = grassy(x, z, h, north, base) * (1 - 0.55 * tundra) * (1 - 0.85 * scree) * biomeGrass(B) * (1 - 0.7 * petalsOf(x, z, grove, inside)) * trodden(x, z); // (in a blossom grove the grass is thin: moss and petals show)
   map[o + 2] = cold; map[o + 3] = Math.max(dryOf(wet), tundra * 0.85); // (the climate: these went unwritten behind the comment above from a93329c to 2026-12-04, so cold and dry read 0)
-  countryTint(green, lushOf(wet) * (1 - B.enchanted), B.plains, cliffsAt(x, z), B.swamp); const f = fieldAt(x, z);
+  countryTint(green, lushOf(wet) * (1 - B.enchanted), B.plains, cliffsAt(x, z), B.swamp); shadeTint(green, floor); const f = fieldAt(x, z);
   for (let k = 0; k < 3; k++) look[o + k] = Math.min(255, Math.round(green[k] * 127.5));
   { const n = Math.round(f.amount * 31); look[o + 3] = n > 0 && B.beach < 0.35 ? f.kind * 32 + n : Math.round(B.beach * 7) * 32; }
-  driftsAt(drift, o, x, z);
+  driftsAt(drift, o, x, z, floor);
 }
 /** These things of `who`'s stand on the grass now, and no others: the map's spots round each that came or went are worked out again. */
 export function treadGrass(own, who = 'curios') {

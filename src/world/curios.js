@@ -14,7 +14,7 @@ import { TAU, hash, smooth } from '../core/math.js';
 import { cellOf, streamOf, onRefold, northAt } from '../core/fold.js';
 import { latAt } from '../core/lie.js';
 import { belts } from '../core/climate.js';
-import { WORLD, SPAWN, height, lakeT, lakeAt, lakesNear, clearingAt, trailDist, gladeAt, siteAt, heartAt, coldBase, coldAt, moistAt, dryOf, lushOf, snowOf, tundraOf, snowCold, woodAt, groveAt, cliffsAt, seaAt, beachAt, biomesAt, feltHeight, northness } from '../core/shape.js';
+import { WORLD, nearWaking, height, lakeT, lakeAt, lakesNear, clearingAt, trailDist, gladeAt, siteAt, heartAt, coldBase, coldAt, moistAt, dryOf, lushOf, snowOf, tundraOf, snowCold, intoWood, coverOf, groveAt, cliffsAt, seaAt, beachAt, biomesAt, feltHeight, northness } from '../core/shape.js';
 import { fieldAt } from '../core/fields.js';
 import { std, weatherize, neonAtNight, timeU, camU, windWayU } from '../core/materials.js';
 import { rockAmt, TILE_N, CELL } from './terrain.js';
@@ -64,7 +64,7 @@ const NAMES = Object.keys(CURIOS);
 /** What a spot is like, for the kinds' wants (each 0..1). */
 function envAt(x, z, h, trail) {
   const base = coldBase(x, z), rain = moistAt(x, z), cold = coldAt(x, z, h, base), snow = snowOf(snowCold(cold, rain)), B = biomesAt(x, z, h, base, rain), odd = Math.max(B.desert, B.swamp, B.volcanic, B.enchanted, B.beach);
-  const tundra = tundraOf(cold, snow) * (1 - odd), dry = dryOf(rain) * (1 - snow) * (1 - tundra) * (1 - odd), wood = woodAt(x, z), grove = groveAt(x, z) * (1 - snow), f = fieldAt(x, z);
+  const tundra = tundraOf(cold, snow) * (1 - odd), dry = dryOf(rain) * (1 - snow) * (1 - tundra) * (1 - odd), wood = coverOf(intoWood(x, z)), grove = groveAt(x, z) * (1 - snow), f = fieldAt(x, z);
   return { B, snow: snow * (1 - B.desert), tundra, dry, lush: lushOf(rain), wood, grove, plains: B.plains, cliffs: cliffsAt(x, z), high: smooth(26, 60, h), field: f.amount, trail, mild: (1 - snow) * (1 - tundra) * (1 - odd) * (1 - dry) * (1 - grove * 0.7) };
 }
 
@@ -99,7 +99,7 @@ export function growCurio(ix, iz, trees = [], rocks = [], logs = [], kept = () =
   for (let k = 0; k < TRIES; k++) {
     const u = (EDGE + R() * (S - 2 * EDGE)) / S, v = (EDGE + R() * (S - 2 * EDGE)) / S, own = R(), { x, z } = c.at(u, v);
     const lt = lakes ? lakeT(x, z) : 9, shore = lt > 1.05 && lt < 1.24, sea = seaAt(x, z) > 0;
-    if (lt <= 1.05 || (lt < 1.34 && !shore) || (x - SPAWN.x) ** 2 + (z - SPAWN.z) ** 2 < 45 * 45) continue;
+    if (lt <= 1.05 || (lt < 1.34 && !shore) || nearWaking(x, z)) continue;
     const td = trailDist(x, z);
     if (td < 4.6 || clearingAt(x, z, false) || gladeAt(x, z) || kept(x, z)) continue;
     const h = height(x, z), beach = sea && beachAt(x, z, h) > 0.45 && h > 0.9;

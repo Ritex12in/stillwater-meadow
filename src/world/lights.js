@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { scene, camera, floatShadows } from '../core/render.js';
 import { farCasters, farShade } from '../core/materials.js';
 import { SIZE, CLOUD_LIGHT_GLSL, placeCloudShade, wantCloudShade, drawCloudShade } from './cloudshade.js';
+import { TREE_LIGHT_GLSL, aimTreeShade, drawTreeShade } from './treeshade.js';
 
 // Shadows only cover a square around you; instead of stopping at its edge, they thin out over the
 // outer part of it, or on Ultra give way to a second, wider map (below). Every lookup also asks for the clouds' shade (world/cloudshade.js). (Patches three's shadow lookup; the square is set in buildLights.)
@@ -45,16 +46,22 @@ const farU = { farLight: { value: new Float32Array(16) }, farLook: { value: { x:
 Object.assign(THREE.UniformsLib.fog, farU);
 Object.values(THREE.ShaderLib).forEach((s) => { if (s.uniforms && s.uniforms.fogColor) Object.assign(s.uniforms, farU); });
 spare('shadowmap_pars_fragment', 'float texture2DCompare(', 'uniform mat4 farLight; uniform vec4 farLook;\n\tfloat texture2DCompare(');
-spare('shadowmap_pars_fragment', 'float getShadow(', `#ifndef FAR_AT // (a place as the camera sees it: every material has that for its haze; and from how many metres behind it a thing lies in its shadow. The trees' cards have their own: world/farforest.js)
+spare('shadowmap_pars_fragment', 'float getShadow(', `${CLOUD_LIGHT_GLSL}${TREE_LIGHT_GLSL}#ifdef TREE_SHADE // (past both maps: the ground in the shade of its woods, world/treeshade.js)
+	#define PAST( near ) treeLight( map, TREE_SHADE, near )
+	#else
+	#define PAST( near ) 1.0
+	#endif
+	#ifndef FAR_AT // (a place as the camera sees it: every material has that for its haze; and from how many metres behind it a thing lies in its shadow. The trees' cards have their own: world/farforest.js)
 	#define FAR_AT vFogPos
 	#define FAR_GAP( g ) step( 0.5, g )
 	#endif
 	float farMapLight( sampler2D map, vec2 size, float near ) { // (near: how far the first map holds here)
 		#if defined( USE_FOG ) && __VERSION__ >= 300
-		if ( farLook.z < 0.5 || ( near >= 1.0 && dot( vFogPos, vFogPos ) < farLook.w ) ) return 1.0;
+		if ( farLook.z < 0.5 ) return PAST( near );
+		if ( near >= 1.0 && dot( vFogPos, vFogPos ) < farLook.w ) return 1.0;
 		vec3 p = ( farLight * vec4( FAR_AT, 1.0 ) ).xyz;
 		float edge = min( min( p.x, 1.0 - p.x ), min( p.y, 1.0 - p.y ) );
-		if ( edge <= 0.0 ) return 1.0;
+		if ( edge <= 0.0 ) return PAST( 0.0 );
 		vec2 n = size * 0.5, at = p.xy * n - 0.5, f = fract( at ), a = ( at - f + 0.5 ) / n, b = a + 1.0 / n;
 		#define FAR( u, v ) unpackRGBAToDepth( textureLod( map, vec2( farLook.x * ( 1.0 + 0.5 * ( u ) ), 0.5 * ( v ) ), 0.0 ) )
 		vec4 d = vec4( FAR( a.x, a.y ), FAR( b.x, a.y ), FAR( a.x, b.y ), FAR( b.x, b.y ) ), gap = ( p.z - d ) * ${DEEP.toFixed(1)};
@@ -63,12 +70,12 @@ spare('shadowmap_pars_fragment', 'float getShadow(', `#ifndef FAR_AT // (a place
 			vec3 eye = farLight[ 3 ].xyz; vec2 off = ( p.xy - eye.xy ) * ${(FAR * 2).toFixed(1)}; vec4 deep = ( d - eye.z ) * ${DEEP.toFixed(1)};
 			s *= mix( vec4( 1.0 ), smoothstep( ${BAND[0].toFixed(1)}, ${BAND[1].toFixed(1)}, sqrt( deep * deep + dot( off, off ) ) ), near );
 		}
-		return 1.0 - mix( mix( s.x, s.y, f.x ), mix( s.z, s.w, f.x ), f.y ) * smoothstep( 0.0, 0.08, edge );
+		edge = smoothstep( 0.0, 0.08, edge ); return ( 1.0 - mix( mix( s.x, s.y, f.x ), mix( s.z, s.w, f.x ), f.y ) * edge ) * ( edge < 1.0 ? mix( PAST( 0.0 ), 1.0, edge ) : 1.0 );
 		#else
 		return 1.0;
 		#endif
 	}
-	${CLOUD_LIGHT_GLSL}float getShadow(`);
+	float getShadow(`);
 
 export const hemi = new THREE.HemisphereLight(0xffffff, 0x556633, 0.6);
 export const ambient = new THREE.AmbientLight(0xffffff, 0.15);
@@ -96,7 +103,7 @@ export function setShadowParts(n, r) {
   dropMap(); // (another size)
 }
 /** Once a frame, when the camera has its final place: where the far map and the clouds' shade lie as seen from it (`day` 0..1). */
-export function aimShadows(day) { aimFar(); if (parts) wantCloudShade(lz, day); }
+export function aimShadows(day) { aimFar(); if (parts) wantCloudShade(lz, day); aimTreeShade(renderer, lz, parts === 1); }
 function aimFar() { if (farOn) farV.multiplyMatrices(farM, camera.matrixWorld).toArray(farU.farLight.value); }
 /** The picture thrown away: it is made anew, at the size now asked, when next drawn. */
 function dropMap() {
@@ -122,7 +129,7 @@ function castsFar(o) {
     if (farOn) farCasters.forEach((m) => { m.castShadow = !!(far ? m.userData.castsFar : m.userData.castsNear); });
     if (!far) {
       small.forEach((o) => { o.castShadow = true; }); small.length = 0;
-      if (parts) { drawCloudShade(renderer); renderer.state.viewport(NEAR_PART.set(0, 0, sh.mapSize.x, sh.mapSize.y)); }
+      if (parts) { drawCloudShade(renderer); if (!farOn) drawTreeShade(renderer); renderer.state.viewport(NEAR_PART.set(0, 0, sh.mapSize.x, sh.mapSize.y)); }
       sh.camera = nearCam; own.call(sh, light); return;
     }
     scene.traverseVisible((o) => { if (o.castShadow && o.isMesh && !castsFar(o)) { o.castShadow = false; small.push(o); } });

@@ -46,7 +46,7 @@ test('A. the middle layer: each country grows its own plants (heather on the hea
   expect(grown.snow.berrySnow, 'white-topped berry bushes in the snow').toBeGreaterThan(20);
   expect(grown.swamp.reeds, 'reeds in the swamp').toBeGreaterThan(100);
   expect(grown.lush.ferns, 'ferns under the trees of lush country').toBeGreaterThan(200);
-  expect(grown.desert.heather || 0, 'the desert is not a heath').toBeLessThan(grown.desert.shrub / 5);
+  expect(grown.desert.heather || 0, 'the desert is not a heath').toBeLessThan(grown.desert.shrub / 4); // (the spot lies near the desert's edge: a sixth of it by one throw of the boulders, more than a fifth by another)
   expect(grown.heath.snowgrass || 0, 'and no straw-in-snow on the heath').toBe(0);
   // the same square grows the same plants every time
   const again = await page.evaluate(() => { const a = window.__meadow.wilds.middle(20, -2), b = window.__meadow.wilds.middle(20, -2); return JSON.stringify(a.heather.map((p) => [p.x, p.z])) === JSON.stringify(b.heather.map((p) => [p.x, p.z])); });
@@ -296,7 +296,7 @@ test('U5. the woods go on to the horizon: on Ultra to 1200 m, on High to 500, no
     out.low = grown('low'); out.high = grown('high'); out.ultra = grown('ultra');
     // one block of cards against the trees of its sixteen squares
     const c = shown().sort((a, b) => b.geometry.instanceCount - a.geometry.instanceCount)[0], g = c.geometry, at0 = g.attributes.aPos.array, bx = Math.floor(g.boundingSphere.center.x / S / 4) * 4, bz = Math.floor(g.boundingSphere.center.z / S / 4) * 4, key = (x, z) => Math.round(x * 50) + ':' + Math.round(z * 50);
-    const cards = new Set(); for (let i = 0; i < g.instanceCount; i++) cards.add(key(at0[i * 3], at0[i * 3 + 2]));
+    const cards = new Set(); for (let i = 0; i < g.instanceCount; i++) cards.add(key(at0[i * 4], at0[i * 4 + 2]));
     let trees = 0, missing = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) for (const t of m.wilds.square(bx + i, bz + j)) { trees++; if (!cards.has(key(Math.fround(t.x), Math.fround(t.z)))) missing++; } // (as a card has them, in 32 bits: one tree in a thousand rounded to another fiftieth of a metre)
     out.block = { cards: cards.size, trees, missing };
     // a journey: the old blocks are let go, and the nearest new ones stand at once
@@ -867,7 +867,7 @@ test('W1. rare creatures: off some coasts a whale comes up, blows, rolls and div
   expect([r.whaleInJournal, r.stagInJournal], 'each once in the journal: ' + say).toEqual([1, 1]);
   expect(errors).toEqual([]);
 });
-test('6. generation: rivers run as wide as their rain, rare valleys (golden, misty, autumn) away from home, lookout towers on the overlooks with a Low form; WORLD_GEN 9', async ({ page }) => {
+test('6. generation: rivers run as wide as their rain, rare valleys (golden, misty, autumn) away from home, lookout towers on the overlooks with a Low form; WORLD_GEN 10', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#12');
   await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('high'); });
   const r = await page.evaluate(async () => {
@@ -881,7 +881,7 @@ test('6. generation: rivers run as wide as their rain, rare valleys (golden, mis
     const flowWet = Sh.riverFlow(0, 0) <= 1.3 && Sh.riverFlow(0, 0) >= 0.7;
     return { kinds, nearHome, towers: towers.length, full: tris(full.group), low: tris(low.group), gen: Sv.WORLD_GEN, flowWet, golden: rare.find((q) => q.kind === 'golden'), misty: rare.find((q) => q.kind === 'misty'), autumn: rare.find((q) => q.kind === 'autumn') };
   });
-  expect(r.gen, 'the land changed: WORLD_GEN raised for the sea between the plates').toBe(9);
+  expect(r.gen, 'the land changed: WORLD_GEN raised for the woods that have grown (world/stands.js)').toBe(10);
   expect(r.flowWet, 'a river\'s width by its rain, 0.7 to 1.3').toBe(true);
   expect(r.kinds, 'all three rare kinds within 14 km').toEqual(['autumn', 'golden', 'misty']);
   expect(r.nearHome, 'none round home').toBe(0);

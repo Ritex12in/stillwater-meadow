@@ -20,8 +20,8 @@ export const treeSpots = [];
 
 // how far from the camera things keep their full detail (metres)
 export const TREE_NEAR = 55;          // trees switch to a thinned-out copy and stop casting shadows
-export const MODEL_FAR = 118;         // beyond this a tree is drawn as a flat card instead (world/farforest.js)
-/** How far tree models are drawn just now: MODEL_FAR while the cards are showing, any distance when they are not. */
+export const MODEL_FAR = 118;         // beyond this at the latest a tree is drawn as a flat card instead (world/farforest.js)
+/** How far tree models are drawn just now: no further than MODEL_FAR while the cards are showing (world/farforest.js cardsFrom), any distance when they are not. */
 export const TREE_REACH = { value: MODEL_FAR };
 const TREE_SLOTS = 512;               // how many trees of one shape can be drawn at once
 /** Summer leaf colours by kind of tree (the valley's trees and the wild ones share them). */

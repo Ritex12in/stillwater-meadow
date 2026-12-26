@@ -6,9 +6,9 @@ import { Color } from 'three';
 import { smooth, clamp } from '../core/math.js';
 import { field, noise4 } from '../core/fold.js';
 import { biomesAt } from '../core/biome.js';
-import { countryTint, fieldAt, FIELDS, driftedAt, turnedAt, TURNED } from '../core/fields.js';
-import { speciesAt, FAM_KEYS, ALL_KINDS } from './species.js';
-import { withoutTrails, peakRiseAt, height, lakeAt, trailAt, riverNear, riverBank, isleQ, coldBase, slopeLook, feltHeight, ASPECT, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, tundraOf, highGround, yearAt, seaAt, groveAt, heartAt, woodAt, woodedOf, aboveTrees, cliffsAt } from '../core/shape.js';
+import { countryTint, shadeTint, fieldAt, FIELDS, driftedAt, turnedAt, TURNED } from '../core/fields.js';
+import { kindsAt, deepOf, openOf, rowAt, FAM_KEYS, ALL_KINDS } from './species.js';
+import { withoutTrails, peakRiseAt, height, lakeAt, trailAt, riverNear, riverBank, isleQ, coldBase, slopeLook, feltHeight, ASPECT, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, tundraOf, highGround, yearAt, seaAt, groveAt, heartAt, woodAt, woodedOf, swirlAt, weaveAt, coverOf, thickOf, floorOf, petalsOf, trailDist, aboveTrees, cliffsAt } from '../core/shape.js';
 
 export const TILE_N = 48, CELL = 1.2;                 // 48 cells a side; the finest are 1.2 m
 export const V = TILE_N + 1, GRID = V * V, VERTS = GRID + 4 * V, W = TILE_N + 3;
@@ -30,7 +30,7 @@ const PATCHES = field(0.05, 30), SPOTS = field(0.11, 31); // (where the grass is
 const col = (hex) => new Color(hex);
 const g1 = col('#5c9040'), g2 = col('#86b44e'), g3 = col('#3d7034'), sand = col('#dcc895'), bed = col('#7a7856');
 const dirt = col('#c4ab7c'), moss = col('#5c7444'), rock = col('#8d8b7d'), heath = col('#b9a35c'), snowy = col('#eef2f8');
-const grad = [0, 0], green = [1, 1, 1];
+const grad = [0, 0], green = [1, 1, 1], swirl = [0, 0];
 const NONE = { amount: 0, hue: null }, DRIFT = 0.4; // (how thick the meadows' own flowers stand, beside a field of one kind)
 const MOSS_TINT = new Color(0.8, 0.85, 0.7), TUNDRA_TINT = new Color(1.02, 0.86, 0.66), c = new Color();
 const tundra = col('#8c8458');
@@ -107,21 +107,24 @@ export function* fillTile(part, lv, ix, iz, trackless = false) {
       const bw = biomesAt(x, z, h, base, rain);
       // (and with it, how sheer the ground is: bare stone there, drawn over whatever the ground is)
       const grove = groveAt(x, z);
-      grv[k * 3] = grove * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic)); grv[k * 3 + 1] = sheer;
-      // (how thickly trees stand here, for the land a long way off: by the rule that grows them, world/wilds.js; none on rock, in water or on a path)
+      grv[k * 3 + 1] = sheer;
+      // (how thickly trees stand here, for the land a long way off: by the rule that grows them, world/stands.js: woods with an edge, a little blurred where the ground is drawn too coarse for one; a tree here and there in the open; rows by the
+      // water; none on rock, in water or on a path)
       const lies = snowOf(cold), tn = turnedAt(x, z), turned = tn.k * (1 - lies) * (1 - aboveTrees(felt));
-      grv[k * 3 + 2] = pond || h < 0.3 ? 0 : Math.max(turned * 0.9, woodedOf(woodAt(x, z), dry, lushOf(rain), lies, grove * (1 - lies), aboveTrees(felt), bw)) * (1 - smooth(0.12, 0.35, wRock)) * (1 - Math.max(wDirt, wSand));
+      const near = rv || riverNear(x, z), line = aboveTrees(felt), wood = woodAt(x, z, swirlAt(x, z, swirl)), share = woodedOf(wood, dry, lushOf(rain), lies, grove * (1 - lies), line, bw), inside = share - weaveAt(x, z, swirl), ride = inside > -0.02 && cs < 3 ? smooth(3, 9, trailDist(x, z)) : 1, cover = thickOf(inside, share, Math.min(0.16, cs * 0.008)) * ride; // (and light along a trail through a wood: no tree stands near one)
+      const petals = petalsOf(x, z, grove, inside); grv[k * 3] = petals * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic));
+      grv[k * 3 + 2] = pond || h < 0.3 ? 0 : Math.max(turned > 0 ? coverOf((turned - 0.3) * 0.45, Math.min(0.1, cs * 0.008)) : 0, cover, cs < 6 ? 0.8 * rowAt(x, z, near, lake, lt) * (1 - lies) * (1 - line) : 0, 0.045 * (1 - lies) * (1 - line) * (1 - bw.desert) * (1 - bw.beach)) * (1 - smooth(0.12, 0.35, wRock)) * (1 - Math.max(wDirt, wSand));
       if (i % KIN_STEP === 0 && j % KIN_STEP === 0) { // (what the woods here are of: by the rule that the trees themselves go by)
-        const wood = woodAt(x, z), was = coldAt(x, z, h, base), snow = snowOf(snowCold(was, rain)), near = rv || riverNear(x, z);
-        kin[(j / KIN_STEP) * KIN + i / KIN_STEP] = h < 0.3 ? 2 : tn.k > 0.4 ? FAM_KEYS.length + tn.kind : speciesAt(x, z, { h, cold: was, dry, lush: lushOf(rain), snow, grove: grove * (1 - snowOf(was)), nearLine: smooth(TREELINE - 34, TREELINE - 8, felt), B: bw, deep: smooth(0.35, 0.85, wood), open: 1 - smooth(0.15, 0.45, wood), north, water: Math.max(smooth(1.9, 1.3, lt), near ? smooth(near.w / 2 + 30, near.w / 2 + 4, near.d) : 0),
-          ridge: clamp((h - (hAt(i + 1 + by, j + 1) + hAt(i + 1 - by, j + 1) + hAt(i + 1, j + 1 + by) + hAt(i + 1, j + 1 - by)) / 4) / 8 * Math.min(1, 30 / (by * cs)), -1, 1) }, ALL_KINDS);
+        const was = coldAt(x, z, h, base), snow = snowOf(snowCold(was, rain));
+        kin[(j / KIN_STEP) * KIN + i / KIN_STEP] = h < 0.3 ? 2 : tn.k > 0.3 ? FAM_KEYS.length + tn.kind : kindsAt(x, z, { h, cold: was, dry, lush: lushOf(rain), snow, grove: grove * (1 - snowOf(was)), nearLine: smooth(TREELINE - 34, TREELINE - 8, felt), B: bw, deep: deepOf(wood), open: openOf(wood), north, water: Math.max(smooth(1.9, 1.3, lt), near ? smooth(near.w / 2 + 30, near.w / 2 + 4, near.d) : 0),
+          ridge: clamp((h - (hAt(i + 1 + by, j + 1) + hAt(i + 1 - by, j + 1) + hAt(i + 1, j + 1 + by) + hAt(i + 1, j + 1 - by)) / 4) / 8 * Math.min(1, 30 / (by * cs)), -1, 1) }, ALL_KINDS)[share > 0.12 ? 'main' : 'lone']; // (in open country what stands there stands by itself)
       }
       look[k * 4] = Math.max(bw.desert * (1 - smooth(170, 280, h)) /* (it stopped at 55 to 110 m: a desert higher up was drawn as a green meadow, 2026-12-06) */ * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach) * (1 - wDirt); // (a path shows through the sand: the harbours' paths cross the beach, and the sand was laid over them) // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow)
       look[k * 4 + 1] = bw.swamp; look[k * 4 + 2] = bw.enchanted; look[k * 4 + 3] = bw.volcanic; // (hidden behind the comments above from e3a9dbb to 2026-12-04: the swamp's peat, the enchanted wood's loam and the volcano's black rock were not drawn on the ground)
-      countryTint(green, lushOf(rain) * (1 - bw.enchanted), bw.plains, cliffsAt(x, z), bw.swamp); // (each country its own green)
+      countryTint(green, lushOf(rain) * (1 - bw.enchanted), bw.plains, cliffsAt(x, z), bw.swamp); const floor = floorOf(inside, share, Math.min(0.1, cs * 0.006)) * ride; shadeTint(green, floor); // (each country its own green, and deeper under trees)
       { const f = fieldAt(x, z), fallen = turned * 0.8 > f.amount; let much = pond ? 0 : fallen ? turned * 0.8 : f.amount, own = null; // (or the fallen leaves of a stand of turned trees, whose crowns' colour this is too, from afar)
-        if (cs < 6 && !pond && much < 0.3) { const w = strewn(i, j, x, z, dry), thick = w.amount * DRIFT * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic)); if (thick > much) { much = thick; own = w.hue; } } // (the meadows' own flowers, in drifts: farther off they are not seen)
-        const a = much <= 0 ? 0 : 255 * much * (1 - smooth(0.1, 0.4, wRock)) * (1 - Math.max(wDirt, wSand, wBed)) * (1 - lies) * (1 - grove), hue = own || (fallen ? TURNED[tn.kind][2] : FIELDS[f.kind][3]);
+        if (cs < 6 && !pond && much < 0.3) { const w = strewn(i, j, x, z, dry), thick = w.amount * DRIFT * (1 - 0.85 * floor) * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic)); if (thick > much) { much = thick; own = w.hue; } } // (the meadows' own flowers, in drifts, few of them under trees: farther off they are not seen)
+        const a = much <= 0 ? 0 : 255 * much * (1 - smooth(0.1, 0.4, wRock)) * (1 - Math.max(wDirt, wSand, wBed)) * (1 - lies) * (1 - petals), hue = own || (fallen ? TURNED[tn.kind][2] : FIELDS[f.kind][3]);
         fld[k * 4] = a * hue[0]; fld[k * 4 + 1] = a * hue[1]; fld[k * 4 + 2] = a * hue[2]; fld[k * 4 + 3] = a; }
       if (textured) {
         // the grass patches become a tint around 1 (the texture brings the colour); weights go apart

@@ -13,7 +13,7 @@
 // you read it) or when you stop it on the map.
 import * as THREE from 'three';
 import { freeTravel } from '../core/env.js';
-import { HOME, SPAWN, sitesNear, height, rawHeight } from '../core/shape.js';
+import { HOME, wakingPlace, sitesNear, height, rawHeight } from '../core/shape.js';
 import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
@@ -38,7 +38,7 @@ export const isRead = (siteId) => stonesRead().some((w) => w.id === siteId);
  * (`ax`, `az`: where you would arrive, beside it and facing it).
  */
 export function travelPoints() {
-  const out = [{ id: 'home', kind: 'home', name: HOME.name, x: HOME.x, z: HOME.z, ax: SPAWN.x, az: SPAWN.z }];
+  const w0 = wakingPlace(), out = [{ id: 'home', kind: 'home', name: HOME.name, x: HOME.x, z: HOME.z, ax: w0.x, az: w0.z }]; // (home's own, wherever the jetty and the fire stand just now: a way home passed over at a visited lake set you down at that lake)
   if (store.camp) out.push({ id: 'camp', kind: 'camp', name: 'Your camp', x: store.camp.x, z: store.camp.z, ax: store.camp.x + 2.5, az: store.camp.z + 1.5 });
   for (const w of stonesRead()) out.push({ id: w.id, kind: 'waystone', name: w.name, x: w.x, z: w.z, ax: w.x, az: w.z + 2.6 });
   return out;

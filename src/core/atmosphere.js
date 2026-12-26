@@ -81,6 +81,10 @@ C.fog_pars_fragment = GRADE_GLSL + HAZE_GLSL + C.fog_pars_fragment.replace('vary
 \t\tfloat up = lampInfo.y + dot( viewMatrix[ 1 ].xyz, vFogPos ) - ${CLOUD_SEA}.0;
 \t\treturn ( fogHeight.w - 1.0 ) * 0.85 * smoothstep( 10.0, 0.0, up ) * smoothstep( - 14.0, - 1.0, up ) * smoothstep( 120.0, 460.0, length( vFogPos ) );
 \t}
+\tfloat lowHaze( vec3 p ) {
+\t\tfloat hDist = length( p ), hUp = dot( viewMatrix[ 1 ].xyz, p ), hRy = hUp / max( hDist, 0.001 ), hRo = lampInfo.y - fogHeight.z, hb = fogHeight.y;
+\t\treturn max( 0.0, fogHeight.x / hb * ( abs( hRy ) > 0.0005 ? ( exp( - hRo * hb ) - exp( - ( hRo + hUp ) * hb ) ) / hRy : hDist * hb * exp( - hRo * hb ) ) ); // (written as one share of the other it was, from more than a kilometre up, nothing times infinity)
+\t}
 \tvec3 meadowLamps( vec3 p ) {
 \t\tvec3 l = vec3( 0.0 );
 \t\tif ( lampInfo.x < 0.01 ) return l;
@@ -98,17 +102,11 @@ C.aomap_fragment = C.aomap_fragment + `
 #endif
 `;
 // haze that pools in the low ground (Quílez's height fog): denser the lower the line of sight runs, added to the fog
-// over the same distance, in the same sun-tinted colour. The fragment's world place from its view place (the view
-// matrix's turning is orthonormal, so its transpose undoes it). The camera's height comes in lampInfo.y, not from cameraPosition: three hands
+// over the same distance, in the same sun-tinted colour (lowHaze, above). The camera's height comes in lampInfo.y, not from cameraPosition: three hands
 // that to Standard materials and to shaders of our own, but not to Lambert ones, where it read 0. So until 2026-12-25 grass, flowers, leaves
 // and animals on high ground were hazed as if seen from the bottom of the sea of haze, and stood white on a green hill.
 C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `if ( hazeCap > 0.0 ) fogFactor = fogFactor * hazeCap + ( 1.0 - hazeCap ) * ( 1.0 - exp( - length( vFogPos ) / 3500.0 ) ); // (seenFar, below)
-	else if ( fogHeight.w > 0.5 ) {
-		vec3 hwRel = vec3( dot( viewMatrix[ 0 ].xyz, vFogPos ), dot( viewMatrix[ 1 ].xyz, vFogPos ), dot( viewMatrix[ 2 ].xyz, vFogPos ) );
-		float hDist = length( hwRel ), hRy = hwRel.y / max( hDist, 0.001 ), hRo = lampInfo.y - fogHeight.z, hb = fogHeight.y;
-		float hAmt = fogHeight.x / hb * ( abs( hRy ) > 0.0005 ? ( exp( - hRo * hb ) - exp( - ( hRo + hwRel.y ) * hb ) ) / hRy : hDist * hb * exp( - hRo * hb ) ); // (written as one share of the other it was, from more than a kilometre up, nothing times infinity)
-		fogFactor = max( 1.0 - ( 1.0 - fogFactor ) * exp( - max( hAmt, 0.0 ) ), seaMist() );
-	}
+	else if ( fogHeight.w > 0.5 ) fogFactor = max( 1.0 - ( 1.0 - fogFactor ) * exp( - lowHaze( vFogPos ) ), seaMist() );
 	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );`).replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );',
   SEEN_GLSL + 'gl_FragColor.rgb = mix( gl_FragColor.rgb, meadowHazeCool( meadowHaze( fogColor, fogGlow, seen, fogSunView ), seen, fogSunView, fogCool ), fogFactor );') + '\ngl_FragColor.rgb = meadowGrade( gl_FragColor.rgb );\n';
 if (!C.fog_fragment.includes('meadowHaze')) console.warn('Sun haze: fog shader code not as expected; plain fog used.');

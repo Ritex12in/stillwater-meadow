@@ -232,7 +232,7 @@ test('kinds of country: heath, lush woods and blossom groves about home, cold wo
   expect(k.snow.trees, 'and none where the snow never goes').toBe(0);
   expect(k.lush.trees / k.lush.squares, 'lush country is thickly wooded').toBeGreaterThan(2.5 * k.heath.trees / k.heath.squares);
   expect(k.grove.blossom / k.grove.trees, 'groves are blossom trees').toBeGreaterThan(0.4);
-  expect(k.meadow.blossom / k.meadow.trees).toBeLessThan(0.08);
+  expect(k.meadow.blossom / k.meadow.trees, 'and on the meadows a wild cherry here and there, at the woods\' edges').toBeLessThan(0.12);
   expect(land.home.snow + land.home.dry + land.home.lush + land.home.grove, 'the valley keeps its mild weather').toBeLessThan(0.01);
   noErrors(errors);
 });

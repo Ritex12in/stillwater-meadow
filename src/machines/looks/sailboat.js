@@ -20,7 +20,7 @@ export const sink = 0.14, rims = [[1, -1].flatMap((s) => { const l = Array.from(
 /** A sail: strips of cloth between four corners [z, y] (luff foot, luff head, leech head, leech foot), bellied to +x. */
 function sail(b, [a, d, c2, e], belly, strips, colors) {
   const nu = 8, at = (u, v) => { const p = [0, 1].map((k) => lerp(lerp(a[k], d[k], v), lerp(e[k], c2[k], v), u)); return [belly * Math.sin(Math.PI * Math.min(1, u * 0.86 + 0.07)) * Math.sin(Math.PI * (0.12 + 0.8 * v)) ** 0.7, p[1], p[0]]; };
-  for (let j = 0; j < strips; j++) b.skin([0, 1].map((k) => Array.from({ length: nu + 1 }, (_, i) => at(i / nu, (j + k) / strips))), colors[j % colors.length], { closed: false, kind: 'cloth' });
+  for (let j = 0; j < strips; j++) b.skin([0, 1].map((k) => Array.from({ length: nu + 1 }, (_, i) => at(i / nu, (j + k) / strips))), colors[j % colors.length], { closed: false, kind: 'sail' });
   return at;
 }
 export function make() {

@@ -101,7 +101,7 @@ function light(e, L, s, near, dt, t, thick) {
 
 export function initLights() {
   hooks.frame.push((dt, t) => {
-    used = shining = n = 0;
+    used = shining = n = 0; for (const e of inSight()) if (e.m.glow) e.m.glow.value = (e.m.heat || 0) * (0.08 + 0.4 * cur.eve); // (the balloon's cloth, lit up from within)
     if (cur.eve > 0.02) {
       const thick = 0.07 + 0.4 * clamp(wx.fog + 0.35 * wx.rain + 0.5 * wx.snow, 0, 1), on = ride.on ? ride.m : null;
       for (const e of inSight()) { const L = SHOWS[e.it.kind], s = e.m === on ? ride : null; if (L) light(e, L, s, s || off(e.it) < 3600, dt, t, thick); }

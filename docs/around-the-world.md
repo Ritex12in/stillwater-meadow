@@ -202,7 +202,7 @@ The riskiest things come first. Each step ends with something to play or look at
 
 Step 10 so far (26 December 2026): somebody who had never seen the game played its first four days and kept a diary; what they stumbled over is mended. They had a sailing boat
 on day 4, where the reckoning on paper (`tools/planet/pace.mjs`, for somebody who finds the game out) allows until day 8. Since then each world has as many continents as its seed gives, with
-some of what the rocket takes only over the sea, and the game has been gone through by finger in the browser's telephone view, upright and sideways (not yet on a telephone). Then the old game was gone through: what had no part in the journey went out or was given one (section 6), and there is a game menu. Next: players who come in at the middle of the journey, and at its end.
+some of what the rocket takes only over the sea, and the game has been gone through by finger in the browser's telephone view, upright and sideways (not yet on a telephone). Then the old game was gone through: what had no part in the journey went out or was given one (section 6), and there is a game menu. Every tree was grown anew in code, and the machines were gone over: what is round on them is lit round, the engines have a real flame, and the balloon has a sewn envelope that glows when its fire burns at night. Next: players who come in at the middle of the journey, and at its end.
 
 ## 8. What could go wrong
 

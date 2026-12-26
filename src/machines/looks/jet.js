@@ -2,13 +2,12 @@
 import * as THREE from 'three';
 import { Build, C, hoop, lampAt, pivot, spot, wheel, wing } from '../parts.js';
 import { damp } from '../../core/math.js';
+import { fire as makeFire } from '../flame.js';
 import { handTo, trunk } from '../pose.js';
 
 const SKIN = C.alu, TRIM = C.red, UP = 1.62; // (UP: how high the middle of its body stands on its wheels)
-/** The flame behind an engine: two cones, the inner one white. `z` where the nozzle ends. */
-export function flameAt(g, [x, y, z], r, long, colour = '#ff9a4a') {
-  const f = new THREE.Group(); f.position.set(x, y, z); for (const [R, l, c, o] of [[r, long, colour, 0.42], [r * 0.6, long * 0.55, '#fff2c4', 0.7], [r * 0.8, long * 0.25, '#7db4ff', 0.5]]) f.add(new THREE.Mesh(new THREE.ConeGeometry(R, l, 12, 1, true).translate(0, l / 2, 0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))); g.add(f); return f;
-}
+/** The flame behind an engine: `z` where the nozzle ends, `r` its radius there, `long` how far it reaches at full power; `knots`: bright beads along it. */
+export function flameAt(g, [x, y, z], r, long, knots = 0) { const f = new THREE.Group(), m = makeFire({ wild: 0.05, blue: 0.9, knots }); m.scale.set(r, long, r); m.rotation.x = -Math.PI / 2; f.add(m); f.position.set(x, y, z); g.add(f); return f; }
 /** One rib of a canopy: `z` along the body, `y` how high over the body's middle, `w` half its width at its foot (at height `foot`); a little wider above, as a bubble is. */
 export const bubble = ([z, y, w], up, foot) => { const at = (x, k) => [x * w, up + foot + (y - foot) * k, z]; return [at(-1, 0), at(-1.08, 0.45), at(-0.9, 0.8), at(-0.42, 1), at(0.42, 1), at(0.9, 0.8), at(1.08, 0.45), at(1, 0)]; };
 /** A leg with its wheel, folding up about its top: `out` 1 down .. 0 away. */

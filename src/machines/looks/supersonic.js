@@ -29,7 +29,7 @@ export function make() {
   b.skin(roof.slice(0, 7).map(arch), '#b8dfe8', { closed: false, kind: 'glass' }); b.skin(roof.slice(6).map(arch), WHITE, { closed: false, kind: 'metal' }); for (const i of [1, 4, 6]) b.pipe(arch(roof[i]), 0.02, C.titan, { steps: 14, sides: 5 }); both((s) => b.pipe(roof.slice(0, 7).map((q) => [s * (q[2] + 0.01), UP + 0.37, q[0]]), 0.024, C.titan, { steps: 12, sides: 5 }));
   b.rod([0, UP - 0.32, 11.2], [0, UP - 0.33, 11.75], 0.012, C.iron, { kind: 'metal' });
   b.into(null, { of: body });
-  const legs = [legAt(body.g, [0, -0.5, 5.4], 1.75, 0.24, -1), legAt(body.g, [1.05, -0.3, -2.4], 1.95, 0.3), legAt(body.g, [-1.05, -0.3, -2.4], 1.95, 0.3)], fires = [1, -1].map((s) => flameAt(body.g, [s * 1.72, -0.64, -7.1], 0.33, 5, '#ff8d5a'));
+  const legs = [legAt(body.g, [0, -0.5, 5.4], 1.75, 0.24, -1), legAt(body.g, [1.05, -0.3, -2.4], 1.95, 0.3), legAt(body.g, [-1.05, -0.3, -2.4], 1.95, 0.3)], fires = [1, -1].map((s) => flameAt(body.g, [s * 1.72, -0.64, -7.1], 0.33, 5, 1));
   // the cone of mist that stands round it as it breaks through
   const mist = new THREE.CylinderGeometry(1.0, 6.2, 4.6, 40, 6, true).rotateX(Math.PI / 2), thick = [0, 0.1, 0.28, 0.5, 0.75, 1, 0], c4 = new Float32Array(mist.attributes.position.count * 4).fill(1);
   for (let i = 0; i < c4.length / 4; i++) { const u = (i % 41) % 40; c4[i * 4 + 3] = thick[Math.floor(i / 41)] * (0.68 + 0.32 * Math.sin(u * 2.4) * Math.sin(u * 5.1 + 1)); } // (thicker toward its rim, in streaks, gone at its edges)

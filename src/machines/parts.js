@@ -8,13 +8,20 @@ import { mulberry32 } from '../core/math.js';
 /** The colours the machines are made in: what each stuff looks like. */
 export const C = { oak: '#a9743f', pale: '#c9995e', dark: '#6f4a2b', rope: '#d6c08a', cloth: '#efe4cb', red: '#c9523a', blue: '#4f7fa3', green: '#6c8f55', mustard: '#dba23f', steel: '#98a2ab', iron: '#59616a', black: '#33343a', brass: '#cf9f4d', copper: '#c8774a', alu: '#cdd5da', titan: '#aab0ba', leather: '#8a5535', rubber: '#3a3a40', cream: '#f2ead6', glow: '#ffb45e' };
 
+/** GLSL, instead of `lights_fragment_end`: the sun through thin cloth, `share` of what falls on its other side (a sail against the light, the balloon's envelope). */
+export const sunThrough = (share) => `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      { float on = dot(normal, directionalLights[0].direction); reflectedLight.directDiffuse += diffuseColor.rgb * (0.45 + 0.7 * diffuseColor.rgb) * directionalLights[0].color * (${share}); }
+      #endif`;
+/** A material whose cloth the sun shines through. */
+const thin = (mat) => { mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', sunThrough('0.6 * max(-on, 0.0)')); }; mat.customProgramCacheKey = () => 'sailcloth'; return mat; };
 let mats = null;
 /** One material for all that is of a kind, the parts' own colours in the corners. */
 const stuff = (kind) => {
   if (!mats) {
-    const m = (o) => weatherize(std('#ffffff', Object.assign({ vertexColors: true }, o)), 'std');
-    mats = { paint: m({ roughness: 0.9 }), metal: m({ roughness: 0.42, metalness: 0.25 }), cloth: m({ roughness: 0.95, side: THREE.DoubleSide }),
-      glass: std('#ffffff', { vertexColors: true, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false }) };
+    const m = (o) => weatherize(std('#ffffff', Object.assign({ vertexColors: true, flatShading: false }, o)), 'std'); // (what is round is lit round, what is flat flat: that is in the parts, see `geo`)
+    mats = { paint: m({ roughness: 0.9 }), metal: m({ roughness: 0.42, metalness: 0.25 }), cloth: m({ roughness: 0.95, side: THREE.DoubleSide }), sail: weatherize(thin(std('#ffffff', { vertexColors: true, flatShading: false, roughness: 0.95, side: THREE.DoubleSide })), 'std'),
+      glass: std('#ffffff', { vertexColors: true, flatShading: false, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false }) };
   }
   return mats[kind];
 };
@@ -22,6 +29,21 @@ const V3 = THREE.Vector3, at = (p) => new V3(p[0], p[1], p[2]), Y = new V3(0, 1,
 
 /** A place in a machine as a matrix: moved, turned (x, y, z, in that order from the inside), and made bigger. */
 export const place = (pos = [0, 0, 0], rot = [0, 0, 0], size = 1) => new THREE.Matrix4().compose(at(pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(rot[0], rot[1], rot[2])), Array.isArray(size) ? at(size) : new V3(size, size, size));
+
+/** The way a field faces: a and b its corners on one rib, c and d those on the next. */
+const across = (a, b, c, d) => { const x = [0, 1, 2].map((k) => d[k] - a[k]), y = [0, 1, 2].map((k) => c[k] - b[k]), n = [y[1] * x[2] - y[2] * x[1], y[2] * x[0] - y[0] * x[2], y[0] * x[1] - y[1] * x[0]], l = Math.hypot(...n); return l > 1e-9 ? n.map((v) => v / l) : null; };
+/**
+ * Which way a skin faces at each corner of each of its fields: so that it is lit round where its fields meet at a flat angle (under 41 degrees), and shows an edge where they do not.
+ * Returns (i, j, di, dj) => the normal of field (i, j) at that corner.
+ */
+function rounded(ribs, m, closed, flip) {
+  const n = ribs[0].length, L = ribs.length - 1, F = []; for (let i = 0; i < L; i++) for (let j = 0; j < m; j++) F.push(across(ribs[i][j], ribs[i][(j + 1) % n], ribs[i + 1][j], ribs[i + 1][(j + 1) % n]));
+  return (i, j, di, dj) => {
+    const f = F[i * m + j]; if (!f) return [0, 1, 0]; let x = 0, y = 0, z = 0;
+    for (const p of [i + di - 1, i + di]) for (let q of [j + dj - 1, j + dj]) { if (closed) q = (q + m) % m; if (p < 0 || p >= L || q < 0 || q >= m) continue; const o = F[p * m + q]; if (o && o[0] * f[0] + o[1] * f[1] + o[2] * f[2] > 0.755) { x += o[0]; y += o[1]; z += o[2]; } }
+    const l = Math.hypot(x, y, z) * (flip ? -1 : 1) || 1; return [x / l, y / l, z / l];
+  };
+}
 
 /** Would a closed skin laid over these ribs show its inside? (By the room it holds: less than none means yes.) */
 function insideOut(ribs) {
@@ -32,10 +54,12 @@ function insideOut(ribs) {
 }
 export class Build {
   constructor(seed = 7) { this.lists = {}; this.roll = mulberry32(seed); }
-  /** Any shape, in a colour (a hex, or `(x, y, z) => hex` asked at the middle of each face), of a kind of stuff; each part a shade of its own, as made by hand (`even`: not). */
+  /** Any shape, in a colour (a hex, or `(x, y, z) => hex` asked at the middle of each face), of a kind of stuff; each part a shade of its own, as made by hand (`even`: not).
+   * A shape that knows which way it faces at each corner (three's tubes, rings and balls do) is lit so; the others get flat faces.
+   */
   geo(g, color, kind = 'paint', m = null, even = false) {
     const q = g.index ? g.toNonIndexed() : g; if (m) q.applyMatrix4(m);
-    for (const k of Object.keys(q.attributes)) if (k !== 'position') q.deleteAttribute(k);
+    for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k); if (!q.attributes.normal) q.computeVertexNormals();
     const n = q.attributes.position.count, p = q.attributes.position.array, col = new Float32Array(n * 3), k = even ? 1 : 0.95 + this.roll() * 0.1;
     if (typeof color !== 'function') { tint.set(color).multiplyScalar(k); for (let i = 0; i < n; i++) { col[i * 3] = tint.r; col[i * 3 + 1] = tint.g; col[i * 3 + 2] = tint.b; } } else {
       for (let i = 0; i < n; i += 3) {
@@ -74,10 +98,10 @@ export class Build {
    */
   skin(ribs, color, { closed = true, caps = true, kind = 'paint', flip = false } = {}) {
     if (closed) flip = insideOut(ribs); // (a body knows its own outside; a sheet is told)
-    const n = ribs[0].length, m = closed ? n : n - 1, by = new Map(), put = (c, a, b, d) => { if (!by.has(c)) by.set(c, []); by.get(c).push(...(flip ? [a, d, b] : [a, b, d]).flat()); };
-    for (let i = 0; i < ribs.length - 1; i++) for (let j = 0; j < m; j++) { const a = ribs[i][j], b = ribs[i][(j + 1) % n], c = ribs[i + 1][j], d = ribs[i + 1][(j + 1) % n], col = typeof color === 'function' ? color(i, j) : color; if (col) { put(col, a, c, b); put(col, b, c, d); } } // (no colour: left open)
+    const n = ribs[0].length, m = closed ? n : n - 1, by = new Map(), faces = rounded(ribs, m, closed, flip), put = (c, a, b, d, A, B, D) => { if (!by.has(c)) by.set(c, [[], []]); const [p, q] = by.get(c), own = across(a, a, flip ? d : b, flip ? b : d) || [0, 1, 0], fit = (v) => (v && v[0] * own[0] + v[1] * own[1] + v[2] * own[2] > 0.2 ? v : own); p.push(...a, ...(flip ? d : b), ...(flip ? b : d)); q.push(...fit(A), ...fit(flip ? D : B), ...fit(flip ? B : D)); }; // (a field may be twisted: then each half shows its own face)
+    for (let i = 0; i < ribs.length - 1; i++) for (let j = 0; j < m; j++) { const a = ribs[i][j], b = ribs[i][(j + 1) % n], c = ribs[i + 1][j], d = ribs[i + 1][(j + 1) % n], col = typeof color === 'function' ? color(i, j) : color; if (col) { const A = faces(i, j, 0, 0), B = faces(i, j, 0, 1), D = faces(i, j, 1, 0), E = faces(i, j, 1, 1); put(col, a, c, b, A, D, B); put(col, b, c, d, B, D, E); } } // (no colour: left open)
     if (closed && caps) [[ribs[0], 1], [ribs[ribs.length - 1], -1]].forEach(([r, s], e) => { const mid = [0, 1, 2].map((k) => r.reduce((v, p) => v + p[k], 0) / n), col = typeof color === 'function' ? color(e ? ribs.length - 2 : 0, 0) : color; for (let j = 0; j < n; j++) { const a = r[j], b = r[(j + 1) % n]; if (s > 0) put(col, mid, a, b); else put(col, mid, b, a); } });
-    for (const [c, list] of by) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3)); this.geo(g, c, kind); }
+    for (const [c, [p, q]] of by) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(q, 3)); this.geo(g, c, kind); }
     return this;
   }
   /** A flat shape (corners in turn) with a thickness, all its corners in space. */
@@ -98,8 +122,8 @@ export class Build {
     if (of) group = of.g;
     for (const kind in this.lists) {
       const list = this.lists[kind]; let n = 0; if (of) for (const g of list) g.applyMatrix4(of.inv); for (const g of list) n += g.attributes.position.count;
-      const pos = new Float32Array(n * 3), col = new Float32Array(n * 3); let o = 0; for (const g of list) { pos.set(g.attributes.position.array, o); col.set(g.attributes.color.array, o); o += g.attributes.position.array.length; g.dispose(); }
-      const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('color', new THREE.BufferAttribute(col, 3)); out.computeVertexNormals(); out.computeBoundingSphere();
+      const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), nrm = new Float32Array(n * 3); let o = 0; for (const g of list) { pos.set(g.attributes.position.array, o); col.set(g.attributes.color.array, o); nrm.set(g.attributes.normal.array, o); o += g.attributes.position.array.length; g.dispose(); }
+      const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); out.setAttribute('color', new THREE.BufferAttribute(col, 3)); out.computeBoundingSphere();
       const mesh = new THREE.Mesh(out, stuff(kind)); mesh.castShadow = shadow && kind !== 'glass'; mesh.receiveShadow = kind !== 'glass'; if (kind === 'glass') mesh.renderOrder = 3; group.add(mesh);
     }
     this.lists = {}; return group;

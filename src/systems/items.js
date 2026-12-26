@@ -72,7 +72,7 @@ let drawIcon = (id) => { const c = (ITEM[id] || {}).tint || '#999'; return `<svg
 export const iconOf = (id) => { const o = others.get(id); return o && o.icon ? o.icon() : drawIcon(id); };
 export const setIcons = (fn) => { const plain = drawIcon; drawIcon = (id) => fn(id) || plain(id); };
 itemKind('item', { max: STACK, name: (it) => (ITEM[it.key] || { name: it.key }).name, icon: (it) => iconOf(it.key), detail: (it) => (ITEM[it.key] || {}).says || '' });
-itemKind('tool', { max: 1, holdable: true, name: (it) => (TOOL[it.key] || { name: it.key }).name, icon: (it) => iconOf(it.key), detail: (it) => (TOOL[it.key] || {}).says || '' });
+itemKind('tool', { max: 1, holdable: true, gear: true, name: (it) => (TOOL[it.key] || { name: it.key }).name, icon: (it) => iconOf(it.key), detail: (it) => (TOOL[it.key] || {}).says || '' });
 
 const others = new Map();
 /** What is no 'item' of the backpack can stand in a cost all the same (a fish, of whatever kind: features/meals.js): `{ name, icon(), have(), take(n): how many it took }`. */

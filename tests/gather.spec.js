@@ -54,6 +54,18 @@ test('gathering: a stroke gives 2 by hand, 4 with stone, 8 with steel, until the
   await press(page, 'KeyE', 13); // (a tap goes on by itself until nothing is left)
   expect(await activity(page)).toBe('free');
   expect(await have(page, 'clay')).toBe(v.all);
+  // a bank of coal gives on every side, also to one who looks along it; and says so when nothing is left
+  await toVein(page, 'coal'); await cmd(page, 'item pick-steel');
+  const sides = await page.evaluate(() => {
+    const m = window.__meadow, P = m.player, off = (q) => Math.hypot(q.x - P.x, q.z - P.z), v = m.gather.veins.near.filter((q) => q.good === 'coal').sort((a, b) => off(a) - off(b))[0], out = [];
+    for (let k = 0; k < 8; k++) {
+      const ux = Math.sin(k * 0.785), uz = Math.cos(k * 0.785), free = (d) => m.geo.walkable(v.x + ux * d, v.z + uz * d) && !m.blockedAt(v.x + ux * d, v.z + uz * d); let d = 6; while (d > 0.5 && free(d - 0.1)) d -= 0.1; if (d > 5) continue; // (something else in the way there)
+      P.x = v.x + ux * d; P.z = v.z + uz * d; P.rot = k * 0.785 + 1.5; for (let i = 0; i < 10; i++) m.tick(1 / 30); out.push((m.actions().find((q) => q.key === 'KeyE') || {}).label || 'nothing');
+    }
+    return out;
+  });
+  expect(sides.length).toBeGreaterThan(5); for (const says of sides) expect(says).toContain('Mine coal');
+  await press(page, 'KeyE', 11); expect((await actions(page)).find((q) => q.id === 'gather')).toMatchObject({ label: 'No coal is left here', disabled: true });
   noErrors(errors);
 });
 

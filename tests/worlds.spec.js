@@ -83,17 +83,25 @@ test('the backpack holds what you carry in slots, and the compass points true: n
   expect((await page.evaluate(() => window.__meadow.backpack())).filter(Boolean).map((t) => t.type)).toEqual(['tent', 'lantern']);
   await press(page, 'KeyI', 0.2);
   expect(await page.locator('#backpack').isVisible()).toBe(true);
-  await expect(page.locator('#packGrid .slot')).toHaveCount(24);
-  await expect(page.locator('#packInfo')).toContainText('Choose something');
+  await expect(page.locator('#packGrid .slot'), 'its 24 places, and the 8 of the belt').toHaveCount(32);
+  await expect(page.locator('#packInfo')).toContainText('Nothing in it yet');
   await press(page, 'KeyI', 0.2);
-  // a rod and two fish of one kind: two slots, the fish stacked
-  await page.evaluate(() => { const p = window.__meadow.pack; p.add('rod'); p.add('fish', 'perch', 20); p.add('fish', 'perch', 24); });
+  // a rod and two fish of one kind: the fish stacked in the first place, the rod on the belt with the rest of your gear
+  await page.evaluate(() => { const p = window.__meadow.pack; p.add('rod'); p.add('fish', 'perch', 20); p.add('fish', 'perch', 24); p.add('tool', 'axe-stone'); });
   const held = (await page.evaluate(() => window.__meadow.backpack())).filter(Boolean);
-  expect(held.map((t) => `${t.type} ${t.name} ${t.n}`)).toEqual(['tent Tent 1', 'lantern Lantern 8', 'rod Fishing rod 1', 'fish Yellow Perch 2']);
+  expect(held.map((t) => `${t.type} ${t.name} ${t.n}`)).toEqual(['fish Yellow Perch 2', 'tent Tent 1', 'lantern Lantern 8', 'rod Fishing rod 1', 'tool Stone axe 1']);
+  expect(await page.evaluate(() => window.__meadow.pack.view().map((it, i) => (it ? i : -1)).filter((i) => i >= 0)), 'gear takes none of the 24').toEqual([0, 24, 25, 26, 27]);
   await press(page, 'KeyI', 0.2);
-  await expect(page.locator('#packGrid .slot.full')).toHaveCount(4);
-  await page.locator('#packGrid .slot.full').nth(3).click();
+  await expect(page.locator('#packGrid .slot.full')).toHaveCount(5);
+  await page.locator('#packGrid .slot.full').nth(0).click();
   await expect(page.locator('#packInfo')).toContainText('20 cm, 24 cm');
+  // the arrow keys go on from there down to the belt, and Enter takes what is chosen in hand
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown']) await press(page, key, 0.1);
+  await expect(page.locator('#packInfo b')).toHaveText('Tent');
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter']) await press(page, key, 0.1);
+  expect(await page.evaluate(() => (window.__meadow.pack.held() || {}).type)).toBe('tool');
+  await press(page, 'Enter', 0.1);
+  expect(await page.evaluate(() => window.__meadow.pack.held() || null), 'and puts it away').toBeNull();
   await press(page, 'KeyI', 0.2);
 
   // the compass: facing north (-z) reads 0, facing east (+x) reads 90 (the sun rises in the east: +x)
@@ -131,7 +139,7 @@ test('an older save moves what you carried into the backpack: the rod, the fish 
   await page.reload({ timeout: 150000 }); // (as long as open() allows: in software drawing a reload builds the world again in 25 to 35 s)
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
   const got = await page.evaluate(() => window.__meadow.pack.view().filter(Boolean).map((it) => `${it.type}:${it.key || ''}:${it.n}:${(it.list || []).join('/')}`));
-  expect(got).toEqual(['rod::1:', 'fish:perch:2:20/24', 'fish:carp:1:41', 'cone::3:', 'tent::1:', 'lantern::8:']); // (and the camp kit everyone is given)
+  expect(got.slice(0, 3)).toEqual(['fish:perch:2:20/24', 'fish:carp:1:41', 'cone::3:']); expect(got.slice(3).sort(), 'and on the belt the rod and the camp kit everyone is given').toEqual(['lantern::8:', 'rod::1:', 'tent::1:']);
   expect(await page.evaluate(() => window.__meadow.rod())).toMatchObject({ rod: true, cones: 3 });
   noErrors(errors);
 });
@@ -149,7 +157,7 @@ test('a world from before the land changed: its map, places, waystones, tracking
   });
   await page.reload({ timeout: 150000 });
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
-  const got = await page.evaluate(() => { const m = window.__meadow, s = m.store; for (let i = 0; i < 45; i++) m.tick(1 / 30); return { gen: s.gen, found: m.found().map((f) => f.id), awake: m.waypoints.awake.length, track: m.waypoints.track, camp: s.camp || null, lanterns: (s.lanterns || []).length, cells: m.map.cells, pack: m.pack.view().filter(Boolean).map((it) => `${it.type}:${it.n}`), journal: s.journal, far: Math.hypot(m.player.x - m.spawn.x, m.player.z - m.spawn.z) }; });
+  const got = await page.evaluate(() => { const m = window.__meadow, s = m.store; for (let i = 0; i < 45; i++) m.tick(1 / 30); return { gen: s.gen, found: m.found().map((f) => f.id), awake: m.waypoints.awake.length, track: m.waypoints.track, camp: s.camp || null, lanterns: (s.lanterns || []).length, cells: m.map.cells, pack: m.pack.view().filter(Boolean).map((it) => `${it.type}:${it.n}`), free: m.pack.view().slice(0, 24).filter((it) => !it).length, journal: s.journal, far: Math.hypot(m.player.x - m.spawn.x, m.player.z - m.spawn.z) }; });
   expect(got.gen, 'the number of the land is kept from now on').toBeGreaterThanOrEqual(2);
   expect(got.found, 'only what you find afresh (the home lake, where you now stand)').toEqual(['lake:home']);
   expect(got.awake).toBe(0);
@@ -158,7 +166,7 @@ test('a world from before the land changed: its map, places, waystones, tracking
   expect(got.lanterns).toBe(0);
   expect(got.cells, 'the map begins again where you stand').toBeLessThan(160);
   expect(got.far, 'you begin by the home lake again').toBeLessThan(5);
-  expect(got.pack, 'the three lanterns that stood are back in the backpack').toEqual(['rod:1', 'tent:1', 'lantern:8']);
+  expect([...got.pack].sort(), 'the three lanterns that stood are back in the backpack').toEqual(['lantern:8', 'rod:1', 'tent:1']); expect(got.free, 'and all of it has gone over to the belt').toBe(24);
   expect(got.journal).toEqual({ perch: { n: 2, best: 24 } });
   // the start screen gives way to a line saying so
   await page.evaluate(() => { const b = document.getElementById('startBtn'); if (b && !b.hidden) b.click(); });

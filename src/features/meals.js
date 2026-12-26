@@ -39,7 +39,7 @@ const svg = (b) => `<svg viewBox="0 0 24 24" aria-hidden="true">${b}</svg>`;
 const SIPS = 3, sips = () => (has('flask') ? needs.sips || 0 : 0);
 const FLASK = svg('<path d="M10 3h4v3.2c3 1 5 3.700 5 7.300 0 4.500-3 7.500-7 7.500s-7-3-7-7.500c0-3.600 2-6.300 5-7.300z" fill="#b8704a" stroke="#6e3f28" stroke-width="1.100"/><path d="M5.200 12.500h13.600" stroke="#e6d6b4" stroke-width="1.500"/><rect x="10" y="1.600" width="4" height="2.600" rx="0.800" fill="#8a6a42"/>'), FILLED = [0, 1, 2, 3].map((n) => FLASK.replace('</svg>', `${[8.4, 12, 15.6].map((x, i) => `<circle cx="${x}" cy="16.200" r="1.450" fill="${i < n ? '#a5e2fb' : '#5d3322'}"/>`).join('')}</svg>`));
 const SNOW = svg('<path d="M4 10h16l-1.600 8.500a3 3 0 0 1-3 2.500H8.600a3 3 0 0 1-3-2.500z" fill="#4a4a52"/><ellipse cx="12" cy="10" rx="8" ry="2.600" fill="#dff1fa"/><path d="M8 5.500l1.500-2M12 5l0-3M16 5.500l-1.500-2" stroke="#cfe6f2" stroke-width="1.400" stroke-linecap="round"/>');
-itemKind('flask', { name: 'Flask', icon: () => FILLED[sips()], detail: () => (sips() ? `${sips()} of ${SIPS} drinks in it.` : 'Empty. It fills by itself wherever you drink.') });
+itemKind('flask', { name: 'Flask', gear: true, icon: () => FILLED[sips()], detail: () => (sips() ? `${sips()} of ${SIPS} drinks in it.` : 'Empty. It fills by itself wherever you drink.') });
 countsAs('flask', { name: 'Flask', icon: () => FLASK, have: () => count('flask'), take: () => 0 });
 countsAs('snow', { name: 'Melted snow', icon: () => SNOW, have: () => 0, take: () => 0 });
 // (a fish of any kind stands in for "1 fish" in what a dish costs: the least of them first, so the big ones are kept)
@@ -61,6 +61,13 @@ recipe({ id: 'snow', name: 'Melted snow', says: 'A pot of clean snow over the fi
 /** The order in which food is offered when you are hungry: what keeps longest last. And how many of one are a meal (at most). */
 const FIRST = ['soup', 'cooked', 'bread', 'berries', 'ration'], MEAL = { berries: 6 };
 const nextFood = () => FIRST.find((id) => have(id) > 0) || null;
+/** F with nothing to eat or drink by it: why, and what would help. */
+function nothingBy() {
+  const thirsty = needs.water < 0.6, hungry = needs.food < 0.6;
+  if (thirsty && (needs.water <= needs.food || !hungry)) return water && water.kind !== 'sea' ? 'There is water before you: E drinks.' : sips() ? 'You are not very thirsty yet: the flask keeps.' : has('flask') ? 'Your flask is empty. It fills by itself wherever you drink.' : 'You are thirsty, and carry nothing to drink. Rivers, lakes and wells are fresh; the sea is salt.';
+  if (hungry) return have('fish') ? 'A raw fish is no meal: cook it at a fire.' : have('grain') ? 'Grain is no meal yet: at a fire you make bread of it.' : 'You are hungry, and carry nothing to eat. Berries grow where the woods end, and there are fish in the water.';
+  return needs.warmth < 0.45 ? 'You are cold, not hungry: a fire or your tent will warm you.' : needs.sleep < 0.35 ? 'You are tired, not hungry: sleep will help.' : 'You are neither hungry nor thirsty.';
+}
 /** Drink as much as you can hold, and fill the flask. */
 function drinkUp() { drink(1); if (has('flask')) { if (sips() < SIPS) toast('Your flask is full: three drinks.', 2.8); needs.sips = SIPS; } saveSoon(); }
 
@@ -268,6 +275,7 @@ export function initMeals() {
     run: () => eatNow(isFresh() ? fresh.id : nextFood()),
   });
   registerAction({ id: 'drink-flask', key: 'KeyF', keyLabel: 'F', score: () => (needs.water < needs.food ? 31 : -61), available: () => still() && !busy() && !F.now && needs.water < 0.5 && sips() > 0 && !(water && water.kind !== 'sea'), label: () => `Drink from the flask (${sips()})`, run: drinkFlask });
+  registerAction({ id: 'sated', key: 'KeyF', keyLabel: 'F', score: () => -99, quiet: () => true, available: () => still() && !busy() && !F.open, label: () => '', run: () => toast(nothingBy(), 4) });
   registerAction({ id: 'drink', key: 'KeyE', keyLabel: 'E', score: () => (needs.water < 0.45 || isAsked('drink') ? 5 : water.kind === 'well' ? 0 : -4), available: () => activity.free && !busy() && !!water && water.kind !== 'sea', label: () => (needs.water > 0.9 && has('flask') && sips() < SIPS ? 'Fill the flask' : water.kind === 'well' ? 'Drink from the well' : water.kind === 'ice' ? 'Break the ice and drink' : 'Drink'), run: () => drinkHere(water) });
   registerAction({ id: 'drink-salt', key: 'KeyE', keyLabel: 'E', score: () => -90, disabled: () => true, available: () => activity.free && needs.water < 0.4 && !!water && water.kind === 'sea', label: () => 'The sea is salt: look for a river or a lake', run: () => {} });
   packActions((it) => {

@@ -5,7 +5,7 @@
 import { reduceMotion } from '../core/env.js';
 import { hooks, seasonState } from '../core/state.js';
 import { player } from '../characters/player.js';
-import { comeDown } from '../systems/camera.js';
+import { comeDown, clearYaw, rideCam } from '../systems/camera.js';
 import { camState } from '../systems/input.js';
 import { moving } from '../systems/actions.js';
 import { dayNow, daysLeft } from '../systems/clock.js';
@@ -29,7 +29,7 @@ export const arrivalView = () => ({ coming: !!way, asleep: !!player.asleep, step
 /** Come down into the world. `first`: for the first time in this world. */
 export function arrive({ first = false } = {}) {
   way = first ? FIRST : AGAIN; t = 0; carded = false; day = dayNow();
-  if (first) { player.asleep = true; player.lieAmt = 1; fairFor(0.3); const yaw = Math.atan2(player.x - HOME.x, player.z - HOME.z); if (Math.hypot(player.x - HOME.x, player.z - HOME.z) < 150) { camState.yaw = yaw + 0.3; player.rot = yaw + Math.PI; } } // (over your shoulder, the lake before you)
+  if (first) { player.asleep = true; player.lieAmt = 1; fairFor(0.3); const yaw = Math.atan2(player.x - HOME.x, player.z - HOME.z); if (Math.hypot(player.x - HOME.x, player.z - HOME.z) < 150) { camState.yaw = yaw + 0.3; player.rot = yaw + Math.PI; } } else if (!rideCam.on) camState.yaw = clearYaw(player); // (over your shoulder, the lake before you; later from wherever no tree is in the way)
   restQuality(2.5); quality.fast = true; if (!reduceMotion) { comeDown(way.up, way.secs); noSpeed(way.secs + 1); }
   document.body.classList.add('arriving'); holdCards(way.secs + 7); beginGoals({ first });
 }

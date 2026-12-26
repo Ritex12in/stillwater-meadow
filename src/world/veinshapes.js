@@ -125,13 +125,13 @@ export const DIGS = {
     S.bits(bits);
   },
 
-  /** A bank cut open: grey shale at its foot, the black seam, brown earth over it with its turf. */
+  /** A bank cut open: grey shale at its foot, the black seam, brown earth over it with its turf. On its back the seam breaks through the turf. */
   coal(S) {
     S.heap(3.0, 2.1, 1.35, (x, y) => (y > 0.75 ? mix('#7c9a4c', '#8fae58', hash(Math.round(x * 3), 4)) : mix('#74563d', '#8a6a4a', y)), { at: [0, 0, -1.05], rings: 4, sides: 15, form: (q) => 1 - q ** 3, rough: 0.12, reach: (a) => 1 - 0.52 * smooth(0.25, 0.9, Math.sin(a)) }); // (it keeps behind the cut)
     // (a layer is laid of blocks, no two alike, so that it has no ruled edge)
     const layer = (n, wide, y, h, d, z, cols, up = 0.05) => { const w = wide / n; for (let k = 0; k < n; k++) S.hewn(w * S.r(1.0, 1.12), h * S.r(0.92, 1.1), d * S.r(0.95, 1.05), cols[k % cols.length], [(k + 0.5) * w - wide / 2, y + S.r(-up, up), z + S.r(-0.08, 0.08)], [S.r(-0.03, 0.03), S.r(-0.07, 0.07), S.r(-0.04, 0.04)], 0.045, { foot: false }); };
     layer(S.low ? 3 : 5, 4.8, -0.28, 1.0, 2.2, 0, ['#85817a', '#918b81', '#7a766f']); layer(S.low ? 2 : 4, 4.5, 0.25, 0.2, 2.05, 0, ['#9c968b', '#a8a196'], 0.02);
-    S.gloss(() => S.hewn(4.0, 1.0, 1.2, '#17161a', [0, 0.8, -0.35], undefined, 0.03, { foot: false }));
+    S.hewn(4.0, 1.0, 1.2, '#3b3029', [0, 0.8, -0.35], undefined, 0.03, { foot: false }); // (what is behind the coal: when it is all taken, the cut is brown and dull)
     layer(S.low ? 3 : 5, 4.5, 1.42, 0.36, 1.95, -0.25, ['#6f5139', '#7d5d41', '#654932'], 0.03); layer(S.low ? 2 : 4, 4.15, 1.58, 0.22, 1.75, -0.32, ['#86643f', '#917049'], 0.02);
     S.heap(2.42, 1.2, 0.3, (x, y) => (y < 0.0 ? '#6f7f3f' : mix('#7f9f4b', '#9abb60', y * 2.4 + hash(Math.round(x * 3), 9) * 0.35)), { at: [0, 1.62, -0.36], rings: 3, sides: 17, rough: 0.2, skirt: 0.13 }); // (its turf hangs over the edge)
     if (!S.low) {
@@ -143,6 +143,10 @@ export const DIGS = {
     const cols = S.low ? 4 : 7;
     for (let row = 0; row < 2; row++) for (let k = 0; k < cols; k++) { const w = 4.15 / cols; block(-2.08 + (k + 0.5) * w + (row ? 0.12 : 0), 0.6 + row * 0.46, 0.5 + S.r(-0.07, 0.17), w * S.r(0.94, 1.04), 0.49, 0.75, row + S.r(0, 0.9)); }
     for (const side of [-1, 1]) for (let row = 0; row < 2; row++) block(side * 2.08, 0.6 + row * 0.46, -0.32, 0.46, 0.49, 0.9, row + S.r(0, 0.9));
+    for (let k = 0, n = S.low ? 4 : 9; k < n; k++) { // (its back: a broken black band along the slope, as high up as the seam lies in front)
+      const a = Math.PI - 0.12 + ((k + 0.5) / n) * (Math.PI + 0.24), q = 0.74 + S.r(-0.05, 0.05), x = Math.cos(a) * 3.0 * q, z = -1.05 + Math.sin(a) * 2.1 * q, y = 1.35 * (1 - q ** 3) + 0.02, w = S.r(0.62, 0.86) * (S.low ? 1.5 : 1), h = S.r(0.36, 0.5), ry = Math.atan2(x / 9, (z + 1.05) / 4.41), c = BLACK[k % 4];
+      bits.push([S.r(-0.2, 1.8), (t) => S.piece(t, [x * 0.86, y - h * 0.6, -1.05 + (z + 1.05) * 0.86], () => S.gloss(() => S.hewn(w, h, 0.5, c, [x, y, z], [0.16, ry + S.r(-0.15, 0.15), S.r(-0.08, 0.08)], 0.13, { foot: false, jit: 0.4 })))]);
+    }
     for (let k = 0; k < (S.low ? 3 : 9); k++) { const x = S.r(-1.9, 1.9), z = 1.35 + S.r(0, 0.75), w = S.r(0.16, 0.36); bits.push([S.r(-0.5, 1), (t) => S.piece(t, [x, 0, z], () => S.gloss(() => S.stone(w * 1.2, w * 0.85, w, BLACK[k % 4], [x, w * 0.3, z], [S.r(0, 1), S.r(0, 6), 0], 0)))]); }
     S.bits(bits);
   },

@@ -25,7 +25,7 @@ export const BOUQUET_FULL = 12, BOUQUET_KINDS = 3, CONES_NEEDED = 5;
 
 /** Does the player own the rod? */
 export const hasRod = () => has('rod');
-itemKind('rod', { name: 'Fishing rod', icon: ICONS.rod, detail: () => 'The skipper\'s old rod. Press R by the water to cast.' });
+itemKind('rod', { name: 'Fishing rod', gear: true, icon: ICONS.rod, detail: () => 'The skipper\'s old rod. Press R by the water to cast.' });
 itemKind('cone', { name: 'Pine cone', max: 16, icon: ICONS.cone, detail: (it) => (hasRod() ? `${it.n} pine ${it.n === 1 ? 'cone' : 'cones'}.` : `${it.n} of the ${CONES_NEEDED} the skipper asks for in winter.`) });
 let coneView = () => [];
 /** For tests: the pine cones still lying about, and whether they are showing. */

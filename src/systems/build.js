@@ -14,7 +14,7 @@ import { scene } from '../core/render.js';
 import { coarsePointer } from '../core/env.js';
 import { world, obstacles, hooks } from '../core/state.js';
 import { TAU, clamp, smooth, angDiff } from '../core/math.js';
-import { onCross } from '../core/fold.js';
+import { onCross, wayFrom } from '../core/fold.js';
 import { heightAt, walkable, onIce, onDock, riverNear, tarnDepth, trailDist, siteAt, shrineSiteAt, nearReserved } from '../core/shape.js';
 import { glowTex, mergeStatic } from '../core/materials.js';
 import { treeSpots } from '../world/vegetation.js';
@@ -32,7 +32,7 @@ import { onQualityChange } from './quality.js';
 import { voice, noise } from './audio.js';
 import { recipe } from './recipes.js';
 import { TOOL, STACK, give, have, room, takeOf, costText } from './items.js';
-import { packSlots, SLOTS } from './pack.js';
+import { packSlots, freePlaces, SLOTS } from './pack.js';
 
 // ───────────── kinds ─────────────
 const kinds = new Map();
@@ -115,6 +115,16 @@ const inSlots = (slots, id) => { let n = 0; for (const q of slots) if (isOf(q, i
 export const atHand = (id, x = player.x, z = player.z) => chestsNear(x, z).reduce((n, c) => n + inSlots(c.slots, id), have(id));
 /** What of a cost is not at hand: `{ id: how many }`, empty if all is. */
 export const shortOf = (cost, x = player.x, z = player.z) => Object.fromEntries(Object.entries(cost).map(([id, n]) => [id, n - atHand(id, x, z)]).filter(([, n]) => n > 0));
+/** What of a cost lies in a chest of yours too far off to be at hand: `{ it: the chest, has: { id: how many }, far (m) }`, the one with the most kinds of it, the nearest of these; or null. */
+export function laidBy(cost) {
+  let best = null;
+  for (const it of store.built) {
+    if (!Array.isArray(it.slots) || Math.hypot(it.x - player.x, it.z - player.z) <= HAND) continue;
+    const has = {}; for (const id in cost) { const n = Math.min(cost[id], inSlots(it.slots, id)); if (n > 0) has[id] = n; }
+    const k = Object.keys(has).length; if (!k) continue; const { far } = wayFrom(player.x, player.z, it.x, it.z); if (!best || k > best.k || (k === best.k && far < best.far)) best = { it, has, far, k };
+  }
+  return best;
+}
 /** Take a cost from the backpack first, then from the chests: all of it, or nothing (false). */
 export function payHere(cost, x = player.x, z = player.z) {
   if (Object.keys(shortOf(cost, x, z)).length) return false;
@@ -143,7 +153,7 @@ export function giveHere(id, n, x = player.x, z = player.z) {
 }
 /** Is there room for all of these, in the backpack and the chests near? */
 export function roomHere(cost, x = player.x, z = player.z) {
-  let free = packSlots().filter((q) => !q).length;
+  let free = freePlaces();
   const all = [packSlots(), ...chestsNear(x, z).map((c) => c.slots)]; for (const s of all.slice(1)) free += s.filter((q) => !q).length;
   for (const id in cost) { let left = cost[id]; for (const s of all) for (const q of s) if (isOf(q, id)) left -= most(id) - q.n; if (left > 0) free -= Math.ceil(left / most(id)); }
   return free >= 0 || Object.entries(cost).every(([id, n]) => room(id) >= n);
@@ -307,7 +317,7 @@ export function takeDown(it, o = {}) {
   const back = !o.free && K && K.cost; store.built.splice(i, 1); if (back && !roomHere(back)) { store.built.splice(i, 0, it); return 'There is no room for what it is made of'; } // (asked when it is off the list: an empty chest is no room for its own planks)
   const { x, z } = it, v = views.get(it.id); if (v) drop(v);
   if (!it.bare && !o.quiet && K) { dust(x, z, K.r * 0.8); knocks(x, z, 2, K.tone); }
-  if (back) for (const id in back) giveHere(id, back[id], player.x, player.z);
+  if (back) { for (const id in back) giveHere(id, back[id], player.x, player.z); if (!o.quiet) toast(`${K.name} taken down. You have ${costText(back)} back.`, 3); }
   looked = 0; tell(it, 'gone');
   return null;
 }
@@ -318,7 +328,7 @@ const thereMat = ghostMat.clone();
 const ringGeo = new THREE.RingGeometry(0.93, 1, 48, 1), ringMat = new THREE.MeshBasicMaterial({ color: '#9dffb0', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
 const GOOD = [new THREE.Color('#8fe39a'), new THREE.Color('#2f7a3c')], BAD = [new THREE.Color('#f08a78'), new THREE.Color('#8a2a1c')];
 let P = null;
-const placers = new Set();
+const placers = new Set(), FIRST = { ride: 'Get off first.', sit: 'Get up first.', lie: 'Get up first.', fish: 'Take in your line first.' }; // (what to do before you can build)
 /** Call `fn(state)` when you begin to look for a place, when what the ghost says changes, and with null when it is over (ui/workshop.js). */
 export const onPlacing = (fn) => { placers.add(fn); };
 const tellPlacing = () => { const s = placing(); for (const fn of placers) fn(s); };
@@ -331,6 +341,7 @@ export const placing = () => (P ? { kind: P.kind, name: P.K.name, ok: P.ok, why:
 export function startPlacing(kind, o = {}) {
   const K = kinds.get(kind); if (!K) return false;
   if (!o.free && K.cost && Object.keys(shortOf(K.cost)).length) { toast(`You need ${costText(shortOf(K.cost))} more for that.`); return false; }
+  if (!activity.free) { toast(FIRST[activity.current] || 'Not just now.', 3); return false; } // (the ghost was gone again with the next frame, without a word)
   stopPlacing();
   const g = new THREE.Group(), body = formOf(K, 'low'), ring = new THREE.Mesh(ringGeo.clone().rotateX(-Math.PI / 2), ringMat); g.userData.pooledLandmark = true;
   body.traverse((q) => { if (q.isSprite || q.isPoints || q.userData.lightOnly) q.visible = false; if (q.isMesh) { q.material = ghostMat; q.castShadow = q.receiveShadow = false; q.renderOrder = 3; } });
@@ -404,7 +415,7 @@ let days = daysGone(), ticked = 0, here = null;
 /** What E would work on: the nearest thing with a use, by its edge, and rather one before you than one at your back (in a close yard you may stand nearer to the furnace than to the shop you are looking at). */
 function besideYou() {
   let best = null, bd = 1e9;
-  for (const v of views.values()) { const K = v.K; if (!K.use || v.level !== 2) continue; const dx = v.it.x - player.x, dz = v.it.z - player.z, D = Math.hypot(dx, dz), d = D - K.r; if (d >= K.reach || (K.can && !K.can(v.it))) continue; const by = d + 0.6 * (1 - (dx * Math.sin(player.rot) + dz * Math.cos(player.rot)) / (D || 1)); if (by < bd) { bd = by; best = v.it; } }
+  for (const v of views.values()) { const K = v.K; if (!K.use || v.level !== 2) continue; const dx = v.it.x - player.x, dz = v.it.z - player.z, D = Math.hypot(dx, dz), d = D - K.r, faced = (dx * Math.sin(player.rot) + dz * Math.cos(player.rot)) / (D || 1); if (d >= K.reach + (faced > 0.7 ? 0.8 : 0) || (K.can && !K.can(v.it))) continue; const by = d + 0.6 * (1 - faced); if (by < bd) { bd = by; best = v.it; } }
   return best;
 }
 let begun = false;

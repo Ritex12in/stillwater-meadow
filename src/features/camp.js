@@ -20,19 +20,27 @@ import { addShelter, addHaven } from '../systems/needs.js';
 import { burst } from '../systems/audio.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep } from '../systems/kept.js';
-import { onCross } from '../core/fold.js';
+import { onCross, wayFrom } from '../core/fold.js';
 import { itemKind, add, take, has, count } from '../systems/pack.js';
 import { packActions } from '../ui/backpack.js';
 import { toast, togglePanel } from '../ui/hud.js';
 import { addFire, lightFire, burns } from './campfire.js';
 import { track, tracked } from './waypoints.js';
+import { wayTo } from './discovery.js';
 
 const LANTERNS = 24; // the most that can stand in a world at once
 const svg = (b) => `<svg viewBox="0 0 24 24" aria-hidden="true">${b}</svg>`;
-itemKind('tent', { name: 'Tent', icon: () => svg('<path d="M3 20 L12 4 L21 20 Z" fill="#d8a457"/><path d="M12 4 L12 20 M9 20 L12 13 L15 20" stroke="#7a5236" stroke-width="1.2" fill="#6b4a2e"/>'), detail: () => 'Pitch it anywhere level and dry: your own camp in this world.' });
-itemKind('lantern', { name: 'Lantern', max: 24, icon: () => svg('<rect x="9" y="7" width="6" height="9" rx="1" fill="#ffd27a" stroke="#4f3726" stroke-width="1.2"/><path d="M8 7 L16 7 L12 4 Z M10 16 L14 16 L14 19 L10 19 Z" fill="#4f3726"/>'), detail: (it) => `${it.n}. Set them down to mark a trail; they glow at night.` });
+itemKind('tent', { name: 'Tent', gear: true, icon: () => svg('<path d="M3 20 L12 4 L21 20 Z" fill="#d8a457"/><path d="M12 4 L12 20 M9 20 L12 13 L15 20" stroke="#7a5236" stroke-width="1.2" fill="#6b4a2e"/>'), detail: () => tentSays() });
+itemKind('lantern', { name: 'Lantern', max: 24, gear: true, icon: () => svg('<rect x="9" y="7" width="6" height="9" rx="1" fill="#ffd27a" stroke="#4f3726" stroke-width="1.2"/><path d="M8 7 L16 7 L12 4 Z M10 16 L14 16 L14 19 L10 19 Z" fill="#4f3726"/>'), detail: (it) => `${it.n}. Set them down to mark a trail; they glow at night.` });
 
 // ── The camp ───────────────────────────────────────────────────
+/** What of your wood its fire takes when you pitch it (with none, it burns on twigs), and how far off your camp stands now. */
+const itsWood = () => Math.min(2, count('item', 'wood')), campFar = () => { const m = wayFrom(player.x, player.z, store.camp.x, store.camp.z).far; return m < 950 ? `${Math.max(1, Math.round(m / 10)) * 10} m` : `${(m / 1000).toFixed(1)} km`; };
+/** What the backpack says of the tent. */
+function tentSays() {
+  const c = store.camp, n = itsWood(), fire = n ? `Its fire takes ${n} of your wood.` : 'Its fire burns on twigs then, for a few hours.';
+  return c ? `Your camp stands ${campFar()} to the ${wayTo(player.x, player.z, c.x, c.z)}. You can pitch it anew where you are. ${fire}` : `Pitch it anywhere level and dry: your own camp in this world. ${fire}`;
+}
 /** How far before the tent its fire is (m, from the middle of the one to the middle of the other). */
 const FIRE_AT = 3.05;
 /** A spot of the camp's own ground on the plane: `side` metres to the tent's left, `ahead` metres before its middle; null while there is no camp. */
@@ -93,10 +101,10 @@ export function initCamp() {
   };
   const pitch = () => {
     const s = findSpot(); if (!s) { toast('Find level, dry ground to pitch the tent, with some room about it.'); return; }
-    store.camp = keep(s); saveSoon(); showCamp(); lightFire(campFire, true);
+    const n = itsWood(); store.camp = keep(s); saveSoon(); showCamp(); lightFire(campFire, true);
     if (tracked()?.id === 'camp') track({ ...tracked(), x: s.x, z: s.z }); // (what leads you to your camp leads to the new one)
     for (let i = 0; i < 4; i++) setTimeout(() => burst(s.x, s.z, i ? { range: 40, vol: 0.4, type: 'bandpass', freq: 700 + i * 90, q: 5, attack: 0.002, release: 0.07 } : { range: 40, vol: 0.3, type: 'lowpass', freq: 900, attack: 0.05, release: 0.35 }), i * 190); // (the canvas thrown over, the pegs knocked in)
-    toast('You pitch your tent. Your camp is on the compass and in your journal. You need not take it down: pitch it anew wherever you are.', 6);
+    toast(`You pitch your tent${n ? `, and its fire burns on ${n} of your wood` : ''}. Your camp is on the compass and in your journal. You need not take it down: pitch it anew wherever you are.`, 6);
   };
   // lanterns
   const pool = [];
@@ -124,7 +132,7 @@ export function initCamp() {
     run: () => { const i = nearLantern(); if (i < 0) return; if (!add('lantern')) { toast('Your backpack is full.'); return; } lanterns().splice(i, 1); saveSoon(); showLanterns(); },
   });
   packActions((it) => {
-    if (it.type === 'tent') return [{ label: store.camp ? 'Move my camp here' : 'Pitch camp here', primary: true, run: () => { togglePanel('backpack', false); pitch(); } }];
+    if (it.type === 'tent') return [{ label: store.camp ? 'Move my camp here' : 'Pitch camp here', primary: !store.camp, sure: store.camp ? `Yes, move it ${campFar()}` : '', run: () => { togglePanel('backpack', false); pitch(); } }];
     if (it.type === 'lantern') return [{ label: 'Set one down here', primary: true, run: () => { togglePanel('backpack', false); setLantern(); } }];
     return [];
   });

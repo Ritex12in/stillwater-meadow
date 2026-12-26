@@ -175,8 +175,12 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 #promptPrimary { align-items: center; }
 .lock-tip { position: fixed; left: 50%; bottom: calc(var(--bottom) + 52px); transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; font: 600 12.5px var(--font-ui); white-space: nowrap; pointer-events: none; }
 
-.toast { position: fixed; z-index: 7; left: 50%; top: calc(var(--top) + 74px); transform: translate(-50%, -8px); max-width: min(520px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 12px; background: var(--glass-strong); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font: 600 13.5px/1.45 var(--font-ui); text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.4s ease, transform 0.4s ease; }
+.toast { position: fixed; z-index: 7; left: 50%; top: calc(var(--top) + 74px); transform: translate(-50%, -8px); box-sizing: border-box; width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 12px; background: var(--glass-strong); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font: 600 13.5px/1.45 var(--font-ui); text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.4s ease, transform 0.4s ease; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* (with a panel open it stands above it, not on its title; the map is taller, and where there is no room above, the message lies on the map itself, under the title line) */
+@media (min-width: 1200px) { body:has(.panel:not([hidden], #workPanel)) .toast { top: 8px; max-width: clamp(240px, calc(100vw - 1000px), 520px); } }
+@media (max-width: 1199px), (max-height: 760px) { body:has(.panel:not([hidden], #workPanel)) .toast { top: auto; bottom: max(8px, env(safe-area-inset-bottom, 0px)); max-width: min(760px, calc(100vw - 32px)); } } /* (a narrow or a low window: under it, where nothing else is shown then) */
+@media (max-width: 1359px) { body:has(#mapPanel:not([hidden])) .toast { top: calc(50% - min(390px, 50% - 48px) + 62px); bottom: auto; max-width: min(520px, calc(100vw - 32px)); } }
 body:has(#workPanel:not([hidden])) .toast { left: calc((100vw - var(--right) - min(560px, 100vw - 32px)) / 2); max-width: min(520px, calc(100vw - var(--right) - min(560px, 100vw - 32px) - 32px)); } /* (beside the workshop, not under it) */
 @media (max-width: 900px) { body:has(#workPanel:not([hidden])) .toast { left: 50%; max-width: calc(100vw - 32px); } }
 

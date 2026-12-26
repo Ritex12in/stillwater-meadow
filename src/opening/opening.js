@@ -1,7 +1,8 @@
 // The opening: the first screen, and the story before the first day (docs/around-the-world.md).
 //
 // The world of this seed hangs in space and turns, and with the ring of 80 marks round it, one for each day there
-// is, it is the nought of the title. The marks light up as the world is made ready behind it. "Begin" tells why you are
+// is, it is the nought of the title. The marks light up as the world is made ready behind it; in a world you have begun
+// those of the days that are gone stay dark, and beside "Continue" it says which day it is. "Begin" tells why you are
 // here, in a few lines that can be hurried along or skipped, and goes down through the clouds to where you stand.
 //
 // The picture is drawn in a worker (opening/scene.worker.js), and the lines of the story are laid out in time
@@ -9,6 +10,7 @@
 // test goes straight in, unless the address says `opening`.
 import { store, saveSoon, worldSeedText, worldSeed, seedOpen, seedOf, randomSeed, goToWorld } from '../systems/save.js';
 import { reduceMotion } from '../core/env.js';
+import { YEAR_FROM } from '../core/measures.js';
 import { TITLE, RING_OUT, NUMBERS_OUT, fit } from './stage.js';
 import { numbersPicture, namesPicture } from './letters.js';
 import { openingSound } from './sound.js';
@@ -42,6 +44,10 @@ export function startOpening() {
     import('./scene.js').then(({ openScene }) => { const s = openScene(canvas, heard); line.port2.onmessage = (e) => s.tell({ planet: e.data.planet }); send = (m) => s.tell(m); early.splice(0).forEach((q) => send(q[0])); wake = () => send({ stop: true }); }).catch((e) => heard({ failed: e.message }));
   }
   send({ still: reduceMotion });
+  if (begun) { // (what systems/clock.js will count from, once the world is there)
+    const gone = Math.max(0, +store.days || 0), n = Math.floor(gone), calm = (store.settings && store.settings.noRock) || (store.doom && store.doom.spared), day = $('openDay');
+    day.textContent = calm ? `Day ${n + 1}` : n >= 79 ? 'Day 80, the last day' : `Day ${n + 1}, ${80 - n} days left`; day.hidden = false; send({ gone: calm ? -1 : Math.min(79, gone), year: (YEAR_FROM + gone / 80) % 1 });
+  }
 
   // ── The letters, laid out by the same measures as the picture ──
   const eight = $('openEight'), pen = document.createElement('canvas').getContext('2d'), FACE = '"Bodoni Moda", Didot, "Bodoni 72", Georgia, serif', SMALL = '"Manrope", system-ui, -apple-system, "Segoe UI", sans-serif';

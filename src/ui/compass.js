@@ -35,6 +35,7 @@ export function marksFrom(x, z) {
   if (store.camp && Math.hypot(store.camp.x - x, store.camp.z - z) > 25) out.push({ key: 'camp', name: 'Your camp', x: store.camp.x, z: store.camp.z, kind: 'home' });
   const pad = world.rocketPad; if (pad && Math.hypot(pad.x - x, pad.z - z) > 25) out.push(pad); // (your rocket: features/rocket.js)
   const left = world.machineLeft && world.machineLeft(x, z); if (left) out.push(left); // (the machine you left nearest: machines/marks.js)
+  const yard = world.yardLeft && world.yardLeft(x, z); if (yard) out.push(yard); // (a workshop at work, or with something ready: features/workshop.js)
   const dome = world.domeMark; if (dome && Math.hypot(dome.x - x, dome.z - z) > 30) out.push(dome); // (the old dome on the hill, until you have been in it: features/omens.js)
   const T = tracked(); // (what you are tracking comes before everything but home)
   if (T && Math.hypot(T.x - x, T.z - z) > 12) out.push({ key: 'track', name: T.name, x: T.x, z: T.z, kind: 'track' });
@@ -115,7 +116,7 @@ export function initCompass() {
   });
 
   // Coming to a place: its name. (The lake you are at changes only once you have left the last one behind.)
-  hooks.lake.push((L, moved) => { if (!moved) toast(L === HOME ? `${L.name} · home` : `${L.name}${L.frozen ? ' · frozen' : ''}`, 3.5); });
+  hooks.lake.push((L, moved) => { if (!moved) toast(L === HOME ? `${L.name} · home` : `${L.name} · ${L.frozen ? 'frozen lake' : 'lake'}`, 3.5); });
   let atShrine = null;
   setInterval(() => {
     const s = shrineSitesNear(player.x, player.z, 40)[0] || null;

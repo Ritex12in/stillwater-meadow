@@ -27,7 +27,7 @@ import { dayNow, daysLeft } from '../systems/clock.js';
 import { have, ITEM, iconOf, costText } from '../systems/items.js';
 import { recipeOf, recipes, madeBy, rawOf } from '../systems/recipes.js';
 import { packView } from '../systems/pack.js';
-import { builtOf, builtKind, builtNear, shortOf, atHand } from '../systems/build.js';
+import { builtOf, builtKind, builtNear, shortOf, atHand, laidBy } from '../systems/build.js';
 import { taken, leftOf } from '../systems/taken.js';
 import { seaShore, berthFor, waterAt } from '../systems/ride.js';
 import { needs, raised, here, calm } from '../systems/needs.js';
@@ -213,13 +213,17 @@ const tool = (name) => packView().some((it) => it && it.type === 'tool' && Strin
 const stands = (kind) => builtOf(kind).length > 0, machine = (...kinds) => (store.machines || []).some((m) => kinds.includes(m.kind));
 /** How to come by the first thing that is still missing of a cost: "Cloth: made at the workbench, of 3 flax. Flax: from grassland and mild lands, to the south, 250 m." */
 export function comeBy(short, deep = 0) {
-  const id = Object.keys(short)[0], it = ITEM[id]; if (!it) return ''; const r = madeBy(id);
+  const id = Object.keys(short)[0], it = id && ITEM[id]; if (!it) return ''; const r = madeBy(id);
   if (!r) { const way = VEINS[id] ? wayText(landSpot(id)) : ''; return `${it.name}: ${low((it.says || '').split('.')[0])}${way ? `, ${low(way)}` : ''}.`; }
   const at = r.at === 'hand' ? 'by hand' : r.at === 'fire' ? 'over a fire' : `at the ${builtKind(r.at).name.toLowerCase()}${stands(r.at) ? '' : ' (you have none yet)'}`, next = deep ? '' : comeBy(shortOf(r.cost), 1);
   return `${it.name}: made ${at}, of ${costText(r.cost)}.${r.power ? ' That takes power.' : ''}${next ? ' ' + next : ''}`;
 }
-/** What a recipe still wants from you, in words, and how to come by the first of it. */
-const lacks = (id) => { const r = recipeOf(id); if (!r || !r.cost) return ''; const m = shortOf(r.cost); return Object.keys(m).length ? `Still missing: ${costText(m)}. ${comeBy(m)}` : `It takes ${costText(r.cost)}, and you have it all.`; };
+/** What a recipe still wants from you, in words; what of it lies in a chest of yours further off; and how to come by the first of the rest. */
+const lacks = (id) => {
+  const r = recipeOf(id); if (!r || !r.cost) return ''; const m = shortOf(r.cost); if (!Object.keys(m).length) return `It takes ${costText(r.cost)}, and you have it all.`;
+  const by = laidBy(m), rest = by ? Object.fromEntries(Object.entries(m).map(([k, n]) => [k, n - (by.has[k] || 0)]).filter(([, n]) => n > 0)) : m;
+  return `Still missing: ${costText(m)}.${by ? ` In your chest, ${km(by.far)} to the ${wayTo(player.x, player.z, by.it.x, by.it.z)}, ${Object.keys(rest).length ? `you have ${costText(by.has)} of it` : 'you have all of it'}.` : ''} ${comeBy(rest)}`;
+};
 /** A long way on foot: what one does before it. */
 const longWalk = (w) => (w && !calm() && !(store.machines || []).length && wayFrom(player.x, player.z, w.x, w.z).far > 1200 ? ' It is a long walk: drink before you go, and take something to eat along.' : '');
 /** Where a goal further on will take you, if it is a thing of the land: you may pass it now, or build where it lies. */
@@ -270,14 +274,14 @@ function theGoals() {
   addGoal({ id: 'furnace', order: 330, part: 'work', says: 'Build a furnace', more: () => `It melts ore. ${tool('shovel') ? '' : 'Clay can be dug by hand, with a shovel twice as fast. '}${lacks('furnace')}`, pic: 'furnace', offers: ['make:furnace'], done: () => stands('furnace'), where: () => forIt('furnace') });
   addGoal({ id: 'iron', order: 340, part: 'work', says: 'Find iron ore', more: () => `${ITEM.iron.says} Red and rusty, it shows from afar.`, pic: { item: 'iron' }, done: () => everHad('iron'), where: () => landSpot('iron') });
   addGoal({ id: 'coal', order: 350, part: 'work', says: 'Find coal', more: () => `${ITEM.coal.says}${stands('furnace') ? ' Your furnace can come along: take it down, and you have all of it back.' : ''}`, pic: { item: 'coal' }, done: () => everHad('coal'), where: () => landSpot('coal') });
-  addGoal({ id: 'steel', order: 360, part: 'work', says: 'Melt iron and coal into steel', more: () => `At the furnace. Every machine begins with it. ${lacks('steel')}`, pic: { item: 'steel' }, done: () => everHad('steel'), where: () => theStation('furnace') });
+  addGoal({ id: 'steel', order: 360, part: 'work', says: 'Melt iron and coal into steel', more: () => `At the furnace. Every machine begins with it. ${lacks('steel')}`, pic: { item: 'steel' }, offers: ['make:steel'], done: () => everHad('steel'), where: () => theStation('furnace') });
   addGoal({ id: 'flax', order: 370, part: 'work', says: 'Gather flax', more: () => `${ITEM.flax.says} A bicycle wants rope, a boat a sail, and you warm clothes.`, pic: { item: 'flax' }, done: () => everHad('flax'), where: () => landSpot('flax') });
   addGoal({ id: 'wheels', order: 380, part: 'work', says: 'Build a bicycle', more: () => `On a trail it is more than twice as fast as you can run. ${lacks('bicycle')}`, pic: 'wheels', offers: ['make:bicycle'], done: () => (store.machines || []).length > 0, where: () => forIt('bicycle') || theStation('bench') });
 
   // What the rocket wants from far lands, the nearest first as seen from home; and what of it lies over the sea. In most worlds the land you wake in has it all somewhere: then nothing sends you over the sea, and a boat is only the quicker way.
   const far = Object.keys(FAR).map((key) => [key, landOf(key, HOME.x, HOME.z, OVER)]).filter(([, L]) => L).sort((a, b) => a[1].far - b[1].far), land = landId(PLANET.home.lat, PLANET.home.lon);
   const over = far.filter(([, L]) => L.land !== land).map(([key]) => key), place = (key) => 510 + far.findIndex(([k]) => k === key), fly = far.find(([, L]) => L.far > 8000), noBoat = () => !over.length && far.filter(([key]) => enough(key)).length > far.length / 2;
-  addGoal({ id: 'sea', order: 400, part: 'sea', says: 'Go down to the sea', more: () => `${over.length ? `There is ${names(over)} on other shores.` : 'A boat is fast, and carries as much again as you do.'} It is built where it is to float, at a workbench by the sea: take along what it is made of. ${lacks('sailboat')}`, pic: 'shore', skip: noBoat, done: () => bySea() || (now && now.id === 'sea' && (seaShore(player.x, player.z) || { d: 1e9 }).d < 60) || crosses(), where: () => at(seaShore(player.x, player.z), 'The sea') });
+  addGoal({ id: 'sea', order: 400, part: 'sea', says: 'Go down to the sea', more: () => `${over.length ? `There is ${names(over)} on other shores.` : 'A boat is fast, and carries as much again as you do.'} It is built where it is to float, at a workbench by the sea: take along what it is made of. ${lacks('sailboat')}`, pic: 'shore', offers: ['make:sailboat'], skip: noBoat, done: () => bySea() || (now && now.id === 'sea' && (seaShore(player.x, player.z) || { d: 1e9 }).d < 60) || crosses(), where: () => at(seaShore(player.x, player.z), 'The sea') });
   addGoal({ id: 'boat', order: 410, part: 'sea', says: 'Build a sailing boat', more: () => `${benchBySea() ? 'At the workbench by the sea.' : `The workbench must stand by a flat shore, within 150 m of the sea: set up another one down there (${costText(recipeOf('bench').cost)}).`} ${lacks('sailboat')}`, pic: 'boat', offers: ['make:sailboat'], skip: noBoat, done: crosses, where: () => { const b = benchBySea(); return b ? at(b, 'Your workbench by the sea') : at(seaShore(player.x, player.z), 'The sea'); } });
   addGoal({ id: 'sail', order: over.length ? place(over[0]) - 0.2 : 420, part: 'sea', says: 'Cross the sea to another land', more: () => `${cap(names(over))}: the nearest is there. The trade winds blow west near the equator, and the westerlies bring you home.`, pic: 'globe', skip: () => !over.length, done: () => { const c = continentAt(player.x, player.z); return !!c && c.id !== land && seaAt(player.x, player.z) < 0.05 && (c.continent || far.some(([, L]) => L.land === c.id)); }, where: () => landSpot(over[0]) }); // (on its shore; and a bare islet is no land)
   addGoal({ id: 'fast', order: fly ? place(fly[0]) - 0.4 : 590, part: 'lands', says: 'Build something faster', more: () => `A balloon is made at the workbench, and goes with the wind. A buggy, a seaplane and a jet have engines: those are built in a machine shop${stands('machineshop') ? '' : ` (${costText(recipeOf('machineshop').cost)})`}. The faster you are, the more of the days are left.`, pic: 'plane', skip: () => far.every(([key]) => enough(key)), done: () => machine('buggy', 'balloon', 'seaplane', 'jet', 'supersonic') });

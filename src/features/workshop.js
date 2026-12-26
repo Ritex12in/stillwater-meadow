@@ -26,6 +26,8 @@ import { initWorkshopPanel } from '../ui/workshop.js';
 import * as fires from './campfire.js';
 import * as goals from './goals.js';
 import { wayFrom } from '../core/fold.js';
+import { world } from '../core/state.js';
+import { markOnMap } from '../ui/map.js';
 
 /** How many jobs a station has room for, how many makings go into one, and how far power reaches (m). */
 export const JOBS = 5, MOST = 60, POWER_REACH = 60;
@@ -266,12 +268,36 @@ placeRule((x, z, r) => {
   return null;
 });
 
+// ───────────── on the map and the compass ─────────────
+const YARD = 45, BENCH = 'M1.500 7.200h13v2H1.500zM3 9.200h1.900v4.600H3zM11.100 9.200H13v4.600h-1.900zM8.600 1.800h5v2.400h-1.500v3h-2v-3H8.600z', CHEST = 'M2 7.600V6.800a3.200 3.200 0 0 1 3.200-3.200h5.600A3.200 3.200 0 0 1 14 6.800v0.800zM2 8.800h4.800v1.800h2.400V8.800H14V13H2z';
+/** What you built, by yards: all that stands within 45 m of the first of it goes by one mark. (The launch site has its own: features/rocket.js.) */
+function yards() { const out = []; for (const it of built()) { if (it.bare || it.kind === 'pad') continue; const y = out.find((q) => dist(q[0], it) < YARD); if (y) y.push(it); else out.push([it]); } return out; }
+const busy = (it) => !!it.jobs && it.jobs.length > 0, yardName = (list) => (list.length > 1 ? 'Your workshop' : `Your ${builtKind(list[0].kind).name.toLowerCase()}`);
+/** What is said of a yard under the map: what stands there, and whether it works or something lies ready. */
+function yardTells(list) {
+  const n = new Map(), said = [], [it] = list, K = builtKind(it.kind), at = list.find(busy), s = at && stateOf(at); for (const q of list) { const k = builtKind(q.kind).name.toLowerCase(); n.set(k, (n.get(k) || 0) + 1); }
+  if (list.length > 1) said.push([...n].map(([k, m]) => (m > 1 ? `${m} ${k.replace(/y$/, 'ie')}s` : k)).join(', '));
+  if (list.some(doneAt)) said.push('something lies ready there'); else if (s) said.push(s.speed < 0.01 ? 'it waits for power' : `at work: ${s.job.name.toLowerCase()}, ${hoursText(s.hours)}`);
+  if (!said.length) said.push(it.slots ? `${it.slots.filter(Boolean).length} of ${SLOTS} places are full` : K.power ? 'it makes power' : 'nothing to do yet');
+  const t = said.join(' · '); return t[0].toUpperCase() + t.slice(1);
+}
+function initMarks() {
+  markOnMap(() => yards().map((list) => ({ id: `yard:${list[0].id}`, kind: 'yard', name: yardName(list), x: list[0].x, z: list[0].z, icon: list.every((it) => it.kind === 'chest') ? CHEST : BENCH, what: yardTells(list), ink: '#ffcf7a', far: true })));
+  /** The nearest yard with something at work or ready, as a mark for the compass; null within a few steps of it, or if your camp or the launch site, which are marked anyway, stand beside it. */
+  world.yardLeft = (x, z) => {
+    let best = null, bd = Infinity; for (const list of yards()) { if (!list.some((it) => busy(it) || doneAt(it))) continue; const d = wayFrom(x, z, list[0].x, list[0].z).far; if (d < bd) { bd = d; best = list; } }
+    if (!best || bd < 25) return null; const [it] = best; for (const by of [store.camp, world.rocketPad]) if (by && dist(by, it) < YARD) return null;
+    return { key: `yard:${it.id}`, name: yardName(best), x: it.x, z: it.z, kind: 'home' };
+  };
+}
+
 // ───────────── the beginning ─────────────
 let begun = false;
 export function initWorkshop() {
   if (begun) return; begun = true;
   roundShow((camera) => { beginPuffs(camera); eye = camera.position; mouth = null; }, () => { endPuffs(); glowing = mouth; }); fires.addGlow(() => glowing); initBuild(); // (the smoke and the sparks of all stations are laid anew each frame, round their showing)
-  panel = initWorkshopPanel({ JOBS, MOST, order, cancelJob, fetchFrom, stateOf, hoursOf, hoursText, madeText, costHere, mostOf, whyNot, canAt, stationsFor, stationName, powerAt, gustAt, whereLies });
+  panel = initWorkshopPanel({ JOBS, MOST, order, cancelJob, fetchFrom, stateOf, hoursOf, hoursText, madeText, costHere, mostOf, whyNot, canAt, stationsFor, stationName, powerAt, gustAt, whereLies, wayTo: (p) => (goals.wayText ? goals.wayText(p) : '') });
+  initMarks();
   // what is done on a fire is fetched there
   const readyHere = () => builtNear(player.x, player.z, 2.6, (it) => it.bare && doneAt(it))[0] || null;
   registerAction({ id: 'work-fetch', key: 'KeyE', keyLabel: 'E', score: () => 45, available: () => activity.free && !!readyHere(), label: () => label(readyHere()), run: () => { const it = readyHere(); if (it) fetchFrom(it); } });

@@ -61,6 +61,22 @@ test('frozen lakes: the ice of a small one lets you off again on every side, and
   noErrors(errors);
 });
 
+test('a bicycle that does not go on says why, and can be turned where it stands', async ({ page }) => {
+  const errors = await open(page, 'weather=clear');
+  await page.evaluate(() => window.__meadow.command('ride bicycle')); await step(page, 1.5); expect(await activity(page)).toBe('ride');
+  // at the edge of the lake, the water before you
+  const to = await page.evaluate(() => { const m = window.__meadow, g = m.geo, P = m.player; for (let a = 1; a < 7.3; a += 0.1) for (let t = 1; t < 1.2; t += 0.01) { const p = g.lakePoint(a, t); if (!g.walkable(p.x, p.z) || g.onDock(p.x, p.z) || m.blockedAt(p.x, p.z)) continue; P.x = p.x; P.z = p.z; P.rot = Math.atan2(m.home.x - p.x, m.home.z - p.z); return P.rot; } return null; });
+  expect(to).not.toBeNull(); const at = () => page.evaluate(() => { const P = window.__meadow.player; return { x: P.x, z: P.z, rot: P.rot }; }), note = page.locator('.dial-note');
+  await page.keyboard.down('w'); await step(page, 3.5); await expect(note).toContainText('The water begins here'); const held = await at();
+  await page.keyboard.down('a'); await step(page, 5); await page.keyboard.up('a'); await step(page, 2.5); await page.keyboard.up('w');
+  const now = await at(); expect(Math.abs(now.rot - held.rot), 'A turns it away').toBeGreaterThan(1); expect(Math.hypot(now.x - held.x, now.z - held.z), 'and it goes on').toBeGreaterThan(2); await expect(note).toBeHidden();
+  // got off, with your friend at your hand: the bicycle stands first in the line, a word with her after it
+  await press(page, 'KeyE', 1.5); expect(await activity(page)).toBe('free');
+  await page.evaluate(() => { const m = window.__meadow, P = m.player; Object.assign(m.friendSt, { together: true, met: true, x: P.x + 0.9, z: P.z }); }); await step(page, 0.1);
+  const ids = (await actions(page)).map((a) => a.id); expect(ids[0], ids.join(' ')).toBe('ride-on'); expect(ids).toContain('friend-talk');
+  noErrors(errors);
+});
+
 test('lying down blocks petting and sitting until you get up', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#23');
   await step(page, 1);

@@ -6,7 +6,7 @@ import { latAt } from '../core/lie.js';
 import { player } from '../characters/player.js';
 import { pace } from '../systems/needs.js';
 import { windAt } from '../systems/weatherfield.js';
-import { machineKind, rollOn, wayAt, waterAt, topAt, shoreNear, landAhead, say } from '../systems/ride.js';
+import { machineKind, machinesView, rollOn, wayAt, waterAt, topAt, shoreNear, landAhead, say } from '../systems/ride.js';
 import { aloft } from '../world/aloft.js';
 import { footing } from './footing.js';
 import { ribbon, puff } from './wake.js';
@@ -21,22 +21,35 @@ const G = 9.8, sign = (v) => (v < 0 ? -1 : 1);
 // Quick on a trail, half as quick beside it; it coasts, so a hill you climbed is paid back on the way down; it leans into a bend, and the faster you go the wider the bend.
 const TRAIL = 14, GRASS = 7, HARDER = 1.12, track = () => ribbon({ n: 90, gap: 0.7, life: 26, colour: '#5d4c3a' });
 let mark = null;
+/** Why it does not go on, or hardly, though you pedal: one line beside the dial. */
+function heldBy(grade) {
+  const fx = Math.sin(player.rot), fz = Math.cos(player.rot), back = say('S rolls back, A and D turn it.', 'Stick down rolls back, sideways turns it.');
+  const it = machinesView().find((m) => { const dx = m.x - player.x, dz = m.z - player.z; return Math.hypot(dx, dz) < 2.6 && dx * fx + dz * fz > 0.4; }); if (it) return `Your ${it.name.toLowerCase()} stands in the way. ${back}`;
+  const wet = (d) => { const x = player.x + fx * d, z = player.z + fz * d; return waterAt(x, z) !== null || groundAt(x, z) < 0.23; }; // (as low as that nobody walks: the brink of a lake, or of the sea)
+  for (const d of [0.5, 1, 1.5]) if (!walkable(player.x + fx * d, player.z + fz * d)) return `${[0, 1, 2, 3].some((k) => wet(d + k)) ? 'The water begins here' : 'It is too steep here'}. ${back}`;
+  return grade > 0.3 ? `Too steep to pedal. ${say('Ride up at a slant, or get off (E) and walk.', 'Ride up at a slant, or get off and walk.')}` : `Something stands in the way. ${back}`;
+}
 machineKind({
-  id: 'bicycle', name: 'Bicycle', the: 'the bicycle', says: 'Oak and steel, with a cushion behind for a friend. Twice as fast as you run, on a trail.', verb: 'Ride', blocks: [[0, 0.42, 0.28], [0, -0.35, 0.28]], show: 170,
+  id: 'bicycle', name: 'Bicycle', the: 'the bicycle', says: 'Oak and steel, with a cushion behind for a friend. Twice as fast as you run, on a trail.', verb: 'Ride', blocks: [[0, 0.42, 0.28], [0, 0.03, 0.34], [0, -0.35, 0.28]], show: 170,
   base: 0.51, lean: -0.15, cruise: TRAIL, top: 20, view: { dist: 5.8, up: 1.25, pitch: 0.25, lead: 5 }, seats: bicycle.seats, make: bicycle.make, move: bicycle.move, rest: { crank: 0.6, bar: 0.4, push: 0 },
-  keys: say('W to pedal, Shift to stand on the pedals, S to brake, A and D to steer. Space rings the bell.', 'Stick up to pedal, to its rim to stand on the pedals, down to brake, sideways to steer. The small round button rings the bell.'),
+  keys: say('W to pedal, Shift to stand on the pedals, S to brake and to roll back, A and D to steer. Space rings the bell.', 'Stick up to pedal, to its rim to stand on the pedals, down to brake and to roll back, sideways to steer. The small round button rings the bell.'),
   tap: { say: 'Ring the bell', secs: 0.15, icon: '<path d="M6.500 16v-5a5.500 5.500 0 0 1 11 0v5l1.500 2H5zM10 20.500a2 2 0 0 0 4 0M12 5.500V4"/>' },
-  start(s) { Object.assign(s, { crank: 0.6, bar: 0, push: 0, way: wayAt(player.x, player.z), soft: footing(player.x, player.z), look: 0, rang: true, stood: 1 }); if (!mark) mark = track(); },
+  start(s) { Object.assign(s, { crank: 0.6, bar: 0, push: 0, way: wayAt(player.x, player.z), soft: footing(player.x, player.z), look: 0, rang: true, stood: 1, grade: 0, held: 0, since: 0, was: { x: player.x, z: player.z }, stuck: false, note: '' }); if (!mark) mark = track(); },
   step(s, c, dt) {
     // what it rolls on, looked at a few times a second
-    s.look -= dt; if (s.look <= 0) { s.look = 0.15; s.made = wayAt(player.x, player.z); s.soft = footing(player.x, player.z); } s.way = damp(s.way, s.made, 4, dt);
-    const L = 0.51, fx = Math.sin(player.rot), fz = Math.cos(player.rot), front = groundAt(player.x + fx * L, player.z + fz * L), back = groundAt(player.x - fx * L, player.z - fz * L), grade = clamp((front - back) / (2 * L), -1, 1);
+    s.since += dt; s.look -= dt; if (s.look <= 0) { s.look = 0.15; s.made = wayAt(player.x, player.z); s.soft = footing(player.x, player.z);
+      const made = Math.hypot(player.x - s.was.x, player.z - s.was.z) / s.since; s.was.x = player.x; s.was.z = player.z; s.since = 0; // (the way it really made: against a parked machine the wheels would go round and it stays where it is)
+      const hard = c.z > 0.1 && (made < 0.6 || (s.grade > 0.34 && made < 1.7)); s.stuck = hard && s.held > 0.4 && made < 0.4 * Math.abs(s.v); s.held = clamp(s.held + (hard ? 0.15 : -0.25), 0, 1.7); if (hard && s.held > 0.8) s.note = heldBy(s.grade); else if (!s.held) s.note = ''; // (the line stays a moment longer than what it speaks of)
+    }
+    s.way = damp(s.way, s.made, 4, dt);
+    const L = 0.51, fx = Math.sin(player.rot), fz = Math.cos(player.rot), front = groundAt(player.x + fx * L, player.z + fz * L), back = groundAt(player.x - fx * L, player.z - fz * L), grade = s.grade = clamp((front - back) / (2 * L), -1, 1);
     const top = lerp(GRASS * (s.soft === 'sand' ? 0.55 : s.soft === 'snow' ? 0.65 : 1), TRAIL, s.way) * pace() * (c.fast ? HARDER : 1), press = Math.max(0, c.z);
     let a = press * (s.v < top ? 3.4 * (1 - 0.72 * s.v / top) + 0.4 : 0) - G * 0.55 * grade / Math.hypot(1, grade) - (0.1 + 0.35 * (1 - s.way)) * sign(s.v) * Math.min(1, Math.abs(s.v)) - 0.0032 * s.v * Math.abs(s.v);
     if (s.v > top * 1.05 && s.way < 0.4) a -= (s.v - top) * 0.5; // (off the trail the grass holds it)
     if (c.z < -0.1) a = s.v > 0.4 ? -8.5 : s.v > -1.1 ? -2.4 : 0; else if (!press && Math.abs(s.v) < 0.5 && Math.abs(grade) < 0.3) a = -s.v * 5; // (standing, your foot holds it)
-    s.v = clamp(s.v + a * dt, -1.2, 22);
-    const bend = c.x * Math.min(2.1, 6.4 / Math.max(1, Math.abs(s.v))) * clamp(Math.abs(s.v) / 1.4, 0, 1) * sign(s.v); s.steer = damp(s.steer, bend, 6, dt); player.rot -= s.steer * dt;
+    s.v = clamp(s.v + a * dt, -1.2, s.stuck ? 0.13 : 22);
+    const bend = c.x * Math.min(2.1, 6.4 / Math.max(1, Math.abs(s.v))) * clamp(0.28 + Math.abs(s.v) / 1.4, 0, 1) * (s.v < -0.15 ? -1 : 1); // (at a stop you shuffle it round on your foot)
+    s.steer = damp(s.steer, bend, 6, dt); player.rot -= s.steer * dt;
     s.bar = damp(s.bar, clamp(Math.atan(1.02 * s.steer / Math.max(1.6, Math.abs(s.v))) * 1.5 + (Math.abs(s.v) < 1.4 ? c.x * 0.5 : 0), -0.7, 0.7), 9, dt); s.stood = damp(s.stood, Math.abs(s.v) < 0.5 && !press ? 1 : 0, 6, dt); s.roll = damp(s.roll, clamp(Math.atan(s.v * s.steer / G), -0.62, 0.62) - 0.12 * s.stood, 8, dt); // (at a stop it leans on your foot)
     if (rollOn(s, dt, 0.32) && Math.abs(s.v) > 0.3) s.bump = 1;
     s.gone += s.v * dt; s.push = damp(s.push, press && s.v < top * 1.02 ? (c.fast ? 1 : 0.55) + clamp(grade * 3, 0, 0.45) : 0, 5, dt); s.crank += (press ? clamp(s.v / 0.31 * 0.42, 1.2, 9.5) : 0) * dt * (press ? 1 : 0); s.power = s.push;

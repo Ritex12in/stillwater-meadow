@@ -52,13 +52,13 @@ const SHAPES = {
       S.tri(top, l, m); S.tri(top, m, r); S.tri(l, l2, m); S.tri(m, r2, r); S.tri(l2, tip, m); S.tri(m, tip, r2);
     }
   },
-  /** Weed: a tangle of thin ribbons, curling every way, the heap longer than it is deep. */
+  /** Weed: a low, matted wisp the tide has rolled together: broad ribbons over one another, most of them lying along the shore (its z), a few astray; dry and paler toward their ends. */
   weed(S, low) {
-    const R = mulberry32(77), n = low ? 6 : 20, segs = low ? 3 : 6;
+    const R = mulberry32(77), n = low ? 7 : 20, segs = low ? 2 : 4;
     for (let i = 0; i < n; i++) {
-      const pts = []; let a = R() * TAU; const d = Math.sqrt(R()); let x = Math.cos(a) * 0.36 * d, z = Math.sin(a) * 0.7 * d; a = R() * TAU; const len = 0.45 + 0.6 * R(), turn = (R() < 0.5 ? -1 : 1) * (1.2 + 2.4 * R()), y0 = 0.015 + 0.075 * (i / n) * (1 - 0.6 * d);
-      for (let k = 0; k <= segs; k++) { const t = k / segs; pts.push([x, y0 * (1 - 0.5 * t) + 0.018 * (1 + Math.sin(k * 1.7 + i)), z]); a += turn / segs + Math.sin(k * 2.3 + i * 1.3) * 0.35; x += Math.cos(a) * (len / segs) * 0.75; z += Math.sin(a) * (len / segs); }
-      S.strip(pts, (low ? 0.05 : 0.021) + 0.02 * R(), 0.5 + 0.45 * R(), 0.75 + 0.5 * R(), 0.75);
+      const pts = [], astray = i % 5 === 3, dir = R() < 0.5 ? 1 : -1, len = (astray ? 0.4 : 0.75) + 0.5 * R(), ph = R() * TAU, up = 0.012 + 0.085 * (i / n); let x = (R() + R() - 1) * 0.27, z = (R() - 0.5) * 0.95 - dir * len * 0.5, a = (R() - 0.5) * (astray ? 2.2 : 0.5);
+      for (let k = 0; k <= segs; k++) { const t = k / segs, side = Math.min(1, Math.abs(x) * 1.6); pts.push([x, up * (1 - 0.75 * side) * (1 - 0.6 * (2 * t - 1) ** 2) + 0.008, z]); a += Math.sin(k * 1.9 + ph) * 0.38; x += Math.sin(a) * (len / segs) * 0.8; z += dir * Math.cos(a) * (len / segs); }
+      S.strip(pts, (low ? 0.085 : 0.046) + 0.03 * R(), 0.62 + 0.38 * R(), 0.9 + 0.45 * R(), 0.6);
     }
   },
   /** Pebbles: a handful of round stones, sunk a little. */
@@ -94,9 +94,9 @@ const SHAPES = {
 };
 
 // each kind: how far apart its places lie (m), how large it is, its three colours, how far out it is drawn (a share of the reach), and where on the beach it lies. In `where`: `h` the
-// height above the sea, `line` how high the last tide came just there, `r` a number of the copy's own (0..1); the answer is how much it shows
+// height above the sea, `line` how high the last tide came just there, `r` a number of the copy's own (0..1); the answer is how much it shows. (`along`: it lies along the shore.)
 const KINDS = {
-  weed: { spacing: 0.62, size: [0.5, 0.95], colours: ['#4a4a20', '#574523', '#5e3329'], out: 1, where: 'max(smoothstep(0.13, 0.05, abs(h - line)) * step(r, 0.82), smoothstep(0.1, 0.03, abs(h - line - 0.62)) * step(r, 0.24))' },
+  weed: { spacing: 0.62, size: [0.55, 1.0], colours: ['#6d6a34', '#7c6034', '#74482f'], out: 1, along: true, where: 'max(smoothstep(0.13, 0.05, abs(h - line)) * step(r, 0.82), smoothstep(0.1, 0.03, abs(h - line - 0.62)) * step(r, 0.24))' },
   stick: { spacing: 1.5, size: [0.35, 0.8], colours: ['#cdc3b4', '#b9aea0', '#a48f74'], out: 1, where: 'max(smoothstep(0.2, 0.08, abs(h - line)) * step(r, 0.5), step(r, 0.03) * step(0.3, h))' },
   fan: { spacing: 0.95, size: [0.07, 0.125], colours: ['#f2b9a0', '#fbead2', '#e58f86'], out: 0.8, where: 'smoothstep(0.08, 0.16, h) * step(r, 0.05 + 0.4 * smoothstep(0.34, 0.06, abs(h - line)))' },
   whelk: { spacing: 1.25, size: [0.07, 0.13], colours: ['#e6c193', '#f4ead8', '#c98e6c'], out: 0.8, where: 'smoothstep(0.08, 0.16, h) * step(r, 0.04 + 0.32 * smoothstep(0.34, 0.06, abs(h - line)))' },
@@ -128,7 +128,7 @@ function material(kind, K) {
           }
           if (k <= 0.02) transformed = vec3(base.x, -1e4, base.y);
           else {
-            float ang = h1 * 6.2832, sz = mix(${K.size[0].toFixed(3)}, ${K.size[1].toFixed(3)}, h3) * smoothstep(0.0, 0.3, k); vec3 p = position * sz;
+            float ang = ${K.along ? 'atan(groundTilt.y, groundTilt.x + 1e-5) + (h1 - 0.5) * 0.9 + step(0.5, h2) * 3.1416' : 'h1 * 6.2832'}, sz = mix(${K.size[0].toFixed(3)}, ${K.size[1].toFixed(3)}, h3) * smoothstep(0.0, 0.3, k); vec3 p = position * sz;
             p.xz = vec2(cos(ang) * p.x - sin(ang) * p.z, sin(ang) * p.x + cos(ang) * p.z);
             ${K.tall ? `float wv = sin(uTime * 1.7 + base.x * 0.31 + base.y * 0.23) * 0.6 + sin(uTime * 3.1 + base.x * 0.8 - base.y * 0.5) * 0.25, gb = dot(base, uWay.xy) * 0.075 + uWay.z - uTime * 0.9 + sin(base.x * 0.043 - base.y * 0.061 + uTime * 0.13) * 2.2; // (the one wind, as the grass has it)
             float gust = pow(0.5 + 0.5 * sin(gb), 4.0) * (0.55 + 0.45 * sin(base.y * 0.021 + base.x * 0.013 + uTime * 0.07)) * uGusts, bend = (0.35 + (wv + gust * 1.8) * uWind * 0.4) * p.y * p.y;

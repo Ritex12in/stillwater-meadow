@@ -17,6 +17,8 @@
 /* what the next bigger thing needs: always in view */
 .wk-next { grid-area: next; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 10px 7px 8px; border-radius: 12px; background: rgba(255, 207, 122, 0.09); border: 1px solid rgba(255, 207, 122, 0.24); cursor: pointer; }
 .wk-next:hover { background: rgba(255, 207, 122, 0.15); }
+.wk-next.all { border-color: rgba(120, 214, 150, 0.45); background: rgba(63, 170, 110, 0.15); } /* (all it takes is at hand) */
+.wk-next.all .nm small { color: #9fe3b4; }
 .wk-next .pic { flex: none; width: 44px; height: 44px; }
 .wk-next .nm { flex: none; max-width: 116px; font: 700 12.5px/1.25 var(--font-ui); text-align: left; }
 .wk-next .nm small { display: block; font: 700 9.5px/1.5 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; color: var(--sun); }
@@ -62,6 +64,9 @@
 .wk-cost.lacks small { color: #ffb9ab; }
 .wk-from { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 7px 0 0; padding: 0; list-style: none; font-size: 12.5px; }
 .wk-from b { color: #ffb9ab; font-weight: 700; }
+.wk-what .wk-on { margin: 8px 0 0; font-weight: 700; color: #9fe3b4; }
+.wk-what .wk-by { margin: 4px 0 0; font-size: 12.5px; color: var(--sun); }
+.wk-next .wk-needs em { align-self: center; font: 700 12.5px/1.3 var(--font-ui); color: #9fe3b4; }
 .wk-from button, .wk-raw button { appearance: none; border: 0; padding: 0; background: none; color: var(--sun); font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(255, 207, 122, 0.4); text-underline-offset: 3px; }
 .wk-raw { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); font: 600 12px var(--font-ui); }
 .wk-raw span { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -88,9 +93,19 @@
 .wk-job .x { appearance: none; border: 0; background: none; padding: 0; color: var(--ink-soft); font: 400 18px/1 var(--font-ui); cursor: pointer; }
 .wk-job .x:hover { color: #ffb9ab; }
 .wk-job .btn { padding: 6px 15px; }
+/* the stations near you, two to a row, at work or not */
+.wk-jobs.by { grid-template-columns: 1fr 1fr; }
+.wk-jobs.by .wk-job { position: relative; grid-template-columns: 26px minmax(0, 1fr) auto; min-height: 30px; padding: 5px 9px 6px 8px; overflow: hidden; cursor: pointer; }
+.wk-jobs.by .wk-job:hover { background: rgba(255, 255, 255, 0.1); }
+.wk-jobs.by .wk-job > span:not(.pic, .bar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-jobs.by .wk-job small { display: flex; justify-content: space-between; gap: 8px; }
+.wk-jobs.by .wk-job .tm { font: 700 10px/1.2 var(--font-ui); letter-spacing: 0.02em; text-transform: none; }
+.wk-jobs.by .wk-job .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; }
+.wk-jobs.by .wk-job .btn { padding: 4px 12px; font-size: 12px; }
+.wk-none { margin: 0; padding: 9px 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); color: var(--ink-soft); font: 600 12.5px/1.45 var(--font-ui); }
 
 /* a chest, and your backpack beside it */
-.panel.chest { width: min(860px, calc(100vw - 32px)); }
+.panel.chest { width: min(1040px, calc(100vw - 32px)); }
 .chest .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
 .chest h3.sub { margin: 0; display: flex; align-items: baseline; gap: 10px; }
 .chest h3.sub span { font: 700 11px var(--font-ui); letter-spacing: 0.06em; text-transform: none; }
@@ -124,7 +139,7 @@
   .work .wk-do { margin-top: 7px; }
   .work .wk-jobs { max-height: 88px; }
   .panel.chest { top: 10px; bottom: auto; max-height: calc(100% - 20px); transform: translateX(-50%); padding: 10px 14px 12px; }
-  .chest .pack-grid { grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 6px; }
+  .chest .pack-grid { gap: 4px; margin-top: 6px; }
   .chest .foot { margin-top: 8px; }
 }
 @media (max-width: 619px) {

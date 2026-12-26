@@ -15,9 +15,9 @@ const covered = () => !!document.querySelector('.panel:not([hidden])');
 /**
  * @param {{ id: string, key: string, keyLabel: string, label: () => string, available: () => any,
  *           score?: () => number, run: () => void, urgent?: () => boolean, disabled?: () => boolean,
- *           modal?: boolean, quiet?: () => boolean, idle?: boolean, sort?: () => string }} a
+ *           modal?: boolean, quiet?: () => boolean, idle?: boolean, light?: boolean|(() => boolean), sort?: () => string }} a
  * `quiet`: the key does it, but nothing on the screen says so (Space to jump; a word on why something does not go).
- * `idle`: it only passes the time (bread for the ducks), and stands after what is of use. `sort`: which of several things it offers just now, so that a goal can ask for that one.
+ * `light`: of use, but it stands after whatever else is (a flower beside the tree you walked up to; a word with your friend, who is at your hand all day). `idle`: it only passes the time (bread for the ducks), and stands after both. `sort`: which of several things it offers just now, so that a goal can ask for that one.
  */
 export function registerAction(a) { actions.push(Object.assign({ score: () => 0 }, a)); }
 
@@ -35,7 +35,7 @@ export const isAsked = (id, sort = '') => { const l = asked(); return !!l && (l.
  * belongs to what you are in the middle of (seated, building: scores of 900 and more), what the goal at hand asks for, what is of use, what passes the time, and
  * last what nobody needs to be told of, and what cannot be done here.
  */
-const rank = (a, s) => (a.urgent && a.urgent() ? 5 : s >= 900 ? 4 : a.disabled && a.disabled() ? 0 : a.quiet && a.quiet() ? 0.5 : isAsked(a.id, a.sort && a.sort()) ? 3 : a.idle ? 1 : 2);
+const rank = (a, s) => (a.urgent && a.urgent() ? 5 : s >= 900 ? 4 : a.disabled && a.disabled() ? 0 : a.quiet && a.quiet() ? 0.5 : isAsked(a.id, a.sort && a.sort()) ? 3 : a.idle ? 1 : (typeof a.light === 'function' ? a.light() : a.light) ? 1.5 : 2);
 
 let chosen = [];
 /** Recompute the best action per key. Returns them ordered for display (most relevant first). */

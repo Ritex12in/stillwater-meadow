@@ -26,6 +26,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #05060b; }
 .op-go:hover { background: var(--brass); border-color: var(--brass); color: #14110b; }
 .op-go:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(233, 201, 141, 0.2); }
 .op-go.waiting { border-color: rgba(233, 201, 141, 0.3); color: var(--dim); cursor: default; background: none; }
+.op-day { color: var(--ivory); font: 600 13px/1.4 var(--ui); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.op-day[hidden] { display: none; }
 .op-more { appearance: none; border: 0; background: none; padding: 6px 0; color: var(--dim); font: 600 13px/1.4 var(--ui); cursor: pointer; border-bottom: 1px solid transparent; transition: color 0.2s, border-color 0.2s; white-space: nowrap; }
 .op-more[hidden] { display: none; }
 .op-more:hover, .op-more:focus-visible { color: var(--ivory); border-color: var(--brass); outline: none; }

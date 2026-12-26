@@ -1,13 +1,20 @@
 /* The backpack (ui/backpack.js; its base is in style.css): bigger pictures, and what a thing is for. */
-.pack-grid { gap: 7px; }
+#backpack { width: min(620px, calc(100vw - 32px)); max-height: calc(100% - 96px); }
+.pack-grid { grid-template-columns: repeat(8, 1fr); gap: 7px; }
+.pack-grid h3.belt { grid-column: 1 / -1; margin: 9px 0 1px; }
+.pack-grid h3.belt span { margin-left: 8px; font: 700 11px var(--font-ui); letter-spacing: 0.06em; text-transform: none; }
+.pack-grid .slot.at { border-color: var(--sun); }
+@media (max-width: 619px) { #backpack .pack-grid { grid-template-columns: repeat(6, 1fr); } }
 .pack-grid .slot { padding: 6px; }
+@media (max-height: 700px) { #backpack .slot { aspect-ratio: 1.25; } } /* (a low window: the buttons at its foot stay in view) */
 .pack-grid .slot svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); transition: transform 0.12s ease-out; }
 .pack-grid .slot.full:hover svg { transform: scale(1.07); }
 .pack-grid .slot .n { right: 6px; bottom: 4px; font-size: 12.5px; }
 .panel header .btn.tidy { margin-left: 10px; padding: 4px 11px; font-size: 12px; color: var(--ink-soft); }
 .panel header .btn.tidy[hidden] { display: none; }
-.pack-info { box-sizing: border-box; }
-.pack-info.one { grid-template-columns: 72px minmax(0, 1fr); column-gap: 14px; row-gap: 10px; align-items: start; min-height: 132px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pack-info { box-sizing: border-box; min-height: 166px; padding-top: 12px; border-top: 1px solid var(--line); } /* (as much as most things have to say: nothing moves when one is chosen) */
+.pack-info:not(.one) { place-content: center; text-align: center; }
+.pack-info.one { grid-template-columns: 72px minmax(0, 1fr); column-gap: 14px; row-gap: 10px; align-items: start; align-content: start; }
 .pack-info .pic { width: 72px; height: 72px; padding: 8px; box-sizing: border-box; border-radius: 12px; background: rgba(255, 255, 255, 0.07); }
 .pack-info .pic svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35)); }
 .pack-info .what { display: grid; gap: 5px; align-content: start; }

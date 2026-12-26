@@ -21,7 +21,7 @@ import { onQualityChange } from '../systems/quality.js';
 import { dust, placeRule } from '../systems/build.js';
 import { taken, leftOf, takeFrom, cut, growBack, woodIn, stoneIn, berriesIn } from '../systems/taken.js';
 import { VEINS, VEIN_GOODS, VEIN_CELL, veinOf, veinsNear, nearestVein } from '../world/veins.js';
-import { updateVeins, setVeinsLow, struck, blocksOf, refreshVeins, veinsView } from '../world/veinview.js';
+import { updateVeins, setVeinsLow, struck, blocksOf, refreshVeins, veinsView, STAYS } from '../world/veinview.js';
 import { takeables } from '../world/wilds.js';
 import { curiosNear } from '../world/curios.js';
 import { kerbNear } from '../world/trailstones.js';
@@ -84,7 +84,7 @@ const onFoot = () => !player.mode && !player.seat && !player.slide && player.sit
 const kerbId = (q) => { const p = latLon(q.x, q.z); return `e${p.lat.toFixed(3)}_${p.lon.toFixed(3)}`; };
 
 // ───────────── what is before you ─────────────
-let target = null, W = null, lookIn = 0;
+let target = null, W = null, lookIn = 0, spent = null; // (spent: the bank or the cave you stand at, with nothing left in it)
 /** What of a vein is nearest you: the middle and the breadth of that part of it, and how far off its edge is. */
 function nearPart(v) {
   const blocks = v.blocks || (v.blocks = blocksOf(v)); let part = null;
@@ -94,8 +94,8 @@ function nearPart(v) {
 }
 /** All that can be taken within reach: `{ sort, id, good, all, left, x, z, r, d (to its edge), of (the vein, tree, boulder, bush or bundle) }`. */
 function inReach() {
-  const out = [], put = (o) => { if (o.left > 0) out.push(o); };
-  for (const v of veinsNear(player.x, player.z, 9)) { const left = leftOf(v.id, v.all), q = left > 0 ? nearPart(v) : null; if (q && q.d < 1.5) put(Object.assign(q, { sort: 'vein', id: v.id, good: v.good, all: v.all, left, of: v })); }
+  const out = [], put = (o) => { if (o.left > 0) out.push(o); }; spent = null;
+  for (const v of veinsNear(player.x, player.z, 9)) { const left = leftOf(v.id, v.all), q = left > 0 || STAYS.has(v.good) ? nearPart(v) : null; if (!q || q.d >= 1.5) continue; Object.assign(q, { sort: 'vein', id: v.id, good: v.good, all: v.all, left, of: v }); if (left > 0) out.push(q); else if (q.d < 0.9) spent = q; }
   for (const q of curiosNear(player.x, player.z, 2)) {
     const G = GIFTS[q.kind]; if (!G) continue; const c = Math.cos(q.ry), n = Math.sin(q.ry), x = q.x + (G.at[0] * c + G.at[1] * n) * q.s, z = q.z + (G.at[1] * c - G.at[0] * n) * q.s;
     put({ sort: 'gift', id: 'g' + q.id, good: Object.keys(G.gives)[0], all: 1, left: leftOf('g' + q.id, 1), x, z, r: 0.25, d: Math.hypot(x - player.x, z - player.z) - 0.25, of: q });
@@ -116,14 +116,14 @@ function choose(only) {
   for (const t of inReach()) {
     if (only && !only(t)) continue;
     const dx = t.x - player.x, dz = t.z - player.z, D = Math.hypot(dx, dz) || 1, strict = STRICT[t.sort], c = (t.open && D < t.r) || (strict && t.d < 0.45) ? 1 : (dx * fx + dz * fz) / D; // (right at it, it is what you mean, whichever way you look)
-    if (c < (strict ? 0.3 : -0.2) || t.d > (strict ? REACH : 1.5)) continue;
+    if (c < (strict ? 0.3 : t.sort === 'vein' ? -2 : -0.2) || t.d > (strict ? REACH : 1.5)) continue; // (a bank is broad: beside it, looking along it, you mean it too)
     const s = t.d + (1 - c) * 0.9 - FIRST[t.sort] - (target && target.id === t.id ? 0.25 : 0); if (s < worst) { worst = s; pick = t; }
   }
-  return pick;
+  return pick || (only ? null : spent);
 }
 /** Why it cannot be taken just now, or null: it wants steel, or there is no room. */
 function whyNot(t) {
-  if (t.sort === 'heap') return null; const H = HOW[t.good];
+  if (t.sort === 'heap') return null; if (t.left <= 0) return `No ${low(nameOf(t.good))} is left here`; const H = HOW[t.good];
   if (H && H.hard) { const it = best(H.work); if (!it || TOOL[it.key].grade < 2) return `${nameOf(t.good)}: it takes a steel ${H.work}`; }
   return room(t.good) > 0 ? null : 'Your backpack is full';
 }
@@ -309,7 +309,7 @@ export function initGather(travelTo) {
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyE' && !typing(e)) eDown = true; }, true); window.addEventListener('keyup', (e) => { if (e.code === 'KeyE') eDown = false; }, true); window.addEventListener('blur', () => { eDown = false; });
   registerAction({
     id: 'gather', key: 'KeyE', keyLabel: 'E', sort: () => (target ? target.sort : ''), available: () => !!target && activity.free && onFoot(), label: () => label(target), disabled: () => !!whyNot(target),
-    score: () => ({ vein: 3, heap: 2.5, gift: 2, berry: 1, rock: -2, tree: -2, kerb: -2.4 }[target.sort] - target.d + (isAsked('gather', target.sort) ? 1.5 : 0)), run: () => begin(target),
+    score: () => (target.left <= 0 ? -50 : { vein: 3, heap: 2.5, gift: 2, berry: 1, rock: -2, tree: -2, kerb: -2.4 }[target.sort] - target.d + (isAsked('gather', target.sort) ? 1.5 : 0)), run: () => begin(target),
   });
   registerAction({ id: 'gather-stop', key: 'KeyE', keyLabel: 'E', available: () => !!W && activity.is('work'), label: () => `Stop (${W.t.left} left)`, score: () => 50, run: () => { if (!W.got && W.time < 1.2) return; /* (pressed twice at the start, as if each press were one stroke) */ if (W.p > HIT) W.last = true; else stop(); } });
   bindKey('KeyQ', nextTool);

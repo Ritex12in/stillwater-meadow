@@ -67,6 +67,16 @@ function inLeaves(x, y, z, near) {
 }
 /** Where it looks for one: at a share of its distance, and so much lower (rad), for under the leaves of a wood there is room; the nearest to where you have put it first. */
 const SPOTS = [[1, 0.1], [0.86, 0], [1, 0.19], [1.14, 0.06], [0.86, 0.14], [0.72, 0], [1.28, 0.1], [0.72, 0.16], [0.6, 0], [0.48, 0]];
+/** Which way round the view from its usual distance is free of leaves and walls, the nearest to how it stands, for where you are set down (features/arrival.js): it came down into a crown, and the first picture was all leaves. */
+export function clearYaw(you) {
+  const d = camState.dist, c = Math.cos(camState.pitch), up = Math.sin(camState.pitch), near = treeSpots.filter((t) => Math.abs(t.x - you.x) < d + 7 && Math.abs(t.z - you.z) < d + 7); let best = camState.yaw, least = Infinity;
+  for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.5, -2.5, Math.PI]) {
+    const yaw = camState.yaw + turn; let bad = Math.abs(turn) * 0.3;
+    for (const k of [0.35, 0.6, 0.8, 1]) { const x = you.x + Math.sin(yaw) * c * d * k, y = you.y + 1.3 + up * d * k, z = you.z + Math.cos(yaw) * c * d * k; if (solid(x, y, z)) bad += 5; else if (inLeaves(x, y, z, near)) bad += k === 1 ? 4 : 1; }
+    if (bad < least) { least = bad; best = yaw; }
+  }
+  return best;
+}
 let lift = 0, leafy = 0, spot = null, shut = 0, dip = 0; // (lift: how much higher it stands for what is behind you; leafy: how long it has been among leaves; spot: the one of SPOTS it has found; shut: for how long that has not been clear; dip: how much lower it stands by now)
 
 /** How much higher the eye must stand for no rail of a fence to lie across the picture: the next two metres before it are asked. (To look up at the sky it stands low, and behind a fence there was a beam across the whole of it.) */

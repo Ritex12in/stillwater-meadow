@@ -45,6 +45,8 @@ home, and every place has its own (15° east is an hour later). The 80 days are 
 
 `pay`, `have` and `missing` look in the backpack; `payHere`, `atHand` and `shortOf` (`systems/build.js`) also in the chests within 30 m.
 
+The backpack (`systems/pack.js`) has 32 places: 24 for goods, and 8 on your belt for gear. A kind registered with `gear: true` (tools, the tent, lanterns, the rod, the flask) hangs on the belt by itself and goes among the goods only when the belt is full; goods never go onto the belt. "Full" and `freePlaces()` speak of the 24.
+
 ## 4. Needs, the rock and the rocket
 
 - **Needs** (`systems/needs.js`): food, water, warmth, sleep and air, each from 0 to 1. `pace()` slows you down to 0.6. At nothing for some time you faint: six hours pass and you wake at the nearest `addHaven`.
@@ -57,9 +59,10 @@ home, and every place has its own (15° east is an hour later). The 80 days are 
 ## 5. How the parts hang together
 
 - **main.js** builds the world in a fixed order and runs the frame. Features stand alone: each is started by itself, and one that fails is reported and left out while the rest go on.
-- **What a key does** is told to one registry (`systems/actions.js`): a label, a test and a score. The score says which of two gets a key. On the screen what the goal at hand asks for comes first (a goal names it in `offers`), then what is of use, then what only passes the time (`idle: true`), and last what cannot be done here. `systems/activity.js` says what you are doing, and what may begin on top of it.
+- **What a key does** is told to one registry (`systems/actions.js`): a label, a test and a score. The score says which of two gets a key. On the screen what the goal at hand asks for comes first (a goal names it in `offers`), then what is of use, then what could be taken besides (`light`: a flower beside the tree you walked up to, a word with your friend while she is at your hand), then what only passes the time (`idle: true`), and last what cannot be done here. One that is `quiet` is not shown at all: its key gives an answer where silence would be a riddle (F with nothing to eat). `systems/activity.js` says what you are doing, and what may begin on top of it.
 - **One voice at a time.** A line that comes by itself waits for its moment: `soon(secs, fn)` and `quiet()` in `features/omens.js`. When you talk to your friend, `friendLines` (`features/friend.js`) are asked in turn: her needs, the rock, the journey, small talk. `saidWith(face, lines)` gives a line its face.
-- **Setting something down** (`systems/build.js`): where it cannot stand the ghost slips to the nearest spot within three metres that will do; if there is none a paler one stands on the nearest farther off, and the words say which way and how far. A kind with its own rule (`water`, `snap`) stays where you point.
+- **Setting something down** (`systems/build.js`): where it cannot stand the ghost slips to the nearest spot within three metres that will do; if there is none a paler one stands on the nearest farther off, and the words say which way and how far. A kind with its own rule (`water`, `snap`) stays where you point. What stands is on the map, all within 45 m under one mark, and the compass points to the nearest that has something at work or ready (`yards` in `features/workshop.js`).
+- **What does not go says why.** An offer that cannot be done now stands there greyed with the reason for its label (`disabled`), a recipe has `blocked()`, and a machine has one line beside its dial (`s.note` in its `step`): water ahead, too steep, no fuel, no wind.
 - **You are not alone on the planet, but you meet nobody.** People have left warm ashes, bread, a word on a flag; in the last three weeks their ships go up over the horizon (`features/others.js`), and the last of them you see from the rocket's window (`features/launchscene.js`).
 - **Each frame**: `hooks.frame` in `core/state.js`. main.js runs that list from the last one given to the first; `hooks.pose` runs in the order given. A camera of your own: `hooks.camera.unshift((dt, target) => true)`.
 

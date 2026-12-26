@@ -70,6 +70,11 @@ test('your own camp and lanterns: pitch the tent, set lanterns down and pick the
   expect((await actions(page)).map((a) => a.id)).toContain('lantern-up');
   await press(page, 'KeyE', 0.3);
   expect(await page.evaluate(() => ({ placed: window.__meadow.store.lanterns.length, left: window.__meadow.pack.count('lantern') }))).toEqual({ placed: 0, left: 8 });
+  // moved from further off, it asks once more, and stands where it was until you say yes
+  await page.evaluate(() => { const m = window.__meadow, P = m.player, X = P.x, Z = P.z, ok = (x, z) => { for (let a = 0; a < 6.3; a += 0.5) for (const r of [0, 1.2, 2.4]) if (!m.geo.walkable(x + Math.sin(a) * r, z + Math.cos(a) * r) || m.blockedAt(x + Math.sin(a) * r, z + Math.cos(a) * r)) return false; return true; }; for (let r = 40; r < 200; r += 2) for (let a = 0; a < 6.28; a += 0.2) { const x = X + Math.sin(a) * r, z = Z + Math.cos(a) * r; if (ok(x, z)) { P.slide = null; P.x = x; P.z = z; return; } } }); await step(page, 0.5);
+  await press(page, 'KeyI', 0.2); await tentSlot.click(); await page.locator('#packInfo button', { hasText: 'Move my camp here' }).click(); await step(page, 0.2);
+  const sure = page.locator('#packInfo button', { hasText: 'Yes, move it' }); await expect(sure, 'it asks once more, and says how far').toHaveText(/Yes, move it \d+ m/); expect(await page.evaluate(() => window.__meadow.store.camp)).toEqual(camp);
+  await page.waitForTimeout(450); await sure.click(); await step(page, 0.3); const moved = await page.evaluate(() => window.__meadow.store.camp); expect([moved.a, moved.b]).not.toEqual([camp.a, camp.b]);
   // another world has no camp; this one keeps it
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await page.goto('/?seed=7&weather=clear&season=summer#12');
@@ -78,7 +83,7 @@ test('your own camp and lanterns: pitch the tent, set lanterns down and pick the
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await page.goto('/?seed=1&weather=clear&season=summer#12');
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
-  expect(await page.evaluate(() => window.__meadow.store.camp)).toEqual(camp);
+  expect(await page.evaluate(() => window.__meadow.store.camp)).toEqual(moved);
   noErrors(errors);
 });
 

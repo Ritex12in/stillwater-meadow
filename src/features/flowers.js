@@ -154,7 +154,7 @@ export function initFlowers() {
   const tie = () => {
     if (!aside.length) return false;
     // (there must be a slot for it once the flowers are out: an empty one, or a stack the flowers empty)
-    const empties = packSlots().some((it) => !it) || packSlots().some((it) => it && it.type === 'flower' && it.n === asideOf(it.key));
+    const empties = roomFor('bouquet') || packSlots().some((it) => it && it.type === 'flower' && it.n === asideOf(it.key));
     if (!empties) { toast('No room in your backpack for a bouquet.'); return false; }
     const flowers = [];
     for (const a of aside) { const t = take('flower', a.key, (list) => list.lastIndexOf(a.unit)); if (t) flowers.push(t.unit + ':' + t.key); }
@@ -325,7 +325,7 @@ export function initFlowers() {
   });
   registerAction({ id: 'pick-none', key: 'KeyG', keyLabel: 'G', score: () => -99, quiet: () => true, available: () => activity.free && !coarsePointer && !player.mode && !going, label: () => 'Pick a flower', run: showThem });
   registerAction({
-    id: 'pick', key: 'KeyG', keyLabel: 'G', score: () => (nearDist < 0.7 ? 20 : 0), // standing on a flower picks it
+    id: 'pick', key: 'KeyG', keyLabel: 'G', light: true, score: () => (nearDist < 0.7 ? 20 : 0), // standing on a flower picks it
     available: () => activity.free && !!nearFlower,
     disabled: () => !!nearFlower && !roomFor('flower', nearFlower.kind),
     label: () => (nearFlower && !roomFor('flower', nearFlower.kind) ? 'Backpack is full' : 'Pick a flower'),

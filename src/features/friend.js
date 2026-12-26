@@ -117,7 +117,7 @@ export function initFriend() {
   // ── what you can do with her ──
   const dist = () => Math.hypot(player.x - st.x, player.z - st.z);
   registerAction({
-    id: 'friend-talk', key: 'KeyC', keyLabel: 'C', score: () => 4,
+    id: 'friend-talk', key: 'KeyC', keyLabel: 'C', score: () => 4, light: () => st.together,
     available: () => (activity.free || activity.is('sit')) && dist() < TALK,
     label: () => (st.met ? 'Talk to her' : 'Say hi'),
     run: () => {
@@ -126,7 +126,7 @@ export function initFriend() {
     },
   });
   registerAction({
-    id: 'friend-walk', key: 'KeyX', keyLabel: 'X', score: () => 3,
+    id: 'friend-walk', key: 'KeyX', keyLabel: 'X', score: () => 3, light: () => st.together,
     available: () => activity.free && (st.together || dist() < TALK),
     label: () => (st.together ? 'Walk on your own' : 'Walk together, hand in hand'),
     run: () => { st.together = !st.together; st.onRight = false; st.met = true; say(st.together ? 'Yes, let\'s!' : 'See you around!', 3); if (!st.together) { st.state = 'idle'; st.timer = 3; st.waveT = 1.8; } },

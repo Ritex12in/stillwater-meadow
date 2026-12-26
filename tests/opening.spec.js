@@ -17,7 +17,7 @@ const gone = (page) => page.waitForFunction(() => window.__opening.view.state ==
 test('the opening: a first screen, a story to hear or skip, then you wake on the first morning', async ({ page }) => {
   const errors = await come(page, 3);
   await expect(page.locator('#startBtn')).toHaveText('Begin');
-  await expect(page.locator('#openAgain'), 'no story to hear again yet').toBeHidden();
+  await expect(page.locator('#openAgain'), 'no story to hear again yet').toBeHidden(); await expect(page.locator('#openDay')).toBeHidden();
   await expect(page.locator('#openWorld')).toContainText('World 3'); await expect(page.locator('#openWorld')).toContainText(/\d+ continents?, \d+ islands?/);
   expect(await page.evaluate(() => ({ day: window.__meadow.days.now, begun: window.__meadow.store.begun })), 'the clock waits').toEqual({ day: 1 });
   // the story: a line at a time; Enter goes on to the next, Esc past it all
@@ -40,7 +40,7 @@ test('the opening on a later visit: Continue, no story, the same day and place',
   const gen = +readFileSync(new URL('../src/systems/save.js', import.meta.url), 'utf8').match(/WORLD_GEN = (\d+)/)[1];
   const errors = await come(page, 3, { version: 3, seed: 3, seedText: '3', gen, begun: 1, told: true, days: 4.5, lastVisit: Date.now() - 6e5, where: { seed: 3, face: 0, a: 270, b: 305 } }); // (a place is kept by its face of the ball and how far it lies from that face's middle: systems/kept.js; about home that is x and z)
   expect(await page.evaluate(() => window.__meadow.geo.walkable(270, 305)), 'the spot in this save can be stood on (choose another if the land has changed)').toBe(true);
-  await expect(page.locator('#startBtn')).toHaveText('Continue'); await page.locator('#startBtn').click(); await gone(page);
+  await expect(page.locator('#startBtn')).toHaveText('Continue'); await expect(page.locator('#openDay')).toHaveText('Day 5, 76 days left'); await page.locator('#startBtn').click(); await gone(page);
   await step(page, 3.6); const back = await page.evaluate(() => { const m = window.__meadow; return { ...m.arrival.view(), x: m.player.x, z: m.player.z, left: m.days.left, card: document.querySelector('.region-card .rc-name').textContent, hint: document.getElementById('hint').classList.contains('gone') }; });
   expect(back).toMatchObject({ coming: false, asleep: false, day: 5, left: 76, card: 'Day 5', hint: true }); expect(Math.hypot(back.x - 270, back.z - 305), 'where you stood').toBeLessThan(1.5);
   noErrors(errors);

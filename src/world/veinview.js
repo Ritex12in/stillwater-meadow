@@ -97,8 +97,8 @@ function setOf(good) {
   return k;
 }
 /** What a vein has in your way: [x, z, r] in its own frame, or nothing (you walk through a stand of grain). */
-const IN_WAY = { oil: [[0, 0, 2.0]], sand: [[0, -0.6, 1.9], [-2.1, 0.2, 0.9], [2.1, 0.2, 0.9]], grain: [], flax: [], rubber: [[-1.35, 0.35, 0.4], [1.3, 0.55, 0.4], [0.05, -1.35, 0.42]], clay: [[0, -0.6, 1.5], [-1.4, -0.4, 1.0], [1.4, -0.4, 1.0]], coal: [[0, -0.5, 1.7], [-1.5, -0.2, 1.05], [1.5, -0.2, 1.05]], crystal: [[0, -0.9, 1.9], [-1.4, 0.65, 0.65], [1.45, 0.6, 0.65]] };
-const STAYS = new Set(['clay', 'coal', 'crystal', 'rubber']); // (the bank, the cave and the trees stand there when all is taken; where another vein was you can walk)
+const IN_WAY = { oil: [[0, 0, 2.0]], sand: [[0, -0.6, 1.9], [-2.1, 0.2, 0.9], [2.1, 0.2, 0.9]], grain: [], flax: [], rubber: [[-1.35, 0.35, 0.4], [1.3, 0.55, 0.4], [0.05, -1.35, 0.42]], clay: [[0, -0.6, 1.5], [-1.4, -0.4, 1.0], [1.4, -0.4, 1.0]], coal: [[0, -0.5, 1.7], [-1.5, -0.2, 1.05], [1.5, -0.2, 1.05], [0, -1.55, 1.3], [-1.7, -1.1, 1.05], [1.7, -1.1, 1.05]], crystal: [[0, -0.9, 1.9], [-1.4, 0.65, 0.65], [1.45, 0.6, 0.65]] };
+export const STAYS = new Set(['clay', 'coal', 'crystal', 'rubber']); // (the bank, the cave and the trees stand there when all is taken; where another vein was you can walk)
 export const blocksOf = (v) => { const c = Math.cos(v.ry), n = Math.sin(v.ry); return (IN_WAY[v.good] || [[0, 0, VEINS[v.good].r * 0.66]]).map(([x, z, r]) => ({ x: v.x + (x * c + z * n) * v.s, z: v.z + (z * c - x * n) * v.s, r: r * v.s })); };
 
 // ── made ahead of time, so that nothing stops when the first vein comes in sight ──

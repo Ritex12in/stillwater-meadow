@@ -1,7 +1,7 @@
 // What your body needs (systems/needs.js): food, water, warmth, sleep and air; meals at a fire, water at a shore, a night's
 // sleep, and what a faint costs you.
 import { test, expect } from './harness.js';
-import { open, teleport, activity, actions, noErrors } from './helpers.js';
+import { open, teleport, activity, actions, toastText, noErrors } from './helpers.js';
 
 /** The five, 0 to 1. */
 const needs = (page) => page.evaluate(() => window.__meadow.needs.needs);
@@ -79,7 +79,9 @@ test('needs: warmth falls in the cold, and rises by a fire, in the tent and in w
 
 test('needs: a meal at the fire, and a drink out of your hands at the shore', async ({ page }) => {
   const errors = await open(page, 'weather=clear');
-  await page.evaluate(() => { const m = window.__meadow; m.pack.add('fish', 'perch', 24); m.command('need food 0.4'); m.command('need water 0.4'); });
+  // F with nothing to eat or drink by you says so
+  await cmd(page, 'need food 0.4'); await press(page, 'KeyF'); expect(await toastText(page)).toContain('You are hungry, and carry nothing to eat');
+  await page.evaluate(() => { const m = window.__meadow; m.pack.add('fish', 'perch', 24); m.command('need water 0.4'); });
   await byFire(page);
   await press(page, 'KeyE', 0.5); // (light it)
   await press(page, 'KeyE', 1.5); // (sit down by it)

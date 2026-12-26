@@ -7,6 +7,7 @@ import { clamp, rnd } from '../core/math.js';
 import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { animals } from '../characters/animals.js';
+import { farOff } from '../characters/dwell.js';
 import { activity } from '../systems/activity.js';
 import { setActionBlocker } from '../systems/actions.js';
 import { store, saveSoon, onSave, isReturning } from '../systems/save.js';
@@ -47,7 +48,7 @@ export function initNames() {
 
   // welcome back: bonded dogs run over to say hello
   if (isReturning()) {
-    const greeters = animals.filter((a) => a.kind === 'dog' && a.tamed && a.bond > 0.3);
+    const greeters = animals.filter((a) => a.kind === 'dog' && a.tamed && a.bond > 0.3 && !farOff(a)); // (you may wake on the other side of the world)
     greeters.forEach((a) => { a.state = 'follow'; a.timer = 45 + a.bond * 60; a.greet = true; });
     const named = greeters.map((a) => a.name).filter(Boolean);
     let msg = '';

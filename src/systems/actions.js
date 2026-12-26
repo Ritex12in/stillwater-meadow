@@ -9,6 +9,8 @@ import { keys } from './input.js';
 const actions = [];
 const hotkeys = new Map();
 let blocked = () => false;     // set by modal UI (dialogs, photo mode)
+/** Does a panel lie over the world? Then the prompts are put away (style.css), and the keys they stand for wait: nothing is to happen unseen behind it. */
+const covered = () => !!document.querySelector('.panel:not([hidden])');
 
 /**
  * @param {{ id: string, key: string, keyLabel: string, label: () => string, available: () => any,
@@ -52,7 +54,7 @@ window.addEventListener('keydown', (e) => {
   const hk = hotkeys.get(e.code);
   // a hotkey can return false to let the key fall through to contextual actions
   if (hk && (!blocked() || hk.modal) && hk.fn(e) !== false) { e.preventDefault(); return; }
-  if (blocked()) return;
+  if (blocked() || covered()) return;
   const a = evaluateActions().find((x) => x.key === e.code); // fresh, so a quick press never acts on a stale list
   if (a) { e.preventDefault(); runAction(a); }
 });

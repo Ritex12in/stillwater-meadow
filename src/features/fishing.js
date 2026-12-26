@@ -371,7 +371,7 @@ export function initFishing() {
     if (spotIn <= 0) { spotCache = F.state === 'idle' && canFish() ? castSpot() : null; spotIn = 0.25; renderCreel(); }
     const busy = F.state !== 'idle' && F.state !== 'show' && F.state !== 'release';
     if (busy && moving() && !player.seat) stop('You reel in your line.');
-    if (F.state !== 'idle' && player.seat && player.seat !== boatSeat) stop();
+    if (F.state !== 'idle' && ((player.seat && player.seat !== boatSeat) || activity.is('rest'))) stop(); // (rest: you have fainted)
     if (F.state !== 'idle' && player.seat === boatSeat && ferry.state !== 'docked') stop('You reel in as the boat sets off.');
     if (F.state !== 'idle' && F.iceHole && !icy()) stop('The ice is thawing. You pull your line out of the hole.');
     rod.updateMatrixWorld(true);

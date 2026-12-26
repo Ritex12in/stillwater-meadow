@@ -12,20 +12,23 @@ import { scene } from '../core/render.js';
 import { trailsNear, heightAt, walkable, lakeT, riverNear, riversNear, bridgesOf, seatNear, siteAt, groveAt, moistAt, dryOf, coldAt, snowCold, snowOf, biomesAt } from '../core/shape.js';
 import { std, weatherize, mergeGeos } from '../core/materials.js';
 import { hash, smooth, clamp } from '../core/math.js';
+import { lot } from '../core/fold.js';
+import { aloft } from './aloft.js';
 
 const REACH = 130, FENCE_MAX = 700, LAMP_MAX = 48, OFF = 2.6, BLOCK = 28;
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
 
 // ───────────── shapes ─────────────
-/** One length of fence along +x from 0 to 1 m (scaled to its length): a split post at its start and two rails. */
+/** One length of fence along +x from 0 to 1 m (scaled to its length): a split post at its start and two rails. The post is made a quarter as wide along the rails as it is to be, for a length is about 4 m and draws all of it out alike (else it is a board). */
+const THIN = 0.25;
 function fenceGeo(low) {
   const parts = [];
   if (low) {
-    parts.push(new THREE.BoxGeometry(0.14, 1.1, 0.14).translate(0, 0.55, 0));
+    parts.push(new THREE.BoxGeometry(0.14 * THIN, 1.1, 0.14).translate(0, 0.55, 0));
     for (const y of [0.45, 0.85]) parts.push(new THREE.BoxGeometry(1, 0.08, 0.06).translate(0.5, y, 0));
   } else {
     // a six-sided post, a little thicker at the foot, its top cut to a shallow point
-    parts.push(new THREE.CylinderGeometry(0.065, 0.08, 1.05, 6).translate(0, 0.525, 0), new THREE.ConeGeometry(0.068, 0.1, 6).translate(0, 1.1, 0));
+    parts.push(new THREE.CylinderGeometry(0.065, 0.08, 1.05, 6).translate(0, 0.525, 0).scale(THIN, 1, 1), new THREE.ConeGeometry(0.068, 0.1, 6).translate(0, 1.1, 0).scale(THIN, 1, 1));
     // two split rails, each a slightly twisted five-sided log, sagging a little in the middle
     for (const [y, tw] of [[0.45, 0.2], [0.86, -0.15]]) {
       const g = new THREE.CylinderGeometry(0.045, 0.05, 1, 5, 2).rotateZ(Math.PI / 2).rotateX(tw).translate(0.5, y, 0.035), p = g.attributes.position;
@@ -38,7 +41,7 @@ function fenceGeo(low) {
 }
 /** Snow lying on a length of fence: a white cap on the post and on each rail. */
 function capGeo(low) {
-  const parts = [new THREE.BoxGeometry(0.16, 0.05, 0.16).translate(0, low ? 1.12 : 1.15, 0)];
+  const parts = [new THREE.BoxGeometry(0.16 * THIN, 0.05, 0.16).translate(0, low ? 1.12 : 1.15, 0)];
   for (const y of [0.45, 0.86]) parts.push(new THREE.BoxGeometry(0.98, 0.05, 0.1).translate(0.5, y + (low ? 0.06 : 0.05), low ? 0 : 0.035));
   const g = mergeGeos(parts.map((q) => (q.index ? q.toNonIndexed() : q))); g.computeVertexNormals();
   return g;
@@ -99,20 +102,21 @@ export function fenceSpots(x, z, r = REACH) {
       if (len < 1 || len > 7 || !clear(ax, az) || !clear(bx, bz) || !clear((ax + bx) / 2, (az + bz) / 2) || !tame(ax, az) || !tame(bx, bz)) continue;
       const ya = heightAt(ax, az), yb = heightAt(bx, bz);
       if (Math.abs(yb - ya) > len * 0.3 || Math.abs(ya - heightAt(s.px[k], s.pz[k])) > 0.9) continue; // (only on gentle ground: not down a steep bank, nor above or below the trail on a hillside)
-      out.push({ x: ax, z: az, y: ya - 0.05, len, ry: Math.atan2(-(bz - az), bx - ax), pitch: Math.atan2(yb - ya, len), snow: snow > 0.5, tint: 0.85 + 0.3 * hash(Math.round(ax * 3), Math.round(az * 3)) });
+      out.push({ x: ax, z: az, y: ya - 0.05, len, ry: Math.atan2(-(bz - az), bx - ax), pitch: Math.atan2(yb - ya, len), snow: snow > 0.5, tint: 0.85 + 0.3 * lot(ax, az, 3) });
     }
   }
   return out;
 }
-/** The lantern posts near a spot: at each end of each footbridge (one side, by turns), and where a trail comes in to a place. */
+const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/** The lantern posts near a spot: at each end of each footbridge (one side, by turns), and where a trail comes in to a place. (Of two within 6 m of each other the first stands: by name, however the face lies.) */
 export function lampSpots(x, z, r = REACH) {
   const out = [];
   const put = (px, pz, ry) => { if (Math.hypot(px - x, pz - z) <= r && walkable(px, pz) && !wet(px, pz) && groveAt(px, pz) < 0.5 && !out.some((o) => Math.hypot(o.x - px, o.z - pz) < 6)) out.push({ x: px, z: pz, y: heightAt(px, pz) - 0.05, ry }); };
-  for (const rv of riversNear(x, z, r + 20)) for (const b of bridgesOf(rv)) {
+  for (const rv of riversNear(x, z, r + 20).slice().sort(byId)) for (const b of bridgesOf(rv)) {
     if (b.grove > 0.5) continue; // (a garden bridge in a grove is lit by the grove's own lanterns)
     for (const e of [-1, 1]) { const d = b.half + 1.2, side = e, px = b.x + b.ux * d * e - b.uz * 1.5 * side, pz = b.z + b.uz * d * e + b.ux * 1.5 * side; put(px, pz, Math.atan2(b.ux, b.uz) + (side > 0 ? 0 : Math.PI)); }
   }
-  for (const s of trailsNear(x, z, r)) {
+  for (const s of trailsNear(x, z, r).slice().sort(byId)) {
     if (s.inner || s.ring) continue;
     const n = s.px.length, at = (end) => Math.ceil(((end && end.out) || 6) + 4) / 4 | 0; // (just beyond the place's levelled ground)
     for (const [end, k] of [[s.a, at(s.a)], [s.b, n - 1 - at(s.b)]]) {
@@ -142,7 +146,7 @@ function build() {
 }
 /** Fences and lanterns by the trails near (x, z) set out (refilled when you have moved 30 m). */
 export function updatePathside(x, z, now = false) {
-  if (!now && Math.hypot(x - lastX, z - lastZ) < 30) return;
+  if (!now && (aloft() || Math.hypot(x - lastX, z - lastZ) < 30)) return;
   lastX = x; lastZ = z;
   const fs = fenceSpots(x, z), ls = lampSpots(x, z);
   if (!fs.length && !ls.length && !fence) return;

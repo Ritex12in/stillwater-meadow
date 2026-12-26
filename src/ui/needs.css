@@ -1,0 +1,22 @@
+/* What you see of your body's needs (ui/needs.js): the rings under the clock, the picture's edge, the eyelids. */
+.needs { display: flex; align-items: center; height: 0; margin-top: 0; transition: height 0.5s ease, margin-top 0.5s ease; }
+.needs.any { height: 32px; margin-top: 7px; }
+.need { width: 0; height: 32px; opacity: 0; transform: scale(0.5); transition: width 0.45s ease, opacity 0.45s ease, transform 0.45s ease, margin 0.45s ease; color: var(--ink); }
+.need.on { width: 32px; margin-right: 7px; opacity: 1; transform: none; }
+.need svg { width: 32px; height: 32px; display: block; overflow: visible; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); }
+.need circle { fill: none; stroke-width: 3.2; }
+.need .t { stroke: rgba(12, 18, 24, 0.42); fill: rgba(12, 18, 24, 0.34); }
+.need .a { stroke: var(--c); stroke-linecap: round; transition: stroke-dashoffset 0.25s linear; }
+.need.low { color: var(--c); animation: need-low 1.5s ease-in-out infinite; }
+@keyframes need-low { 50% { transform: scale(1.12); } }
+.need-word { font: 700 12px/1 var(--font-ui); letter-spacing: 0.04em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.needs-edge { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: radial-gradient(ellipse 74% 78% at 50% 50%, rgba(var(--edge), 0) 46%, rgba(var(--edge), 0.5) 82%, rgba(var(--edge), 0.95) 118%); }
+.lids { position: fixed; inset: 0; z-index: 56; overflow: hidden; pointer-events: none; display: grid; place-items: center; }
+.lids i { position: absolute; left: -22%; right: -22%; height: 64%; background: #08090e; box-shadow: 0 0 60px 34px #08090e; }
+.lids .up { top: -8%; border-radius: 0 0 50% 50% / 0 0 34% 34%; transform: translateY(-100%); }
+.lids .low { bottom: -8%; border-radius: 50% 50% 0 0 / 34% 34% 0 0; transform: translateY(100%); }
+.lids.plain i { box-shadow: none; }
+.lids p { position: relative; margin: 0; padding: 0 24px; max-width: 760px; text-align: center; font: italic 400 clamp(20px, 2.3vw, 32px)/1.4 var(--font-story); color: #f3ead9; opacity: 0; transition: opacity 0.7s ease; }
+.lids p.on { opacity: 1; }
+body.quiet .brand:has(.need.low) { opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) { .need.low { animation: none; } }

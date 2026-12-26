@@ -28,7 +28,7 @@ const vertex = `
     #endif
     vTail = aTail;
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
+    gl_Position = projectionMatrix * bent(mvPosition);
     gl_PointSize = uSize * uScale / max(-mvPosition.z, 0.1);
     #include <fog_vertex>
   }`;

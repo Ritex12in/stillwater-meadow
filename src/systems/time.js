@@ -1,15 +1,20 @@
-// Time of day. Follows the game's own clock (systems/clock.js: a day in 20 minutes) unless it is held at an hour. The
-// sky palette is keyed to "solar" hours, so sunrise and sunset move with the season (long summer evenings, short winter
-// days), and the moon shows its real phase.
+// Time of day, by the round planet and the game's own clock (systems/clock.js: a day in 20 minutes), unless it is held at
+// an hour.
+//
+// The sun stands still in space and the planet turns under it, leaning 23.4 degrees as Earth does. So what o'clock it is
+// goes by how far east or west you are (an hour to every 15 degrees), and how high the sun climbs by how far north or
+// south and by the time of the year: long evenings in summer, short days in winter, near a pole a sun that does not set
+// for weeks, or does not rise. The moon and the stars go by the same turning. The colours of the sky are picked by the
+// height of the sun, on its way up (the morning's) or down (the evening's).
 import * as THREE from 'three';
-import { clamp, lerp, smooth } from '../core/math.js';
+import { TAU, clamp, lerp, smooth } from '../core/math.js';
 import { reduceMotion } from '../core/env.js';
 import { seasonState } from '../core/state.js';
-import { moonPhaseOn } from '../world/sky.js';
-import { clockHour, runClock } from './clock.js';
+import { PLANET, wayOut, waysAt } from '../core/fold.js';
+import { clockHour, runClock, yearSeen, moonNow } from './clock.js';
 
 const NIGHT = { top: '#081646', horizon: '#20356e', glow: '#000000', light: '#a9c0ff', lightI: 0.46, hemiSky: '#3a5596', hemiGround: '#1c2c26', hemiI: 0.44, amb: 0.1, deep: '#0b1c3a', shallow: '#1d3a66', cloud: '#34457a', fogNear: 40, fogFar: 210, day: 0, eve: 1, stars: 1 };
-// Keyframes on the solar clock, where sunrise is 06:00 and sunset 19:00.
+// Keyframes on a sun's clock of their own: it comes up at 6, stands highest at 12.5 and goes down at 19 (sunClock()).
 const KEYFRAMES = [
   Object.assign({ h: 0 }, NIGHT),
   Object.assign({ h: 4.8 }, NIGHT),
@@ -36,7 +41,7 @@ export const cur = {};
 COLOR_KEYS.forEach((k) => { cur[k] = new THREE.Color(); });
 
 export const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), lightDir = new THREE.Vector3();
-export const solar = { sunElev: 30, moonPhase: moonPhaseOn(new Date()), moonLight: 1, sunrise: 6, sunset: 19 };
+export const solar = { sunElev: 30, moonElev: -20, moonPhase: moonNow(), moonLight: 1, sunrise: 6, sunset: 19, held: 0 };
 
 export const wrap24 = (h) => ((h % 24) + 24) % 24;
 const circDiff = (a, b) => { let d = (b - a) % 24; if (d > 12) d -= 24; if (d < -12) d += 24; return d; };
@@ -46,6 +51,8 @@ export function formatHour(h) {
   return (hh % 12 || 12) + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' am' : ' pm');
 }
 export function periodName(h) {
+  if (solar.sunset - solar.sunrise < 0.01) return 'Polar night';
+  if (solar.sunset - solar.sunrise > 23.99) return 'Polar day';
   if (h < solar.sunrise - 1.5) return 'Night';
   if (h < solar.sunrise + 0.6) return 'Dawn';
   if (h < 11) return 'Morning';
@@ -55,7 +62,8 @@ export function periodName(h) {
   return 'Night';
 }
 
-// #morning, #noon, #evening, #night or an hour like #21.5 starts at a fixed time
+// #morning, #noon, #evening, #night or an hour like #21.5 starts at a fixed time.
+// (`hour` is what o'clock it is where you are, and a held hour is held wherever you go)
 const HASH_HOURS = { morning: 7.5, noon: 12.5, evening: 18.3, night: 22.5 };
 const hashVal = location.hash.slice(1);
 const hashHour = HASH_HOURS[hashVal] !== undefined ? HASH_HOURS[hashVal] : (hashVal !== '' && isFinite(+hashVal) ? wrap24(+hashVal) : null);
@@ -65,72 +73,96 @@ timeCtl.target = timeCtl.hour;
 const listeners = new Set();
 export const onTimeModeChange = (fn) => listeners.add(fn);
 export function setManual(h) { timeCtl.live = false; timeCtl.target = wrap24(h); listeners.forEach((fn) => fn()); }
-export function goLive() { timeCtl.live = true; timeCtl.target = clockHour(); listeners.forEach((fn) => fn()); }
+export function goLive() { timeCtl.live = true; timeCtl.target = wrap24(clockHour() + off); listeners.forEach((fn) => fn()); }
 
-/** Sunrise and sunset for a day of the year, at a mid-northern latitude. */
-function dayLength(doy) {
-  const len = 12.4 + 3.4 * Math.sin((2 * Math.PI * (doy - 80)) / 365); // ~9h in winter, ~15.8h in summer
-  const noon = 12.9;
-  return { sunrise: noon - len / 2, sunset: noon + len / 2, maxElev: 45 + 23 * Math.sin((2 * Math.PI * (doy - 80)) / 365) };
-}
-/** Map a clock hour to the solar hour the keyframes use (sunrise → 6, sunset → 19). */
-function solarHour(h, sr, ss) {
-  if (h >= sr && h <= ss) return 6 + ((h - sr) / (ss - sr)) * 13;
-  const night = 24 - (ss - sr);
-  const since = wrap24(h - ss);
-  return wrap24(19 + (since / night) * 11);
-}
-const EQUINOX = 80;
-const dayOfYear = () => { const d = new Date(); return Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000); };
-
-function sampleKeyframes(h) {
+function sampleKeyframes(to, h) {
   let i = 0;
   while (i < KEYFRAMES.length - 2 && h >= KEYFRAMES[i + 1].h) i++;
   const a = KEYFRAMES[i], b = KEYFRAMES[i + 1];
   let t = clamp((h - a.h) / (b.h - a.h), 0, 1);
   t = t * t * (3 - 2 * t);
-  COLOR_KEYS.forEach((k) => { cur[k].copy(a[k]).lerp(b[k], t); });
-  NUM_KEYS.forEach((k) => { cur[k] = lerp(a[k], b[k], t); });
+  COLOR_KEYS.forEach((k) => { to[k].copy(a[k]).lerp(b[k], t); });
+  NUM_KEYS.forEach((k) => { to[k] = lerp(a[k], b[k], t); });
 }
-function dirFrom(out, elevDeg, azDeg) {
-  const el = THREE.MathUtils.degToRad(elevDeg), az = THREE.MathUtils.degToRad(azDeg);
-  return out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
-}
+const evening = {};
+COLOR_KEYS.forEach((k) => { evening[k] = new THREE.Color(); });
 
-/** Advance the clock and compute the palette, sun and moon. */
-let heldLow = 0;
-const GOLDEN_SH = 17.9; // (the solar hour the golden valley's sun keeps: about 12 degrees up, in the west)
-export function advanceTime(dt) {
-  if (timeCtl.live) { if (dt > 0) runClock(dt); timeCtl.target = clockHour(); } // (held at an hour, the days stand still too)
-  const k = reduceMotion ? 20 : 2.5;
-  if (dt > 0) timeCtl.hour = wrap24(timeCtl.hour + circDiff(timeCtl.hour, timeCtl.target) * (1 - Math.exp(-dt * k)));
-  // (the day's length is the equinox's, sunrise near 6:40 and sunset near 7:05, whatever season a place keeps: the
-  // places are held at midsummer, whose sunset at 8:50 left 8:30 pm on a winter's evening still light (the owner's
-  // report: "night not looking like night"). A season held for a look keeps its own; the sun's height by day is the season's)
-  const season = dayLength(seasonState.dayOfYear || dayOfYear()), { maxElev } = season;
-  const { sunrise, sunset } = seasonState.fixed === false && seasonState.dayOfYear ? season : dayLength(EQUINOX);
-  solar.sunrise = sunrise; solar.sunset = sunset;
-  const sh0 = solarHour(timeCtl.hour, sunrise, sunset);
+// ── The sky by geometry ────────────────────────────────────────
+// All in the planet's own frame first: the way out of its middle, the north pole at y, longitude from x toward z; then laid on the plane.
+const RAD = Math.PI / 180;
+/** How far the planet leans (degrees), and at what o'clock the sun stands highest (as the game has always had it: a little after noon). */
+export const TILT = 23.4, NOON = 12.9;
+const up = [0, 0, 0], v = [0, 0, 0], high = new THREE.Vector3(); let wx = up, wz = up;
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+/** The way on the plane, where you are, of a way in the planet's frame. */
+const lay = (to, a) => to.set(dot(a, wx), dot(a, up), dot(a, wz)).normalize();
+/** The way in the planet's frame toward what stands overhead at a latitude and longitude (radians). */
+const over = (lat, lon) => { const c = Math.cos(lat); v[0] = c * Math.cos(lon); v[1] = Math.sin(lat); v[2] = c * Math.sin(lon); return v; };
+/** Turn a way toward another by a share of the angle between them. */
+function swing(a, b, t) { const g = Math.acos(clamp(a.dot(b), -1, 1)), s = Math.sin(g); if (g > 1e-4 && t > 0) a.multiplyScalar(Math.sin((1 - t) * g) / s).addScaledVector(b, Math.sin(t * g) / s); }
+/** What the stars' dome is turned by (world/sky.js): from a way on the plane to the same way among the stars, which turn about the pole once a day and stand over the pole as high as you are north. */
+export const skyTurn = new THREE.Matrix3();
+/** Which way on the plane the nearer pole lies (a unit vector, x and z): the northern lights hang over there, and the southern ones. */
+export const poleWay = new THREE.Vector2(0, -1);
+let turned = 0;
+/** Where on the plane's sky something stands that is fixed among the stars, now: its place given as on a globe of the stars, in degrees (`across` 0..360 along the sky's equator, 0 where the sun is at the spring equinox; `north` of it). It rises and sets as a star does. */
+export const amongStars = (to, across, north) => lay(to, over(north * RAD, across * RAD - turned));
+
+/** The keyframes' hour for a sun `e` degrees up on a day when it gets `most` degrees up: on its way up, or down. Every day goes through all its colours, but a low winter sun is a golden one, and below the horizon it is the same everywhere. */
+const sunClock = (e, most) => (13 / Math.PI) * Math.asin(clamp(e < 0 ? e / 45 : e / clamp(most, 25, 60), -1, 1));
+
+// `home`: what o'clock it is at home, eased toward the clock's; `off`: how many hours the sun is ahead of that where you are; `shown`: the hour last shown
+// (home's hour is the one that is eased: near a pole a few steps take you through all the hours, and the sun must not swing about)
+let home = clockHour(), off = 0, shown = null, heldLow = 0;
+const GOLDEN = 12; // (how high the golden valley's sun is held, in the evening: degrees)
+/** Advance the clock and compute the palette, the sun and the moon as they are at a spot. */
+export function advanceTime(dt, x = 0, z = 0) {
+  wayOut(x, z, up); const W = waysAt(x, z); wx = unit(W.x); wz = unit(W.z);
+  const lat = Math.asin(clamp(up[1], -1, 1)), lon = Math.atan2(up[2], up[0]), ease = dt > 0 ? 1 - Math.exp(-dt * (reduceMotion ? 20 : 2.5)) : 0;
+  off = (lon / RAD - PLANET.home.lon) / 15; if (off > 12) off -= 24; else if (off < -12) off += 24;
+  if (timeCtl.live) {
+    if (dt > 0) runClock(dt); // (held at an hour, the days stand still too)
+    if (shown !== null && timeCtl.hour !== shown) home = wrap24(timeCtl.hour - off); // (the hour was set from outside)
+    home = wrap24(home + circDiff(home, clockHour()) * ease); timeCtl.target = wrap24(clockHour() + off);
+  } else home = wrap24(timeCtl.hour + circDiff(timeCtl.hour, timeCtl.target) * ease - off);
+  shown = timeCtl.hour = wrap24(home + off);
+
+  const year = yearSeen(), dec = -TILT * RAD * Math.cos(TAU * year), sl = Math.sin(lat), cl = Math.cos(lat), sd = Math.sin(dec), cd = Math.cos(dec), most = 90 - Math.abs(lat - dec) / RAD;
+  /** How far from its highest place (degrees, 0..180) the sun is when it is `e` degrees up: 0 if it never gets there, 180 if it never sinks so low. */
+  const angleAt = (e) => Math.acos(clamp((Math.sin(e * RAD) - sl * sd) / Math.max(1e-6, cl * cd), -1, 1)) / RAD, elev = (h) => Math.asin(clamp(sl * sd + cl * cd * Math.cos(h * RAD), -1, 1)) / RAD;
+  const half = angleAt(-0.83) / 15; solar.sunrise = NOON - half; solar.sunset = NOON + half; // (a pole's winter day has none, its summer day all 24)
+  let turn = (wrap24(timeCtl.hour - NOON + 12) - 12) * 15; // (how far the planet has turned since the sun stood highest: below 0 in the morning)
   // the golden valley (docs/beauty-and-discovery.md step 6): by day the sun there stands where it stands at the golden
   // hour (low in the west, the evening's colours), easing in over the last 150 m as you come in and over a few seconds;
   // the night is the night's everywhere (the hold fades out by sunset and in after sunrise)
   heldLow += ((seasonState.goldenHere || 0) - heldLow) * Math.min(1, Math.max(0, dt) * 0.6);
-  const hold = heldLow * smooth(6.6, 7.6, sh0) * (1 - smooth(17.6, 18.6, sh0));
-  const sh = hold > 0.001 ? lerp(sh0, GOLDEN_SH, hold) : sh0;
+  const hold = heldLow > 0.001 ? heldLow * smooth(0.5, 1.5, sunClock(elev(turn), most)) : 0;
+  if (hold > 0.001) turn += (angleAt(GOLDEN) - turn) * hold;
   solar.held = hold;
-  sampleKeyframes(sh);
 
-  const f = (sh - 6) / 13;
-  const sunElev = maxElev * Math.sin(Math.PI * f);
-  solar.sunElev = sunElev;
-  dirFrom(sunDir, sunElev, 65 + f * 230);
-  const m = clamp(wrap24(sh - 18.5) / 12, 0, 1);
-  dirFrom(moonDir, 6 + 22 * Math.sin(Math.PI * m), 290 + m * 140);
-  lightDir.copy(moonDir).lerp(sunDir, smooth(-4, 4, sunElev));
+  const e = elev(turn), s = sunClock(e, most), eve = smooth(-0.27, 0.27, cl * Math.sin(turn * RAD)); // (evening is when it goes down; at a pole it does neither, and the two are mixed)
+  solar.sunElev = e;
+  sampleKeyframes(cur, eve > 0.999 ? 19 - s : 6 + s);
+  if (eve > 0.001 && eve < 0.999) { sampleKeyframes(evening, 19 - s); COLOR_KEYS.forEach((k) => { cur[k].lerp(evening[k], eve); }); NUM_KEYS.forEach((k) => { cur[k] = lerp(cur[k], evening[k], eve); }); }
+
+  // the sun, the moon and the stars. The moon goes the sun's way among the stars, once round it in a month: a new moon stands by the sun, a full one across from it, high in winter and low in summer
+  const under = lon - turn * RAD, way = TAU * (year - 0.25), phase = moonNow(), full = 0.5 - 0.5 * Math.cos(TAU * phase); // (under: the longitude the sun stands over)
+  lay(sunDir, over(dec, under));
+  lay(moonDir, over(Math.asin(Math.sin(TILT * RAD) * Math.sin(way + TAU * phase)), under + TAU * phase));
+  turned = way - under; const c = Math.cos(turned), n = Math.sin(turned);
+  poleWay.set(wx[1], wz[1]).multiplyScalar(lat < 0 ? -1 : 1).normalize();
+  skyTurn.set(c * wx[0] - n * wx[2], c * up[0] - n * up[2], c * wz[0] - n * wz[2], wx[1], up[1], wz[1], n * wx[0] + c * wx[2], n * up[0] + c * up[2], n * wz[0] + c * wz[2]);
+
+  // The night's light comes from the moon while it is up; without it, from the stars, all of them together: from high up, on the side of the equator, softer.
+  // In the dusk it comes from the bright side of the sky and climbs: the sun and the moon may stand across from each other, and the shadows must not sweep about
+  solar.moonPhase = phase; solar.moonElev = Math.asin(clamp(moonDir.y, -1, 1)) / RAD;
+  const risen = smooth(-1, 11, solar.moonElev), byMoon = risen * smooth(0.03, 0.3, full) * (1 - smooth(-12, -5, e));
+  lay(high, [up[0] * (1 + 1.2 * up[1] * up[1]), up[1] * (1 + 1.2 * up[1] * up[1]) - 1.2 * up[1], up[2] * (1 + 1.2 * up[1] * up[1])]);
+  lightDir.copy(high); swing(lightDir, moonDir, byMoon); swing(lightDir, sunDir, smooth(-9, 2, e));
   if (lightDir.y < 0.06) lightDir.y = 0.06;
   lightDir.normalize();
-  // a new moon gives darker nights than a full one
-  solar.moonLight = 0.35 + 0.65 * (0.5 - 0.5 * Math.cos(solar.moonPhase * Math.PI * 2));
-  const night = 1 - smooth(-6, 2, sunElev);
-  cur.lightI *= lerp(1, solar.moonLight, night);
+  // a new moon gives darker nights than a full one, but more stars
+  solar.moonLight = 0.4 + 0.6 * risen * full;
+  cur.lightI *= lerp(1, solar.moonLight, 1 - smooth(-6, 2, e));
+  cur.stars *= 1.2 - 0.35 * risen * full;
 }

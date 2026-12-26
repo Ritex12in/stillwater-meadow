@@ -14,7 +14,7 @@
 // Whatever belongs to the land is asked by its place on the ball, never by its place on the plane:
 // noise by the point of the cube (noise4 and its kin), things that stand in the squares of some grid by
 // the square's own number on its face (cellOf). So it is the same whichever way you came.
-import { TAU } from './math.js';
+import { TAU, hash, mulberry32 } from './math.js';
 import { SIDE, ROUND, BALL } from './measures.js';
 import { thePlanet, axesAt, aim, read, LW, LH, CW, CH } from './planet.js';
 
@@ -50,6 +50,8 @@ function square(i, j) {
   if (!q) squares.set(key, (q = squareOf(i, j, walk(mine.f, i - mine.i, j - mine.j))));
   return q;
 }
+const CORNERS = [[1, 1], [1, -1], [-1, 1], [-1, -1]];
+for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1], ...CORNERS]) square(i, j); // (those about the first square, as `travel` has them about every other: whoever repeats your crossings, core/beside.worker.js, must lay the sheet as you did, whatever either has looked at)
 /** The square of the plane a spot is in: which face it shows, and how. */
 export function squareAt(x, z) {
   if (x >= x0 && x < x1 && z >= z0 && z < z1) return last;
@@ -59,16 +61,44 @@ export function squareAt(x, z) {
 }
 
 // ── Going from square to square ────────────────────────────────
-const watchers = [];
-/** Call `fn(changed)` when squares of the plane come to show another face: `changed(x, z)` says whether a spot lies in one. */
+const watchers = [], movers = [], crossers = [], shifters = [];
+/** Call `fn(changed)` when squares of the plane come to show another face: `changed(x, z)` says whether a spot lies in one. (When home has moved, the square it was in and the one it is in count as changed.) */
 export const onRefold = (fn) => watchers.push(fn);
+/** Home's face shows in one square after another as you go round. Home is in the one nearest you; `fn(square, before)` is called when that is another than before, ahead of the watchers of onRefold. */
+export const onHomeMoved = (fn) => movers.push(fn);
+/** Call `fn()` each time you have passed into another square, after all the others have been told: what is kept by its place on the ball (systems/kept.js) may show elsewhere now. */
+export const onCross = (fn) => crossers.push(fn);
+/** Call `fn(dx, dz)` when the plane has been laid anew (rebase): what lay at (x, z) lies at (x + dx, z + dz) from now on. For whoever keeps spots of their own near you; ahead of all the others, who are told as when home and every square have changed. (The land may not be asked yet: what is remembered of it is forgotten after this.) */
+export const onRebase = (fn) => shifters.push(fn);
+/**
+ * For what is settled at once on arriving somewhere, and by and by as you walk (which lake you are at, which shrine stands): a test of its own for each who asks.
+ * `come(x, z)`: is this more than `r` metres from where it was last asked? The plane laid anew under you is no arrival.
+ */
+export function arrivals(r = 60) {
+  let x0 = NaN, z0 = NaN; onRebase((dx, dz) => { x0 += dx; z0 += dz; });
+  return (x, z) => { const far = !(Math.hypot(x - x0, z - z0) < r); x0 = x; z0 = z; return far; };
+}
+/** The middle of the square you are in (as `travel` last had it). */
+export const standing = () => ({ x: mine.x, z: mine.z });
+let homeSquare = mine;
+/** How many times you have passed from square to square: when it has gone up, a place on the ball may show elsewhere (spotOf). */
+export let folds = 0;
+/** Does a changed square come within `r` metres (each way) of a spot? */
+export function touched(changed, x, z, r = 0) {
+  if (changed(x, z)) return true;
+  if (r > 0) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && changed(x + i * r, z + j * r)) return true;
+  return false;
+}
+/** Does one lie in or within `pad` metres of a box (no wider than a face)? */
+export const touchedBox = (changed, x0, z0, x1, z1, pad = 0) => { const a = [x0 - pad, (x0 + x1) / 2, x1 + pad], b = [z0 - pad, (z0 + z1) / 2, z1 + pad]; return a.some((x) => b.some((z) => changed(x, z))); };
 /**
  * You are at (x, z). When that is another square than before, the squares about it are made the ones
  * that truly adjoin it. What changes lies across a corner from where you were, beyond the sea there.
  */
 export function travel(x, z) {
   const q = squareAt(x, z); if (q === mine) return false;
-  mine = q;
+  for (const [i, j] of CORNERS) square(q.i + i, q.j + j); // (across a corner a square may lie either of two ways, and if there is one already it stays: so there always is one, looked at or not)
+  mine = q; folds++;
   const same = (a, b) => along(a.x, b.x) === 1 && along(a.z, b.z) === 1, changed = new Set();
   for (const [key, s] of squares) {
     const di = s.i - q.i, dj = s.j - q.j; if (!di && !dj) continue;
@@ -76,35 +106,89 @@ export function travel(x, z) {
     if (Math.abs(di) === 1 && Math.abs(dj) === 1 && same(turnOver(turnOver(q.f, dj > 0 ? 2 : 3), di > 0 ? 0 : 1), s.f)) continue; // (across a corner either of two will do)
     squares.set(key, squareOf(s.i, s.j, f)); changed.add(key);
   }
-  if (changed.size) { x1 = -Infinity; last = null; for (const fn of watchers) fn((px, pz) => changed.has(keyOf(Math.floor((px + HALF) / SIDE), Math.floor((pz + HALF) / SIDE)))); }
+  x1 = -Infinity; // (squareAt looks afresh)
+  const about = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]; if (Math.abs(homeSquare.i - q.i) + Math.abs(homeSquare.j - q.j) > 2) about.push([2, 0], [-2, 0], [0, 2], [0, -2]); // (set down far round the ball at once: home is never further off than its far side)
+  const h = about.map(([i, j]) => square(q.i + i, q.j + j)).find((s) => s.face === 0);
+  if (h && (h.i !== homeSquare.i || h.j !== homeSquare.j || h.spin !== homeSquare.spin)) { changed.add(keyOf(homeSquare.i, homeSquare.j)); changed.add(keyOf(h.i, h.j)); const was = homeSquare; homeSquare = h; for (const fn of movers) fn(h, was); }
+  if (changed.size) { for (const fn of watchers) fn((px, pz) => changed.has(keyOf(Math.floor((px + HALF) / SIDE), Math.floor((pz + HALF) / SIDE)))); }
+  for (const fn of crossers) fn();
   return true;
 }
-/** What is kept for the cells of a grid, by the cell's place on the plane: forgotten where the plane comes to show another face. */
-export function cellCache(size, most = Infinity) {
+/**
+ * The plane laid anew, with the square you are in at its middle. Each time round the ball x or z has grown by 80 km, and a graphics card counts with seven figures: 400 km
+ * out everything shakes by 3 cm. So once you, at (x, z), are over `far` metres out, all squares are moved back by as many as yours is out. Each goes on showing the same face the same
+ * way round: nothing turns, nothing lies elsewhere on the ball, only the numbers are smaller. But all the land is made again, as after a journey: only for while nobody sees it (main.js).
+ * Returns what to add to a spot, `{ x, z }`, or null where there was no need.
+ */
+export function rebase(x, z, far = 30000) {
+  if (Math.max(Math.abs(x), Math.abs(z)) < far) return null;
+  travel(x, z); const di = -mine.i, dj = -mine.j; if (!di && !dj) return null;
+  const moved = (s) => squareOf(s.i + di, s.j + dj, s.f), near = [...squares.values()].filter((s) => Math.abs(s.i + di) < 4 && Math.abs(s.j + dj) < 4).map(moved), was = homeSquare;
+  squares.clear(); for (const s of near) squares.set(keyOf(s.i, s.j), s);
+  mine = last = square(0, 0); x1 = -Infinity; homeSquare = moved(was); folds++;
+  for (const fn of shifters) fn(di * SIDE, dj * SIDE);
+  for (const fn of movers) fn(homeSquare, was);
+  for (const fn of watchers) fn(() => true);
+  for (const fn of crossers) fn();
+  return { x: di * SIDE, z: dj * SIDE };
+}
+/** What is kept for the cells of a grid, by the cell's place on the plane: forgotten where the plane comes to show another face, and within `pad` metres of there (as far as what a cell holds may hang on what lies about it). */
+export function cellCache(size, most = Infinity, pad = 0) {
   const map = new Map(), key = (cx, cz) => (cx + 1048576) * 2097152 + (cz + 1048576);
-  onRefold((changed) => { for (const k of map.keys()) { const cz = (k % 2097152) - 1048576, cx = Math.floor(k / 2097152) - 1048576; if (changed((cx + 0.5) * size, (cz + 0.5) * size)) map.delete(k); } });
-  return { get: (cx, cz) => map.get(key(cx, cz)), has: (cx, cz) => map.has(key(cx, cz)), set: (cx, cz, v) => { if (map.size >= most) map.delete(map.keys().next().value); map.set(key(cx, cz), v); return v; }, delete: (cx, cz) => map.delete(key(cx, cz)), clear: () => map.clear(), get size() { return map.size; } };
+  onRefold((changed) => { for (const k of map.keys()) { const cz = (k % 2097152) - 1048576, cx = Math.floor(k / 2097152) - 1048576; if (touched(changed, (cx + 0.5) * size, (cz + 0.5) * size, pad && size / 2 + pad)) map.delete(k); } });
+  return { get: (cx, cz) => map.get(key(cx, cz)), has: (cx, cz) => map.has(key(cx, cz)), set: (cx, cz, v) => { if (map.size >= most) map.delete(map.keys().next().value); map.set(key(cx, cz), v); return v; }, delete: (cx, cz) => map.delete(key(cx, cz)), clear: () => map.clear(), values: () => map.values(), get size() { return map.size; } };
+}
+
+/** The same for things kept by a key of their own, each with the box of the plane it hangs on (and `pad` metres about it). */
+export function boxCache() {
+  const map = new Map();
+  onRefold((changed) => { for (const [k, v] of map) if (touchedBox(changed, v.box[0], v.box[1], v.box[2], v.box[3], v.pad)) map.delete(k); });
+  return { get: (k) => { const v = map.get(k); return v === undefined ? undefined : v.it; }, set: (k, it, box, pad = 0) => { map.set(k, { it, box, pad }); return it; }, clear: () => map.clear(), get size() { return map.size; } };
 }
 
 /**
  * A cell of a grid (its side must go into SIDE an even number of times): its own number on the ball,
  * `a` and `b`, whole numbers that no other cell of that grid has, and `id`, the same as a word; and ways to lay
  * things in it as they lie on the ball: `at(u, v)` the spot (0..1 each way), `ang` to add to an angle
- * drawn for it (from +x toward +z), `yaw` to add to a turn about the upright (from +z toward +x).
+ * drawn for it (from +x toward +z), `yaw` to add to a turn about the upright (from +z toward +x), `ax` and
+ * `az` the ways its own x and z run on the plane.
  */
+const TURNED = [[[1, 0], [0, 1]], [[0, -1], [1, 0]], [[-1, 0], [0, -1]], [[0, 1], [-1, 0]]];
 export function cellOf(cx, cz, size) {
-  const q = squareAt((cx + 0.5) * size, (cz + 0.5) * size), m = SIDE / size, p = cx - q.i * m + m / 2, r = cz - q.j * m + m / 2;
+  const q = squareAt((cx + 0.5) * size, (cz + 0.5) * size), m = Math.round(SIDE / size) /* (whole: 48 squares of 1.2 m come to 57.599999999999994, and a turned face's cells fell a hair short of their numbers) */, p = cx - q.i * m + m / 2, r = cz - q.j * m + m / 2;
   const [a, b] = q.spin === 0 ? [p, r] : q.spin === 1 ? [m - 1 - r, p] : q.spin === 2 ? [m - 1 - p, m - 1 - r] : [r, m - 1 - p];
   const at = (u, v) => { u -= 0.5; v -= 0.5; const [s, t] = q.spin === 0 ? [u, v] : q.spin === 1 ? [v, -u] : q.spin === 2 ? [-u, -v] : [-v, u]; return { x: (cx + 0.5 + s) * size, z: (cz + 0.5 + t) * size }; };
-  return { a: a + q.face * 1009, b, id: FACES[q.face] + a + ':' + b, face: q.face, spin: q.spin, at, ang: -q.spin * TAU / 4, yaw: q.spin * TAU / 4 };
+  return { a: a + q.face * 1009, b, id: FACES[q.face] + a + ':' + b, face: q.face, spin: q.spin, at, ang: -q.spin * TAU / 4, yaw: q.spin * TAU / 4, ax: TURNED[q.spin][0], az: TURNED[q.spin][1] };
 }
+/** How far the face at a spot lies turned: what to add to an angle (from +x toward +z) that is given as on the ball (and taken from a turn about the upright, from +z toward +x). */
+export const angAt = (x, z) => -squareAt(x, z).spin * TAU / 4;
 /** A spot's place on the ball as numbers to keep: its face, and how far from the face's middle (m), as the face is numbered. */
-export function placeOf(x, z) {
-  const q = squareAt(x, z), u = x - q.x, v = z - q.z, [a, b] = q.spin === 0 ? [u, v] : q.spin === 1 ? [-v, u] : q.spin === 2 ? [-u, -v] : [v, -u];
+export const placeOf = (x, z) => placeIn(squareAt(x, z), x, z);
+/** The same as a square has it: this one or another, whatever the plane shows there just now. */
+export function placeIn(q, x, z) {
+  const u = x - q.x, v = z - q.z, [a, b] = q.spin === 0 ? [u, v] : q.spin === 1 ? [-v, u] : q.spin === 2 ? [-u, -v] : [v, -u];
   return { face: q.face, a, b };
 }
-/** Where on the plane a place on the ball is first met (from home). */
-export const spotOf = (p) => ({ x: FIRST[p.face][0] * SIDE + p.a, z: FIRST[p.face][1] * SIDE + p.b });
+/** Where a spot about a square's middle lies when that face is seen in another square instead: `{ x, z, yaw }` (`yaw` to add to a turn about the upright, from +z toward +x). For what lives about home, when home has moved. */
+export function carried(from, to, x, z) { const p = placeIn(from, x, z), s = placedIn(to, p.a, p.b); return { x: s.x, z: s.z, yaw: (to.spin - from.spin) * TAU / 4 }; }
+/** A lot (0..1) drawn for a spot itself, spots `1 / k` metres apart each having their own: the same however its face shows. `s` and `t`, whole numbers, make it another lot. */
+export function lot(x, z, k, s = 0, t = 0) {
+  const q = squareAt(x, z), u = Math.round((x - q.x) * k), v = Math.round((z - q.z) * k), n = q.face * 700001 + s;
+  return q.spin === 0 ? hash(u + n, v + t) : q.spin === 1 ? hash(n - v, u + t) : q.spin === 2 ? hash(n - u, t - v) : hash(v + n, t - u);
+}
+/** A random stream of a cell's own (cellOf); each `salt` another. */
+export const streamOf = (c, salt = 0) => mulberry32((Math.floor(hash(c.a * 7 + 3, c.b * 13 - 5) * 4294967296) ^ Math.imul(PLANET.seed, 0x9E3779B1) ^ salt) | 0);
+/** Where a place on a face (`a`, `b` metres from its middle) lies in a square that shows it. */
+export const placedIn = (q, a, b) => (q.spin === 0 ? { x: q.x + a, z: q.z + b } : q.spin === 1 ? { x: q.x + b, z: q.z - a } : q.spin === 2 ? { x: q.x - a, z: q.z - b } : { x: q.x - b, z: q.z + a });
+/** Where on the plane a place on the ball lies: of all the squares that show its face, in the one nearest the one you are in. */
+export function spotOf(p) {
+  let best = null, least = Infinity;
+  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+    const d = i * i + j * j + (i < 0 ? 0.1 : 0) + (j ? 0.01 : 0); if (d >= least) continue;
+    const q = square(mine.i + i, mine.j + j); if (q.face === p.face) { least = d; best = q; }
+  }
+  return placedIn(best, p.a, p.b);
+}
 
 // ── Noise over the whole ball ──────────────────────────────────
 // Value noise on a lattice through the cube: on a face it is plain noise of two coordinates, the third being a whole number
@@ -186,16 +270,42 @@ export function waysAt(x, z) { waysAlong(x, z); return { x: sx.slice(), z: sz.sl
 export const HOME_AXES = AXES;
 /** The six faces as squares of the plane, each as it is first met from home. */
 export const faceSquares = () => FIRST.map(([i, j], k) => squareOf(i, j, CANON[k]));
+/** The square that truly lies `i` and `j` squares from another on the ball (for a map with a middle of its own: ui/mapsheet.js). `down`: gone to by z first and then by x, which across a corner comes out on another face. */
+export const squareBeside = (q, i, j, down = false) => squareOf(q.i + i, q.j + j, down ? walk(walk(q.f, 0, j), i, 0) : walk(q.f, i, j));
+/** The way out at a spot of a square (`u` and `v` -1..1 across it), in home's own axes. */
+export function outIn({ f }, u, v, out = [0, 0, 0]) { const w = puff(u, v); out[f.x[0]] = w[0] * f.x[1]; out[f.z[0]] = w[1] * f.z[1]; out[f.n[0]] = w[2] * f.n[1]; return out; }
 /** Latitude (degrees, north above 0) and longitude (degrees east of home, -180..180) of a spot. */
 export function latLon(x, z) {
   const p = wayOut(x, z); let lon = Math.atan2(p[2], p[0]) / RAD - PLANET.home.lon; if (lon > 180) lon -= 360; else if (lon < -180) lon += 360;
   return { lat: Math.asin(Math.max(-1, Math.min(1, p[1]))) / RAD, lon };
 }
+/** The place on the ball (as placeOf gives it) under a way out from the planet's middle (a unit vector, y the north pole): puff() the other way round, by feeling for it. */
+export function placeOfWay(p) {
+  const dot = (a) => (p[0] * AXES[a[0]][0] + p[1] * AXES[a[0]][1] + p[2] * AXES[a[0]][2]) * a[1], out = CANON.map((c) => dot(c.n)), face = out.indexOf(Math.max(...out)), t = [dot(CANON[face].x), dot(CANON[face].z), out[face]];
+  let u = Math.atan(t[0] / t[2]) * 4 / Math.PI, v = Math.atan(t[1] / t[2]) * 4 / Math.PI; const w = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0], e = 1e-5;
+  for (let n = 0; n < 24; n++) {
+    puff(u, v, w); puff(u + (u > 0 ? -e : e), v, a); puff(u, v + (v > 0 ? -e : e), b); let du = 0, uu = 0, dv = 0, vv = 0;
+    for (let k = 0; k < 3; k++) { const d = t[k] - w[k], p1 = (a[k] - w[k]) / (u > 0 ? -e : e), q1 = (b[k] - w[k]) / (v > 0 ? -e : e); du += d * p1; uu += p1 * p1; dv += d * q1; vv += q1 * q1; }
+    du /= uu; dv /= vv; u = Math.max(-1, Math.min(1, u + du)); v = Math.max(-1, Math.min(1, v + dv)); if (Math.abs(du) + Math.abs(dv) < 1e-9) break;
+  }
+  return { face, a: u * HALF, b: v * HALF };
+}
+/** The place on the ball at a latitude and longitude (degrees; east of home). */
+export function placeAt(lat, lon) { const l = lat * RAD, o = (lon + PLANET.home.lon) * RAD, c = Math.cos(l); return placeOfWay([c * Math.cos(o), Math.sin(l), c * Math.sin(o)]); }
 /** Which way is north at a spot: a unit vector on the plane, `{ x, z }` (at home 0, -1). */
 export function northAt(x, z) {
   const p = wayOut(x, z), t = [-p[1] * p[0], 1 - p[1] * p[1], -p[1] * p[2]]; waysAlong(x, z);
   const [a, b] = onPlane(t), l = Math.hypot(a, b) || 1; return { x: a / l, z: b / l };
 }
+/** How far (tx, tz) is from (x, z) over the ball (m; near by, as the plane has it), and which way it lies on the plane from there (a unit vector). */
+export function wayFrom(x, z, tx, tz) {
+  const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz) || 1e-9; if (d < 500) return { far: d, x: dx / d, z: dz / d };
+  const p = wayOut(x, z, []), q = wayOut(tx, tz, []), m = p[0] * q[0] + p[1] * q[1] + p[2] * q[2]; waysAlong(x, z);
+  const [a, b] = onPlane(q.map((v, k) => v - p[k] * m)), l = Math.hypot(a, b) || 1, k = Math.min(1, (d - 500) / 1500);
+  return { far: d < 2000 ? d + (BALL * Math.acos(Math.min(1, m)) - d) * k : BALL * Math.acos(Math.max(-1, Math.min(1, m))), x: a / l, z: b / l };
+}
+/** A way (dx, dz) at a spot as a compass has it: degrees from north, east being 90. */
+export function bearingOf(x, z, dx, dz) { const n = northAt(x, z); return ((Math.atan2(dz * n.x - dx * n.z, dx * n.x + dz * n.z) / RAD) + 360) % 360; }
 /**
  * How much a heading turns on the plane while you go straight on over the ball from (x, z) by
  * (dx, dz): the angle to add to it (from +x toward +z). Nothing you would notice on foot, but with it a straight

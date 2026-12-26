@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { lerp } from '../core/math.js';
-import { heightAt, yearOf } from '../core/shape.js';
+import { yearOf } from '../core/shape.js';
+import { footing } from '../core/footing.js';
 import { std, bothSides } from '../core/materials.js';
 import { flowerHeadGeos, flowerCentreGeo, FLOWER_KINDS, FLOWER_CENTRE, BOUQUET_SHAPE, STEM_H } from '../world/detail.js';
 import { clock } from '../core/clock.js';
@@ -24,7 +25,7 @@ import { packActions } from '../ui/backpack.js';
 import { ICONS } from '../ui/icons.js';
 import { flowerName } from '../world/vegetation.js';
 import { flowersOut } from '../core/year.js';
-import { coldAt, height, moistAt, groveAt, biomesAt, snowCold } from '../core/shape.js';
+import { coldAt, height, moistAt, groveAt, biomesAt, snowCold, tundraOf } from '../core/shape.js';
 import { onPanel } from '../ui/hud.js';
 
 const MAX = 12, REGROW = 240;
@@ -78,7 +79,7 @@ export function countryName(x, z) {
   if (B.swamp > 0.5) return 'the swamp';
   if (groveAt(x, z) > 0.6) return 'a blossom grove';
   if (snowCold(c, w) > 0.55) return 'the snowfields';
-  if (c > 0.45) return 'the tundra';
+  if (tundraOf(c) > 0.5) return 'the tundra';
   if (c < -0.25) return w < 0.42 ? 'the warm dry hills' : 'the warm woods';
   if (w < 0.4) return 'the heath';
   if (w > 0.6) return 'the lush woods';
@@ -181,7 +182,7 @@ export function initFlowers() {
   const layOnBench = () => {
     if (!onBench) return;
     const side = benchSeat.rot + Math.PI / 2;
-    onBench.position.set(benchSeat.x + Math.sin(side) * 0.6, heightAt(benchSeat.x, benchSeat.z) + 0.53, benchSeat.z + Math.cos(side) * 0.6);
+    onBench.position.set(benchSeat.x + Math.sin(side) * 0.6, footing(benchSeat.x, benchSeat.z, undefined, layOnBench) + 0.53, benchSeat.z + Math.cos(side) * 0.6);
     onBench.rotation.set(0, benchSeat.rot + 0.4, Math.PI / 2 - 0.15);
   };
   const placeOnBench = (colors) => {

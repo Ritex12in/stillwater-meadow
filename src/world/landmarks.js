@@ -6,17 +6,20 @@
 // Each standing building blocks the way with a few circles round its footprint.
 import { TAU } from '../core/math.js';
 import { scene } from '../core/render.js';
-import { sitesNear, harboursNear, VOLCANO, heartLayout, heartSeat, groundAt, coldAt, snowOf, lakeT, trailDist } from '../core/shape.js';
-import { hooks, obstacles } from '../core/state.js';
+import { sitesNear, VOLCANO, heartLayout, heartSeat, groundAt, coldAt, snowOf, lakeT, trailDist } from '../core/shape.js';
+import { hooks, obstacles, tide } from '../core/state.js';
 import { cur } from '../systems/time.js';
 import * as THREE from 'three';
-import { lookoutTower, lavaBridge, heartPlace, harbour, waystone, pagoda, stiltHut, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
-import { ruinFor, siteBuilding, FAR_AT } from './ruins.js';
+import { lookoutTower, lavaBridge, heartPlace, waystone, pagoda, stiltHut, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
+import { siteBuilding, FAR_AT } from './ruins.js';
 import { castleSteps, millSteps, kasbahSteps, NEAR_AT } from './castles.js';
+import { observatorySteps } from './observatory.js';
 import { quality, onQualityChange } from '../systems/quality.js';
 import { seats } from '../core/state.js';
 import { glowTex } from '../core/materials.js';
 import { biomesAt } from '../core/biome.js';
+import { air } from './aloft.js';
+import { onRebase, onRefold } from '../core/fold.js';
 
 /** Per kind: how far off it shows, how many can stand at once, its variants, and its footprint (blockers: [x, z, r] round its middle).
  * `unique(s)`: a model made for each site at once; `steps(s, low)`: one made for each site a little at a time over frames
@@ -25,12 +28,13 @@ const KINDS = {
   pagoda: { view: 520, pool: 3, make: [0, 1, 2].map((v) => () => pagoda(v)) },
   castle: { view: 1100, pool: 2, steps: (s, low) => castleSteps(s.variant, { ground: siteGround(s), turn: s.turn, low, ice: false, spots: heartSpots(s, false) }) }, // (the meadow's heart: the castle and the windmills and the ruined arch round it, made for its site: step 8)
   ruin: { view: 420, pool: 4, steps: (s, low) => siteBuilding(s, biomesAt(s.x, s.z, s.y).desert > 0.5, siteGround(s), low) }, // (world/ruins.js: a building laid stone by stone and ruined by rule, made for its own site over frames, docs/ruins.md; sandstone in the desert)
-  // (the ruins before them, kept a line away: ruin: { view: 420, pool: 4, unique: (s) => ruinFor(s.variant, biomesAt(s.x, s.z, s.y).desert > 0.5, { ground: siteGround(s) }) })
+  // (the ruins before them, kept a line away, with world/ruins.js ruinFor: ruin: { view: 420, pool: 4, unique: (s) => ruinFor(s.variant, biomesAt(s.x, s.z, s.y).desert > 0.5, { ground: siteGround(s) }) })
   hut: { view: 380, pool: 4, make: [0, 1, 2].map((v) => () => stiltHut(v)) },
   windmill: { view: 700, pool: 2, steps: (s, low) => millSteps(s.variant, { ground: siteGround(s), low, turn: s.turn }) }, // (a stone tower mill made for its site: world/castles.js)
   circle: { view: 600, pool: 2, make: [0, 1, 2].map((v) => () => stoneCircle(v)) },
   cairn: { view: 700, pool: 3, make: [0, 1].map((v) => () => cairn(v)) },
   tower: { view: 900, pool: 2, steps: towerSteps }, // (made for its own site: snow on its roof in the cold; its Low form on Low)
+  observatory: { view: 1750, pool: 1, steps: observatorySteps }, // (the story's: seen from home)
   spring: { view: 360, pool: 3, make: [0, 1].map((v) => () => hotSpring(v)) },
   icecastle: { view: 1100, pool: 1, steps: (s, low) => castleSteps(s.variant, { ground: siteGround(s), turn: s.turn, low, ice: true, spots: heartSpots(s, true) }) }, // (the snow's heart: the fortress and the cottages below it)
   palace: { view: 1200, pool: 1, steps: (s, low) => kasbahSteps(s.variant, { ground: siteGround(s), low }) }, // (the desert's heart: a kasbah over its oasis, world/castles.js)
@@ -40,7 +44,6 @@ const KINDS = {
   beachhut: { view: 380, pool: 3, make: [0, 1, 2].map((v) => () => stiltHut(v + 3)) },
   ship: { view: 1400, pool: 2, make: [0, 1, 2].map((v) => () => ship(v)) },
   waystone: { view: 520, pool: 2, make: [0, 1, 2].map((v) => () => waystone(v)) },
-  harbour: { view: 900, pool: 3, make: [0, 1, 2].map((v) => () => harbour(v)) },
   heart: { view: 1300, pool: 1, make: [0, 1, 2, 3].map((v) => () => heartPlace(v)) }, // (four kinds: their own pagodas and old cherry)
 };
 /** A lookout tower, made for its site (one step: it is small), its Low form on Low. */
@@ -79,11 +82,11 @@ function heartSpots(s, ice) {
   return [...mills, arch].filter(Boolean);
 }
 /** The names the places are found by (world/landmarks.js placeName). */
-const KIND_NAMES = { heart: 'Blossom terrace', harbour: 'Harbour', beachhut: 'Beach hut', ship: 'Ship', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', tower: 'Lookout', palace: 'Oasis kasbah', lavabridge: 'Ember bridge', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', waystone: 'Waystone' };
+const KIND_NAMES = { observatory: 'Observatory', heart: 'Blossom terrace', beachhut: 'Beach hut', ship: 'Ship', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', tower: 'Lookout', palace: 'Oasis kasbah', lavabridge: 'Ember bridge', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', waystone: 'Waystone' };
 const NAME_A = ['Old', 'Grey', 'Silver', 'High', 'Quiet', 'Misty', 'Golden', 'Hollow', 'Wind', 'Star', 'Moss', 'Dawn', 'Ember', 'Frost', 'Willow', 'Raven'];
 const WAY_B = ['fell', 'wick', 'holt', 'combe', 'dale', 'stow', 'rise', 'ford', 'haven', 'moor', 'garth', 'mere'];
 /** A place's name, by rule from its site: "the Misty Stone circle"; a waystone has a name of its own ("Ravenmoor waystone"). */
-export const placeName = (s) => s.kind === 'harbour' ? s.name : s.kind === 'waystone' ? `${NAME_A[s.variant % NAME_A.length]}${WAY_B[Math.floor(s.variant / NAME_A.length) % WAY_B.length]} waystone` : `${NAME_A[s.variant % NAME_A.length]} ${KIND_NAMES[s.kind] ? KIND_NAMES[s.kind].toLowerCase() : s.kind}`.replace(/^./, (c) => c.toUpperCase());
+export const placeName = (s) => s.name ? s.name : s.kind === 'waystone' ? `${NAME_A[s.variant % NAME_A.length]}${WAY_B[Math.floor(s.variant / NAME_A.length) % WAY_B.length]} waystone` : `${NAME_A[s.variant % NAME_A.length]} ${KIND_NAMES[s.kind] ? KIND_NAMES[s.kind].toLowerCase() : s.kind}`.replace(/^./, (c) => c.toUpperCase());
 /** Blockers round a building (local coordinates): a ring at its radius, and its middle. */
 function footprint(kind, made) {
   if (made.blocks) return made.blocks; // (a model that says where it stands: the ruins)
@@ -93,7 +96,6 @@ function footprint(kind, made) {
   if (kind === 'hut') return [[0, 0, 2.5]];
   if (kind === 'waystone') return [[0, 0, 0.85]];
   if (kind === 'heart') return [[0, -11, 5.4], [made.small, 5, 4.4], [0, 0, 1.7], [0, 0, 3.2], [0, 0, 3.4], [0, 0, 3.2], [0, 0, 4.6], [0, 0, 2.9]]; // (its two pagodas, the great cherry's trunk, and the two lesser pagodas)
-  if (kind === 'harbour') return [[1.9, -1.6, 0.8], [2.8, -1.6, 0.5]]; // (the crates and barrels; the jetty stands over the water)
   const n = kind === 'pagoda' ? 8 : 6;
   for (let i = 0; i < n; i++) { const a = (i / n) * TAU; out.push([Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, r * 0.35]); }
   return out;
@@ -140,9 +142,14 @@ function place(c, s, kind) {
     { const wx = Q.end.x - Q.ux * 15 - px * 8.5, wz = Q.end.z - Q.uz * 15 - pz * 8.5, ex = wx - s.x, ez = wz - s.z; c.group.children[7].position.set(ex * cs - ez * sn, groundAt(wx, wz) - s.y - 0.05, ex * sn + ez * cs); } // (the great lantern, on the far bank)
     [[3.6, 5.2], [7, 7.6], [11, 3.4], [2.4, 7.6], [15, 7.2]].forEach(([a, b], i) => { const wx = Q.seat.x - Q.ux * a + px * b, wz = Q.seat.z - Q.uz * a + pz * b, ex = wx - s.x, ez = wz - s.z; c.group.children[4].children[i].position.set(ex * cs - ez * sn, groundAt(wx, wz) - s.y - 0.05, ex * sn + ez * cs); });
   }
+  setAbout(c);
+  if (kind === 'waystone') lightWaystone(c);
+}
+/** What of a standing building is in your way, and its seats: where it stands. */
+function setAbout(c) {
+  const s = c.site, cs = Math.cos(s.turn), sn = Math.sin(s.turn);
   for (const b of c.blocks) { b.o.x = s.x + b.lx * cs + b.lz * sn; b.o.z = s.z - b.lx * sn + b.lz * cs; if (!obstacles.includes(b.o)) obstacles.push(b.o); }
   for (const st of c.seats) { st.o.x = s.x + st.q.x * cs + st.q.z * sn; st.o.z = s.z - st.q.x * sn + st.q.z * cs; st.o.baseY = s.y; st.o.rot = s.turn + st.q.rot; if (!seats.includes(st.o)) seats.push(st.o); }
-  if (kind === 'waystone') lightWaystone(c);
 }
 /** Is the waystone at a site awake? (features/waypoints.js says.) */
 let awake = () => false;
@@ -243,20 +250,31 @@ function forgetUnused(kind) {
     delete byV[v];
   });
 }
+/** A site as it lies on the plane now: the same place gone round the ball to is another, and one the land worked out afresh is the same (core/fold.js). */
+const tag = (s) => s.id + '@' + Math.round(s.x) + ':' + Math.round(s.z);
+// The plane laid anew (core/fold.js): what stands goes along with its land, the same models. (Taken down and made again they cost seconds of work.) One still being
+// made asks the land by the old numbers: it is dropped, to be asked for again; and one that was to replace a standing one (initLandmarks) is begun afresh.
+let again = null;
+const standing = () => Object.entries(made).flatMap(([kind, vs]) => vs.filter(Boolean).flatMap((v) => v.copies.filter((c) => c.site).map((c) => ({ kind, c }))));
+onRebase((dx, dz) => {
+  again = jobs.filter((j) => j.key && j.key.c).map((j) => j.key); dropJobs(() => false);
+  for (const { c } of standing()) { c.site = Object.assign({}, c.site, { x: c.site.x + dx, z: c.site.z + dz }); c.group.position.x += dx; c.group.position.z += dz; }
+});
+onRefold(() => { if (!again) return; for (const { c } of standing()) setAbout(c); for (const { kind, c } of again) if (c.site) remake(kind, c); again = null; }); // (its seats only now: the one you sit on has been moved by whoever keeps you, characters/player.js)
 /** Now and then: the buildings near (x, z) stand at their sites; those left behind are put away. */
 export function updateLandmarks(x, z) {
   for (const kind in KINDS) {
-    const K = KINDS[kind], want = (kind === 'harbour' ? harboursNear(x, z, K.view, true) : sitesNear(x, z, K.view, kind)).slice(0, K.pool);
-    const ids = new Set(want.map((s) => s.id));
-    for (const vs of made[kind] || []) if (vs) for (const c of vs.copies) if (c.site && !ids.has(c.site.id)) release(c);
+    const K = KINDS[kind], want = sitesNear(x, z, K.view, kind).slice(0, K.pool);
+    const ids = new Set(want.map(tag));
+    for (const vs of made[kind] || []) if (vs) for (const c of vs.copies) if (c.site && !ids.has(tag(c.site))) release(c);
     if (K.unique || K.steps) forgetUnused(kind); // (one made for a single site is let go when that site is left behind)
     if (K.steps) dropJobs((key) => key.kind !== kind || ids.has(key.id)); // (and one still being made, dropped)
     for (const s of want) {
-      const standing = (made[kind] || []).some((vs) => vs && vs.copies.some((c) => c.site === s));
+      const mine = tag(s), standing = (made[kind] || []).some((vs) => vs && vs.copies.some((c) => c.site && tag(c.site) === mine));
       if (standing) continue;
       if (K.steps) { // (made over the next frames; it stands when done)
-        let j = jobs.find((q) => q.key && q.key.kind === kind && q.key.id === s.id);
-        if (!j) { buildInFrames(K.steps(s, quality.level === 'low'), (m) => madeFor(kind, s, m), { kind, id: s.id }); j = jobs[jobs.length - 1]; }
+        let j = jobs.find((q) => q.key && q.key.kind === kind && q.key.id === mine);
+        if (!j) { buildInFrames(K.steps(s, quality.level === 'low'), (m) => madeFor(kind, s, m), { kind, id: mine }); j = jobs[jobs.length - 1]; }
         if (Math.hypot(s.x - x, s.z - z) < NEAR_NOW) finishJob(j); // (arriving beside one, as travelling to a place does: made at once, so it is there and blocks the way)
         continue;
       }
@@ -269,6 +287,14 @@ export function updateLandmarks(x, z) {
   }
 }
 
+/** Make a standing building's model again, for the graphics level there is now. It stands as it was until the new one is made. */
+function remake(kind, c) {
+  const s = c.site;
+  buildInFrames(KINDS[kind].steps(s, quality.level === 'low'), (m) => {
+    if (c.site !== s) { m.group.traverse((o) => o.geometry && o.geometry.dispose()); if (m.outline) m.outline.geometry.dispose(); return; }
+    release(c); forgetUnused(kind); madeFor(kind, s, m);
+  }, { kind, id: tag(s), c });
+}
 export function initLandmarks() {
   let lookIn = 0, lowNow = null;
   const mats = buildingMats();
@@ -278,19 +304,13 @@ export function initLandmarks() {
     const low = quality.level === 'low';
     if (lowNow !== null && low !== lowNow) for (const kind in KINDS) if (KINDS[kind].steps) {
       dropJobs((key) => key.kind !== kind);
-      for (const vs of made[kind] || []) if (vs) for (const c of vs.copies) if (c.site) {
-        const s = c.site;
-        buildInFrames(KINDS[kind].steps(s, low), (m) => {
-          if (c.site !== s) { m.group.traverse((o) => o.geometry && o.geometry.dispose()); if (m.outline) m.outline.geometry.dispose(); return; }
-          release(c); forgetUnused(kind); madeFor(kind, s, m);
-        }, { kind, id: s.id });
-      }
+      for (const vs of made[kind] || []) if (vs) for (const c of vs.copies) if (c.site) remake(kind, c);
     }
     lowNow = low;
   });
   hooks.frame.push((dt, t, camera) => {
     lookIn -= dt;
-    if (lookIn <= 0) { lookIn = 1; updateLandmarks(camera.position.x, camera.position.z); }
+    if (lookIn <= 0) { lookIn = 1; if (air.v < 110) updateLandmarks(camera.position.x, camera.position.z); else dropJobs(() => false); } // (at a jet's speed one is behind you before it is built)
     if (jobs.length) runJobs(BUDGET);
     nearOrFar(camera);
     mats.glass.emissiveIntensity = cur.eve * 1.6; // (windows lit at dusk)
@@ -298,7 +318,7 @@ export function initLandmarks() {
     if (mats.rune) mats.rune.emissiveIntensity = cur.eve * 2.4; // (the stones' runes glow at night)
     for (const vs of made.windmill || []) if (vs) for (const c of vs.copies) if (c.site && c.sails) c.sails.rotation.z += dt * 0.5;
     for (const k of ['castle']) for (const vs of made[k] || []) if (vs && vs.proto.spin) for (const c of vs.copies) if (c.site) for (const sl of vs.proto.spin) sl.rotation.z += dt * 0.5; // (the windmills round a meadow castle)
-    for (const vs of made.ship || []) if (vs) for (const c of vs.copies) if (c.site) { c.group.rotation.z = Math.sin(t * 0.6 + c.site.x) * 0.03; c.group.position.y = -0.05 + Math.sin(t * 0.8 + c.site.z) * 0.08; } // (riding the swell)
+    for (const vs of made.ship || []) if (vs) for (const c of vs.copies) if (c.site) { c.group.rotation.z = Math.sin(t * 0.6 + c.site.x) * 0.03; c.group.position.y = tide.up - 0.05 + Math.sin(t * 0.8 + c.site.z) * 0.08; } // (riding the swell)
     for (const k of ['spring', 'volcano', 'lavabridge']) for (const vs of made[k] || []) if (vs) for (const c of vs.copies) if (c.site && c.steam) for (const sp of c.steam) {
       sp.userData.t = (sp.userData.t + dt * 0.12) % 1;
       const t = sp.userData.t, r = c.steamR * 0.6 * Math.sqrt(t);

@@ -28,11 +28,11 @@ export function table(gl, w, h, data) {
 }
 /** A mesh from one list of numbers, `parts` of them (2, 3, ...) to each of its attributes in turn, and the order to draw them in. */
 export function mesh(gl, parts, data, index = null) {
-  const vao = gl.createVertexArray(), stride = parts.reduce((a, b) => a + b, 0); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  const vao = gl.createVertexArray(), stride = parts.reduce((a, b) => a + b, 0), held = [gl.createBuffer()]; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, held[0]); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
   let at = 0; parts.forEach((n, k) => { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, n, gl.FLOAT, false, stride * 4, at * 4); at += n; });
-  if (index) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); } gl.bindVertexArray(null);
+  if (index) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, (held[1] = gl.createBuffer())); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW); } gl.bindVertexArray(null);
   const n = index ? index.length : data.length / stride, type = index && index.BYTES_PER_ELEMENT === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-  return { vao, n, draw(kind = gl.TRIANGLES) { gl.bindVertexArray(vao); if (index) gl.drawElements(kind, n, type, 0); else gl.drawArrays(kind, 0, n); } };
+  return { vao, n, draw(kind = gl.TRIANGLES) { gl.bindVertexArray(vao); if (index) gl.drawElements(kind, n, type, 0); else gl.drawArrays(kind, 0, n); }, free() { gl.deleteVertexArray(vao); held.forEach((b) => gl.deleteBuffer(b)); } };
 }
 /** A shader over the whole picture: three corners, no mesh needed. `vAt` runs from -1 to 1 each way. */
 export const WHOLE = `#version 300 es

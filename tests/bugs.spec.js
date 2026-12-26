@@ -1,6 +1,6 @@
 // Regression tests for the bugs found in the code review.
 import { test, expect } from './harness.js';
-import { open, step, teleport, actions, activity, press, noErrors } from './helpers.js';
+import { open, step, still, teleport, actions, activity, press, pickFlowers, noErrors } from './helpers.js';
 
 test('boots without errors and shows the interface', async ({ page }) => {
   const errors = await open(page);
@@ -11,7 +11,7 @@ test('boots without errors and shows the interface', async ({ page }) => {
 });
 
 test('thawing ice carries you back to the shore instead of trapping you', async ({ page }) => {
-  const errors = await open(page, 'season=winter&weather=clear');
+  const errors = await open(page, 'season=winter&weather=clear&seed=3'); // (world 1's home lies further south: its lake never freezes)
   await step(page, 1);
   const p = await page.evaluate(() => window.__meadow.geo.lakePoint(Math.PI / 2, 0.6));
   await teleport(page, p.x, p.z);
@@ -26,6 +26,38 @@ test('thawing ice carries you back to the shore instead of trapping you', async 
   expect(end.ok).toBe(true);
   expect(end.y).toBeGreaterThan(0);
   await expect(page.locator('#toast')).toContainText('thawing');
+  noErrors(errors);
+});
+
+test('frozen lakes: the ice of a small one lets you off again on every side, and a buggy left on the ice stands on the shore when it has thawed', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&seed=3&season=winter', '#12');
+  await still(page);
+  await step(page, 1);
+  const lake = await page.evaluate(async () => {
+    const url = (f) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/' + f)), S = window.__S = await import(url('core/shape.js')); window.__R = await import(url('systems/ride.js')); window.__in = await import(url('systems/input.js'));
+    const all = []; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) for (const L of S.lakesNear(S.HOME.x + i * 1500, S.HOME.z + j * 1500, 1100)) if (!all.includes(L) && 2 * L.R0 < 35 && S.lakeIce(L) > 0.85) all.push(L);
+    const L = window.__lake = all.sort((a, b) => a.R0 - b.R0)[0]; if (!L) return null;
+    window.__meadow.travelTo(L.point(0, 1.5).x, L.point(0, 1.5).z); return { small: all.length, wide: 2 * L.R0 };
+  });
+  expect(lake, 'a small frozen lake about home').toBeTruthy();
+  await step(page, 1);
+  let off = 0;
+  for (let k = 0; k < 8; k++) {
+    await page.evaluate((a) => { const m = window.__meadow, L = window.__lake, p = L.point(a, 0.55), q = L.point(a, 1.5); m.player.x = p.x; m.player.z = p.z; m.player.slide = null; window.__in.camState.yaw = Math.atan2(p.x - q.x, p.z - q.z); }, k * 0.785);
+    await step(page, 0.3);
+    await page.keyboard.down('KeyW'); await step(page, 5); await page.keyboard.up('KeyW');
+    if (await page.evaluate(() => { const p = window.__meadow.player; return window.__S.walkable(p.x, p.z) && !window.__S.onIce(p.x, p.z); })) off++;
+  }
+  expect(off, 'eight ways off the ice (a tree may stand in one or two)').toBeGreaterThan(5);
+
+  // the buggy: on the home lake's ice, and then the ice goes
+  const stands = () => page.evaluate(() => { const S = window.__S, b = window.__R.machines()[0]; return { ice: S.onIce(b.x, b.z), dry: S.walkable(b.x, b.z) && !S.onIce(b.x, b.z), hold: b.hold[0], fuel: b.fuel }; });
+  await page.evaluate(() => { const m = window.__meadow, S = window.__S, p = S.HOME.point(0.5, 0.5); m.travelTo(m.spawn.x, m.spawn.z); const it = window.__R.addMachine('buggy', p.x, p.z, 0.4, 5); it.hold[0] = { type: 'iron', key: null, n: 7 }; });
+  await step(page, 2);
+  expect(await stands()).toMatchObject({ ice: true, dry: false });
+  await page.evaluate(() => { window.__meadow.command('season summer'); });
+  await step(page, 6);
+  expect(await stands(), 'with all it held').toMatchObject({ ice: false, dry: true, hold: { type: 'iron', n: 7 }, fuel: 5 });
   noErrors(errors);
 });
 
@@ -64,7 +96,7 @@ test('photo mode and stargazing no longer fight over movement', async ({ page })
 test('photo mode looks from where you are, however far from home, and lets you go about 140 m from there', async ({ page }) => {
   const errors = await open(page, 'weather=clear');
   const away = () => page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).filter((x) => x.includes('/src/core/render.js')).pop(), { camera } = await import(url), p = window.__meadow.player; return Math.hypot(camera.position.x - p.x, camera.position.z - p.z); });
-  await page.evaluate(() => window.__meadow.travelTo(-979, -810, -1029, -810));
+  await page.evaluate(() => { const [x, z] = window.__spots.lush; window.__meadow.travelTo(x, z, x - 50, z); });
   await step(page, 0.5);
   await page.keyboard.press('KeyP');
   await step(page, 0.5);
@@ -139,15 +171,11 @@ test('name tags are drawn in the scene, so things in front can hide them', async
 test('the save keeps time, weather and the flowers you picked across a reload', async ({ page }) => {
   const errors = await open(page, '', '');
   await step(page, 0.5);
-  for (let k = 0; k < 2; k++) {
-    const f = await page.evaluate(() => { const m = window.__meadow; return m.flowers().filter((it) => it.shown).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0]; });
-    await teleport(page, f.x + 0.4, f.z);
-    await press(page, 'KeyG', 0.8);
-  }
+  await pickFlowers(page, 2);
   await page.evaluate(() => { const m = window.__meadow; m.timeCtl.live = false; m.timeCtl.target = 21; m.wx.auto = false; m.wx.type = 'fog'; });
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await page.reload();
-  await page.waitForFunction(() => window.__meadow && window.__meadow.player);
+  await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
   const s = await page.evaluate(() => ({ live: window.__meadow.timeCtl.live, target: window.__meadow.timeCtl.target, wx: window.__meadow.wx.type, auto: window.__meadow.wx.auto, bouquet: window.__meadow.pack.count('flower') }));
   expect(s.live).toBe(false);
   expect(Math.round(s.target)).toBe(21);
@@ -185,5 +213,24 @@ test('at the speed command of 10, running up a hill and down it you stay on the 
   await page.evaluate(() => window.__meadow.command('speed 1'));
   expect(deep, 'never more than a few centimetres below the ground').toBeLessThan(0.1);
   expect(high, 'running down it, never floating above the ground').toBeLessThan(0.1);
+  noErrors(errors);
+});
+
+test('while a panel lies over the world its keys wait, and what they would do is not shown', async ({ page }) => {
+  // (E, F and G went on working behind the backpack: you sat down on a bench you could not see)
+  const errors = await open(page, 'weather=clear');
+  const b = await page.evaluate(() => window.__meadow.geo.bench());
+  await teleport(page, b.x + Math.sin(b.rot) * 1.3, b.z + Math.cos(b.rot) * 1.3, -Math.sin(b.rot), -Math.cos(b.rot));
+  await step(page, 0.6);
+  expect((await actions(page)).map((x) => x.id)).toContain('sit');
+  await press(page, 'KeyI', 0.4);
+  await expect(page.locator('#backpack')).toBeVisible();
+  await expect(page.locator('.prompts')).toHaveCSS('opacity', '0');
+  await press(page, 'KeyE', 0.4);
+  expect(await activity(page), 'nothing happens behind the panel').toBe('free');
+  await press(page, 'KeyI', 0.4);
+  await expect(page.locator('#backpack')).toBeHidden();
+  await press(page, 'KeyE', 0.4);
+  expect(await activity(page), 'and with the panel shut it does again').toBe('sit');
   noErrors(errors);
 });

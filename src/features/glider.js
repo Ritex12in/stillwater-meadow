@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { query } from '../core/env.js';
 import { HOME, sitesNear, continentAt, groundAt, walkable, slopeAt } from '../core/shape.js';
+import { onHomeMoved, carried } from '../core/fold.js';
 import { hooks, pushOut } from '../core/state.js';
 import { std, glowTex } from '../core/materials.js';
 import { player, hero } from '../characters/player.js';
@@ -20,6 +21,7 @@ import { store, saveSoon } from '../systems/save.js';
 import { toast } from '../ui/hud.js';
 import { placeName } from '../world/landmarks.js';
 import { track } from './waypoints.js';
+import { aloft } from '../world/aloft.js';
 
 const SPAN = 2.9, CHORD = 1.15, NX = 12, NZ = 4;
 export const hasGlider = () => !!store.glider || query.has('glider');
@@ -82,15 +84,15 @@ const KINDS = ['cairn', 'windmill', 'circle', 'castle', 'waystone'];
  * home, nearest first; the first place found on home's continent is it.
  */
 function* search() {
-  const home = continentAt(HOME.x, HOME.z), spots = [];
-  for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const d = Math.hypot(i, j) * 700; if (d < 3600) spots.push([HOME.x + i * 700, HOME.z + j * 700, d]); }
+  const home = continentAt(HOME.x, HOME.z), spots = [], c = Math.cos(HOME.ang) * 700, n = Math.sin(HOME.ang) * 700; // (turned as home lies turned: core/fold.js)
+  for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const d = Math.hypot(i, j) * 700; if (d < 3600) spots.push([HOME.x + i * c - j * n, HOME.z + i * n + j * c, d]); }
   spots.sort((p, q) => p[2] - q[2]);
   for (const kind of KINDS) for (const [x, z] of spots) {
     const s = sitesNear(x, z, 520, kind).find((q) => Math.hypot(q.x - HOME.x, q.z - HOME.z) > 500 && continentAt(q.x, q.z) === home);
     if (s) {
       // beside it, on ground you can stand on, clear of what stands there: the first such spot round it, going outward
       for (let r = (s.flat || 2) * 0.6 + 2.2; r < 16 && !spot; r += 1.5) for (let k = 0; k < 10 && !spot; k++) {
-        const a = s.turn + 2.2 + k * 0.63, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r, q = { x, z };
+        const a = 2.2 + k * 0.63 - s.turn, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r, q = { x, z };
         pushOut(q, 0.9);
         if (walkable(x, z) && slopeAt(x, z) < 0.6 && q.x === x && q.z === z) spot = { site: s, name: placeName(s), x, z };
       }
@@ -100,6 +102,8 @@ function* search() {
   }
 }
 let job = null, searched = false;
+// (home has come to show elsewhere, and what lies by it: still being looked for, it is looked for there)
+onHomeMoved((now, was) => { if (spot) { const p = carried(was, now, spot.x, spot.z); spot.x = p.x; spot.z = p.z; } job = null; });
 /** One more look for it. Returns whether the search is over. */
 function findSpot() {
   if (spot || searched) return true;
@@ -170,7 +174,7 @@ export function initGlider() {
     roll.visible = has && !open;
     for (const s of puffs) if (s.visible) { const u = s.userData; u.t += dt / 0.8; if (u.t >= 1) { s.visible = false; continue; } s.position.x += u.vx * dt; s.position.y += u.vy * dt * (1 - u.t); s.position.z += u.vz * dt; u.vx *= 1 - 3 * dt; u.vz *= 1 - 3 * dt; s.scale.setScalar(u.big * (0.5 + u.t * 1.6)); s.material.opacity = 0.5 * (1 - u.t) ** 1.5; }
     // where it lies waiting
-    if (!has && !spot && !searched && (findIn -= dt) <= 0) { findIn = 0.3; findSpot(); } // (one look every third of a second, once the game has settled)
+    if (!has && !spot && !searched && !aloft() && (findIn -= dt) <= 0) { findIn = 0.3; findSpot(); } // (one look every third of a second, once the game has settled)
     lookIn -= dt;
     if (lookIn <= 0) {
       lookIn = 1;

@@ -7,6 +7,7 @@ import { std } from '../core/materials.js';
 import { hooks, world } from '../core/state.js';
 import { player, hero } from '../characters/player.js';
 import { boat, boatSeat } from '../characters/boat.js';
+import { farOff } from '../characters/dwell.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
 import { camForward } from '../systems/input.js';
@@ -87,18 +88,19 @@ export function initDucks() {
 
   // The ducks are at the lake you are at (not a frozen one, where they would have nowhere to swim):
   // they turn up on its water once you have left the last lake out of sight.
-  hooks.lake.push((lake) => {
+  // (`moved`: that water is home's, which has come to show elsewhere, far from you: its land is not asked for)
+  hooks.lake.push((lake, moved) => {
     if (lake.frozen) return;
     for (const d of ducks) {
       let p = null;
-      for (let k = 0; k < 14 && !p; k++) { const q = lake.point(rnd() * TAU, rnd(0.2, 0.7)); if (heightAt(q.x, q.z) < -0.25 && !onDock(q.x, q.z)) p = q; }
+      for (let k = 0; k < 14 && !p; k++) { const q = lake.point(rnd() * TAU, rnd(0.2, 0.7)); if ((moved || heightAt(q.x, q.z) < -0.25) && !onDock(q.x, q.z)) p = q; }
       if (!p) p = { x: lake.x, z: lake.z };
       Object.assign(d, { x: p.x, z: p.z, target: null, next: 0, chasing: false, stuckT: 0 });
     }
   });
 
   hooks.frame.push((dt, t) => {
-    const fz = frozen();
+    const fz = frozen() || farOff(world.lifeLake || HOME); // (or so far off that nobody sees them)
     nearestDuck = Infinity;
     for (const d of ducks) {
       d.g.visible = !fz;

@@ -5,9 +5,12 @@
 // one before it did, as a whale's does; for a leap the whole of it is thrown. Its foam and spray are a handful of soft dots. Nothing is worked out while there is none.
 import * as THREE from 'three';
 import { scene, camera } from '../core/render.js';
-import { TAU, clamp, lerp, smooth, mulberry32, fbm } from '../core/math.js';
+import { BEND_GLSL, bendU } from '../core/bend.js';
+import { seenFar } from '../core/atmosphere.js';
+import { TAU, clamp, lerp, smooth, mulberry32 } from '../core/math.js';
+import { field, noise4 } from '../core/fold.js';
 import { seaAt, height } from '../core/shape.js';
-import { hooks } from '../core/state.js';
+import { hooks, tide } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { WIND_DIR, windU } from '../core/materials.js';
 import { seaShown, waterU } from '../world/water.js';
@@ -17,7 +20,8 @@ import { quality } from '../systems/quality.js';
 import { foundCreature } from './places.js';
 
 /** Do whales come to this stretch of coast (0..1)? */
-export const whaleCoast = (x, z) => smooth(0.5, 0.56, fbm(x * 0.0007 - 31.7, z * 0.0007 + 12.9));
+const COASTS = field(0.0007, 51);
+export const whaleCoast = (x, z) => smooth(0.5, 0.56, noise4(COASTS, x, z));
 
 // ── the body ──
 const LONG = 13.2, RINGS = 30, ROUND = 18;
@@ -36,7 +40,7 @@ function makeWhale() {
   }
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(idx);
   const wet = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0, side: THREE.DoubleSide });
-  wet.onBeforeCompile = (sh) => { sh.uniforms.uDay = dayU; sh.fragmentShader = 'uniform float uDay;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor * vec3(0.06, 0.19, 0.25) * uDay * (0.5 - 0.5 * dot(normal, viewMatrix[1].xyz)); // (the light the sea throws up at it)'); }; wet.customProgramCacheKey = () => 'whale';
+  wet.onBeforeCompile = (sh) => { sh.uniforms.uDay = dayU; sh.fragmentShader = 'uniform float uDay;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor * vec3(0.06, 0.19, 0.25) * uDay * (0.5 - 0.5 * dot(normal, viewMatrix[1].xyz)); // (the light the sea throws up at it)'); }; wet.customProgramCacheKey = () => 'whale'; seenFar(wet);
   const body = new THREE.Mesh(g, wet), group = new THREE.Group(); body.frustumCulled = false; group.add(body);
   // flat parts, dark above and pale below: an outline, half of it mirrored for the tail; `mid` its raised middle line
   const flat = (outline, mid, thick, both) => {
@@ -75,9 +79,9 @@ const DOTS = 480, dots = { at: new Float32Array(DOTS * 3), look: new Float32Arra
 const lightU = { value: new THREE.Color() }, tallU = { value: 1 }, dayU = { value: 1 };
 function makeDots() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(dots.at, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('look', new THREE.BufferAttribute(dots.look, 3).setUsage(THREE.DynamicDrawUsage));
-  const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { light: lightU, tall: tallU },
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { light: lightU, tall: tallU, ...bendU },
     // look: how wide it is (m), how much of it shows, and its kind: 1 lies on the water (foam: seen as flat as the water is), 0 mist, -1 to -2 thrown water: a ragged patch of white strands, which falls apart into drops as it flies
-    vertexShader: `uniform float tall; attribute vec3 look; varying vec4 vLook; void main() { vec4 p = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_PointSize = min(200.0, look.x * tall * projectionMatrix[1][1] / max(1.0, -p.z)); vLook = vec4(look.y, look.z > 0.5 ? clamp((cameraPosition.y - position.y) / length(cameraPosition - position), 0.06, 1.0) : 1.0, look.z < -0.5 ? 1.0 : 0.0, -look.z); }`,
+    vertexShader: BEND_GLSL + `uniform float tall; attribute vec3 look; varying vec4 vLook; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * bent(p); gl_PointSize = min(200.0, look.x * tall * projectionMatrix[1][1] / max(1.0, -p.z)); vLook = vec4(look.y, look.z > 0.5 ? clamp((cameraPosition.y - position.y) / length(cameraPosition - position), 0.06, 1.0) : 1.0, look.z < -0.5 ? 1.0 : 0.0, -look.z); }`,
     fragmentShader: `uniform vec3 light; varying vec4 vLook; float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
       void main() { vec2 q = gl_PointCoord * 2.0 - 1.0; q.y /= vLook.y; float r = dot(q, q); if (r > 1.0) discard; float a = vLook.x * (1.0 - r) * (1.0 - r);
@@ -148,7 +152,7 @@ function begin(at, kind) {
   if (!whale) { whale = makeWhale(); makeDots(); }
   Object.assign(show, at, { on: true, kind, t: 0, s: LONG * 0.2, blown: false, seen: 0, splashed: false }); show.count++;
   if (kind === 'roll') { const n = own() < 0.5 ? 2 : 3; show.way = course(n); show.x -= show.hx * (24 + n * 17); show.z -= show.hz * (24 + n * 17); }
-  whale.group.visible = true;
+  whale.group.visible = true; whale.group.position.y = dots.mesh.position.y = tide.up; // (it all goes by the water, which stands higher in the last weeks)
 }
 let wait = 6, last = 0, owed = 0;
 function updateWhales(dt) {

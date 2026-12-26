@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { TAU } from '../core/math.js';
 import { std, mergeGeos } from '../core/materials.js';
+import { given } from '../core/noted.js';
 import { sculpt, twoForms, sphere, ellipsoid, capsule, rbox, strand, ring, blend, both, mirror, turned, frontOf } from '../core/sculpt.js';
 
 export function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
@@ -123,7 +124,9 @@ function petEye(head, f, x, y, iris) {
 }
 const patchy = (base, patch, test) => (x, y, z) => (patch && test(x, y, z) ? patch : base);
 
-export function makeDog(c) {
+// (what a pet's sculptures come to may have been worked out beforehand: figures.js)
+export const makeDog = (c) => given('dog', c, () => dog(c)), makeCat = (c) => given('cat', c, () => cat(c));
+function dog(c) {
   const root = new THREE.Group();
   root.rotation.order = 'YXZ'; // heading first, then the slope tilt
   const rig = new THREE.Group(); root.add(rig);
@@ -161,7 +164,7 @@ export function makeDog(c) {
   return { root, rig, head, legs, tail, eyes, sitDrop: 0.06, sitPose: { front: 0.06, rear: -0.85, pitch: -0.6, head: 0.5 }, scale: c.scale || 1, length: 0.55, radius: 0.3 };
 }
 
-export function makeCat(c) {
+function cat(c) {
   const root = new THREE.Group();
   root.rotation.order = 'YXZ';
   const rig = new THREE.Group(); root.add(rig);

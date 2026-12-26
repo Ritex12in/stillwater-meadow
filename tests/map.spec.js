@@ -1,4 +1,4 @@
-// The map: the land you have explored (kept per world), and the places you have found marked on it.
+// The map: the land you have explored (kept per world), the places you have found marked on it, and, drawn out far enough, the whole planet as a globe.
 import { test, expect } from './harness.js';
 import { open, step, press, actions, toastText, noErrors } from './helpers.js';
 
@@ -6,7 +6,7 @@ const BACK = [23, 32, 39]; // (the unexplored dark: ui/map.js BACK)
 const state = (page) => page.evaluate(() => { const v = window.__meadow.map; return { open: v.open, cells: v.cells, chosen: v.chosen, marks: v.marks, follow: v.follow }; });
 
 test('the map shows only the land you have explored, fills in as you walk, marks the places you have found, and is kept per world', async ({ page }) => {
-  const errors = await open(page, 'weather=clear');
+  const errors = await open(page, 'weather=clear&freetravel=1');
   await step(page, 1.5);
   const at = await page.evaluate(() => { const m = window.__meadow, p = m.player; return { x: p.x, z: p.z, here: m.map.explored(p.x, p.z), far: m.map.explored(p.x + 600, p.z), cells: m.map.cells, open: m.map.open }; });
   expect(at.open).toBe(false);
@@ -24,11 +24,11 @@ test('the map shows only the land you have explored, fills in as you walk, marks
   expect(seen.left, 'every cell in view is painted').toBe(0);
   for (const c of seen.near) expect(c, 'explored land is drawn').not.toEqual(BACK);
   expect(seen.far, 'unexplored land is dark').toEqual(BACK);
-  expect(await page.locator('#mapSummary').textContent()).toMatch(/0\.1 km² explored · \d+ places?/);
+  expect(await page.locator('#mapSummary').textContent(), 'where you are, and how much you have seen').toMatch(/^\d+\.\d° N, \d+\.\d°( [EW])? · 0\.1 km² explored · \d+ places?/);
   // only places you have found are marked: the home lake is, the other lakes about are not
   const s0 = await state(page), lakes = await page.evaluate(() => window.__meadow.lakes(1500).map((L) => 'lake:' + L.id)), found = await page.evaluate(() => window.__meadow.found().map((f) => f.id));
   expect(s0.marks.map((k) => k.id)).toContain('lake:home');
-  expect(s0.marks.every((k) => found.includes(k.id)), 'nothing unfound is marked').toBe(true);
+  expect(s0.marks.filter((k) => k.kind !== 'waystone').every((k) => found.includes(k.id)), 'nothing unfound is marked, but the waystones').toBe(true);
   expect(lakes.filter((id) => !found.includes(id)).length, 'there are lakes about not yet found').toBeGreaterThan(2);
 
   // walking on fills the map in
@@ -46,7 +46,8 @@ test('the map shows only the land you have explored, fills in as you walk, marks
   await page.mouse.click(box.x + home.x, box.y + home.y);
   expect((await state(page)).chosen).toBe('lake:home');
   await expect(page.locator('#mapPlace')).toContainText('Stillwater');
-  await page.locator('#mapGo').click(); // (home is a point you can always travel to: the view fades, and you are there)
+  await expect(page.locator('#mapTrack')).toHaveText('Show me the way');
+  await page.locator('#mapGo').click(); // (being set down there is for tests alone, `freetravel=1`: the view fades, and you are there)
   await page.waitForFunction(() => { const m = window.__meadow; return !m.waypoints.busy && Math.hypot(m.player.x - m.home.x, m.player.z - m.home.z) / m.home.rmax < 2.5; }, null, { timeout: 90000 }); // (the software renderer takes its time making the land you arrive in)
   await step(page, 0.5);
   await expect(page.locator('#mapPanel'), 'the map closes as you arrive').toBeHidden();
@@ -79,7 +80,7 @@ test('the map shows only the land you have explored, fills in as you walk, marks
   noErrors(errors);
 });
 
-test('waystones: one to a stretch of country, on the map from the start; track one to be shown the way; asleep until you wake it, then you can travel to it, and it stays awake', async ({ page }) => {
+test('waystones: one to a stretch of country, on the map from the start; track one to be shown the way; asleep until you wake it, and it stays awake; nobody is carried there', async ({ page }) => {
   const errors = await open(page, 'weather=clear');
   await step(page, 1);
   // where they stand: by the seed, spread out, on dry ground clear of home
@@ -95,7 +96,7 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   expect(land.gap, 'well apart').toBeGreaterThan(600);
   expect(land.home, 'none by the home lake').toBeGreaterThan(600);
   expect(land.dry, 'each on dry ground, clear of lakes and rivers').toBe(true);
-  // in play the lists that take you anywhere are gone; to begin with you can travel home, and nowhere else
+  // the lists that take you anywhere are gone; to begin with home is the only point there is
   await page.locator('[data-panel="worldPanel"]').evaluate((el) => el.click()); // (clicked in the page: the software renderer's frames can take many seconds, and a real click waits on them)
   await expect(page.locator('#hereNow')).toBeVisible();
   expect(await page.locator('#places, #countries, #timeSlider, #weather, #season').count(), 'no lists that take you anywhere, no pickers: those are commands').toBe(0);
@@ -105,7 +106,7 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   expect(w0.points.map((p) => p.kind)).toEqual(['home']);
   expect(w0.asleep.map((s) => s.id)).toContain(land.first.id);
 
-  // the map marks waystones in land you have not explored; one asleep can be tracked, not travelled to
+  // the map marks waystones in land you have not explored; one asleep can be tracked
   const s = land.first;
   await page.keyboard.press('KeyM');
   await step(page, 0.2);
@@ -119,10 +120,11 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   const box0 = await page.locator('#mapCanvas').boundingBox();
   await page.mouse.click(box0.x + far.x, box0.y + far.y);
   expect((await state(page)).chosen).toBe(s.id);
-  await expect(page.locator('#mapGo'), 'asleep: no travelling there').toBeHidden();
-  await expect(page.locator('#mapTrack')).toHaveText('Track');
+  await expect(page.locator('#mapPlace')).toContainText('asleep');
+  await expect(page.locator('#mapGo'), 'no travelling there').toBeHidden();
+  await expect(page.locator('#mapTrack')).toHaveText('Show me the way');
   await page.locator('#mapTrack').click();
-  await expect(page.locator('#mapTrack')).toHaveText('Stop tracking');
+  await expect(page.locator('#mapTrack')).toHaveText('Stop showing the way');
   expect((await page.evaluate(() => window.__meadow.waypoints.track)).id).toBe(s.id);
   await step(page, 0.1);
   expect((await state(page)).marks.find((k) => k.id === s.id).tracked).toBe(true);
@@ -130,7 +132,7 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   // tracking shows the way in the world: a marker with its name and how far, and a mark on the compass
   await step(page, 1);
   await expect(page.locator('#trackMark')).toBeVisible();
-  await expect(page.locator('#trackMark')).toContainText(/waystone.*\d(\.\d)? km/);
+  await expect(page.locator('#trackMark')).toContainText(/waystone\s*\d+(\.\d)? k?m/);
   const cm = await page.evaluate(() => window.__meadow.compass().marks.find((k) => k.kind === 'track'));
   expect(cm, 'on the compass').toBeTruthy();
   const want = await page.evaluate(([x, z]) => { const p = window.__meadow.player; return (Math.atan2(x - p.x, -(z - p.z)) * 180 / Math.PI + 360) % 360; }, [s.x, s.z]);
@@ -159,7 +161,7 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   await step(page, 0.2);
   await expect(page.locator('#trackMark')).toBeHidden();
 
-  // from home, choose it on the map and travel: the view fades, you stand by the stone, the map has closed
+  // from home, choose it on the map: awake it can be shown the way to as well, and there is still no travelling there
   await page.evaluate(() => { const m = window.__meadow; m.travelTo(m.spawn.x, m.spawn.z); });
   await step(page, 1);
   await page.keyboard.press('KeyM');
@@ -167,18 +169,18 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   await page.locator('#mapOut').click();
   await page.locator('#mapOut').click();
   await step(page, 0.2);
+  await page.evaluate(() => { window.__meadow.map.settle(); });
   mark = (await state(page)).marks.find((k) => k.id === s.id);
   expect(mark && mark.awake, 'marked on the map, awake').toBe(true);
   await expect(page.locator('#mapGo')).toBeHidden();
   const box = await page.locator('#mapCanvas').boundingBox();
   await page.mouse.click(box.x + mark.x, box.y + mark.y);
   expect((await state(page)).chosen).toBe(s.id);
-  await expect(page.locator('#mapGo')).toBeVisible();
-  await page.locator('#mapGo').click();
-  await page.waitForFunction(([x, z]) => { const m = window.__meadow; return !m.waypoints.busy && Math.hypot(m.player.x - x, m.player.z - z) < 6; }, [s.x, s.z], { timeout: 90000 }); // (the software renderer takes its time making the land you arrive in)
+  await expect(page.locator('#mapTrack')).toHaveText('Show me the way');
+  await expect(page.locator('#mapGo'), 'nobody travels at once any more').toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.evaluate((s) => { window.__meadow.travelTo(s.x - 1.5, s.z + 3, s.x, s.z); }, s);
   await step(page, 0.5);
-  await expect(page.locator('#mapPanel')).toBeHidden();
-  expect(await page.locator('#fade').evaluate((el) => el.classList.contains('on')), 'the view has faded back in').toBe(false);
 
   // a stone far beyond the end of the view: its marker still lies the way the stone does
   const farOff = await page.evaluate(async () => {
@@ -217,58 +219,89 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   noErrors(errors);
 });
 
-test('harbours: one on each continent facing each neighbour; coming to one notes it; the skipper sails you over to the harbour facing it, visited or not; harbours you have been to are points to travel to', async ({ page }) => {
+test('the globe: drawn out past its widest the map curls up into the whole planet, turned by the hand with north up; land you have seen in its colours, the rest pale; it tells of any spot and shows the way there, and comes down to the land wherever you turned it', async ({ page }) => {
   const errors = await open(page, 'weather=clear');
   await step(page, 1);
-  const v0 = await page.evaluate(() => window.__meadow.harbours);
-  expect(v0.near.length, 'harbours on the coasts about home').toBeGreaterThan(2);
-  expect(v0.known).toEqual([]);
-  const h = v0.near[0];
-  expect(h.name).toMatch(/ Harbour$/);
-  expect(v0.passages.length, 'the nearest sails somewhere').toBeGreaterThan(0);
-  expect(v0.passages.every((t) => t.cont !== h.cont), 'to another continent').toBe(true);
-  // the map marks harbours you have not been to (they can be tracked, not travelled to)
+  const view = () => page.evaluate(() => { const v = window.__meadow.map; return { curl: v.curl, lat: v.lat, lon: v.lon, scale: v.scale, follow: v.follow, chart: v.chart, chosen: v.chosen, marks: v.marks }; });
+  const settle = () => page.evaluate(() => { window.__meadow.map.settle(); });
   await page.keyboard.press('KeyM');
   await step(page, 0.2);
-  await page.evaluate(() => { for (let i = 0; i < 6; i++) document.getElementById('mapOut').click(); window.__meadow.map.settle(); }); // (out far enough to take in the coast)
-  const mk = (await state(page)).marks.find((k) => k.id === h.id);
-  expect(mk && mk.kind, 'marked on the map').toBe('harbour');
-  expect(mk.awake).toBe(false);
-  await page.keyboard.press('Escape');
+  const near = await view();
+  expect(near.curl, 'it opens flat, on the land about you').toBe(0);
+  expect(near.chart, 'and makes no picture of the planet before it is wanted').toBeNull();
+  await expect(page.locator('#mapSummary'), 'where you are').toContainText(/^\d+\.\d° N, /);
 
-  // come to it: it is noted, and the skipper says where he sails
-  await page.evaluate((h) => { window.__meadow.travelTo(h.ax, h.az, h.x, h.z); }, h);
-  await step(page, 1.2);
-  expect((await page.evaluate(() => window.__meadow.harbours.known)).map((k) => k.id)).toEqual([h.id]);
-  expect(await toastText(page)).toContain('skipper');
-  expect((await actions(page)).map((a) => a.id)).toContain('harbour-sail');
-  await press(page, 'KeyE', 0.3);
-  await expect(page.locator('#harbourPanel')).toBeVisible();
-  await expect(page.locator('#harbourTitle')).toHaveText(h.name);
-  const to = v0.passages[0];
-  await expect(page.locator(`#harbourList button[data-harbour="${to.id}"]`)).toBeVisible();
-  await expect(page.locator('#harbourList')).toContainText('not yet visited');
-  // sail: the panel closes, the view fades, you stand at the far harbour, on another continent
-  await page.locator(`#harbourList button[data-harbour="${to.id}"]`).evaluate((el) => el.click());
-  await expect(page.locator('#harbourPanel')).toBeHidden();
-  await page.waitForTimeout(2200); // (the view stays dark while you sail)
+  // out to the whole planet: about you still, home marked on it, you see its lands
+  await page.locator('#mapGlobe').click();
+  await page.waitForFunction(() => { const m = window.__meadow; m.tick(1 / 30); return m.map.chart && m.map.chart.ready; }, null, { timeout: 120000 });
+  await step(page, 0.5); await settle();
+  const out = await view(), box = await page.locator('#mapCanvas').boundingBox(), cx = box.width / 2, cy = box.height / 2;
+  expect(out.curl).toBe(1);
+  expect(Math.hypot(out.lat - near.lat, out.lon - near.lon), 'about you still').toBeLessThan(0.2);
+  const home = out.marks.find((k) => k.id === 'home');
+  expect(home && home.label, 'home is on it by its name').toBe(true);
+  expect(Math.hypot(home.x - cx, home.y - cy), 'by the middle').toBeLessThan(12);
+  await expect(page.locator('#mapGlobe')).toHaveAttribute('aria-pressed', 'true');
+
+  // what you have not been to is pale, its coasts plain; what you have seen is in full colour
+  const colours = await page.evaluate(async () => {
+    const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), S = await import(url('/src/core/shape.js')), X = await import(url('/src/systems/explored.js')), m = window.__meadow, p = m.player, land = [], sea = [];
+    for (let r = 1500; r < 6000; r += 300) for (let a = 0; a < 6.28; a += 0.3) { const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, spots = [[0, 0], [300, 0], [-300, 0], [0, 300], [0, -300]].map(([i, j]) => S.seaAt(x + i, z + j)); if (spots.every((v) => v === 0)) land.push([x, z]); else if (spots.every((v) => v > 0.9)) sea.push([x, z]); }
+    const all = (list) => list.map(([x, z]) => m.map.colourAt(x, z)).filter(Boolean), mean = (list, f) => list.reduce((s, c) => s + f(c), 0) / list.length, rich = (c) => Math.max(...c) - Math.min(...c), light = (c) => (c[0] + c[1] + c[2]) / 3;
+    const some = (list) => list.filter((q, i) => i % Math.ceil(list.length / 40) === 0), L = some(land), W = some(sea), before = { land: all(L), sea: all(W) }; X.reveal(p.x, p.z, 6500); const after = { land: all(L), sea: all(W) };
+    return { land: L.length, sea: W.length, pale: mean(before.land, rich), full: mean(after.land, rich), landLight: mean(before.land, light), seaLight: mean(before.sea, light), blue: mean(after.sea, (c) => c[2] - c[0]) };
+  });
+  expect(colours.land, 'there is land about to look at').toBeGreaterThan(8);
+  expect(colours.sea, 'and sea').toBeGreaterThan(3);
+  expect(colours.full, 'land you have seen is in its colours').toBeGreaterThan(colours.pale + 25);
+  expect(colours.landLight, 'unexplored land stands out from the unexplored sea').toBeGreaterThan(colours.seaLight + 20);
+  expect(colours.blue, 'and the sea you have seen is blue').toBeGreaterThan(50);
+
+  // it is turned by dragging: the spot you took hold of comes along, and north stays up
+  const held = await page.evaluate(() => { const v = window.__meadow.map; return { x: v.x, z: v.z }; });
+  await page.mouse.move(box.x + cx, box.y + cy); await page.mouse.down(); await page.mouse.move(box.x + cx - 60, box.y + cy + 10, { steps: 4 }); await page.mouse.move(box.x + cx - 120, box.y + cy + 20, { steps: 4 });
+  await step(page, 2);
+  const turned = await page.evaluate(([x, z]) => window.__meadow.map.spotAt(x, z), [held.x, held.z]), now = await view();
+  expect(Math.hypot(turned.x - cx + 120, turned.y - cy - 20), 'under the pointer').toBeLessThan(3);
+  expect(now.follow, 'it no longer keeps to you').toBe(false);
+  expect(now.lon, 'dragged to the left, the lands to the east come into view').toBeGreaterThan(out.lon + 15);
+  await page.mouse.up();
+  await settle();
+
+  // any spot tells what it is, where, and what o'clock it is there; and can be shown the way to
+  const east = await page.evaluate(async () => { const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n)), F = await import(url('/src/core/fold.js')), v = window.__meadow.map, p = window.__meadow.player, here = F.latLon(p.x, p.z), at = F.spotOf(F.placeAt(10, here.lon + 90)); return { here: v.tell(p.x, p.z), there: v.tell(at.x, at.z) }; });
+  const hour = (t) => { const [, h, m, half] = /(\d+):(\d+) (am|pm)/.exec(t); return (+h % 12) + (half === 'pm' ? 12 : 0) + m / 60; };
+  expect(east.there.where).toMatch(/^10\.0° N, 9\d\.\d° E$/);
+  expect((hour(east.there.hour) - hour(east.here.hour) + 24) % 24, 'a quarter of the way round to the east it is six hours later').toBeCloseTo(6, 1);
+  expect(east.here.kind.length, 'what kind of country').toBeGreaterThan(3);
+  expect(['Sea', 'Frozen sea'].includes(east.here.kind), 'you stand on land').toBe(false);
+  await page.mouse.click(box.x + cx + 90, box.y + cy - 60);
+  expect((await view()).chosen).toMatch(/^(spot:|site:|home|lake:)/);
+  await expect(page.locator('#mapPlace')).toContainText(/km to the (north|east|south|west)/);
+  await page.locator('#mapTrack').click();
+  const way = await page.evaluate(() => { const m = window.__meadow, t = m.waypoints.track; m.map.settle(); return { id: t.id, on: m.map.marks.find((k) => k.tracked), at: m.map.spotAt(t.x, t.z) }; });
+  expect(way.on, 'it is marked, and the way there').toBeTruthy();
+  expect(Math.hypot(way.at.x - cx - 90, way.at.y - cy + 60), 'where you clicked').toBeLessThan(16);
+  await page.locator('#mapTrack').click();
+
+  // scrolling in comes down there, flat again, with what is under the pointer staying under it
+  const under = await view(); await page.mouse.move(box.x + cx, box.y + cy);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -200);
+  await step(page, 1.5); await settle();
+  const down = await view();
+  expect(down.curl).toBe(0);
+  expect(Math.hypot(down.lat - under.lat, down.lon - under.lon), 'where the globe was turned to').toBeLessThan(1);
+  // closed, it costs nothing, and after a while the planet's picture is given back
+  await page.keyboard.press('Escape');
   await step(page, 1);
-  const there = await page.evaluate((to) => { const m = window.__meadow; return { far: Math.hypot(m.player.x - to.x, m.player.z - to.z), known: m.harbours.known.map((k) => k.id), points: m.waypoints.points.filter((p) => p.kind === 'harbour').map((p) => p.id), busy: m.waypoints.busy }; }, to);
-  expect(there.far, 'by the far harbour').toBeLessThan(8);
-  expect(there.busy).toBe(false);
-  expect(there.known.sort()).toEqual([h.id, to.id].sort());
-  expect(there.points.sort(), 'both are points to travel to').toEqual([h.id, to.id].sort());
-  expect(await toastText(page)).toContain('sail across the sea');
-  // and back, from the map's travel points
-  await page.evaluate((id) => { const m = window.__meadow; m.travelToPoint(m.waypoints.points.find((p) => p.id === id)); }, h.id);
-  await page.waitForTimeout(800);
-  await step(page, 0.5);
-  expect(await page.evaluate((h) => Math.hypot(window.__meadow.player.x - h.x, window.__meadow.player.z - h.z), h)).toBeLessThan(8);
+  expect((await view()).chart, 'kept for a while').not.toBeNull();
+  await page.evaluate(() => { for (let i = 0; i < 140; i++) window.__meadow.tick(0.5); });
+  expect((await view()).chart, 'and then given back').toBeNull();
   noErrors(errors);
 });
 
 test('journeys: skate along the trails to any waystone, asleep or awake, instead of going at once, with tricks, waves and the camera\'s shots on the way; a move key stops you where you are, T arrives at once', async ({ page }) => {
-  const errors = await open(page, 'weather=clear');
+  const errors = await open(page, 'weather=clear&freetravel=1'); // (with skates on: in the game they have to be made)
   // the nearest waystone, asleep (the owner: "option to skate is only available for unlocked waypoint, i wanted for all")
   const to = await page.evaluate(async () => {
     const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n));

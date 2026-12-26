@@ -22,6 +22,9 @@ export const CORNER_SEA = 7, CORNER_FAR = 11;
  */
 export const wetness = (rain, mean) => clamp(0.5 + 0.17 * Math.log2(rain / Math.max(70, 10 * (2 * mean + 16)) / 1.7), 0, 1);
 
+/** How much a place lies under ice that never melts (0..1), from its warmest and its coldest month (degrees C, at the height of the sea) and how high it stands (Earth's metres): where no month is much above freezing, and in the cold lands of the poles also up on the heights. */
+export const iceOf = (warm, cold, high) => Math.max(smooth(6, 1, warm), smooth(4, -4, (warm + cold) / 2) * smooth(6, 1, warm - high * LAPSE));
+
 /** Everything about a seed's planet, as plain arrays (it is handed over from the worker). */
 export function makePlanet(seed) {
   const G = globe(seed, LW, LH), N = LW * LH, { elev, shore } = G;
@@ -40,12 +43,40 @@ export function makePlanet(seed) {
     for (let m = 0; m < 12; m++) { const t = M.T[m][n], p = (M.P[m][n] *= more); hi = Math.max(hi, t); lo = Math.min(lo, t); mean += t / 12; rain += p; if ((m >= 3 && m <= 8) === north) sum += p; }
     warm[n] = hi; cold[n] = lo; wet[n] = wetness(rain, mean); summerRain[n] = rain > 0 ? sum / rain : 0.5;
   }
-  const P = { seed, plates: G.plates, share: G.share, fire: Int32Array.from(G.fire), elev, shore, high: null, land2, elev2, T: M.T, P: M.P, U: M.U, V: M.V, warm, cold, wet, summerRain, home: null, lands: null, landOf: null };
+  const P = { seed, plates: G.plates, share: G.share, fire: Int32Array.from(G.fire), ember: null, elev, shore, high: null, land2, elev2, T: M.T, P: M.P, U: M.U, V: M.V, warm, cold, wet, summerRain, home: null, lands: null, landOf: null };
   P.home = chooseHome(P);
   for (let n = 0; n < N; n++) { const j = Math.floor(n / LW), d = cornerAway(P.home, outAt(rowLat(j, LH), colLon(n - j * LW, LW))); if (d >= CORNER_FAR) continue; const k = 1 - smooth(CORNER_SEA, CORNER_FAR, d); elev[n] += (Math.min(elev[n], -1200) - elev[n]) * k; shore[n] += (Math.min(shore[n], -0.2) - shore[n]) * k; }
   P.high = elev.map((e) => Math.max(0, e)); // (the land's height with the sea at 0: a range by the sea is not pulled down by the depth beside it)
+  P.ember = embersOf(P);
   const L = lands(elev, LW, LH); P.lands = L.list; P.landOf = L.of;
   return P;
+}
+
+/**
+ * The country round the volcanoes: 1 within three degrees or so of one (700 m), nothing beyond six. A chain of them keeps a few, ten degrees and more apart, so that ember country stays rare.
+ * Where a planet's plates make fewer than two such countries outside the ice of the poles (one world in three), fire comes up through the middle of a plate as well, as it does under Hawaii and the Sahara: in the
+ * mountains, far from the others and from home. Without it there would be no sulphur and no black glass, and no rocket (core/seedcheck.js).
+ */
+function embersOf(P) {
+  const { high } = P, out = new Float32Array(LW * LH), kept = [], order = (n) => Math.imul(n, 0x9E3779B1) >>> 0, at = (n) => { const j = Math.floor(n / LW); return outAt(rowLat(j, LH), colLon(n - j * LW, LW)); };
+  const icy = (n) => { const c = Math.floor(n / LW / 2) * CW + Math.floor(n % LW / 2); return iceOf(P.warm[c], P.cold[c], high[n]) > 0.3; }, clear = (o, list, deg) => list.every((k) => k.o[0] * o[0] + k.o[1] * o[1] + k.o[2] * o[2] < Math.cos(deg * RAD));
+  for (const n of Array.from(P.fire).sort((p, q) => order(p) - order(q))) { const o = at(n); if (kept.length < 16 && clear(o, kept, 10)) kept.push({ n, o }); }
+  // (a lone peak in the sea does not count, it has too little ground: half a square kilometre of mountains must lie within three degrees)
+  const broad = (n) => { const j = Math.floor(n / LW), i = n - j * LW, q = 1 / Math.cos(rowLat(j, LH) * RAD); let up = 0; for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (x * x + y * y < 10 && high[clamp(j + y, 0, LH - 1) * LW + ((i + Math.round(x * q)) % LW + LW) % LW] > 1100) up++; return up >= 9; };
+  const apart = []; for (const k of kept) if (broad(k.n) && !icy(k.n) && clear(k.o, apart, 15)) apart.push(k);
+  if (apart.length < 2) {
+    const home = { o: outAt(P.home.lat, P.home.lon) }, peaks = []; for (let n = 2 * LW; n < (LH - 2) * LW; n++) if (high[n] > 1500 && high[n] < 3000 && !icy(n) && broad(n)) peaks.push(n);
+    for (const deg of [24, 18, 12]) for (const n of peaks.sort((p, q) => order(p) - order(q))) { if (apart.length >= 3) break; const o = at(n); if (clear(o, [...kept, home], deg)) { const k = { n, o }; kept.push(k); apart.push(k); } }
+    P.fire = Int32Array.from([...P.fire, ...kept.map((k) => k.n).filter((n) => !P.fire.includes(n))]);
+  }
+  for (const { n } of kept) {
+    const j = Math.floor(n / LW), i = n - j * LW, a = outAt(rowLat(j, LH), colLon(i, LW));
+    for (let y = Math.max(0, j - 6); y <= Math.min(LH - 1, j + 6); y++) {
+      const lat = rowLat(y, LH), wide = Math.min(LW / 2, Math.ceil(6 / Math.max(0.04, Math.cos(lat * RAD))));
+      for (let x = i - wide; x < i + wide; x++) { const k = y * LW + ((x % LW) + LW) % LW, b = outAt(lat, colLon(((x % LW) + LW) % LW, LW)), far = Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)) / RAD; out[k] = Math.max(out[k], 1 - smooth(3.1, 5.8, far)); }
+    }
+  }
+  return out;
 }
 
 /** The axes at a place on the ball: the way out, east and south there. */

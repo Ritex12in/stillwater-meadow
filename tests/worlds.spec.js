@@ -1,6 +1,6 @@
 // Worlds: a new player gets a world of their own, kept in the save; each world keeps its own places.
 import { test, expect } from './harness.js';
-import { open, step, teleport, press, actions, noErrors } from './helpers.js';
+import { open, step, teleport, press, actions, pickFlowers, noErrors } from './helpers.js';
 
 /** Load the game at an address as it is (no world pinned), and wait for it. */
 async function visit(page, address) {
@@ -26,11 +26,7 @@ test('a new player gets a world of their own, kept in the save; any text is a se
   expect(mine.shown, 'its number is shown').toBe(String(mine.seed));
   // leave a bouquet on the home bench in this world
   await step(page, 1.5);
-  for (let k = 0; k < 3; k++) {
-    const f = await page.evaluate(() => { const m = window.__meadow; return m.flowers().filter((it) => it.shown).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0]; });
-    await teleport(page, f.x + 0.4, f.z);
-    await press(page, 'KeyG', 0.8);
-  }
+  await pickFlowers(page, 3);
   expect(await page.evaluate(() => window.__meadow.pack.tie()), 'tied into a bouquet in the backpack').toBe(true);
   const b = await page.evaluate(() => window.__meadow.geo.bench());
   await teleport(page, b.x + Math.sin(b.rot) * 1.3, b.z + Math.cos(b.rot) * 1.3);
@@ -143,7 +139,7 @@ test('an older save moves what you carried into the backpack: the rod, the fish 
   noErrors(errors);
 });
 
-test('a world from before the land changed: its map, places, waystones, harbours, tracking, camp and lanterns are cleared once, the lanterns back in the backpack; what you carry and your journal are kept', async ({ page }) => {
+test('a world from before the land changed: its map, places, waystones, tracking, camp and lanterns are cleared once, the lanterns back in the backpack; what you carry and your journal are kept', async ({ page }) => {
   const errors = await visit(page, '/?seed=1&weather=clear#12');
   await page.evaluate(() => {
     const full = btoa(String.fromCharCode.apply(null, new Uint8Array(128).fill(255)));
@@ -151,16 +147,15 @@ test('a world from before the land changed: its map, places, waystones, harbours
     localStorage.setItem('stillwater-meadow', JSON.stringify({ version: 3, seed: 1, seedText: '1', lastVisit: Date.now() - 1000, settings: {}, journal: { perch: { n: 2, best: 24 } }, campKit: true, packUid: 3,
       pack: [{ uid: 1, type: 'rod', key: null, n: 1 }, { uid: 2, type: 'tent', key: null, n: 1 }, { uid: 3, type: 'lantern', key: null, n: 5 }].concat(Array.from({ length: 21 }, () => null)),
       where: { seed: 1, x: 1400, z: 900 }, found: [{ id: 'lake:home', kind: 'lake', name: 'Stillwater', x: 0, z: 0 }, { id: 'site:castle:0:0', kind: 'castle', name: 'Old castle', x: 900, z: 900 }],
-      waypoints: [{ id: 'waystone:9:9', name: 'Gone waystone', x: 5000, z: 5000 }], track: { id: 'waystone:9:9', name: 'Gone waystone', x: 5000, z: 5000 }, harbours: [{ id: 'harbour:9:9:0', name: 'Gone Harbour', x: 6000, z: 6000, ax: 6000, az: 6003 }], camp: { x: 800, z: 800 }, lanterns: [{ x: 1, z: 1 }, { x: 2, z: 2 }, { x: 3, z: 3 }], explored: { '0,0': full, '1,0': full } }));
+      waypoints: [{ id: 'waystone:9:9', name: 'Gone waystone', x: 5000, z: 5000 }], track: { id: 'waystone:9:9', name: 'Gone waystone', x: 5000, z: 5000 }, camp: { x: 800, z: 800 }, lanterns: [{ x: 1, z: 1 }, { x: 2, z: 2 }, { x: 3, z: 3 }], explored: { '0,0': full, '1,0': full } }));
     Storage.prototype.setItem = function () {}; // (this page must not write its own save over the old one as it goes)
   });
   await page.reload({ timeout: 150000 });
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
-  const got = await page.evaluate(() => { const m = window.__meadow, s = m.store; for (let i = 0; i < 45; i++) m.tick(1 / 30); return { gen: s.gen, found: m.found().map((f) => f.id), awake: m.waypoints.awake.length, harbours: m.harbours.known.length, track: m.waypoints.track, camp: s.camp || null, lanterns: (s.lanterns || []).length, cells: m.map.cells, pack: m.pack.view().filter(Boolean).map((it) => `${it.type}:${it.n}`), journal: s.journal, far: Math.hypot(m.player.x - m.spawn.x, m.player.z - m.spawn.z) }; });
+  const got = await page.evaluate(() => { const m = window.__meadow, s = m.store; for (let i = 0; i < 45; i++) m.tick(1 / 30); return { gen: s.gen, found: m.found().map((f) => f.id), awake: m.waypoints.awake.length, track: m.waypoints.track, camp: s.camp || null, lanterns: (s.lanterns || []).length, cells: m.map.cells, pack: m.pack.view().filter(Boolean).map((it) => `${it.type}:${it.n}`), journal: s.journal, far: Math.hypot(m.player.x - m.spawn.x, m.player.z - m.spawn.z) }; });
   expect(got.gen, 'the number of the land is kept from now on').toBeGreaterThanOrEqual(2);
   expect(got.found, 'only what you find afresh (the home lake, where you now stand)').toEqual(['lake:home']);
   expect(got.awake).toBe(0);
-  expect(got.harbours, 'the harbours visited').toBe(0);
   expect(got.track).toBeNull();
   expect(got.camp).toBeNull();
   expect(got.lanterns).toBe(0);
@@ -170,16 +165,15 @@ test('a world from before the land changed: its map, places, waystones, harbours
   expect(got.journal).toEqual({ perch: { n: 2, best: 24 } });
   // the start screen gives way to a line saying so
   await page.evaluate(() => { const b = document.getElementById('startBtn'); if (b && !b.hidden) b.click(); });
-  await expect(page.locator('#toast')).toContainText('The land beyond home has changed', { timeout: 15000 });
+  await expect(page.locator('#toast')).toContainText('The world has changed since you were last here', { timeout: 15000 });
   noErrors(errors);
 });
 
 test('flowers go into the backpack: tie them into a bouquet there with the mouse, hold it, give it; a full backpack takes no more', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#11');
   await step(page, 1.5);
-  const nearest = () => page.evaluate(() => { const m = window.__meadow; return m.flowers().filter((it) => it.shown).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0]; });
-  for (let k = 0; k < 4; k++) { const f = await nearest(); await teleport(page, f.x + 0.4, f.z); await press(page, 'KeyG', 0.8); }
-  expect(await page.evaluate(() => window.__meadow.pack.count('flower'))).toBe(4);
+  const nearest = (skip = []) => page.evaluate((skip) => { const m = window.__meadow; return m.flowers().filter((it) => it.shown && !skip.includes(it.id)).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0]; }, skip);
+  await pickFlowers(page, 4);
   // open the backpack, choose the flowers, tie a mixed bouquet
   await page.keyboard.press('KeyI');
   await step(page, 0.2);

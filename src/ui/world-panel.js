@@ -18,7 +18,7 @@ function initSeed() {
     const link = location.origin + worldAddress(worldSeedText).replace(/#.*$/, '');
     try { await navigator.clipboard.writeText(link); say('Link copied: ' + link); } catch (e) { say(link); }
   });
-  $('seedNew').addEventListener('click', () => { let s; do { s = randomSeed(); } while (s === worldSeed); goToWorld(String(s)); });
+  $('seedNew').addEventListener('click', () => { let s; do { s = randomSeed(); } while (s === worldSeed); goToWorld(String(s), true); });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const s = seedOf(input.value);
@@ -32,13 +32,11 @@ function initSeed() {
 export function hereText() {
   const st = seasonState, p = typeof st.phaseHere === 'number' ? st.phaseHere : 0.5; // (the year where you stand: by latitude)
   const into = ((((p + 0.125) % 1) + 1) % 1) * 4 % 1, part = into < 0.34 ? 'Early' : into < 0.67 ? 'Mid' : 'Late';
-  const tropic = st.beltHere === 'tropical', polar = st.beltHere === 'polar', local = phaseName(p);
-  // (the season a place keeps, by name: features/seasons.js; with a season held for a look, how far into it the year is)
-  const bits = [polar ? 'Polar ice' : tropic || st.fixed ? st.nameHere : `${part} ${local.toLowerCase()}`, `${st.beltHere} belt`];
-  if (st.fixed) { const sky = { rain: 'rain', storm: 'a thunderstorm', fog: 'fog', snow: 'snowing' }[wx.type]; if (sky) bits.push(sky); return 'Here: ' + bits.join(' · '); }
+  const tropic = st.beltHere === 'tropical', local = phaseName(p);
+  const bits = [tropic ? st.nameHere : `${part} ${local.toLowerCase()}`, `${st.beltHere} belt`]; // (in the tropics the rainy season or the dry one: features/seasons.js)
   const sky = { rain: 'rain', storm: 'a thunderstorm', fog: 'fog', snow: 'snowing' }[wx.type];
   if (sky) bits.push(sky);
-  if (st.winterHere && local !== 'Winter' && !polar) bits.push('snow lies here');
+  if (st.winterHere && local !== 'Winter') bits.push('snow lies here');
   else if (!st.winterHere && local === 'Winter' && !tropic) bits.push('mild here');
   else if (st.leavesHere === 'autumn' && local !== 'Autumn') bits.push('the leaves have turned here');
   return 'Here: ' + bits.join(' · ');

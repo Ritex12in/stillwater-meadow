@@ -93,7 +93,7 @@ the player's flat position. They still do. The ball is laid flat once and for al
 | Days | What drives you | You travel by | The sky |
 |---|---|---|---|
 | 1 to 10 | Food, warmth, a camp, first tools; find the old observatory that shows what is coming | foot, skates, glider | a new star |
-| 11 to 25 | Iron and coal; a workshop; the first crossing | cart, sailing boat | a star by day |
+| 11 to 25 | Iron and coal; a workshop; the first crossing | bicycle, sailing boat | a star by day |
 | 26 to 45 | The far lands: rubber, aluminium, titanium, crystals | balloon, buggy, seaplane | a small disc; meteor showers |
 | 46 to 65 | Heavy loads and fuel; the first rocket sections stand | jet | as big as the moon; quakes, high tides |
 | 66 to 80 | The last parts, a test firing, the launch | supersonic plane | it fills the sky; days turn red |
@@ -111,8 +111,8 @@ One rule: **everything costs time**, and time is the only thing you can run out 
 | Food | you run slower, then faint | fish, berries, fields, cooked meals |
 | Water | the same, sooner in heat | lakes, rivers, a flask; melted snow |
 | Warmth | cold lands, storms and nights slow you, then you faint | fire, clothes, shelter; shade in the desert |
-| Sleep | work and travel go slower | a tent, a bed; the night passes at once |
-| Air | high peaks and high flight | a mask, later a closed cabin |
+| Sleep | work and travel go slower | your tent, or beside a fire; the night passes at once |
+| Air | high peaks and high flight | go down again; later a closed cabin |
 
 Fainting costs 6 hours. What you carried stays with you.
 
@@ -131,7 +131,7 @@ on the map once found.
 | Rainforest | rubber, aluminium ore |
 | Grassland and mild lands | grain, flax |
 | Polar ice | clean ice, split into hydrogen and oxygen |
-| Deep caves in the mountains | crystals for electronics |
+| High in the mountains | crystals for electronics |
 
 | Rocket section | Made mostly of | What it takes besides |
 |---|---|---|
@@ -152,16 +152,16 @@ and **every new world is checked before you get it**: each resource must lie in 
 | Way to travel | Speed | Once round the world | Opens |
 |---|---|---|---|
 | Running | 5.4 m/s | 12 game days | your own land |
-| Skates, bicycle | 12 to 20 m/s | 3 to 6 days | trails |
-| Sailing boat | 10 m/s, by the wind | 7 days | the next continents |
-| Hot-air balloon | 15 m/s, by the wind | 4 days | mountains, first look from above |
-| Buggy | 25 m/s | 3 days, on land only | heavy loads |
+| Skates, bicycle, thruster board | 12 to 26 m/s | 3 to 6 days | trails; with the board, any land |
+| Sailing boat | 8 to 13 m/s, by the wind | 7 days | the next continents |
+| Hot-air balloon | 12 m/s and more, by the wind | 5 days | mountains, first look from above |
+| Buggy | 25 to 32 m/s | 3 days, on land only | heavy loads |
 | Seaplane | 70 m/s | 1 day | any coast; keeps up with the sun |
 | Jet | 200 m/s | 7 minutes | any flat ground |
 | Supersonic plane | 340 m/s and more | under 4 minutes | the whole world in one afternoon |
 
-Fast travel is high travel: from the air no grass or bushes need drawing, which is what makes the speed of sound possible. How fast
-the land can be made ready on the owner's computer has not been measured; step 2 does that. Travelling at once by waystone goes,
+Fast travel is high travel: from the air no grass or bushes need drawing, which is what makes the speed of sound possible. On the
+owner's computer, at High, the land is ready ahead of you at 340 m/s, at 40 to 52 pictures a second. Travelling at once by waystone goes,
 because it would make all of this pointless. The stones stay as marks on the map.
 
 ## 6. What stays and what changes
@@ -185,16 +185,16 @@ The riskiest things come first. Each step ends with something to play or look at
 | Step | What | Done when |
 |---|---|---|
 | The opening (**done**) | A first screen with this world's planet, the story, the way down to the first morning; a clock of 20-minute days | you press Begin and wake on day 1 |
-| 1. The ball (**in work**) | One seed's planet with today's grass and trees on it, plain; latitude and longitude shown | you go straight on, over land and sea, come back to the same spot, and see no seam or jump |
-| 2. The speed | A bare test plane at 70, 200 and 340 m/s | the land is ready before you reach it on the owner's computer; if not, we know the top speed |
-| 3. The whole world | Rivers, lakes, every climate dressed with its plants, seasons, winds and weather, local hours, globe map, seed check | ten seeds pass the check |
-| 4. The clock and the needs | 20-minute days, asteroid in the sky, food, water, warmth, sleep, fainting | a first ten days can be played |
-| 5. Gather and make | Tools, veins, workshop, storage; iron from rock to part | rocket section 1 stands |
-| 6. Across the sea | Sailing boat, balloon | a second continent's resource comes home |
-| 7. The rocket | All eight sections, plain at first; launch and ending | **the game can be won from start to end** |
-| 8. The fast machines | Buggy, seaplane, jet, supersonic plane | round the world in under 4 minutes |
-| 9. The end of days | Meteors, quakes, tides, red sky, the impact | the last ten days feel like the last |
-| 10. Balance and beauty | Whole games played through; every machine and part finished in detail | a first-time player can win, and can lose |
+| 1. The ball (**done**) | One seed's planet with today's grass and trees on it, plain; latitude and longitude shown | you go straight on, over land and sea, come back to the same spot, and see no seam or jump |
+| 2. The speed (**done**) | A bare test plane at 70, 200 and 340 m/s | the land is ready before you reach it on the owner's computer; if not, we know the top speed |
+| 3. The whole world (**done**) | Rivers, lakes, every climate dressed with its plants, seasons, winds and weather, local hours, globe map, seed check | ten seeds pass the check |
+| 4. The clock and the needs (**done**) | 20-minute days, asteroid in the sky, food, water, warmth, sleep, fainting | a first ten days can be played |
+| 5. Gather and make (**done**) | Tools, veins, workshop, storage; iron from rock to part | rocket section 1 stands |
+| 6. Across the sea (**done**) | Sailing boat, balloon | a second continent's resource comes home |
+| 7. The rocket (**done**) | All eight sections, plain at first; launch and ending | **the game can be won from start to end** |
+| 8. The fast machines (**done**) | Buggy, seaplane, jet, supersonic plane | round the world in under 4 minutes |
+| 9. The end of days (**done**) | Meteors, quakes, tides, red sky, the impact | the last ten days feel like the last |
+| 10. Balance and beauty (**in work**) | Whole games played through; every machine and part finished in detail | a first-time player can win, and can lose |
 
 ## 8. What could go wrong
 

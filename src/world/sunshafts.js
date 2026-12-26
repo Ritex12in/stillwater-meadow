@@ -7,6 +7,7 @@
 // in one dot of that map, so one question holds for the whole length of a shaft.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
+import { BEND_GLSL, bendU } from '../core/bend.js';
 import { hash } from '../core/math.js';
 import { heightAt } from '../core/shape.js';
 import { sun } from './lights.js';
@@ -14,7 +15,7 @@ import { CLOUD_LIGHT_GLSL } from './cloudshade.js';
 
 const STEP = 2.8, MOST = 26, ACROSS = 5; // (a place to try every STEP metres, up to MOST of them each way; ACROSS: the strip's corners, so that a gap in the leaves shows as finer rays in it)
 const at = new THREE.InstancedBufferAttribute(new Float32Array(MOST * MOST * 4), 4).setUsage(THREE.DynamicDrawUsage), cells = new Int32Array(MOST * MOST * 2);
-const F = THREE.UniformsLib.fog, U = { tSun: { value: null }, sunMap: { value: sun.shadow.matrix }, share: { value: 1 }, reach: { value: 1 }, way: { value: new THREE.Vector3(0, 1, 0) }, light: { value: new THREE.Color() }, time: { value: 0 }, cloudAim: F.cloudAim, cloudLook: F.cloudLook };
+const F = THREE.UniformsLib.fog, U = { tSun: { value: null }, sunMap: { value: sun.shadow.matrix }, share: { value: 1 }, reach: { value: 1 }, way: { value: new THREE.Vector3(0, 1, 0) }, light: { value: new THREE.Color() }, time: { value: 0 }, cloudAim: F.cloudAim, cloudLook: F.cloudLook, ...bendU };
 let mesh = null, side = 0, held = 1;
 
 /** Make the strips (once). */
@@ -28,6 +29,7 @@ export function buildSunShafts() {
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor, // (added, but where many stand one behind the other they never burn out)
     vertexShader: `#define USE_FOG
       #include <packing>
+      ${BEND_GLSL}
       uniform highp sampler2D tSun; uniform mat4 sunMap; uniform float share; uniform float reach; uniform vec3 way; uniform float time;
       attribute vec4 at; varying vec3 vAt; vec3 vFogPos; // (vAt: how far across the strip and along it, and how much light)
       ${CLOUD_LIGHT_GLSL.replace('sampler2D map', 'highp sampler2D map')}
@@ -54,7 +56,7 @@ export function buildSunShafts() {
         for (int i = 0; i < 3; i++) sum += lit(here + side * (float(i) - 1.0) * 0.1 + b * (float(i & 1) - 0.5) * 0.12);
         vFogPos = (viewMatrix * vec4(foot, 1.0)).xyz;
         vAt.z = sum / 3.0 * k * cloudLight(tSun) * (0.8 + 0.35 * sin(position.x * 5.0 + at.w * 40.0 + time * 0.25)); // (finer rays within it, that slowly change)
-        gl_Position = projectionMatrix * viewMatrix * vec4(at.xyz + side * position.x * wide + way * (position.y * tall - 0.4), 1.0);
+        gl_Position = projectionMatrix * bent(viewMatrix * vec4(at.xyz + side * position.x * wide + way * (position.y * tall - 0.4), 1.0));
       }`,
     fragmentShader: `uniform vec3 light; varying vec3 vAt;
       void main() { float y = vAt.y, up = 1.0 - y; gl_FragColor = vec4(min(light * (vAt.z * (1.0 - vAt.x * vAt.x) * 6.75 * y * up * up), vec3(0.9)), 1.0); } // (soft at the sides, fading into the crowns above and the grass below)`,
@@ -80,7 +82,7 @@ export function updateSunShafts(t, x, z, amount, tint, way) {
     cells[k * 2] = i; cells[k * 2 + 1] = j; at.setXYZW(k, px, heightAt(px, pz), pz, hash(i * 7, j * 5)); moved = true;
   }
   if (moved) at.needsUpdate = true;
-  U.way.value.copy(way); U.light.value.copy(tint).multiplyScalar(amount); U.time.value = t;
+  U.way.value.copy(way); U.light.value.copy(tint).multiplyScalar(amount * 0.55); U.time.value = t; // (0.55: the woods of the round land stand thicker, with more gaps to fall through, and the shafts came out twice as strong as they had been, like searchlights)
 }
 /** For tests: how many places are tried, are they drawn, and how strongly; with `k`, so many times as strong from now on (0: none). */
 export const sunShaftsView = (k) => { if (k !== undefined) held = k; return { places: side * side, shown: !!mesh && mesh.visible, light: U.light.value.toArray() }; };

@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { TAU, damp, lerp } from '../core/math.js';
 import { makeMarks } from './marks.js';
+import { given } from '../core/noted.js';
 import { sculpt, join, flipped, ribbon, twoForms, sphere, ellipsoid, capsule, rbox, strand, ring, tube, smin, smax, blend, union, carve, both, grow, once, mirror, turned, above, frontOf } from '../core/sculpt.js';
 
 // What a surface of the figure is, for the way it takes light (see soft): cloth, rubber and the rest 0, skin -1, hair -2.
@@ -117,9 +118,9 @@ export const KIDS = {
   },
 };
 // Winter costumes for the same two: faces, hair and proportions unchanged, dressed for the snow
-// (and for dancing on the ice). No backpacks.
-KIDS.boyWinter = Object.assign({}, KIDS.boy, { winter: true, coat: '#2c3e63', coatTrim: '#22304d', pants: '#3a3f4a', boot: '#6b4a32', bootTrim: '#e9dfcf', pocket: false, badge: null });
-KIDS.girlWinter = Object.assign({}, KIDS.girl, { winter: true, coat: '#c4323a', coatTrim: '#a3262e', pants: '#4a3a44', boot: '#f1ece4', bootTrim: '#ffffff', skirt: '#f6f2ec', scarf: '#fbf8f2', hat: '#fbf8f2', wideLegs: false, patch: null, motif: null });
+// (and for dancing on the ice).
+KIDS.boyWinter = Object.assign({}, KIDS.boy, { winter: true, packed: true, coat: '#2c3e63', coatTrim: '#22304d', pants: '#3a3f4a', boot: '#6b4a32', bootTrim: '#e9dfcf', pocket: false, badge: null });
+KIDS.girlWinter = Object.assign({}, KIDS.girl, { winter: true, packed: true, coat: '#c4323a', coatTrim: '#a3262e', pants: '#4a3a44', boot: '#f1ece4', bootTrim: '#ffffff', skirt: '#f6f2ec', scarf: '#fbf8f2', hat: '#fbf8f2', wideLegs: false, patch: null, motif: null });
 
 // The skipper (the owner: "redesign the skipper"), drawn as the children are: an old boatman in a green
 // knitted coat buttoned to the neck, a mustard scarf, dark trousers and boots, short grey hair under his
@@ -147,6 +148,7 @@ const FACES = {
   sad: { open: 0.8, arc: 0, brow: -0.004, tilt: -0.42, mouth: 'frown', blush: 0.3 },
   grit: { open: 0.55, arc: 0, brow: -0.02, tilt: 0.42, mouth: 'pout', blush: 0.75 },                       // (grumpy: lowered brows, lids half down)
   sleepy: { open: 0.12, arc: 0, brow: -0.006, tilt: -0.1, mouth: 'smile', blush: 0.5 },
+  yawn: { open: 0.06, arc: 0, brow: 0.024, tilt: -0.14, mouth: 'oh', blush: 0.6 },
 };
 /** Which mouth an expression wears, by its place here (see drawFace). */
 const MOUTHS = ['smile', 'grin', 'oh', 'hmm', 'gasp', 'pout', 'frown'];
@@ -775,8 +777,9 @@ function schoolBag(C) {
   ], [-0.18, -0.25, -0.142, 0.18, 0.2, 0.068], 44, 0.008), ribbon(bagF, piping, { w: 0.0065, t: 0.006, seg: 60, color: C.packTrim })]);
 }
 
-/** Build a child from a spec (see KIDS). */
-export function makeKid(spec = KIDS.boy) {
+/** Build a child from a spec (see KIDS). (What its sculptures come to may have been worked out beforehand: figures.js.) */
+export const makeKid = (spec = KIDS.boy) => given('kid', spec, () => child(spec));
+function child(spec) {
   const C = Object.assign({}, KIDS.boy, spec);
   DETAIL = C.detail || 1;
   const chance = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, r = chance(C.hairStyle === 'bun' ? 71 : 37);
@@ -885,7 +888,7 @@ export function makeKid(spec = KIDS.boy) {
   }
   T.push({ f: capsule([0, 0.44, 0], [0, 0.6, 0], 0.047), color: C.skin });                                               // neck
   const torso = [shape(T, [-0.27, -0.03, -0.25, 0.27, 0.6, 0.21], 64, 0.01)];
-  if (!C.winter) { // the backpack's straps: out from under the hood, down the chest, back under the arm to the foot of the pack
+  if (!C.winter || C.packed) { // the backpack's straps: out from under the hood, down the chest, back under the arm to the foot of the pack
     const strap = ribbon(coatF, [...(C.bag === 'dome' ? [[0.085, 0.27, -0.14]] : []), [0.1, 0.36, -0.13], [0.118, 0.45, -0.06], [0.126, 0.47, 0], [0.128, 0.43, 0.07], [0.128, 0.36, 0.115], [0.132, 0.29, 0.125], [0.142, 0.23, 0.112], [0.165, 0.185, 0.05], [0.172, 0.165, -0.03], [0.13, 0.15, -0.13]].map(([x, y, z]) => [x * lerp(1, top.hood, ease(0.2, 0.4, y)), y, z]), { w: (t) => 0.024 - 0.009 * ease(0.5, 0.75, t), t: 0.011, color: C.packTrim });
     torso.push(strap, flipped(strap));
   }
@@ -918,9 +921,9 @@ export function makeKid(spec = KIDS.boy) {
     arms.push(sh); elbows.push(el); hands.push(hand);
   });
 
-  // backpack: hangs from the shoulders, bobs a beat behind the body (left at home in winter)
+  // backpack: hangs from the shoulders, bobs a beat behind the body (a winter costume has it only if it is `packed`)
   const packY = 0.245, pack = pivot(chest, 0, packY, -0.165);
-  if (C.winter) pack.visible = false;
+  if (C.winter && !C.packed) pack.visible = false;
   else if (C.bag === 'dome') laid(pack, schoolBag(C));
   else {
     const bag = rbox(0, -0.02, -0.065, 0.165, 0.19, 0.09, 0.075);

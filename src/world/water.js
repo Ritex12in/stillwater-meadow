@@ -4,12 +4,16 @@
 // On better settings (docs/beauty-and-discovery.md U7) it mirrors the sky that is there, its clouds, a sunset's bands and the glow
 // toward the sun, and its shallows are clear: you see the bed, with light nets running over it, going under as the water deepens.
 import * as THREE from 'three';
-import { scene } from '../core/render.js';
+import { scene, camera } from '../core/render.js';
 import { LAKE, lakesNear, lakeIce, seaAt } from '../core/shape.js';
-import { fbm, smooth } from '../core/math.js';
+import { maySea } from '../core/lie.js';
+import { tide } from '../core/state.js';
+import { smooth } from '../core/math.js';
+import { field, noise4, onRefold, onRebase } from '../core/fold.js';
 import { skyU, DUSK_GLSL } from './sky.js';
 import { CLOUD_MIRROR_GLSL, cloudU, cloudNoise } from './skyclouds.js';
-import { GRADE_GLSL, HAZE_GLSL, brightEnd } from '../core/atmosphere.js';
+import { GRADE_GLSL, HAZE_GLSL, brightEnd, farCap } from '../core/atmosphere.js';
+import { BEND_GLSL, bendU } from '../core/bend.js';
 import { iceTexture, ICE_TILE } from './icetex.js';
 
 export const waterU = {
@@ -24,8 +28,10 @@ export const waterU = {
   fogColor: { value: new THREE.Color() },
   fogGlow: { value: new THREE.Color() },
   fogSun: { value: new THREE.Vector3(0, 1, 0) },
+  fogCool: THREE.UniformsLib.fog.fogCool, // (away from the sun at dusk the haze is cool: core/atmosphere.js)
   fogNear: { value: 50 },
   fogFar: { value: 220 },
+  uHazeCap: farCap,              // how much of the ordinary haze it takes far off, as the land does
   lakeC: { value: new THREE.Vector2(LAKE.x, LAKE.z) },
   lakeShape: { value: new THREE.Vector4(LAKE.R0, LAKE.A3, LAKE.A5, LAKE.A7) }, // the lake's outline (see makeLake in core/shape.js)
   lakePhase: { value: new THREE.Vector3(LAKE.P3, LAKE.P5, LAKE.P7) },
@@ -50,6 +56,7 @@ export const waterU = {
   uMapOrigin: { value: new THREE.Vector2() },
   uMap: { value: new THREE.Vector2(144, 1.2) }, // (its size in dots, and a dot's in metres)
   uGlow: { value: 0 },           // how brightly the sea glows of itself (lightSea)
+  ...bendU,
 };
 
 // ── what a setting asks of all the water there is (lakes, sea, tarns, rivers): one set of defines, shared by their materials ──
@@ -98,37 +105,57 @@ vec3 mirrorSky(vec3 r, vec3 calm) {
   #endif
 }`;
 const MASK_N = 128, MASK_SPAN = 8000;
-const maskData = new Uint8Array(MASK_N * MASK_N * 4);
+const maskData = new Uint8Array(MASK_N * MASK_N * 4), maskNext = new Uint8Array(MASK_N * MASK_N * 4);
 const maskTex = new THREE.DataTexture(maskData, MASK_N, MASK_N, THREE.RGBAFormat);
 maskTex.magFilter = THREE.LinearFilter; maskTex.minFilter = THREE.LinearFilter;
 waterU.seaMask.value = maskTex;
-let maskX = NaN, maskZ = NaN;
-/** Redraw the sea mask round a spot (8 km square, 62 m cells). */
-function drawMask(x, z) {
-  maskX = x; maskZ = z;
-  const x0 = x - MASK_SPAN / 2, z0 = z - MASK_SPAN / 2, c = MASK_SPAN / MASK_N;
-  for (let j = 0; j < MASK_N; j++) for (let i = 0; i < MASK_N; i++) { const v = seaAt(x0 + (i + 0.5) * c, z0 + (j + 0.5) * c); maskData[(j * MASK_N + i) * 4] = Math.min(255, Math.round(v * 2550)); }
-  maskTex.needsUpdate = true;
-  waterU.seaBox.value.set(x0, z0, MASK_SPAN, MASK_SPAN);
+let maskX = NaN, maskZ = NaN, maskSpan = 0, drawing = null; // (the middle and the width of the mask as it is, or as it is being drawn)
+// (the plane laid anew, core/fold.js: the mask lies over the same land, by the new numbers; one half drawn is begun again)
+let laid = false; onRebase((dx, dz) => { const b = waterU.seaBox.value; b.x += dx; b.y += dz; if (drawing) { drawing = null; maskX = NaN; } else { maskX += dx; maskZ += dz; } laid = true; });
+onRefold(() => { if (!laid) maskX = NaN; laid = false; for (const s of sheets) s.lake = null; }); // (drawn afresh: the land across a corner of the sheet may be another; and the home lake, one and the same thing for good, may lie elsewhere)
+/** The sea mask round a spot, drawn a quarter of a row at a time (8 km square, 62 m cells; from high up, where you see to a horizon six kilometres off, 16 km). A whole one of new land takes a quarter of a second; its cells lie where the last one's lay, so that only the land that is new has to be worked out. */
+function* drawMask(x, z, span) {
+  const c = span / MASK_N, x0 = Math.floor((x - span / 2) / c) * c, z0 = Math.floor((z - span / 2) / c) * c;
+  for (let j = 0; j < MASK_N; j++) for (let i = 0; i < MASK_N; i++) { const v = seaAt(x0 + (i + 0.5) * c, z0 + (j + 0.5) * c); maskNext[(j * MASK_N + i) * 4] = Math.min(255, Math.round(v * 2550)); if ((i & 31) === 31) yield; }
+  maskData.set(maskNext); maskTex.needsUpdate = true;
+  waterU.seaBox.value.set(x0, z0, span, span);
+}
+/** Once a frame: a new mask when you have come some way, or climbed; `now`: at once, else a little of it a frame. */
+function keepMask(x, z, now, look) {
+  if (look) {
+    const span = camera.position.y > (maskSpan > MASK_SPAN ? 200 : 260) ? 2 * MASK_SPAN : MASK_SPAN;
+    if (span !== maskSpan || !(Math.abs(x - maskX) < 800 && Math.abs(z - maskZ) < 800)) { maskX = x; maskZ = z; maskSpan = span; drawing = drawMask(x, z, span); }
+  }
+  const until = performance.now() + 1.5; while (drawing && (now || performance.now() < until)) if (drawing.next().done) drawing = null;
 }
 
+/** A round sheet with a ring of points at each of these radii. (It has to bend with the ball, core/bend.js: from its middle straight to its rim it would hang as a cone.) */
+function disc(radii, spokes = 160) {
+  const P = [0, 0, 0], I = [];
+  radii.forEach((r, k) => { const o = 1 + k * spokes; for (let i = 0; i < spokes; i++) {
+    const a = (i / spokes) * Math.PI * 2, j = (i + 1) % spokes; P.push(Math.cos(a) * r, 0, -Math.sin(a) * r);
+    if (k) I.push(o - spokes + i, o + i, o + j, o - spokes + i, o + j, o - spokes + j); else I.push(0, o + i, o + j);
+  } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); return g;
+}
 export function buildWater() {
-  const geo = new THREE.CircleGeometry(48, 160);
-  geo.rotateX(-Math.PI / 2);
-  const make = (uniforms) => new THREE.Mesh(geo, asWater(new THREE.ShaderMaterial({
+  const lakeSheet = disc(Array.from({ length: 12 }, (_, i) => (i + 1) * 4)), rings = [];
+  for (let r = 0; r < 6144;) rings.push((r = Math.min(6144, r + Math.min(r < 1200 ? 60 : 150, Math.max(4, r * 0.15)))) / 64); // (the sea's: 4 m apart by you, 60 and then 150 further out; between two rings it then lies no more than 4 cm, and far out 22 cm, off the curve)
+  const make = (uniforms, geo = lakeSheet) => new THREE.Mesh(geo, asWater(new THREE.ShaderMaterial({
     uniforms,
-    vertexShader: `
+    vertexShader: BEND_GLSL + `
       varying vec3 vWP;
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWP = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position = projectionMatrix * bent(viewMatrix * wp);
       }`,
     fragmentShader: GRADE_GLSL + HAZE_GLSL + `
+      uniform vec2 bendInfo;
       uniform float uTime; uniform float uRain; uniform float uIce; uniform float uIceLight; uniform float uSnowIce; uniform float uLight; uniform sampler2D tIce;
       uniform vec3 deep; uniform vec3 shallow; uniform vec3 skyTop; uniform vec3 skyHorizon;
-      uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun;
-      uniform float fogNear; uniform float fogFar; uniform vec2 lakeC; uniform vec4 lakeShape; uniform vec3 lakePhase; uniform vec2 lakeStretch; uniform vec3 lakeTint; uniform vec4 lakeIsle; uniform vec2 lakeIsleP;
+      uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun; uniform vec4 fogCool;
+      uniform float fogNear; uniform float fogFar; uniform float uHazeCap; uniform vec2 lakeC; uniform vec4 lakeShape; uniform vec3 lakePhase; uniform vec2 lakeStretch; uniform vec3 lakeTint; uniform vec4 lakeIsle; uniform vec2 lakeIsleP;
       uniform vec3 lampW[12]; uniform float lampAmt; uniform float uStars;
       uniform float isSea; uniform sampler2D seaMask; uniform vec4 seaBox;
       varying vec3 vWP;
@@ -149,9 +176,9 @@ export function buildWater() {
         return d * cos(dot(p, d) * f + uTime * s) * f * a;
       }
       float vn(vec2 q) {
-        vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
-        float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
-        float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+        vec2 i = mod(floor(q), 1024.0), j = mod(i + 1.0, 1024.0), f = fract(q); f = f * f * (3.0 - 2.0 * f); // (wrapped: far from the middle of the plane the numbers get too big for sin() to scatter)
+        float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(vec2(j.x, i.y), vec2(127.1, 311.7))) * 43758.5453);
+        float c = fract(sin(dot(vec2(i.x, j.y), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(j, vec2(127.1, 311.7))) * 43758.5453);
         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
       }
       vec2 turned(vec2 q) { return vec2(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8); }
@@ -165,7 +192,7 @@ export function buildWater() {
         float e = 0.06; vec2 h0 = ripH(q), hx = ripH(q + vec2(e, 0.0)) - h0, hz = ripH(q + vec2(0.0, e)) - h0;
         return vec4(hx.x, hz.x, hx.y, hz.y) / e * 0.09;
       }
-      float hash21(vec2 q) { q = fract(q * vec2(123.34, 456.21)); q += dot(q, q + 45.32); return fract(q.x * q.y); }
+      float hash21(vec2 q) { q = fract(mod(q, 512.0) * vec2(123.34, 456.21)); /* (wrapped: 17 km out the product had no fraction left, and the rings of the rain stood in rows) */ q += dot(q, q + 45.32); return fract(q.x * q.y); }
       vec2 ripples(vec2 p) {
         vec2 g = vec2(0.0);
         for (int k = 0; k < 3; k++) {
@@ -196,13 +223,18 @@ export function buildWater() {
         float still = 1.0 - uIce * 0.9;
         vec2 g = (rg.xy + rg.zw + swell + rings) * still;
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-        vec3 v = normalize(cameraPosition - vWP);
+        // (from there, you stand lower by as much as the ball curves away between: at the horizon your look runs level with the water, which then is all mirror)
+        vec3 away = cameraPosition - vWP; float curve = dot(away.xz, away.xz) * bendInfo.x * 0.5, dist = length(away);
+        vec3 v = normalize(vec3(away.x, max(away.y - curve, 0.0002 * dist), away.z));
         vec3 r = reflect(-v, n);
+        // The open sea is never as calm as a mirror: of its waves you see, far off, the sides turned to you, and those mirror the blue higher up. So it lies darker than the
+        // sky to its very edge, and you see where that is.
+        vec2 toYou = isSea > 0.5 ? normalize(away.xz + 1e-4) * 0.1 * still : vec2(0.0);
         #if MIRROR > 0
         // Far off a ripple is smaller than a dot of the screen, and drawn all the same it only glitters: there the water is as calm as it looks from afar. (Glints of the sun,
         // the lamps and the stars keep every ripple.) And the clouds are mirrored by the broad ripples alone.
         float dot1 = max(length(dFdx(p)), length(dFdy(p))), small = 1.0 - smoothstep(0.05, 0.3, dot1), broad = 1.0 - smoothstep(0.35, 1.6, dot1);
-        vec2 gc = (rg.xy * broad + swell) * still, gf = gc + (rg.zw * small + rings * small) * still;
+        vec2 gc = (rg.xy * broad + swell * (1.0 - smoothstep(2.0, 7.0, dot1))) * still - toYou * (1.0 - broad), gf = gc + (rg.zw * small + rings * small) * still;
         vec3 nf = normalize(vec3(-gf.x, 1.0, -gf.y));
         float fres = 0.04 + 0.96 * pow(1.0 - max(dot(nf, v), 0.0), 5.0);
         vec3 rf = reflect(-v, nf); rf.y = abs(rf.y);
@@ -210,8 +242,10 @@ export function buildWater() {
         { vec2 across = normalize(vec2(-v.z, v.x)); calm.xz += across * dot(gc, across) * 1.2; } // (and pushed about sideways, more than water would: a cloud's upright side was a ruled line down the lake)
         vec3 skyc = mirrorSky(rf, calm);
         #else
-        float fres = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-        vec3 skyc = mirrorSky(r, r);
+        float whole = 1.0 - smoothstep(0.4, 2.5, dist * dist / max(away.y, 1.0) * 0.0012); vec2 gf = g * whole - toYou * (1.0 - whole); // (whole: the ripples are larger than a dot of the screen)
+        vec3 nf = normalize(vec3(-gf.x, 1.0, -gf.y)), rf = reflect(-v, nf); rf.y = abs(rf.y);
+        float fres = 0.04 + 0.96 * pow(1.0 - max(dot(nf, v), 0.0), 5.0);
+        vec3 skyc = mirrorSky(rf, rf);
         #endif
         float t = lakeT(p);
         vec3 base = mix(deep, shallow, smoothstep(0.5, 0.95, t)) * lakeTint;
@@ -306,8 +340,9 @@ export function buildWater() {
           ice = mix(ice, skyc * vec3(0.9, 1.0, 1.2), (0.12 + 0.3 * fres) * (1.0 - 0.7 * lies)) + lampGlint * 0.7;
           c = mix(c, ice, uIce); A = mix(A, 1.0, uIce);
         }
-        float dist = length(cameraPosition - vWP);
-        c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun) * A, smoothstep(fogNear, fogFar, dist));
+        // (far off it is hazed as the land beside it is, world/terrain.js farHaze: never all the way, or the hills beyond the horizon would stand on nothing)
+        vec3 seenAt = -away - vec3(0.0, curve, 0.0);
+        c = mix(c, meadowHazeCool(meadowHaze(fogColor, fogGlow, seenAt, fogSun), seenAt, fogSun, fogCool) * A, smoothstep(fogNear, fogFar, dist) * uHazeCap + (1.0 - uHazeCap) * (1.0 - exp(-dist / 3500.0)));
         A = clamp(max(A, dot(c, vec3(0.34))), 0.0, 1.0); // (a glint is as bright over clear water as over deep)
         gl_FragColor = vec4(meadowGrade(c / max(A, 0.002)), A);
       }`,
@@ -325,8 +360,8 @@ export function buildWater() {
   }
   // the sea: the same water, without a shore of its own (the land makes its shore), a little bluer
   const su = Object.assign({}, waterU, { lakeC: { value: new THREE.Vector2() }, lakeShape: { value: new THREE.Vector4(1e6, 0, 0, 0) }, lakePhase: { value: new THREE.Vector3() }, lakeStretch: { value: new THREE.Vector2() }, lakeTint: { value: new THREE.Vector3(0.78, 1.02, 1.12) }, uIce: { value: 0 }, isSea: { value: 1 } });
-  sea = make(su);
-  sea.scale.set(64, 1, 64); // (about 3 km round)
+  sea = make(su, disc(rings));
+  sea.scale.set(64, 1, 64); // (6 km round: as far as the horizon from the highest you can fly, more or less)
   sea.position.y = -0.04;
   sea.visible = false;
   sea.renderOrder = 2;
@@ -336,20 +371,20 @@ export function buildWater() {
 }
 let sea = null, seaIn = 0;
 /** Does the sea glow by night on this stretch of coast (0..1)? One stretch in three or so, a kilometre or two long: something to come upon after dark. */
-export const glowCoast = (x, z) => smooth(0.54, 0.62, fbm(x * 0.00083 + 11.4, z * 0.00083 - 6.2));
+const GLOWING = field(0.00083, 50);
+export const glowCoast = (x, z) => smooth(0.54, 0.62, noise4(GLOWING, x, z));
 /** Once a frame: how brightly the sea glows where you are; `night` 0..1. */
 export function lightSea(night, x, z) { waterU.uGlow.value = sea && sea.visible && night > 0.02 ? night * glowCoast(x, z) : 0; }
-/** Whether there is sea within about 3 km of a spot. */
-function seaNear(x, z) {
-  for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (seaAt(x + i * 900, z + j * 900) > 0.08) return true;
+/** Whether there is sea within `n` steps of 900 m of a spot. */
+function seaNear(x, z, n) {
+  for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const px = x + i * 900, pz = z + j * 900; if (maySea(px, pz) && seaAt(px, pz) > 0.08) return true; }
   return false;
 }
 
 const SHEETS = 4, WATER_REACH = 620, sheets = [];
 /** Once a frame: the sheets of water go to the lakes nearest (x, z). */
 export function updateWater(x, z, now = false) {
-  if (sea && (now || --seaIn <= 0)) { seaIn = 60; sea.visible = seaNear(x, z); if (sea.visible && !(Math.abs(x - maskX) < 800 && Math.abs(z - maskZ) < 800)) drawMask(x, z); }
-  if (sea && sea.visible) sea.position.set(x, -0.04, z);
+  if (sea) { const look = now || --seaIn <= 0; if (look) { seaIn = 60; sea.visible = seaNear(x, z, camera.position.y > 260 ? 6 : 3); } if (sea.visible) { keepMask(x, z, now, look); sea.position.set(x, tide.up - 0.04, z); } }
   const near = lakesNear(x, z, WATER_REACH).slice(0, SHEETS);
   for (const s of sheets) if (s.lake && !near.includes(s.lake)) s.lake = null;
   for (const L of near) {

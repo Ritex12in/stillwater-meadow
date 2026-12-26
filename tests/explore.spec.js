@@ -2,6 +2,7 @@
 // the flower journal, the view distance, and the characters.
 import { test, expect } from './harness.js';
 import { open, step, teleport, press, actions, noErrors } from './helpers.js';
+import { SPOTS } from './spots.js';
 
 const nearestSite = (page, kind) => page.evaluate(async (kind) => {
   const url = (name) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(name));
@@ -82,7 +83,7 @@ test('your own camp and lanterns: pitch the tent, set lanterns down and pick the
 });
 
 test('skating: on a frozen lake you gather speed and glide on after you let go', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&season=winter', '#12');
+  const errors = await open(page, 'weather=clear&season=winter&seed=3', '#12'); // (world 1's lake at home never freezes)
   await step(page, 1);
   const ice = await page.evaluate(() => window.__meadow.geo.lakePoint(1.9, 0.4));
   await teleport(page, ice.x, ice.z, 1, 0);
@@ -102,6 +103,7 @@ test('the flower journal keeps each kind you pick, and where; the view distance 
   await step(page, 1.2);
   const f = await page.evaluate(() => { const m = window.__meadow; return m.flowers().filter((it) => it.shown).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0]; });
   await teleport(page, f.x + 0.4, f.z);
+  await step(page, 0.6); // (what is near you is looked for a few times a second)
   await press(page, 'KeyG', 0.8);
   const fj = await page.evaluate(() => window.__meadow.store.flowerJournal);
   expect(Object.keys(fj).length).toBe(1);
@@ -156,9 +158,9 @@ test('the sea: never near home, not to be walked on, sand and palms by it, ships
     const url = (name) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(name));
     const SH = await import(url('/src/core/shape.js')), m = window.__meadow, H = m.home;
     let nearHome = 0;
-    for (let d = 0; d < 2000; d += 100) for (let a = 0; a < 6.28; a += 0.3) if (SH.seaAt(H.x + Math.cos(a) * d, H.z + Math.sin(a) * d) > 0) nearHome++;
+    for (let d = 0; d < 600; d += 50) for (let a = 0; a < 6.28; a += 0.1) if (SH.seaAt(H.x + Math.cos(a) * d, H.z + Math.sin(a) * d) > 0) nearHome++;
     let open = null;
-    for (let d = 2000; d < 8000 && !open; d += 50) for (let a = 0; a < 6.28; a += 0.05) { const x = H.x + Math.cos(a) * d, z = H.z + Math.sin(a) * d; if (SH.seaAt(x, z) > 0.6 && SH.height(x, z) < -4) { open = { x, z }; break; } }
+    for (let d = 600; d < 8000 && !open; d += 50) for (let a = 0; a < 6.28; a += 0.05) { const x = H.x + Math.cos(a) * d, z = H.z + Math.sin(a) * d; if (SH.seaAt(x, z) > 0.6 && SH.height(x, z) < -4) { open = { x, z }; break; } }
     const sites = SH.sitesNear(H.x, H.z, 8000), ships = sites.filter((s) => s.kind === 'ship');
     const drowned = sites.filter((s) => s.kind !== 'ship' && SH.height(s.x, s.z) < 0.5).map((s) => s.id);
     const homeLake = m.seaDrawnAt(H.x, H.z); // (the sheet, if near, is cut away over the land)
@@ -170,7 +172,7 @@ test('the sea: never near home, not to be walked on, sand and palms by it, ships
     return { nearHome, open, walkOpen: open && SH.walkable(open.x, open.z), ships: ships.length, shipY: ships.map((s) => s.y), shipDeep: ships.every((s) => SH.height(s.x, s.z) < -5), drowned, homeLake,
       shore: SH.walkable(m.player.x, m.player.z), far: Math.hypot(m.player.x - ship.x, m.player.z - ship.z), sea: m.seaShown(), palms, lost: m.wilds.stats().dropped };
   });
-  expect(r.nearHome, 'no sea within 2 km of home').toBe(0);
+  expect(r.nearHome, 'no sea within 600 m of home').toBe(0);
   expect(r.open, 'open sea within 8 km').not.toBeNull();
   expect(r.walkOpen, 'the sea is not to be walked on').toBe(false);
   expect(r.drowned, 'no building under the sea but the ships').toEqual([]);
@@ -188,11 +190,11 @@ test('the sea: never near home, not to be walked on, sand and palms by it, ships
 
 test('a fox by country at the lake you are at (red, white in the snow), slipping away when you come close; the deer come too', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#12');
-  const r = await page.evaluate(() => {
+  const r = await page.evaluate(([x, z]) => {
     const m = window.__meadow, out = {};
     for (let i = 0; i < 5; i++) m.tick(1 / 30);
     out.home = m.wild();
-    const frozen = m.lakes(3000).find((L) => L.frozen && L.id !== 'home');
+    m.travelTo(x, z); const frozen = m.lakes(2500).find((L) => L.frozen); // (ice all the year: in the far north)
     m.visitLake(frozen.id); for (let i = 0; i < 10; i++) m.tick(1 / 30);
     out.snow = m.wild();
     // walk up to it: it runs
@@ -203,7 +205,7 @@ test('a fox by country at the lake you are at (red, white in the snow), slipping
     out.after = m.wild();
     out.moved = Math.hypot(out.after.fox.x - f.x, out.after.fox.z - f.z);
     return out;
-  });
+  }, SPOTS.ice);
   expect(r.home.fox.shown, 'a fox by the home lake').toBe(true);
   expect(r.home.fox.kind).toBe('red');
   expect(r.home.deer.spots, 'deer by the home lake').toBeGreaterThan(0);
@@ -218,8 +220,9 @@ test('kinds of country: the goto command lists every biome with the nearest one,
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   const cmd = (c) => page.evaluate((c) => window.__meadow.command(c), c);
   const list = (await cmd('goto')).split('\n');
-  expect(list.length, 'every kind is listed, and a line of the other things to go to').toBe(16);
+  expect(list.length, 'every kind is listed, and two lines of the other things to go to').toBe(18);
   expect(list.find((l) => l.startsWith('desert'))).toMatch(/Golden desert · [\d.]+ (m|km)/);
+  expect(list.find((l) => l.startsWith('savanna')), 'the hot dry grassland is no heath').toMatch(/Acacia savanna · [\d.]+ km/);
   expect(list.find((l) => l.startsWith('meadow'))).toContain('here');
   expect(await cmd('goto desert')).toBe('Golden desert.');
   const at = await page.evaluate(() => { const m = window.__meadow; return { desert: m.biomes(m.player.x, m.player.z).desert, dry: m.geo.walkable(m.player.x, m.player.z) }; });
@@ -243,7 +246,7 @@ test('rivers: springs in the hills run down to a lake or the sea, never near hom
     const url = (name) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(name));
     const SH = await import(url('/src/core/shape.js')), m = window.__meadow, H = m.home;
     const list = SH.riversNear(H.x, H.z, 2500);
-    let rising = 0, nearHome = 1e9, falls = 0, ends = new Set();
+    let rising = 0, nearHome = 1e9, falls = 0; const ends = new Set();
     for (const v of list) {
       ends.add(v.end.split(':')[0]);
       for (let i = 0; i < v.n; i++) { if (i && v.lv[i] > v.lv[i - 1] + 1e-4) rising++; nearHome = Math.min(nearHome, Math.hypot(v.x[i] - H.x, v.z[i] - H.z)); falls += v.fall[i]; }

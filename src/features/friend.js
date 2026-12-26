@@ -13,13 +13,16 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, clamp, damp, lerp, turnTo, mulberry32 } from '../core/math.js';
-import { SPAWN, FIRE_SPOT, DOCK_A, lakePoint, lakeAt, groundAt, animalWalkable, walkable, onIce, nearestShore, ICE_Y } from '../core/shape.js';
+import { SPAWN, DOCK_A, lakePoint, lakeAt, rawHeight, groundAt, animalWalkable, walkable, onIce, nearestShore, ICE_Y } from '../core/shape.js';
+import { placeOf, spotOf } from '../core/fold.js';
+import { whenNear } from '../core/footing.js';
 import { hooks, pushOut, world, seasonState, seats } from '../core/state.js';
 import { windU, timeU } from '../core/materials.js';
 import { makeKid, KIDS, moveAttachments } from '../characters/kid.js';
 import { poseKid, poseExtras, gesture, STRIDE_RATE } from '../characters/kidpose.js';
 import { player, hero } from '../characters/player.js';
 import { animals } from '../characters/animals.js';
+import { dwell, settle, farOff } from '../characters/dwell.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
 import { store, saveSoon, onSave } from '../systems/save.js';
@@ -27,12 +30,14 @@ import { has } from '../systems/pack.js';
 import { cur } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
 import { spawnHeart } from '../world/effects.js';
-import { fire } from './campfire.js';
+import { fireNear } from './campfire.js';
 import { emoteState, playEmote } from './emotes.js';
 
 const WALK = 1.7, RUN = 5.6, GREET = 4.2, TALK = 3.4, SHOW = 95, POSE = 60, SIDE = 0.62, FIRE_R = 2.5;
 
 export let friend = null;
+/** Poses to lay over hers, once hers is set (eating, shivering): `fn(kid, dt, t)`. And what else she may have to say when you talk to her: `fn()` gives a line, or null; the first there is comes before all others. */
+export const friendPose = [], friendLines = [];
 /** For tests: where she is and what she is doing. */
 export const friendView = () => friend && { x: friend.st.x, z: friend.st.z, state: friend.st.state, mode: friend.st.mode, wave: friend.st.wave, together: friend.st.together,
   hold: friend.st.hold, sit: friend.st.sitAmt, ground: friend.st.ground, lie: friend.st.lie, gest: friend.st.gest, flower: !!store.friend.flower, said: friend.bubbleText() };
@@ -51,11 +56,17 @@ export function initFriend() {
   store.friend = store.friend || {};
   onSave((s) => { s.friend = Object.assign({}, store.friend); });
   // she starts a little way along the shore from where you do
-  let home = lakePoint(DOCK_A, 1.28);
-  if (!animalWalkable(home.x, home.z)) home = { x: SPAWN.x + 6, z: SPAWN.z + 3 };
-  const st = { x: home.x, z: home.z, y: groundAt(home.x, home.z), rot: r() * TAU, move: 0, phase: 0, sitAmt: 0, seatTop: 0.44, petAmt: 0, idleT: 0, turn: 0, t: 0, dancing: false, rescue: null,
+  let home = lakePoint(DOCK_A, 1.28); const other = { x: SPAWN.x + 6, z: SPAWN.z + 3 }, away = farOff(home), there = placeOf(other.x, other.z);
+  if (!away && !animalWalkable(home.x, home.z)) home = other;
+  const st = { x: home.x, z: home.z, y: (away ? rawHeight : groundAt)(home.x, home.z), rot: r() * TAU, move: 0, phase: 0, sitAmt: 0, seatTop: 0.44, petAmt: 0, idleT: 0, turn: 0, t: 0, dancing: false, rescue: null,
     state: 'idle', mode: 'alone', timer: 2 + r() * 3, target: null, wave: 0, waveT: 0, greeted: 0, together: false, met: false,
     ground: 0, lie: 0, hold: 0, onRight: false, gest: null, gestAmt: 0, cheerT: 0, fireA: null, line: 0 };
+  // (she lives by the home lake: set down elsewhere with it, she thinks afresh what to do)
+  dwell(st, (to) => {
+    const p = to(st.x, st.z); Object.assign(st, { x: p.x, z: p.z, rot: st.rot + p.yaw, state: 'idle', timer: 3, target: null, rescue: null, fireA: null, seat: undefined });
+    k.root.position.set(p.x, st.y, p.z); k.root.rotation.y = st.rot;
+  });
+  if (away) whenNear(home.x, home.z, () => { if (!animalWalkable(st.x, st.z)) { const p = spotOf(there); settle(st, p.x, p.z); } }); // (you begin far from home: whether she can stand there is asked once you come)
 
   // ── the flower she wears once you've given her a bouquet ──
   const flower = new THREE.Group();
@@ -76,7 +87,8 @@ export function initFriend() {
   const hello = () => (wx.rain > 0.3 ? 'Hi! You\'re getting soaked out here!' : cur.stars > 0.5 ? 'Hi! Couldn\'t sleep either?' : cur.eve > 0.5 ? 'Hi! Isn\'t the evening light lovely?' : seasonState.name === 'Winter' ? 'Hi! Brr. Mind the ice.' : 'Hi! Lovely day for the meadow.');
   /** Something to say, picked from what's true right now; each call moves on to the next. */
   const chat = () => {
-    const L = [];
+    for (const fn of friendLines) { const l = fn(); if (l) return l; }
+    const L = [], lit = fireNear(st.x, st.z, 60);
     if (!has('rod')) L.push('The skipper has an old fishing rod. I hear he likes a good bouquet.');
     else if (!species()) L.push('You got the rod! The fish bite best off the end of the jetty.');
     else L.push(`${species()} kinds of fish in your journal? I've only ever seen the minnows.`);
@@ -85,7 +97,7 @@ export function initFriend() {
     else L.push(`${pets[0].name || 'Your ' + pets[0].kind} follows you everywhere now. So sweet.`);
     if (store.friend.flower) L.push('I love the flower. I\'m keeping it in my hair.');
     else L.push('The meadow is full of flowers this time of year. I\'d love a bouquet!');
-    if (fire.on) L.push('The fire is so warm. Come and sit.'); else L.push('If you light the campfire, I\'ll come and sit by it.');
+    if (lit) L.push('The fire is so warm. Come and sit.'); else L.push('If you light a fire, I\'ll come and sit by it.');
     if (cur.stars > 0.5) L.push('Lie down and look up. You might catch a shooting star.');
     else if (cur.eve > 0.5) L.push('Stay a while. The fireflies come out soon.');
     if (wx.rain > 0.3) L.push('I like the rain. The lake goes all silver.');
@@ -176,6 +188,7 @@ export function initFriend() {
     const camD = Math.hypot(camera.position.x - st.x, camera.position.z - st.z);
     k.root.visible = camD < SHOW;
     if (st.dancing) { bubbleTick(dt, camera, camD); return; }
+    if (farOff(st)) { st.met = st.together = false; st.hold = 0; bubbleTick(dt, camera, camD); return; } // (you have lost each other: she waits where she is, or goes home. characters/dwell.js)
     const dxp = player.x - st.x, dzp = player.z - st.z, dp = Math.hypot(dxp, dzp);
     const fx = Math.sin(player.rot), fz = Math.cos(player.rot), rx = Math.cos(player.rot), rz = -Math.sin(player.rot); // your forward, and your left-hand side (where she walks)
     const prevRot = st.rot, px = st.x, pz = st.z;
@@ -183,18 +196,21 @@ export function initFriend() {
     if (dp > 14) st.met = false;                       // a fresh hello next time
     if (st.together && dp > 45) st.together = false;   // lost each other
 
-    const seat = player.seat;
-    st.mode = !st.together ? (fire.on && Math.hypot(FIRE_SPOT.x - st.x, FIRE_SPOT.z - st.z) < 60 ? 'fire' : 'alone')
-      : seat ? (seat.boat ? 'wait' : 'sit') : activity.is('lie') ? 'lie' : activity.is('fish') ? 'watch' : emoteState.ground > 0.5 ? 'ground' : 'follow';
+    const seat = player.seat, hearth = st.together && !player.downAmt ? null : fireNear(st.x, st.z, 60); // (a fire that burns: she sits down by it when you do)
+    if (hearth !== st.hearth) { st.hearth = hearth; st.fireA = null; st.seat = undefined; }
+    st.mode = st.nap ? 'nap' : !st.together ? (hearth ? 'fire' : 'alone')
+      : seat ? (seat.boat ? 'wait' : 'sit') : activity.is('lie') ? 'lie' : activity.is('fish') ? 'watch' : player.downAmt > 0.2 && hearth ? 'fire' : emoteState.ground > 0.5 ? 'ground' : 'follow';
     if (st.mode !== 'fire') st.fireA = null;
     if (st.mode !== st.seatMode) { st.seatMode = st.mode; st.seat = undefined; } // (a seat is chosen afresh each time)
 
     // on ice that is thawing, or out on it without you: back to the shore, the straight way
-    if (!st.rescue && (!walkable(st.x, st.z) || (!st.together && onIce(st.x, st.z)))) st.rescue = nearestShore(st.x, st.z);
+    if (!st.rescue && st.mode !== 'nap' && (!walkable(st.x, st.z) || (!st.together && onIce(st.x, st.z)))) st.rescue = nearestShore(st.x, st.z);
     if (st.rescue) {
       const dx = st.rescue.x - st.x, dz = st.rescue.z - st.z, d = Math.hypot(dx, dz);
       if (d < 0.15) st.rescue = null;
       else { st.rot = turnTo(st.rot, Math.atan2(dx, dz), dt * 8); const s2 = Math.min(d, WALK * 1.6 * dt); st.x += (dx / d) * s2; st.z += (dz / d) * s2; }
+    } else if (st.mode === 'nap') {
+      st.x = st.nap.x; st.z = st.nap.z; st.rot = st.nap.rot; wantLie = 1; if (st.lie < 0.5) st.lie = 1; // (asleep beside you in the tent, or by the fire: features/sleep.js)
     } else if (st.mode === 'follow') {
       // beside you, hand in hand (on your left, or your right after a dance); if she has fallen behind she hurries to catch up
       const sd = st.onRight ? -1 : 1;
@@ -228,22 +244,22 @@ export function initFriend() {
       st.rot = turnTo(st.rot, Math.atan2(dxp, dzp), dt * 3); // you're on the boat: she watches from the shore
     } else if (st.mode === 'fire') {
       // a lit campfire: she comes over and takes a free log by it (the grass, if they are all taken)
-      if (st.seat === undefined) st.seat = freeSeat(FIRE_SPOT.x, FIRE_SPOT.z, 5);
-      if (st.seat && st.seat === player.seat) st.seat = freeSeat(FIRE_SPOT.x, FIRE_SPOT.z, 5); // you took hers: she finds another
+      if (st.seat === undefined) st.seat = freeSeat(hearth.x, hearth.z, 4);
+      if (st.seat && st.seat === player.seat) st.seat = freeSeat(hearth.x, hearth.z, 4); // you took hers: she finds another
       if (st.seat) { if (sitOn(st.seat, dt)) { wantSit = 1; baseY = st.seat.baseY; if (dp < TALK) face = 'happy'; } }
       else {
         if (st.fireA === null) {
           // a free place in the ring round the fire: the nearest to where she is coming from that isn't a log, a rock or you
-          const from = Math.atan2(st.x - FIRE_SPOT.x, st.z - FIRE_SPOT.z);
+          const from = Math.atan2(st.x - hearth.x, st.z - hearth.z);
           st.fireA = from;
           for (let i = 0; i < 16; i++) {
-            const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.4, q = { x: FIRE_SPOT.x + Math.sin(a) * FIRE_R, z: FIRE_SPOT.z + Math.cos(a) * FIRE_R }, q0 = { x: q.x, z: q.z };
+            const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.4, q = { x: hearth.x + Math.sin(a) * FIRE_R, z: hearth.z + Math.cos(a) * FIRE_R }, q0 = { x: q.x, z: q.z };
             pushOut(q, 0.4);
             if (Math.hypot(q.x - q0.x, q.z - q0.z) < 0.02 && !seats.some((se) => Math.hypot(se.x - q.x, se.z - q.z) < 1.1) && Math.hypot(player.x - q.x, player.z - q.z) > 0.9) { st.fireA = a; break; }
           }
         }
-        const sx = FIRE_SPOT.x + Math.sin(st.fireA) * FIRE_R, sz = FIRE_SPOT.z + Math.cos(st.fireA) * FIRE_R;
-        if (goTo(sx, sz, dt, 0.4) < 0.4) { st.rot = turnTo(st.rot, Math.atan2(FIRE_SPOT.x - st.x, FIRE_SPOT.z - st.z), dt * 6); wantGround = 1; if (dp < TALK) face = 'happy'; }
+        const sx = hearth.x + Math.sin(st.fireA) * FIRE_R, sz = hearth.z + Math.cos(st.fireA) * FIRE_R;
+        if (goTo(sx, sz, dt, 0.4) < 0.4) { st.rot = turnTo(st.rot, Math.atan2(hearth.x - st.x, hearth.z - st.z), dt * 6); wantGround = 1; if (dp < TALK) face = 'happy'; }
       }
     } else if (dp < GREET && player.sitAmt < 0.5) {
       // on her own and you're close: she stops, turns to you and waves (once each time you come up to her)
@@ -268,7 +284,7 @@ export function initFriend() {
       }
     }
     // she steps out of your way, and round trees and rocks (unless she is at your side on purpose)
-    if (!attached && st.sitAmt < 0.3 && st.mode !== 'sit') {
+    if (!attached && st.sitAmt < 0.3 && st.mode !== 'sit' && st.mode !== 'nap') {
       if (dp < 0.55 && dp > 0.01) { st.x -= (dxp / dp) * (0.55 - dp); st.z -= (dzp / dp) * (0.55 - dp); }
       const p = { x: st.x, z: st.z }; pushOut(p, 0.3);
       if (canWalk(p.x, p.z)) { st.x = p.x; st.z = p.z; }
@@ -300,6 +316,7 @@ export function initFriend() {
     st.gestAmt = damp(st.gestAmt, gest ? 1 : 0, gest ? 9 : 6, dt);
     gesture(k, st.gest, st.gestAmt, t);
     st.wave = st.gest === 'wave' ? st.gestAmt : 0;
+    for (const fn of friendPose) fn(k, dt, t);
     if (st.state === 'greet' && st.mode === 'alone') k.head.rotation.y = lerp(k.head.rotation.y, 0, 0.8);
     k.face.set(st.lie > 0.5 ? 'sleepy' : st.hold > 0.5 && face === 'calm' ? 'happy' : face);
     k.root.updateMatrixWorld(true);
@@ -310,7 +327,7 @@ export function initFriend() {
   // hand in hand: your arm on her side reaches out to hers
   hooks.pose.push(() => { if (st.hold > 0.01) poseExtras(hero, { hold: st.hold, side: st.onRight ? 0 : 1 }); });
 
-  friend = { k, st, bubbleText: () => (bubbleLeft > 0 ? bubbleText : '') };
+  friend = { k, st, say, bubbleText: () => (bubbleLeft > 0 ? bubbleText : '') };
   setRigFn = (nk) => {
     if (nk === k) return;
     moveAttachments(k, nk);

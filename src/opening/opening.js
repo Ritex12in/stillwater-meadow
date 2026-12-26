@@ -60,12 +60,12 @@ export function startOpening() {
 
   // ── The world's name, and the way to another ──
   const world = $('openWorld'), name = document.createElement('b'), facts = document.createElement('span'); name.textContent = `World ${worldSeedText}`; name.title = 'Click to type another world\'s name: any word or number'; name.style.cursor = 'text'; world.append(name, facts);
-  const leave = (to) => { if (state === 'gone') return; state = 'gone'; root.classList.add('telling'); $('openNext').parentElement.hidden = true; send({ show: 'dark' }); setTimeout(() => goToWorld(to), reduceMotion ? 50 : 900); };
+  const leave = (to, any) => { if (state === 'gone') return; state = 'gone'; root.classList.add('telling'); $('openNext').parentElement.hidden = true; send({ show: 'dark' }); setTimeout(() => goToWorld(to, any), reduceMotion ? 50 : 900); };
   name.addEventListener('click', () => {
     const input = document.createElement('input'); input.maxLength = 64; input.placeholder = 'Any word or number'; input.setAttribute('aria-label', 'Name of the world to go to'); input.autocomplete = 'off'; input.spellcheck = false; name.replaceWith(input); input.focus();
     const back = () => { if (input.isConnected) input.replaceWith(name); }; input.addEventListener('blur', back); input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') back(); if (e.key !== 'Enter') return; const s = seedOf(input.value); if (!s || s.seed === worldSeed) back(); else leave(s.text); });
   });
-  $('openAnother').addEventListener('click', () => { let s; do { s = randomSeed(); } while (s === worldSeed); leave(String(s)); });
+  $('openAnother').addEventListener('click', () => { let s; do { s = randomSeed(); } while (s === worldSeed); leave(String(s), true); });
   const soundBtn = $('openSound'), soundSays = () => { soundBtn.textContent = sound.on ? 'Sound on' : 'Sound off'; soundBtn.setAttribute('aria-pressed', String(sound.on)); }; soundBtn.addEventListener('click', () => { sound.set(!sound.on); soundSays(); soundBtn.blur(); }); soundSays();
 
   // ── The story ──
@@ -112,7 +112,7 @@ export function startOpening() {
     /** Is the picture over everything (so the world need not be drawn)? */
     get covering() { return covering; },
     step(share, text) { send({ load: share }); if (text) lastText = text; if (wait.classList.contains('on') && text) wait.textContent = text; },
-    planet(p) { P = p; const big = P.lands.filter((L) => L.area >= 0.015).length, small = P.lands.length - big, many = (n, one, more) => `${n} ${n === 1 ? one : more}`; facts.textContent = `${many(big, 'continent', 'continents')}, ${many(small, 'island', 'islands')}`; },
+    planet(p) { P = p; name.textContent = `World ${worldSeedText}`; const big = P.lands.filter((L) => L.area >= 0.015).length, small = P.lands.length - big, many = (n, one, more) => `${n} ${n === 1 ? one : more}`; facts.textContent = [many(big, 'continent', 'continents'), many(small, 'island', 'islands')].join(', ') + (p.lacks || []).slice(0, 2).map((l) => ` · ${l.replace(', by', ' by')}`).join(''); }, // (what a world asked for by its name lacks: core/seedcheck.js)
     /** The world stands behind the picture: go in when asked to (`start` is called as it comes into view). */
     ready(start) { ready = start; send({ load: 1 }); if (wanted && state === 'waiting') { if (begun) send({ show: 'home' }); dive(begun ? 0.7 : 0); } },
     failed(text) { wait.textContent = text; wait.classList.add('on'); },

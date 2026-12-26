@@ -1,0 +1,27 @@
+/* The end of days (features/ending.js): the light over everything, and the last page, in the look of the opening (opening/opening.css). Lengths in --u are half the picture's height. */
+body.ending-now > *:not(#world):not(#ending):not(.lids):not(script) { opacity: 0 !important; pointer-events: none !important; transition: opacity 1.4s ease; }
+.ending { --ivory: #f4ead6; --brass: #e9c98d; --ember: #ff7a45; --dim: rgba(244, 234, 214, 0.66); --face: "Bodoni Moda", Didot, "Bodoni 72", Georgia, serif; --ui: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --u: 50vh; position: fixed; inset: 0; z-index: 88; overflow: hidden; color: var(--ivory); font: 500 14px/1.5 var(--ui); -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; pointer-events: none; }
+.ending.told { pointer-events: auto; }
+.en-light, .en-sky { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; }
+.en-sky { transition: opacity 3.6s ease; }
+.en-sky.in { opacity: 1; }
+.en-page { position: absolute; left: clamp(24px, 7.5vw, 150px); top: 50%; width: min(calc(var(--u) * 1.16), 88vw); transform: translateY(calc(-50% + 12px)); opacity: 0; transition: opacity 2s ease, transform 2.2s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.en-page[hidden] { display: none; }
+.en-page.in { opacity: 1; transform: translateY(-50%); }
+.ending.going .en-page, .ending.going .en-sky { opacity: 0; transition-duration: 0.8s; }
+.en-page h2 { margin: 0 0 calc(var(--u) * 0.066); font: italic 500 clamp(28px, calc(var(--u) * 0.116), 70px)/1.08 var(--face); letter-spacing: -0.014em; text-wrap: balance; color: var(--ivory); }
+.en-page dl { margin: 0; }
+.en-page dl > div { display: grid; grid-template-columns: minmax(8.4em, 0.5fr) 1fr; gap: 0 1.2em; align-items: baseline; padding: calc(var(--u) * 0.0155) 0; border-top: 1px solid rgba(233, 201, 141, 0.2); }
+.en-page dl > div:last-child { border-bottom: 1px solid rgba(233, 201, 141, 0.2); }
+.en-page dt { color: var(--dim); font: 500 clamp(12px, calc(var(--u) * 0.0255), 15px)/1.4 var(--ui); }
+.en-page dd { margin: 0; font: italic 500 clamp(16px, calc(var(--u) * 0.043), 26px)/1.25 var(--face); font-variant-numeric: lining-nums; }
+.en-do { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin-top: calc(var(--u) * 0.07); }
+.en-go { appearance: none; border: 1px solid rgba(233, 201, 141, 0.75); background: rgba(8, 9, 14, 0.35); color: var(--ivory); padding: 0.6em 1.5em 0.66em; font: italic 500 clamp(18px, calc(var(--u) * 0.05), 28px)/1.15 var(--face); cursor: pointer; transition: background 0.2s, color 0.2s, border-color 0.2s; }
+.en-go:hover { background: var(--brass); border-color: var(--brass); color: #14110b; }
+.en-go:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(233, 201, 141, 0.2); }
+.en-more { appearance: none; border: 0; border-bottom: 1px solid transparent; background: none; padding: 6px 0; color: var(--dim); font: 600 14px/1.4 var(--ui); cursor: pointer; transition: color 0.2s, border-color 0.2s; }
+.en-more:hover, .en-more:focus-visible { color: var(--ivory); border-color: var(--brass); outline: none; }
+.en-small { margin: 14px 0 0; color: var(--dim); font-size: clamp(12px, calc(var(--u) * 0.024), 14px); }
+@media (max-aspect-ratio: 132/100) { .en-page { top: auto; bottom: 4vh; right: clamp(24px, 7.5vw, 150px); width: auto; transform: translateY(12px); } .en-page.in { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .en-page { transform: translateY(-50%); } }

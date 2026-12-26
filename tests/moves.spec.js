@@ -1,6 +1,6 @@
 // Off the ground (characters/moves.js): jumping, falling and landing, climbing, sliding, gliding.
 import { test, expect } from './harness.js';
-import { open, step, actions, noErrors } from './helpers.js';
+import { open, step, still, actions, noErrors } from './helpers.js';
 
 const T = (page, n) => page.evaluate((n) => { for (let i = 0; i < n; i++) window.__meadow.tick(1 / 60); }, n);
 const moves = (page) => page.evaluate(() => { const m = window.__meadow, v = m.moves; return { mode: v.mode, vy: v.vy, speed: v.speed, heavy: v.heavy, rolling: v.rolling, landing: v.landing, act: m.activity.current, y: m.player.y, x: m.player.x, z: m.player.z }; });
@@ -17,6 +17,7 @@ const findFace = (page) => page.evaluate(() => {
 
 test('jumping and falling: Space jumps about a metre, a running jump carries you on; a fall lands softly, heavily or in a roll by its height, and nothing else can be begun in the air', async ({ page }) => {
   const errors = await open(page, 'weather=clear');
+  await still(page);
   await step(page, 1);
   await page.evaluate(() => { const m = window.__meadow; m.travelTo(m.spawn.x + 14, m.spawn.z + 14); });
   await step(page, 0.5);
@@ -61,6 +62,7 @@ test('jumping and falling: Space jumps about a metre, a running jump carries you
 
 test('climbing, sliding and gliding: push into a steep face to take hold and climb it; Space jumps off; you slide down a face you land on; the glider opens in the air, sinks slowly, turns and folds; it is found by a high place', async ({ page }) => {
   const errors = await open(page, 'weather=clear&glider=1');
+  await still(page);
   await step(page, 1);
   const f = await findFace(page);
   expect(f, 'a steep face within 3 km of home').toBeTruthy();
@@ -159,6 +161,7 @@ const findStep = (page) => page.evaluate(() => {
 
 test('over the top, and finding the glider: a climb ends in a heave onto the level above; without the glider a long fall tells you where it lies and tracks it; you take it there, and then it opens', async ({ page }) => {
   const errors = await open(page, 'weather=clear');
+  await still(page);
   await step(page, 1);
   const f = await findStep(page);
   expect(f, 'a short steep face within 3 km of home').toBeTruthy();
@@ -183,7 +186,7 @@ test('over the top, and finding the glider: a climb ends in a heave onto the lev
   expect(await page.evaluate((s) => window.__meadow.geo.walkable(s.x, s.z), g.spot), 'where you can stand').toBe(true);
   await page.evaluate(() => { const m = window.__meadow; m.travelTo(m.spawn.x + 14, m.spawn.z + 14); });
   await step(page, 0.3);
-  await page.evaluate(() => window.__meadow.dropFrom(22));
+  await page.evaluate(() => window.__meadow.dropFrom(16)); // (from more than 18 m you faint: tests/needs.spec.js)
   await T(page, 30);
   expect(await page.evaluate(() => window.__meadow.jump()), 'nothing to open').toBe(false);
   await page.evaluate(() => { const m = window.__meadow; let n = 0; while ((m.moves.mode || m.moves.rolling) && n++ < 900) m.tick(1 / 60); });

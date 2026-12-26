@@ -11,8 +11,9 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, hash } from '../core/math.js';
+import { cellCache, cellOf, wayFrom, bearingOf } from '../core/fold.js';
 import { hooks, seasonState } from '../core/state.js';
-import { heightAt, walkable, lakeT, seaAt, rareAt, rarePlacesNear, sitesNear, tarnDepth } from '../core/shape.js';
+import { WORLD, heightAt, walkable, lakeT, seaAt, rareAt, rarePlacesNear, sitesNear, tarnDepth, moistAt, dryOf } from '../core/shape.js';
 import { glowTex } from '../core/materials.js';
 import { store, saveSoon } from '../systems/save.js';
 import { onQualityChange } from '../systems/quality.js';
@@ -22,10 +23,11 @@ import { moodsAtSpot } from './seasons.js';
 import { SPECIES } from './fishing.js';
 
 // ───────────── the name card ─────────────
-export const COUNTRY_NAMES = { meadow: 'Mild meadow', plains: 'Verdant plains', lush: 'Lush woods', heath: 'Golden heath', snow: 'Snowy highlands', tundra: 'Aurora tundra', cliffs: 'Windy cliffs', desert: 'Golden desert', swamp: 'Mystic swamp', enchanted: 'Enchanted wood', volcanic: 'Volcanic country', coast: 'Coast and sea', grove: 'Blossom grove' };
+export const COUNTRY_NAMES = { meadow: 'Mild meadow', plains: 'Verdant plains', lush: 'Lush woods', heath: 'Golden heath', savanna: 'Acacia savanna', snow: 'Snowy highlands', tundra: 'Aurora tundra', cliffs: 'Windy cliffs', desert: 'Golden desert', swamp: 'Mystic swamp', enchanted: 'Enchanted wood', volcanic: 'Volcanic country', coast: 'Coast and sea', grove: 'Blossom grove' };
 const RARE_SUB = { golden: 'A rare place: the sun stays low here', misty: 'A rare place: the mist never lifts here', autumn: 'A rare place: the leaves stay turned here' };
 const HOLD = 3, AGAIN = 90; // (seconds in a country before its card shows; seconds before the same card shows again)
-let cardEl = null, cardT = 0, here = null, cand = null, candT = 0, lastShown = {}, shownNow = null, clockS = 0;
+const lastShown = {};
+let cardEl = null, cardT = 0, here = null, cand = null, candT = 0, shownNow = null, clockS = 0;
 
 function cardDom() {
   if (cardEl) return cardEl;
@@ -49,11 +51,12 @@ export function showCard(name, sub = '', rare = false) {
 /** The country you stand in: the strongest mood when it holds more than half the air (the blossom grove's own air counts). */
 function countryHere() {
   const r = rareAt(player.x, player.z);
-  if (r.kind && r.k > 0.8) return { id: 'rare:' + Math.round(r.x) + ',' + Math.round(r.z), name: r.name, sub: RARE_SUB[r.kind], rare: true };
+  if (r.kind && r.k > 0.8) return { id: 'rare:' + r.id, name: r.name, sub: RARE_SUB[r.kind], rare: true };
   if ((seasonState.groveHere || 0) > 0.6) return { id: 'grove', name: COUNTRY_NAMES.grove, sub: seasonState.nameHere || '' };
-  const m = seasonState.moodHere || {};
+  const m = seasonState.landHere || {}; // (the land's own, whatever the season)
   let top = null, w = 0.55;
   for (const k in m) if (m[k] > w) { w = m[k]; top = k; }
+  if (top === 'plains' && dryOf(moistAt(player.x, player.z)) > 0.5) top = 'savanna'; // (it has the plains' air: features/seasons.js moodsAt)
   return top ? { id: top, name: COUNTRY_NAMES[top] || top, sub: seasonState.nameHere || '' } : null;
 }
 function updateCard(dt) {
@@ -74,8 +77,8 @@ function updateCard(dt) {
 
 // ───────────── heard of ─────────────
 const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-/** "to the north-east" from a spot toward another (north is -z, east +x: ui/compass.js). */
-export const wayTo = (fx, fz, tx, tz) => POINTS[Math.round(((Math.atan2(tx - fx, -(tz - fz)) / TAU) * 8 + 8)) % 8];
+/** "to the north-east" from a spot toward another (as the compass has it: ui/compass.js). */
+export const wayTo = (fx, fz, tx, tz) => { const w = wayFrom(fx, fz, tx, tz); return POINTS[Math.round(bearingOf(fx, fz, w.x, w.z) / 45) % 8]; };
 const howFar = (d) => (d < 900 ? 'over the next rise' : d < 1800 ? 'past the next ridge' : d < 3000 ? 'a long walk off' : 'far off');
 const HEARD_LABEL = { golden: 'a valley where the sun stays low', misty: 'a valley where the mist never lifts', autumn: 'a valley where the leaves stay turned', castle: 'a castle on a hill', circle: 'a ring of standing stones', cairn: 'a cairn on a summit', spring: 'a hot spring in the snow', ship: 'a ship at anchor', icecastle: 'a castle of ice', palace: 'a walled kasbah over an oasis', lavabridge: 'a stone bridge over a river of fire', grotto: 'a grotto of glowing crystals', heart: 'a terrace at the heart of a blossom grove', volcano: 'a fire mountain' };
 const HEARD_KINDS = new Set(Object.keys(HEARD_LABEL));
@@ -86,7 +89,7 @@ const HEARD_KINDS = new Set(Object.keys(HEARD_LABEL));
 export function heardOf(x = player.x, z = player.z) {
   const found = new Set((store.found || []).map((f) => f.id)), out = [];
   const places = [];
-  for (const r of rarePlacesNear(x, z, 4000)) { const id = 'rare:' + Math.round(r.x) + ',' + Math.round(r.z); if (!found.has(id)) places.push({ kind: r.kind, x: r.x, z: r.z }); }
+  for (const r of rarePlacesNear(x, z, 4000)) { const id = 'rare:' + r.id; if (!found.has(id)) places.push({ kind: r.kind, x: r.x, z: r.z }); }
   for (const s of sitesNear(x, z, 3000)) if (HEARD_KINDS.has(s.kind) && !found.has('site:' + s.id)) places.push({ kind: s.kind, x: s.x, z: s.z });
   places.map((p) => Object.assign(p, { d: Math.hypot(p.x - x, p.z - z) })).filter((p) => p.d > 250).sort((a, b) => a.d - b.d).slice(0, 3)
     .forEach((p) => out.push({ what: 'place', kind: p.kind, text: `${HEARD_LABEL[p.kind]}, to the ${wayTo(x, z, p.x, p.z)}, ${howFar(p.d)}` }));
@@ -108,7 +111,7 @@ export const FIND_KINDS = {
   obsidian: { name: 'a piece of obsidian', many: 'obsidian', color: '#1d1a22', metal: 0.3 },
 };
 const FIND_CELL = 90, REACH_FULL = 70, REACH_LOW = 40, CAP = 14, PICK = 1.7;
-const findCells = new Map();
+const findCells = cellCache(90, 3000);
 /** The kind of find a country gives (`m` its moods, `r` a 0..1 roll). */
 function kindFor(m, r) {
   if (r < 0.1) return 'coin';
@@ -125,23 +128,20 @@ function kindFor(m, r) {
  * or more above it: out of sight from that side), on dry walkable ground.
  */
 function findOfCell(cx, cz) {
-  const key = cx * 100003 + cz;
-  if (findCells.has(key)) return findCells.get(key);
-  let f = null;
-  if (hash(cx * 13 + 5, cz * 29 - 3) < 0.34) for (let t = 0; t < 6 && !f; t++) {
-    const x = (cx + 0.1 + 0.8 * hash(cx * 7 + t * 31, cz * 3 - t)) * FIND_CELL, z = (cz + 0.1 + 0.8 * hash(cx * 5 - t, cz * 11 + t * 17)) * FIND_CELL;
+  const known = findCells.get(cx, cz); if (known !== undefined) return known;
+  const c = cellOf(cx, cz, FIND_CELL), A = c.a, B = c.b + WORLD.seed % 9973; let f = null;
+  if (hash(A * 13 + 5, B * 29 - 3) < 0.34) for (let t = 0; t < 6 && !f; t++) {
+    const { x, z } = c.at(0.1 + 0.8 * hash(A * 7 + t * 31, B * 3 - t), 0.1 + 0.8 * hash(A * 5 - t, B * 11 + t * 17));
     if (lakeT(x, z) < 1.3 || seaAt(x, z) > 0.01 || !walkable(x, z) || tarnDepth(x, z) > 0) continue; // (and not under an upland lake)
     const h = heightAt(x, z);
     if (h < 0.6) continue;
     let ring = 0, rise = 0;
-    for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU; ring += heightAt(x + Math.cos(a) * 10, z + Math.sin(a) * 10); rise = Math.max(rise, heightAt(x + Math.cos(a) * 14, z + Math.sin(a) * 14) - h); }
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * TAU + c.ang; ring += heightAt(x + Math.cos(a) * 10, z + Math.sin(a) * 10); rise = Math.max(rise, heightAt(x + Math.cos(a) * 14, z + Math.sin(a) * 14) - h); }
     const hollow = ring / 6 - h > 1.0, crest = rise > 1.5 && rise < 6;
     if (!hollow && !crest) continue;
-    f = { id: `find:${cx},${cz}`, kind: kindFor(moodsAtSpot(x, z), hash(cx * 17 - 9, cz * 23 + 4)), x, z, y: h, turn: hash(cx, cz * 3 + 2) * TAU, where: hollow ? 'hollow' : 'crest' };
+    f = { id: 'find:' + c.id, kind: kindFor(moodsAtSpot(x, z), hash(A * 17 - 9, B * 23 + 4)), x, z, y: h, turn: hash(A, B * 3 + 2) * TAU + c.yaw, where: hollow ? 'hollow' : 'crest' };
   }
-  if (findCells.size > 3000) findCells.clear();
-  findCells.set(key, f);
-  return f;
+  return findCells.set(cx, cz, f);
 }
 /** The finds within `r` of a spot (picked up or not), nearest first. */
 export function findsNear(x, z, r) {
@@ -168,7 +168,8 @@ function findGeo(kind) {
     default: return new THREE.DodecahedronGeometry(0.09, 0).scale(1.2, 0.7, 1).translate(0, 0.05, 0);
   }
 }
-let meshes = null, glints = [], low = false, lastAt = null, shown = [];
+const glints = [];
+let meshes = null, low = false, lastAt = null, shown = [];
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(2, 2, 2), YA = new THREE.Vector3(0, 1, 0);
 function buildFinds() {
   meshes = {};

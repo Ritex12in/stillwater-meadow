@@ -1,0 +1,154 @@
+// What your body needs (systems/needs.js): food, water, warmth, sleep and air; meals at a fire, water at a shore, a night's
+// sleep, and what a faint costs you.
+import { test, expect } from './harness.js';
+import { open, teleport, activity, actions, noErrors } from './helpers.js';
+
+/** The five, 0 to 1. */
+const needs = (page) => page.evaluate(() => window.__meadow.needs.needs);
+const cmd = (page, line) => page.evaluate((l) => window.__meadow.command(l), line);
+const hour = (page) => page.evaluate(() => window.__meadow.hour());
+const give = (page, key, n) => page.evaluate(([k, m]) => { for (let i = 0; i < m; i++) window.__meadow.pack.add('item', k); }, [key, n]);
+/** Let some seconds of play go by, a tenth at a time (nothing here needs finer steps). */
+const step = (page, secs) => page.evaluate((s) => { for (let i = 0; i < Math.round(s * 10); i++) window.__meadow.tick(0.1); }, secs);
+const press = async (page, key, settle = 0.2) => { await step(page, 0.3); await page.keyboard.press(key); await step(page, settle); };
+/** Let some hours of the game's clock go by, awake and lived through (an hour is 50 s of play), a second at a time. */
+const live = (page, hours) => page.evaluate((h) => { for (let i = 0; i < h * 50; i++) window.__meadow.tick(1); }, hours);
+/** The clock runs, and it is this hour of the first day. */
+const hourOf = (page, h) => page.evaluate((q) => { const m = window.__meadow; m.command('time live'); m.days.set((q - 7.6) / 24); m.command('time live'); }, h);
+const byFire = async (page) => { const c = await page.evaluate(() => window.__meadow.geo.FIRE_SPOT); await teleport(page, c.x + 0.9, c.z + 0.6, -1, -0.6); };
+/** Pitch the tent out of the backpack, on the first level ground a little way from the start: you stand before its fire. */
+async function pitch(page) {
+  const s = await page.evaluate(() => { const m = window.__meadow, h = m.home, d = 1 / Math.hypot(m.spawn.x - h.x, m.spawn.z - h.z); return { x: m.spawn.x + (m.spawn.x - h.x) * d * 10, z: m.spawn.z + (m.spawn.z - h.z) * d * 10, fx: (m.spawn.x - h.x) * d, fz: (m.spawn.z - h.z) * d }; });
+  await teleport(page, s.x, s.z, s.fx, s.fz);
+  await page.evaluate((q) => { window.__meadow.player.rot = Math.atan2(q.fx, q.fz); }, s);
+  await press(page, 'KeyI');
+  await page.locator('#packGrid .slot.full[title="Tent"]').click();
+  await page.locator('#packInfo button', { hasText: 'Pitch camp here' }).click();
+  await step(page, 1);
+}
+
+test('needs: a day of play asks for about two meals, two drinks and a night of sleep, and a calm journey for nothing', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '');
+  await cmd(page, 'need all 1');
+  await live(page, 12);
+  const a = await needs(page), gone = { food: 1 - a.food, water: 1 - a.water, sleep: 1 - a.sleep };
+  // half a day awake; the whole of it (sixteen hours awake, eight asleep) is 1.75 times that for food, 1.67 times for water
+  expect(gone.food, 'food after twelve hours').toBeGreaterThan(0.33); expect(gone.food).toBeLessThan(0.45);
+  expect(gone.water, 'water').toBeGreaterThan(0.5); expect(gone.water).toBeLessThan(0.66);
+  expect(gone.sleep, 'sleep').toBeGreaterThan(0.36); expect(gone.sleep).toBeLessThan(0.48);
+  expect(a.warmth, 'a day in summer is warm enough').toBeGreaterThan(0.95);
+  expect((await page.evaluate(() => window.__meadow.needs.rings)).sort(), 'the low ones show under the clock').toEqual(['sleep', 'water']);
+  // two meals of fish make it up, and some
+  await give(page, 'cooked', 2);
+  await cmd(page, 'need food 0.3');
+  await press(page, 'KeyF', 3.6); const one = (await needs(page)).food - 0.3;
+  expect(one * 2, 'two meals, against what the day took').toBeGreaterThan(gone.food * 1.4);
+  await cmd(page, 'need calm on');
+  await live(page, 2);
+  const c = await needs(page);
+  expect(Math.min(...Object.values(c)), 'a calm journey').toBe(1);
+  expect(await page.locator('.need.on').count()).toBe(0);
+  noErrors(errors);
+});
+
+test('needs: warmth falls in the cold, and rises by a fire, in the tent and in warm clothes', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=winter', '');
+  await page.evaluate(() => window.__meadow.command('need all 0.6'));
+  await live(page, 1.5);
+  const cold = await needs(page);
+  expect(cold.warmth, 'out in the snow').toBeLessThan(0.5);
+  await pitch(page); // (its fire is lit as you pitch it, and you stand before that)
+  await live(page, 1);
+  const fire = await needs(page);
+  expect(fire.warmth, 'by the fire').toBeGreaterThan(cold.warmth + 0.1);
+  await press(page, 'KeyE', 1); await press(page, 'KeyX', 0.5); // (put it out)
+  await cmd(page, 'need sleep 1'); await cmd(page, 'need warmth 0.3'); // (wide awake, and cold)
+  await page.evaluate(() => { const m = window.__meadow, r = m.player.rot; m.player.x += Math.sin(r) * 3.2 + Math.cos(r) * 1.9; m.player.z += Math.cos(r) * 3.2 - Math.sin(r) * 1.9; });
+  await step(page, 0.6);
+  expect((await actions(page)).map((x) => x.id), 'the tent takes you in').toContain('sleep-tent');
+  await press(page, 'KeyE', 11);
+  expect((await needs(page)).warmth, 'in the tent').toBeGreaterThan(0.9);
+  expect(await activity(page)).toBe('free');
+  await page.evaluate(() => { const m = window.__meadow; m.travelTo(m.spawn.x, m.spawn.z); m.command('need clothes 1'); });
+  await step(page, 5); // (the first time you both try them on, behind closed eyes)
+  await cmd(page, 'need warmth 0.5');
+  await live(page, 1.5);
+  expect((await needs(page)).warmth, 'in warm clothes, in the same cold').toBeGreaterThan(0.6);
+  noErrors(errors);
+});
+
+test('needs: a meal at the fire, and a drink out of your hands at the shore', async ({ page }) => {
+  const errors = await open(page, 'weather=clear');
+  await page.evaluate(() => { const m = window.__meadow; m.pack.add('fish', 'perch', 24); m.command('need food 0.4'); m.command('need water 0.4'); });
+  await byFire(page);
+  await press(page, 'KeyE', 0.5); // (light it)
+  await press(page, 'KeyE', 1.5); // (sit down by it)
+  expect(await activity(page)).toBe('rest');
+  expect(await page.locator('.fireside').isVisible()).toBe(true);
+  await press(page, 'Digit1', 5);
+  expect(await page.evaluate(() => [window.__meadow.pack.count('item', 'cooked'), window.__meadow.pack.count('fish')])).toEqual([2, 0]);
+  await press(page, 'KeyF', 4);
+  expect((await needs(page)).food).toBeGreaterThan(0.6);
+  await press(page, 'KeyE', 0.8);
+  expect(await activity(page)).toBe('free');
+  const s = await page.evaluate(() => { const m = window.__meadow, g = m.geo; for (let a = 1; a < 7.3; a += 0.1) for (let t = 1; t < 1.3; t += 0.01) { const p = g.lakePoint(a, t); if (g.walkable(p.x, p.z)) { if (!g.onDock(p.x, p.z) && t < 1.12) return { x: p.x, z: p.z, fx: m.home.x - p.x, fz: m.home.z - p.z }; break; } } return null; });
+  await teleport(page, s.x, s.z, s.fx, s.fz);
+  await step(page, 0.6);
+  expect((await actions(page)).map((x) => x.id)).toContain('drink');
+  await press(page, 'KeyE', 4);
+  expect((await needs(page)).water).toBeGreaterThan(0.95);
+  noErrors(errors);
+});
+
+test('needs: sleep passes the night in a few seconds, and the rock comes on meanwhile', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '');
+  await hourOf(page, 22);
+  await cmd(page, 'need sleep 0.3');
+  await step(page, 0.2);
+  const before = await page.evaluate(() => [window.__meadow.days.now, window.__meadow.days.left, window.__meadow.doom.left]);
+  await byFire(page);
+  await press(page, 'KeyE', 0.5);
+  await press(page, 'KeyZ', 14);
+  expect(await activity(page)).toBe('free');
+  const h = await hour(page), after = await page.evaluate(() => [window.__meadow.days.now, window.__meadow.days.left, window.__meadow.doom.left]);
+  expect(h).toBeGreaterThan(7); expect(h).toBeLessThan(8.5);
+  expect((await needs(page)).sleep).toBeGreaterThan(0.9);
+  expect(after.slice(0, 2), 'another day, and one less left').toEqual([before[0] + 1, before[1] - 1]);
+  expect((before[2] - after[2]) * 24, 'the hours the rock has come nearer by').toBeGreaterThan(9);
+  noErrors(errors);
+});
+
+test('needs: starved, frozen or fallen from very high you faint; six hours are gone, you wake by a fire at your camp or at home, and all you carried is still there', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=winter', '');
+  await give(page, 'wood', 5); await give(page, 'grain', 3);
+  await page.evaluate(() => { const m = window.__meadow; m.pack.add('fish', 'perch', 31); m.command('need clothes 1'); });
+  await step(page, 5); // (they are tried on)
+  const pack = () => page.evaluate(() => window.__meadow.pack.view().filter(Boolean).map((i) => `${i.type} ${i.key} ${i.n}`).sort()), from = await pack();
+  const fainted = async (why) => {
+    await cmd(page, 'need all 0.8'); if (why !== 'fall') await cmd(page, `need ${why} 0`);
+    const h = await hour(page), day = await page.evaluate(() => window.__meadow.days.now);
+    if (why === 'fall') { await page.evaluate(() => window.__meadow.dropFrom(24)); await step(page, 4); } // (a roll takes the shock of 18 m, no more; and a tenth at a time you fall at half the pace: characters/moves.js takes no longer steps)
+    else await live(page, 0.75); // (a little over half an hour at nothing, and down you go)
+    expect(await activity(page), `down, for want of ${why}`).toBe('rest');
+    await step(page, 13);
+    expect(await activity(page)).toBe('free');
+    const n = await needs(page), gone = ((await hour(page)) - h + 24) % 24;
+    expect(Math.min(...Object.values(n)), 'a third of everything, at least').toBeGreaterThan(0.32);
+    expect(gone, 'the hours a faint costs').toBeGreaterThan(6); expect(gone).toBeLessThan(7.5);
+    expect((await page.evaluate(() => window.__meadow.days.now)) - day).toBeLessThan(2);
+    expect(await page.evaluate(() => window.__meadow.needs.here.fire), 'a fire burns beside you, and warms you').toBeGreaterThan(20);
+    expect(await pack(), 'nothing is lost').toEqual(from);
+  };
+  await fainted('food'); // (no camp yet: by the lake's fire)
+  expect(await page.evaluate(() => { const m = window.__meadow, f = m.geo.FIRE_SPOT; return Math.hypot(m.player.x - f.x, m.player.z - f.z); }), 'at home').toBeLessThan(4);
+  await pitch(page); const camp = await page.evaluate(() => [window.__meadow.player.x, window.__meadow.player.z]); from.splice(0, from.length, ...(await pack()));
+  await page.evaluate(() => { const m = window.__meadow; m.command('need clothes 0'); m.travelTo(m.spawn.x, m.spawn.z); });
+  await fainted('warmth');
+  const atCamp = () => page.evaluate((c) => Math.hypot(window.__meadow.player.x - c[0], window.__meadow.player.z - c[1]), camp);
+  expect(await atCamp(), 'at your camp').toBeLessThan(6);
+  await page.evaluate(() => { const m = window.__meadow; m.travelTo(m.spawn.x + 14, m.spawn.z + 14); });
+  await step(page, 0.5);
+  await fainted('fall');
+  expect(await atCamp(), 'at your camp again').toBeLessThan(6);
+  noErrors(errors);
+});

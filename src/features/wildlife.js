@@ -2,21 +2,24 @@
 // lily pads, a shy deer at the forest edge and a fox by country, both at the lake you are at.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
-import { TAU, lerp, damp, smooth, rnd, mulberry32 } from '../core/math.js';
+import { TAU, damp, smooth, rnd, mulberry32 } from '../core/math.js';
 // (the fox, and the deer away from home, draw from a source of their own, so the rest of the world's
 // random sequence, which the other animals draw from, is as it was without them)
 const own = mulberry32(0x0F0C5), ownRnd = (a = 0, b = 1) => a + (b - a) * own();
 import { lakeAt, lakeT, heightAt, walkable, HOME, lakeIce, groveAt, sitesNear, heartSeat } from '../core/shape.js';
+import { footing } from '../core/footing.js';
 import { std, enableShadows, glowTex } from '../core/materials.js';
 import { hooks, seasonState, world } from '../core/state.js';
 import { clock } from '../core/clock.js';
 import { player } from '../characters/player.js';
 import { boat } from '../characters/boat.js';
+import { farOff } from '../characters/dwell.js';
 import { cur, timeCtl } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
+import { shy } from '../systems/doom.js';
 import { treeSpots } from '../world/vegetation.js';
 import { spawnRipple } from '../world/effects.js';
-import { lifeLake, lifeOf } from '../world/lakelife.js';
+import { lifeLake } from '../world/lakelife.js';
 import { hoot, croak, kraak, snort, plop } from './voices.js';
 import { makeDeer, poseDeer } from '../characters/deer.js';
 import { biomesAt } from '../core/biome.js';
@@ -64,15 +67,16 @@ export function initWildlife() {
   };
   siteHeron(lifeLake);
   const heron = makeHeron();
+  const heronAgain = () => { if (heron.state === 'stand') placeHeron(heron.spot); };
   const placeHeron = (i) => {
     heron.spot = i;
     const p = heronSpots[i];
-    heron.g.position.set(p.x, Math.max(heightAt(p.x, p.z), -0.3), p.z);
+    heron.g.position.set(p.x, Math.max(footing(p.x, p.z, undefined, heronAgain), -0.3), p.z);
     heron.heading = Math.atan2(heronLake.x - p.x, heronLake.z - p.z) + rnd(-0.6, 0.6);
     heron.g.rotation.set(0, heron.heading, 0);
   };
   placeHeron(1);
-  hooks.lake.push((lake) => { siteHeron(lake); placeHeron(1); }); // (you have come to another lake: the heron is fishing there)
+  hooks.lake.push((lake) => { siteHeron(lake); heron.state = 'stand'; heron.fly = null; placeHeron(1); }); // (you have come to another lake: the heron is fishing there)
 
   // fish jumping
   const jumpers = [0, 1].map(() => {
@@ -91,11 +95,12 @@ export function initWildlife() {
   const eyes = [0, 1].map(() => { const s = new THREE.Sprite(eyeMat); s.scale.set(0.16, 0.16, 1); s.visible = false; scene.add(s); return s; });
   let hootIn = 12, eyesT = 0;
 
-  // frogs
-  const pads = lifeOf(lifeLake).pads.slice();
-  const frogs = [];
-  for (let i = 0; i < Math.min(6, pads.length); i++) {
-    const pad = pads.splice(Math.floor(rnd() * pads.length), 1)[0];
+  // frogs, on the lily pads of the lake you are at (if it has any). Which pads those are is known once they are drawn (world/lakelife.js): of a lake you have yet to
+  // come to (`frogLake`) it is not asked, that is seconds of work
+  const pads = lifeLake.life ? lifeLake.life.pads.slice() : [];
+  const frogs = []; let frogLake = lifeLake.life ? null : lifeLake;
+  for (let i = 0; i < 6; i++) {
+    const pad = pads.length ? pads.splice(Math.floor(rnd() * pads.length), 1)[0] : null;
     const g = new THREE.Group();
     const green = std('#5f8f3a');
     const body = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), green);
@@ -104,21 +109,22 @@ export function initWildlife() {
     throat.scale.set(0.035, 0.03, 0.03); throat.position.set(0, 0.025, 0.06);
     [-1, 1].forEach((s) => { const e = new THREE.Mesh(new THREE.IcosahedronGeometry(0.022, 0), green); e.position.set(s * 0.035, 0.08, 0.04); g.add(e); });
     g.add(body, throat);
-    g.position.set(pad.x + rnd(-0.15, 0.15), 0.06, pad.z + rnd(-0.15, 0.15));
+    if (pad) g.position.set(pad.x + rnd(-0.15, 0.15), 0.06, pad.z + rnd(-0.15, 0.15));
     g.rotation.y = rnd() * TAU;
     scene.add(g);
-    frogs.push({ g, throat, puff: 0 });
+    frogs.push({ g, throat, puff: 0, away: !pad });
   }
   let croakIn = 3;
-  // you have come to another lake: the frogs are on its lily pads (if it has any)
-  hooks.lake.push((lake) => {
-    const here = lifeOf(lake).pads;
+  // you have come to another lake: the frogs are there
+  const frogsTo = (lake) => {
+    const here = lake.life ? lake.life.pads : []; frogLake = lake.life ? null : lake;
     frogs.forEach((f, i) => {
       const pad = here.length ? here[(i * 5 + 2) % here.length] : null;
       f.away = !pad;
       if (pad) f.g.position.set(pad.x + ((i % 3) - 1) * 0.12, 0.06, pad.z + (((i * 2) % 3) - 1) * 0.12);
     });
-  });
+  };
+  hooks.lake.push(frogsTo);
 
   // deer
   const deerSpots = [];
@@ -132,7 +138,7 @@ export function initWildlife() {
       if (walkable(x, z) && heightAt(x, z) < (home ? 14 : 40) && (home || heightAt(x, z) > 0.4) && lakeT(x, z) > 1.5) deerSpots.push({ x, z });
     }
   };
-  findDeerSpots(HOME);
+  if (!farOff(HOME)) findDeerSpots(HOME); // (or else once you come: `awaited`)
   // (made in code, characters/deer.js: the owner, "life, but existing one are not detailed"; a doe, dappled in a grove)
   const deer = (() => {
     const d = makeDeer({ kind: 'doe' });
@@ -148,6 +154,9 @@ export function initWildlife() {
   };
   placeDeer();
   const placeDeerAt = (L) => { findDeerSpots(L); placeDeer(L === HOME ? rnd : ownRnd); };
+  let deerLake = HOME, deerHeart = null, hx = NaN, hz = NaN, awaited = farOff(HOME);
+  /** The deer graze by this lake: if you are far from it, only once you come (`awaited`). */
+  const deerTo = (L) => { deerLake = L; awaited = farOff(L); if (awaited) { deer.state = 'gone'; deer.away = 0; deer.g.visible = false; } else placeDeerAt(L); };
 
   // a fox, by country: red in mild country, white in the snow, a sandy fennec with great ears in
   // the desert. It trots about the lake you are at, sits now and then, and slips away if you come
@@ -183,8 +192,8 @@ export function initWildlife() {
   const foxCountry = (L) => { const b = biomesAt(L.x, L.z, 2); return b.volcanic > 0.4 ? null : L.clime && L.clime.snow > 0.5 ? 'snow' : b.desert > 0.4 ? 'sand' : 'red'; };
   const placeFox = (L) => {
     foxLake = L;
-    const kind = foxCountry(L);
-    fox.g.visible = false; fox.state = 'gone'; fox.away = 0;
+    fox.g.visible = false; fox.state = 'gone'; fox.away = farOff(L) ? 0.1 : 0; // (it turns up when you come)
+    const kind = fox.away ? null : foxCountry(L);
     if (!kind) return;
     for (let i = 0; i < 40; i++) {
       const a = ownRnd() * TAU, r = L.rmax * ownRnd(1.7, 2.8), x = L.x + Math.cos(a) * r, z = L.z + Math.sin(a) * r;
@@ -198,8 +207,7 @@ export function initWildlife() {
   };
   placeFox(lifeLake);
   wildView = () => ({ fox: { kind: fox.kind, shown: fox.g.visible, state: fox.state, x: fox.x, z: fox.z }, deer: { shown: deer.g.visible, spots: deerSpots.length, spotted: deer.spots.visible } });
-  let deerLake = HOME, deerHeart = null, hx = NaN, hz = NaN;
-  hooks.lake.push((L) => { placeFox(L); deerLake = L; if (!deerHeart) placeDeerAt(L); });
+  hooks.lake.push((L) => { placeFox(L); if (deerHeart) deerLake = L; else deerTo(L); });
   // (at a grove's heart the deer grazes in the glade by its stream, in sight of the seat of the view: the spotted deer of the owner's picture)
   const deerAtHeart = () => {
     if (Math.hypot(player.x - hx, player.z - hz) < 30) return;
@@ -207,8 +215,8 @@ export function initWildlife() {
     const s = sitesNear(hx, hz, 280, 'heart')[0] || null;
     if (s === deerHeart) return;
     deerHeart = s;
-    if (!s) { placeDeerAt(deerLake); return; }
-    deerSpots.length = 0;
+    if (!s) { deerTo(deerLake); return; }
+    deerSpots.length = 0; awaited = false;
     for (const q of heartSeat(s).deer) if (walkable(q.x, q.z)) deerSpots.push(q);
     placeDeer(ownRnd);
   };
@@ -216,7 +224,7 @@ export function initWildlife() {
   hooks.frame.push((dt, t) => {
     // heron
     const h = heron;
-    if (h.state === 'stand') {
+    if (farOff(h.g.position)) { /* (nobody sees it) */ } else if (h.state === 'stand') {
       const pos = h.g.position;
       const dPlayer = Math.hypot(player.x - pos.x, player.z - pos.z);
       const dBoat = Math.hypot(boat.position.x - pos.x, boat.position.z - pos.z);
@@ -224,7 +232,7 @@ export function initWildlife() {
         let best = 0, bd = -1;
         heronSpots.forEach((p, i) => { const d = Math.hypot(p.x - player.x, p.z - player.z); if (i !== h.spot && d > bd) { bd = d; best = i; } });
         const to = heronSpots[best];
-        h.fly = { from: pos.clone(), to: new THREE.Vector3(to.x, Math.max(heightAt(to.x, to.z), -0.3), to.z), t: 0, dur: 7, idx: best };
+        h.fly = { from: pos.clone(), to: new THREE.Vector3(to.x, Math.max(footing(to.x, to.z), -0.3), to.z), t: 0, dur: 7, idx: best };
         h.state = 'fly';
         h.heading = Math.atan2(to.x - pos.x, to.z - pos.z);
         kraak(pos.x, pos.z);
@@ -299,6 +307,7 @@ export function initWildlife() {
     eyes.forEach((e) => { e.visible = eyesT > 0; });
 
     // frogs
+    if (frogLake && frogLake.life) frogsTo(frogLake);
     const showFrogs = seasonState.bugs > 0.5 && !frozen();
     frogs.forEach((f) => { f.g.visible = showFrogs && !f.away; });
     if (showFrogs) {
@@ -317,10 +326,10 @@ export function initWildlife() {
 
     // fox
     const f = fox;
-    if (f.state === 'gone') { if (f.away > 0) { f.away -= dt; if (f.away <= 0) placeFox(foxLake || lifeLake); } }
-    else {
+    if (f.state === 'gone') { if (f.away > 0 && !farOff(foxLake)) { f.away -= dt; if (f.away <= 0) placeFox(foxLake); } }
+    else if (!farOff(f)) {
       const fp = Math.hypot(player.x - f.x, player.z - f.z);
-      if (f.state !== 'flee' && fp < 9) { f.state = 'flee'; f.t = 3.5; f.heading = Math.atan2(f.x - player.x, f.z - player.z); }
+      if (f.state !== 'flee' && fp < 9 * shy()) { f.state = 'flee'; f.t = 3.5; f.heading = Math.atan2(f.x - player.x, f.z - player.z); }
       let speed = 0;
       if (f.state === 'trot') {
         f.t += dt; speed = 1.4;
@@ -351,10 +360,12 @@ export function initWildlife() {
     // deer
     deerAtHeart();
     const d = deer;
+    if (awaited) { if (!farOff(deerLake)) deerTo(deerLake); return; }
+    if (farOff(d)) return;
     if (d.state === 'gone') { d.away -= dt; if (d.away <= 0) placeDeer(); return; }
     const dp = Math.hypot(player.x - d.x, player.z - d.z);
     if (d.state === 'graze') {
-      if (dp < 16) { d.state = 'flee'; d.t = 4; d.heading = Math.atan2(d.x - player.x, d.z - player.z); snort(d.x, d.z); }
+      if (dp < 16 * shy()) { d.state = 'flee'; d.t = 4; d.heading = Math.atan2(d.x - player.x, d.z - player.z); snort(d.x, d.z); }
       d.t += dt;
       d.look = damp(d.look, Math.sin(d.t * 0.35) > -0.3 ? 1 : 0, 2, dt);
       poseDeer(d, 'graze', d.t, dt, 1 - d.look); // (look: 1 head down in the grass, 0 up)

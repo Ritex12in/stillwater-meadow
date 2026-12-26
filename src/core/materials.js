@@ -1,11 +1,20 @@
 // Shared materials, shader tweaks and instancing helpers.
 import * as THREE from 'three';
 import { scene } from './render.js';
+import { redOf } from './bare.js';
 
 export const timeU = { value: 0 };                            // drives grass and reed sway
 export const windU = { value: 1 };                            // sway strength
-/** One wind (docs/beauty-and-discovery.md step 3): its way (the weather's west wind, toward +x a little +z: the way the grass bends, the gusts roll, the pollen, petals and mist drift), and whether its gusts roll across the land (the full form) or every plant only sways (Low). */
-export const WIND_DIR = [0.894, 0.447];
+/**
+ * One wind (docs/beauty-and-discovery.md step 3): its way (that of the weather where you are, systems/weather.js: the way the grass bends, the gusts roll, the rain slants, the pollen, petals and
+ * mist drift), the same for the shaders (`windWayU`: x, z, and how far the gusts' bands are shifted), and whether its gusts roll across the land (the full form) or every plant only sways (Low).
+ */
+export const WIND_DIR = [0.894, 0.447], windWayU = { value: new THREE.Vector3(WIND_DIR[0], WIND_DIR[1], 0) };
+/** Turn the one wind to blow toward an angle (radians from +x toward +z). The bands of the gusts turn about the spot (x, z): turned about the middle of the plane, they would race by far from it. */
+export function turnWind(angle, x, z) {
+  const u = Math.cos(angle), v = Math.sin(angle), w = windWayU.value;
+  w.set(u, v, (w.z + (x * (WIND_DIR[0] - u) + z * (WIND_DIR[1] - v)) * 0.075) % (Math.PI * 2)); WIND_DIR[0] = u; WIND_DIR[1] = v;
+}
 export const gustU = { value: 1 };
 export const wxU = { wet: { value: 0 }, fresh: { value: 0 } };  // how wet surfaces are, and how much snow has fallen on them from the sky (the season's own comes by place: snowU, and the ground's and the grass's own reckoning)
 /** Where the season's snow lies on things round you (world/snowmap.js keeps it): a map from above; `at`: its corner (x, z), and 1 / its width. */
@@ -27,21 +36,20 @@ export function addWind(mat, k, fade = null, fadeIn = null, sheen = 0.2) {
     sh.uniforms.uTime = timeU;
     sh.uniforms.uWind = windU;
     sh.uniforms.uCam = camU;
-    sh.uniforms.uGusts = gustU;
-    sh.vertexShader = 'uniform float uTime;\nuniform float uWind;\nuniform vec3 uCam;\nuniform float uGusts;\nvarying float vGust;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uGusts = gustU; sh.uniforms.uWay = windWayU;
+    sh.vertexShader = 'uniform vec3 uWay;\nuniform float uTime;\nuniform float uWind;\nuniform vec3 uCam;\nuniform float uGusts;\nvarying float vGust;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
-        vec2 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz;
+        vec2 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, lean = vec2(dot(instanceMatrix[0].xz, uWay.xy), dot(instanceMatrix[2].xz, uWay.xy)) * 1.12 / max(length(instanceMatrix[0].xyz), 0.001); // (the wind's way as the plant itself is turned)
       #else
-        vec2 ip = vec2(0.0);
+        vec2 ip = vec2(0.0), lean = uWay.xy * 1.12;
       #endif
       float wv = sin(uTime * 1.7 + ip.x * 0.31 + ip.y * 0.23) * 0.6 + sin(uTime * 3.1 + ip.x * 0.8 - ip.y * 0.5) * 0.25;
       // gusts: broad soft bands that roll across the meadow with the wind, pressing plants over
-      float gb = dot(ip, vec2(0.894, 0.447)) * 0.075 - uTime * 0.9 + sin(ip.x * 0.043 - ip.y * 0.061 + uTime * 0.13) * 2.2;
+      float gb = dot(ip, uWay.xy) * 0.075 + uWay.z - uTime * 0.9 + sin(ip.x * 0.043 - ip.y * 0.061 + uTime * 0.13) * 2.2;
       float gust = pow(0.5 + 0.5 * sin(gb), 4.0) * (0.55 + 0.45 * sin(ip.y * 0.021 + ip.x * 0.013 + uTime * 0.07)) * uGusts;
       vGust = gust * min(uWind, 1.6);
       float hh = max(position.y, 0.0);
-      transformed.x += (wv + gust * 1.8) * hh * hh * ${k.toFixed(4)} * uWind;
-      transformed.z += (wv + gust * 1.8) * hh * hh * ${(k * 0.5).toFixed(4)} * uWind;
+      transformed.xz += lean * ((wv + gust * 1.8) * hh * hh * ${k.toFixed(4)} * uWind);
       ${fade || fadeIn ? `
         float pd = distance(ip, uCam.xz);
         float ph = fract(sin(dot(ip, vec2(12.9898, 78.233))) * 43758.5453);` : ''}
@@ -416,7 +424,7 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
     if (mats.length < n * 16) mats = new Float32Array(Math.ceil(n * 1.4) * 16);
     // (a tree's matrix is kept on the tree: several sets draw the same one, and a refill then copies 16 numbers instead of composing them)
     list.forEach((it, i) => { if (it.m16) mats.set(it.m16, i * 16); else { composeItem(it).toArray(mats, i * 16); if (opts.capacity) it.m16 = mats.slice(i * 16, i * 16 + 16); } });
-    colors = list.map((it) => { const c = it.shown || it.color; return c ? c.clone() : null; }); // (`shown`: the colour the season gives it)
+    colors = list.map((it) => { const c = it.shown || it.color, own = c ? c.clone() : null; if (own && it.bare) own.r = redOf(own.r, it.bare); return own; }); // (`shown`: the colour the season gives it; `bare`: its leaves are gone, core/bare.js)
     state = new Uint8Array(n).fill(255);
     dirty = true;
   };
@@ -446,7 +454,7 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
     scene.add(m);
     if (material.alphaTest && material.isMeshStandardMaterial) {
       const p = new THREE.InstancedMesh(geo, depthFirst(material), 1);
-      p.instanceMatrix = m.instanceMatrix; // (the same trees)
+      p.instanceMatrix = m.instanceMatrix; p.instanceColor = m.instanceColor; // (the same trees, as bare)
       p.visible = false; p.frustumCulled = false; p.renderOrder = -1; // (before everything else)
       scene.add(p); m.userData.first = p;
     }
@@ -466,6 +474,10 @@ export function lodSet(nearGeos, farGeos, mat, items, variantOf, opts = {}) {
     get dropped() { return dropped; },
     /** Draw another list of items instead. */
     setItems: load,
+    /** The full shape an item is drawn with, or null if this set does not draw it (for one that is to be moved by itself: a tree that falls, features/gather.js). */
+    formOf(it) { const v = variantOf(it); return v < 0 ? null : { geo: nearM[v].geometry, mat, depth, colored }; },
+    /** Draw one item leaning for a moment (its matrix `m16`; none: as it stands): a tree that was struck. */
+    lean(it, m16) { const i = items.indexOf(it), m = m16 || it.m16; if (i >= 0 && m && kind[i] >= 0) { mats.set(m, i * 16); dirty = true; } },
     material: mat,
     update(cam) {
       let changed = dirty;
@@ -540,7 +552,7 @@ export function updateDetail(camera, focus) {
       if (r.shadow) m.castShadow = Math.hypot(x - focus.x, z - focus.z) - s.radius < r.shadow;
     }
   }
-  camera.updateMatrixWorld();
+  camera.updateMatrixWorld(); { const w = windowU.value; youSeen.copy(youAt).applyMatrix4(camera.matrixWorldInverse); w.x = youSeen.x; w.y = youSeen.y; w.z = youSeen.z; }
   FR.setFromProjectionMatrix(FM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const l of lodSets) l.update(camera.position);
 }
@@ -614,6 +626,34 @@ export function softEdges(mat) {
       #endif`);
   };
   mat.customProgramCacheKey = () => baseKey + '|soft';
+  return mat;
+}
+
+/**
+ * A window in the leaves. The camera stands some metres behind you, and what you take from a tree, or build beside it, you do beneath its crown: that hung before the lens, and of
+ * yourself there was nothing to be seen. So the leaves between the camera and you open, as wide as you are and a little more, and so do those right before the lens.
+ * xyz: where you are as the camera sees it; w: how wide the window is where you stand (m; 0: shut).
+ */
+export const windowU = { value: new THREE.Vector4(0, 0, -8, 0) };
+const youAt = new THREE.Vector3(), youSeen = new THREE.Vector3();
+/** Open the leaves toward this spot, `wide` metres round it (systems/camera.js, each frame; 0: shut, for a picture that has you not in its middle). */
+export const openLeaves = (x, y, z, wide) => { youAt.set(x, y, z); windowU.value.w = wide; };
+/** Leaves, and trunks, that open so. */
+export function windowed(mat) {
+  const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r);
+    sh.uniforms.uYou = windowU;
+    sh.fragmentShader = 'uniform vec4 uYou;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (uYou.w > 0.0) {
+        vec3 at = -vViewPosition; float away = length(uYou.xyz), along = dot(at, uYou.xyz) / away;
+        // (how far beside your line of sight this leaf stands, had it been at your distance; it is in the way if it is nearer than you)
+        float beside = length(at - uYou.xyz * (along / away)) * away / max(along, 0.4);
+        float open = max(smoothstep(uYou.w, uYou.w * 0.74, beside) * smoothstep(away - 0.3, away - 0.9, along), smoothstep(2.0, 1.0, length(at)));
+        if (open > 0.002 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < open) discard;
+      }`);
+  };
+  mat.customProgramCacheKey = () => baseKey + '|window';
   return mat;
 }
 

@@ -1,134 +1,52 @@
-// The map (M): the land you have explored, seen from above with north at the top, the places you
-// have found marked on it, and you. Unexplored land is left dark; it fills in as you walk
-// (systems/explored.js keeps where you have been).
+// The map (M). Close to it is the land you have explored, seen from above; drawn out past its widest it curls up, spot by spot, into the
+// whole planet: a globe you turn. North is at the top always (the ball is laid flat for the game, core/fold.js, and lies turned
+// here and there), it is ruled in degrees of latitude and longitude, the places you have found are marked on it, and you.
 //
-// The land's picture is not saved: it is worked out from the seed, as the land itself is. Each
-// region of the explored grid (about a kilometre square) has a small picture of its own, PX pixels to
-// a cell, painted a cell at a time and only for explored cells and those beside them, a few
-// milliseconds a frame while the map is open, nearest the middle of the view first. A painted cell
-// is never painted again: what hides the unexplored land is a mask laid over the pictures when the
-// map is drawn (one soft-edged dot per cell), so walking on only adds cells. The colours are the
-// country's own in summer (meadow, lush wood, heath, grove, snow, desert, swamp and the rest), lit
-// from the north-west so the hills stand out, with a faint line every 20 m of height.
+// It is made of these: where things stand on it, flat or curled (ui/mapsheet.js); the pictures of the land you have been
+// in, painted while the map is open (ui/mapland.js; systems/explored.js keeps where you have been, and the rest stays
+// dark); the picture of the whole planet, on a canvas under this one (ui/globemap.js), where the lands you have not been in are pale but
+// their coasts plain, as you saw them from space; the grid (ui/mapgrid.js); and here the marks, the pointer and the panel.
+// Closed, it does nothing but mark the land you walk through as explored.
 import { clamp, smooth } from '../core/math.js';
-import { sitesNear, continentsNear, harbourWork, WAYSTONE_CELL, rawHeight, seaAt, lakeAt, coldBase, coldAt, rainAt, snowCold, snowOf, dryOf, lushOf, groveAt, biomesAt, aboveTrees, TREE_COLD, ASPECT, riverNear, harbourById } from '../core/shape.js';
+import { SIDE, BALL, placeOf, spotOf, wayFrom, bearingOf, onRefold } from '../core/fold.js';
+import { sitesNear, WAYSTONE_CELL, HOME, seasonName, coldBase, rawHeight } from '../core/shape.js';
+import { DEGREES } from '../core/lie.js';
+import { likeAt } from '../core/lodes.js';
+import { GOODS, RICH, goodsAt, kindOf } from '../core/goods.js';
+import { seasonPhase } from '../core/year.js';
 import { hooks } from '../core/state.js';
+import { freeTravel, reduceMotion } from '../core/env.js';
 import { player } from '../characters/player.js';
 import { camState } from '../systems/input.js';
 import { store } from '../systems/save.js';
+import { keep } from '../systems/kept.js';
+import { quality, onQualityChange } from '../systems/quality.js';
+import { timeCtl, formatHour, wrap24, NOON, TILT } from '../systems/time.js';
+import { yearSeen } from '../systems/clock.js';
 import { bindKey } from '../systems/actions.js';
 import { togglePanel, onPanel } from './hud.js';
-import { CELL, SPAN, REGION, explored, exploredRegions, isExplored, reveal } from '../systems/explored.js';
+import { whereText } from './compass.js';
+import { CELL, explored, isExplored, reveal } from '../systems/explored.js';
 import { KIND_LABEL } from '../features/places.js';
-import { freeTravel } from '../core/env.js';
 import { placeName } from '../world/landmarks.js';
-import { travelPoints, pointFor, travelToPoint, isAwake, tracked, track, harbourKnown } from '../features/waypoints.js';
-import { startJourney } from '../features/journey.js';
+import { travelPoints, pointFor, travelToPoint, isAwake, tracked, track } from '../features/waypoints.js';
+import * as journey from '../features/journey.js';
+import { mapEye, outTo, outAt, placeUnder, degreesOf, between, farBetween } from './mapsheet.js';
+import { drawLand, paintLand, landLeft, reachOf } from './mapland.js';
+import { globeChart } from './globemap.js';
+import { drawGrid } from './mapgrid.js';
 
 const $ = (id) => document.getElementById(id);
-const PX = 8, M = CELL / PX, SIDE = SPAN * PX;   // pixels to a cell; metres to a pixel; a region's picture
-const MIN_SCALE = 0.03, MAX_SCALE = 1.4, START_SCALE = 0.55; // screen pixels to a metre
-const BUILD_MS = 6;                             // spent painting new cells each frame while the map is open
-const BACK = '#172027';
+const FARTHEST = 9000, MAX_SCALE = 1.4, START_SCALE = 0.55, CURL = 1.35; // how far from its middle the flat map reaches at the most (m), where it is wholly a globe; screen pixels to a metre; how much further in it lies flat
+const ROUGH_MS = 6, FINE_MS = 2, KEEP_CHART = 60;                        // spent each frame on painting land not painted yet: roughly at first (soon done), and then finely; how long the globe's picture is kept once the map is closed (s)
+const BACK = [23, 32, 39];                                               // the unexplored dark (style.css .map-view)
+const FINGERS = matchMedia('(pointer: coarse)').matches;                  // (no wheel to scroll with)
+const DAY_MOVES = 0.25;                                                  // how often the globe is drawn again for the sun's sake (s: it goes round in twenty minutes)
 
-// ── The land's colours ─────────────────────────────────────────
-const C = {
-  meadow: [128, 174, 94], lush: [70, 130, 74], dry: [204, 184, 112], grove: [233, 170, 198], plains: [162, 200, 110],
-  desert: [231, 204, 143], swamp: [84, 104, 70], enchanted: [60, 150, 140], volcanic: [62, 54, 58], beach: [237, 221, 171],
-  tundra: [176, 160, 128], rock: [150, 146, 138], snow: [240, 245, 252],
-  lake: [92, 166, 226], lakeDeep: [54, 122, 200], ice: [208, 230, 244], sea: [58, 122, 192], seaDeep: [30, 74, 142], river: [84, 156, 224],
-};
-let r = 0, g = 0, b = 0;
-const set = (c) => { r = c[0]; g = c[1]; b = c[2]; };
-const mix = (c, t) => { if (t <= 0) return; if (t > 1) t = 1; r += (c[0] - r) * t; g += (c[1] - g) * t; b += (c[2] - b) * t; };
-/** The colour (into r, g, b) of the land at a spot: `h` its height, `sx`, `sz` its rise per metre east and south. */
-function colour(x, z, h, sx, sz, contour) {
-  const L = lakeAt(x, z), lt = L.t(x, z);
-  if (h < 0) { // water: a lake (ice in frozen country), or the sea
-    if (lt < 1.1 || seaAt(x, z) <= 0) { if (L.frozen) set(C.ice); else { set(C.lake); mix(C.lakeDeep, -h / 3); } }
-    else { set(C.sea); mix(C.seaDeep, -h / 22); }
-    return;
-  }
-  const base = coldBase(x, z), rain = rainAt(x, z), cold = coldAt(x, z, h, base), snow = snowOf(snowCold(cold, rain)), bio = biomesAt(x, z, h, base, rain);
-  set(C.meadow);
-  mix(C.lush, lushOf(rain)); mix(C.dry, dryOf(rain)); mix(C.plains, bio.plains * 0.8);
-  mix(C.desert, bio.desert); mix(C.swamp, bio.swamp); mix(C.enchanted, bio.enchanted); mix(C.volcanic, bio.volcanic);
-  mix(C.grove, groveAt(x, z) * 0.85);
-  mix(C.tundra, smooth(0.45, 0.6, cold) * (1 - snow));
-  mix(C.rock, Math.max(aboveTrees(h + TREE_COLD * base + ASPECT * clamp(sz, -1.2, 1.2)) * 0.75, smooth(0.75, 1.2, Math.hypot(sx, sz))));
-  mix(C.beach, Math.max(bio.beach, (1 - smooth(1.02, 1.16, lt)) * Math.min(1, L.beach)));
-  mix(C.snow, snow);
-  const rv = riverNear(x, z);
-  if (rv) { const half = Math.max(2, rv.w * 0.5); mix(C.river, 1 - smooth(half, half + 4, rv.d)); }
-  let k = (0.9 + 0.2 * clamp(h / 140, 0, 1)) * clamp(1 + (sx + sz) * 0.5, 0.6, 1.3); // (higher is paler; slopes facing north-west are lit)
-  if (contour) k *= 0.93;
-  r *= k; g *= k; b *= k;
-}
-
-// ── The regions' pictures ──────────────────────────────────────
-const tiles = new Map(); // "rx,rz" -> { rx, rz, want (per cell: 0 not wanted, 1 to paint, 2 painted), pending, canvas, ctx, mask, mctx, mimg, maskRev, seen }
-let pendingCells = 0;
-function tileAt(rx, rz) {
-  const k = rx + ',' + rz;
-  let T = tiles.get(k);
-  if (!T) tiles.set(k, (T = { rx, rz, want: new Uint8Array(SPAN * SPAN), pending: [], canvas: null, ctx: null, mask: null, mctx: null, mimg: null, maskRev: -1, seen: -1 }));
-  return T;
-}
-function wantCell(gx, gz) {
-  const rx = Math.floor(gx / SPAN), rz = Math.floor(gz / SPAN), T = tileAt(rx, rz), i = (gz - rz * SPAN) * SPAN + (gx - rx * SPAN);
-  if (!T.want[i]) { T.want[i] = 1; T.pending.push(i); pendingCells++; }
-}
-/** Every explored cell and the cells within two of it are wanted in the picture (the mask fades out over those). */
-function syncWants() {
-  for (const R of exploredRegions()) {
-    const T = tileAt(R.rx, R.rz);
-    if (T.seen === R.rev) continue;
-    T.seen = R.rev;
-    for (let i = 0; i < SPAN * SPAN; i++) {
-      if (!((R.bits[i >> 3] >> (i & 7)) & 1)) continue;
-      const gx = R.rx * SPAN + (i % SPAN), gz = R.rz * SPAN + ((i / SPAN) | 0);
-      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) wantCell(gx + dx, gz + dz);
-    }
-  }
-}
-const hs = new Float32Array((PX + 1) * (PX + 1));
-let cellImg = null;
-function paintCell(T, i) {
-  if (!T.canvas) { T.canvas = document.createElement('canvas'); T.canvas.width = T.canvas.height = SIDE; T.ctx = T.canvas.getContext('2d'); }
-  cellImg = cellImg || new ImageData(PX, PX);
-  const lx = i % SPAN, lz = (i / SPAN) | 0, x0 = (T.rx * SPAN + lx) * CELL, z0 = (T.rz * SPAN + lz) * CELL, d = cellImg.data, W = PX + 1;
-  for (let j = 0; j <= PX; j++) for (let k = 0; k <= PX; k++) hs[j * W + k] = rawHeight(x0 + k * M, z0 + j * M);
-  for (let j = 0; j < PX; j++) for (let k = 0; k < PX; k++) {
-    const a = hs[j * W + k], e = hs[j * W + k + 1], c = hs[(j + 1) * W + k], f = hs[(j + 1) * W + k + 1], o = (j * PX + k) * 4;
-    colour(x0 + (k + 0.5) * M, z0 + (j + 0.5) * M, (a + e + c + f) / 4, (e + f - a - c) / (2 * M), (c + f - a - e) / (2 * M), Math.floor(a / 20) !== Math.floor(f / 20) || Math.floor(e / 20) !== Math.floor(c / 20));
-    d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = 255;
-  }
-  T.ctx.putImageData(cellImg, lx * PX, lz * PX);
-  T.want[i] = 2; pendingCells--;
-}
-/**
- * A region's mask: a dot per cell (and a ring of the cells round the region, so the soft edge runs on
- * into its neighbours). A cell shows in full when most of the cells about it are explored, and half
- * when a few are, so the explored land has a soft, rounded edge reaching a cell or two beyond it.
- */
-const N = SPAN + 2, near = new Uint8Array((N + 2) * (N + 2));
-function buildMask(T) {
-  if (!T.mask) { T.mask = document.createElement('canvas'); T.mask.width = T.mask.height = N; T.mctx = T.mask.getContext('2d'); T.mimg = T.mctx.createImageData(N, N); }
-  const d = T.mimg.data, W = N + 2, gx0 = T.rx * SPAN - 2, gz0 = T.rz * SPAN - 2;
-  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) near[j * W + i] = isExplored(gx0 + i, gz0 + j) ? 1 : 0;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    let n = 0;
-    for (let dz = 0; dz < 3; dz++) for (let dx = 0; dx < 3; dx++) n += near[(j + dz) * W + i + dx];
-    const o = (j * N + i) * 4;
-    d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = Math.min(255, n * 43);
-  }
-  T.mctx.putImageData(T.mimg, 0, 0);
-  T.maskRev = explored.rev;
-}
-
-// ── The places' marks ──────────────────────────────────────────
+// ── The marks ──────────────────────────────────────────────────
 // (each drawn in a 16 x 16 box; `line` ones are drawn as strokes)
 const GLYPH = {
+  home: { d: 'M2 8l6-5.500 6 5.500v6H9.600v-4H6.400v4H2z' },
   shrine: { d: 'M2.500 5h11M4 7.500h8M5 5v9M11 5v9', line: true },
   castle: { d: 'M3 14V5h2v2h2V5h2v2h2V5h2v9z' }, icecastle: { d: 'M3 14V5h2v2h2V5h2v2h2V5h2v9z' },
   pagoda: { d: 'M8 2l5 4H3zM8 6l6 4H2zM5 10h6v4H5z' },
@@ -136,7 +54,7 @@ const GLYPH = {
   ruin: { d: 'M3 14V8a5 5 0 0 1 10 0v6h-2.500V8a2.500 2.500 0 0 0-5 0v6z' },
   hut: { d: 'M2 8l6-5 6 5h-2v6H4V8z' }, beachhut: { d: 'M2 8l6-5 6 5h-2v6H4V8z' },
   windmill: { d: 'M8 8L3 3M8 8l5-5M8 8l-5 5M8 8l5 5', line: true },
-  circle: { d: 'M8 3a5 5 0 1 0 0.010 0z', line: true },
+  circle: { d: 'M8 3a5 5 0 1 0 0.010 0z', line: true }, observatory: { d: 'M2.500 14V9.600h11V14zM3 8.600a5 5 0 0 1 4-4.900V8.600zM9 3.700a5 5 0 0 1 4 4.900H9z' },
   palace: { d: 'M3 14V9h10v5zM5 9a3 3 0 0 1 6 0M8 3v3', line: true }, lavabridge: { d: 'M2 12q6-7 12 0M2 12h12', line: true },
   cairn: { d: 'M8 3l5 11H3z' }, tower: { d: 'M4 6l4-4 4 4M5 6v3h6V6M6 9l-1 5M10 9l1 5', line: true }, volcano: { d: 'M2 14l4-9h4l4 9z' },
   spring: { d: 'M8 2c3 4 4.500 6 4.500 8a4.500 4.500 0 0 1-9 0c0-2 1.500-4 4.500-8z' },
@@ -144,313 +62,324 @@ const GLYPH = {
   ship: { d: 'M2 10h12l-2 4H4zM7.500 2v7h1V4l3.500 5H8.500' },
   camp: { d: 'M8 3l6 11H9l-1-4-1 4H2z' },
   waystone: { d: 'M5.500 14l1-11.500h3l1 11.500z' },
-  harbour: { d: 'M8 1.5a1.700 1.700 0 1 1 0 3.400a1.700 1.700 0 1 1 0-3.400zM7.200 5.200h1.600v7.300a4 4 0 0 0 3-2.400l-1.300-.600 2.600-1.400.500 2.900-1.100-.500A5.600 5.600 0 0 1 8 14.500a5.600 5.600 0 0 1-4.500-4l-1.100.500.500-2.900 2.600 1.400-1.300.600a4 4 0 0 0 3 2.400z' },
+  spot: { d: 'M4.500 14V2.500M4.500 3h8l-2.200 2.800L12.500 8.600h-8', line: true },
 };
-const paths = {};
-const glyph = (kind) => { const G = GLYPH[kind]; if (!G) return null; return paths[kind] || (paths[kind] = { path: new Path2D(G.d), line: !!G.line }); };
-const farText = (m) => (m < 60 ? 'here' : m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
-const WAYS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-const wayTo = (dx, dz) => WAYS[Math.round(((Math.atan2(dx, -dz) * 180) / Math.PI + 360) / 45) % 8]; // (north is -z)
+const paths = new Map();
+/** An icon ready to be drawn: one of the above by its name, or somebody else's own (its path in a 16 x 16 box, or `{ d, line }`). */
+const glyph = (icon) => { const G = GLYPH[icon] || (typeof icon === 'string' && /^[Mm]/.test(icon) ? { d: icon } : icon && icon.d ? icon : null); if (!G) return null; let p = paths.get(G.d); if (!p) paths.set(G.d, (p = { path: new Path2D(G.d), line: !!G.line })); return p; };
 
-// ── The panel ──────────────────────────────────────────────────
-const view = { x: 0, z: 0, scale: START_SCALE };
+const lists = [], failed = new Set();
+/**
+ * More to mark on the map: `fn()` gives a list of `{ id, kind, name, x, z }` (or, for a thing kept: `face`, `a`, `b`), asked each time the map is drawn. Also:
+ * `icon` (as above), `what` (what it is, in a word or two, for the line under the map), `ink` (its colour), `far` (whether it is marked on the globe too).
+ */
+export const markOnMap = (fn) => lists.push(fn);
+
+// ── The view ───────────────────────────────────────────────────
+const V = mapEye();
 let open = false, follow = true, dirty = true, chosen = null, marks = [];
-let panel = null, canvas = null, ctx = null, maskLayer = null, mctx = null, cssW = 0, cssH = 0, dpr = 1;
+let panel = null, box = null, canvas = null, ctx = null, W = 0, H = 0, dpr = 1;
+let wide = 0.07, least = 0.02;          // the scale where the map is wholly a globe (closer in it opens out flat), and the least there is
+let goal = START_SCALE, hold = null;    // the scale it is going to, and what is kept under the pointer meanwhile
+let grab = null, fling = null, glide = null; // what is dragged, how the map goes on when it is let go, and its way to a place it was sent to
+let chart = null, chartIn = 0, chartSeen = -1, idle = 0, sunIn = 0;
 
-// The waystones are marked whether or not their land is explored (they are what you set out for).
-// Each has a square of WAYSTONE_CELL metres to itself; the squares in view are looked up one at a
-// time, a few milliseconds a frame, nearest the middle first (a first look at far country may have
-// rivers to trace), and kept.
-const stoneCells = new Map(); // "cx,cz" -> { id, kind, name, x, z } or null
-function stoneSquares() {
-  const hw = cssW / 2 / view.scale + 60, hh = cssH / 2 / view.scale + 60;
-  return { x0: Math.floor((view.x - hw) / WAYSTONE_CELL), x1: Math.floor((view.x + hw) / WAYSTONE_CELL), z0: Math.floor((view.z - hh) / WAYSTONE_CELL), z1: Math.floor((view.z + hh) / WAYSTONE_CELL) };
+const curlOf = (s) => (s >= wide * CURL ? 0 : s <= wide ? 1 : 1 - smooth(0, 1, Math.log(s / wide) / Math.log(CURL)));
+/** How plain the land's own pictures are at a scale, and the picture of the whole planet. */
+const landHere = () => smooth(CURL, 2.1, V.scale / wide), chartHere = () => 1 - smooth(1.7, 3.2, V.scale / wide);
+function setScale(s) { V.scale = s; V.curl = curlOf(s); if (hold) V.bring(hold.h, hold.x, hold.y); dirty = true; }
+function limits() { wide = Math.hypot(W, H) / 2 / FARTHEST; least = chart && chart.failed ? wide * CURL : (0.45 * Math.min(W, H)) / BALL; goal = clamp(goal, least, MAX_SCALE); }
+/** Zoom by `k`, about a spot of the picture (from its middle), or about the middle. While the map follows you it stays about you; and going out, the globe shrinks to its middle. */
+function zoomBy(k, x = 0, y = 0) {
+  goal = clamp(goal * k, least, MAX_SCALE); glide = fling = null; const u = !follow && (x || y) && (k > 1 || V.curl < 0.5) ? V.under(x, y) : null; hold = u && { h: u.h, x, y }; dirty = true;
 }
-function stonesInView() {
-  const out = [], q = stoneSquares();
-  for (let cz = q.z0; cz <= q.z1; cz++) for (let cx = q.x0; cx <= q.x1; cx++) { const st = stoneCells.get(cx + ',' + cz); if (st) out.push(st); }
-  return out;
+/** Go to a place on the shortest way: `then()` when there. */
+function glideTo(place, then) { const h = outTo(place); hold = fling = null; if (reduceMotion || farBetween(V.h, h) * V.scale < 2) { V.look(place); then(); dirty = true; return; } follow = false; glide = { from: V.h, to: h, t: 0, then }; }
+
+/** Let the map move on by `dt` seconds: the zoom, the hand that drags it, what it goes on doing when let go. */
+function move(dt) {
+  if (V.scale !== goal) { if (hold && goal < V.scale && V.curl > 0.5) hold = null; const l = Math.log(goal / V.scale); setScale(reduceMotion || Math.abs(l) < 0.003 ? goal : V.scale * Math.exp(l * (1 - Math.exp(-dt * 11)))); if (V.scale === goal) hold = null; }
+  if (grab && grab.on) { // (the globe has some weight: it comes after the hand)
+    const k = reduceMotion || dt > 1 ? 1 : 1 - Math.exp(-dt * (V.curl >= 0.5 ? 17 : 40)), dx = (grab.px - grab.x) * k, dy = (grab.py - grab.y) * k;
+    if (dx || dy) { grab.x += dx; grab.y += dy; if (grab.h) V.bring(grab.h, grab.x, grab.y); else V.bring(V.h, dx, dy); dirty = true; }
+    const m = 1 - Math.exp(-dt * 22); grab.vx += (dx / Math.max(dt, 1e-3) - grab.vx) * m; grab.vy += (dy / Math.max(dt, 1e-3) - grab.vy) * m;
+  } else if (fling) { V.bring(V.h, fling.x * dt, fling.y * dt); const k = Math.exp(-dt * (V.curl >= 0.5 ? 2.4 : 6)); fling.x *= k; fling.y *= k; if (Math.hypot(fling.x, fling.y) < 5) fling = null; dirty = true; }
+  if (glide) { const G = glide; G.t = Math.min(1, G.t + dt / 0.75); const t = G.t * G.t * (3 - 2 * G.t), a = farBetween(G.from, G.to) / BALL, s = Math.sin(a) || 1, h = a < 1e-6 ? G.to : [0, 1, 2].map((i) => (G.from[i] * Math.sin((1 - t) * a) + G.to[i] * Math.sin(t * a)) / s); V.look(placeUnder(h), h); dirty = true; if (G.t >= 1) { glide = null; G.then(); } }
 }
-/** Look up squares in view not yet looked up, for `ms` milliseconds. Returns whether any were. */
-function loadStones(ms) {
-  if (!cssW) return false;
-  const q = stoneSquares(), todo = [];
-  for (let cz = q.z0; cz <= q.z1; cz++) for (let cx = q.x0; cx <= q.x1; cx++) if (!stoneCells.has(cx + ',' + cz)) todo.push([cx, cz, Math.hypot((cx + 0.5) * WAYSTONE_CELL - view.x, (cz + 0.5) * WAYSTONE_CELL - view.z)]);
-  // (and the harbours of the continents in view: a continent's are worked out once, a few at a time)
-  const t0 = performance.now();
-  for (const c of continentsNear(view.x, view.z, viewReach())) if (!c.harbours) { const left = ms - (performance.now() - t0); if (harbourWork(c, Math.max(0, left))) dirty = true; if (performance.now() - t0 > ms) return true; }
-  if (!todo.length) return false;
-  todo.sort((p, r) => p[2] - r[2]);
-  for (const [cx, cz] of todo) {
-    // (a stone stands in the middle half of its square: this reach takes in that square's and no other's)
-    const st = sitesNear((cx + 0.5) * WAYSTONE_CELL, (cz + 0.5) * WAYSTONE_CELL, WAYSTONE_CELL * 0.36, 'waystone')[0];
-    stoneCells.set(cx + ',' + cz, st ? { id: st.id, kind: 'waystone', name: placeName(st), x: st.x, z: st.z } : null);
-    if (performance.now() - t0 > ms) break;
+
+// ── The picture of the whole planet ────────────────────────────
+const chartSize = () => (quality.software ? 256 : quality.opts.grass < 0.65 ? 512 : 1024);
+function dropChart() { if (chart) chart.end(); chart = null; chartIn = 0; $('mapGlobe').hidden = false; if (W) limits(); }
+/** Make it when it is first wanted, a step a frame, and let it come in. */
+function tendChart(dt) {
+  if (Math.min(goal, V.scale) > wide * 4.5) return;
+  if (!chart) { chart = globeChart(chartSize()); chart.size = chartSize(); box.insertBefore(chart.canvas, canvas); chartSeen = -1; }
+  if (chart.failed) { if (least < wide * CURL) { chart.canvas.remove(); limits(); $('mapGlobe').hidden = true; dirty = true; } return; }
+  if (!chart.whole && chart.work()) dirty = true; if (!chart.ready) return;
+  if (chartIn < 1) { chartIn = Math.min(1, chartIn + dt / 0.35); dirty = true; }
+  sunIn -= dt; if (sunIn <= 0) { sunIn = quality.software ? 4 : DAY_MOVES; dirty = true; }
+}
+/** The way out to where the sun stands overhead. */
+const underSun = () => outAt(-TILT * Math.cos(2 * Math.PI * yearSeen()), degreesOf(outTo(placeOf(player.x, player.z))).lon + (NOON - timeCtl.hour) * 15);
+function drawChart() {
+  if (!chart || !chart.ready) return 0; const a = chartIn * chartHere(); chart.canvas.style.opacity = a.toFixed(3); if (a <= 0) return 0;
+  if (chartSeen !== explored.rev) { chartSeen = explored.rev; chart.look(); } chart.draw(V, W, H, quality.opts.grass < 0.65 ? 1 : dpr, underSun(), yearSeen()); return a;
+}
+
+// ── What is marked ─────────────────────────────────────────────
+// The waystones are marked whether or not their land is explored (they are what you set out for). Each has a square of
+// WAYSTONE_CELL metres of its face to itself; those in view are looked up one at a time, a few milliseconds a frame, nearest the
+// middle first (a first look at far country may have rivers to trace), and kept.
+const ROW = SIDE / WAYSTONE_CELL, stones = new Map(); // face * ROW * ROW + row * ROW + column -> { id, kind, name, face, a, b } or null
+onRefold(() => { for (const k of stones.keys()) { const c = k % ROW, l = Math.floor(k / ROW) % ROW; if (!c || !l || c === ROW - 1 || l === ROW - 1) stones.delete(k); } dirty = true; }); // (a river may come from over an edge, where other land may have lain)
+function stonesInView(each) {
+  if (V.curl >= 1) return; for (const S of V.squares()) {
+    const at = reachOf(S, W, H, 40), [c0, c1, l0, l1] = at.map((v) => Math.floor((v + SIDE / 2) / WAYSTONE_CELL)); if (at[0] > at[1] || at[2] > at[3]) continue;
+    for (let l = l0; l <= l1; l++) for (let c = c0; c <= c1; c++) each((S.face * ROW + l) * ROW + c, S, (c + 0.5) * WAYSTONE_CELL - SIDE / 2, (l + 0.5) * WAYSTONE_CELL - SIDE / 2);
+  }
+}
+/** Look for those in view not looked for yet, for `ms` milliseconds. Says whether any were. */
+function findStones(ms) {
+  if (!W || V.curl >= 0.5) return false; const todo = [], t0 = performance.now();
+  stonesInView((k, { m }, a, b) => { if (!stones.has(k)) todo.push([Math.hypot(m[0] * a + m[2] * b + m[4], m[1] * a + m[3] * b + m[5]), k, a, b]); }); if (!todo.length) return false; todo.sort((p, q) => p[0] - q[0]);
+  for (const [, k, a, b] of todo) {
+    if (stones.has(k)) continue; const p = spotOf({ face: Math.floor(k / ROW / ROW), a, b }), st = sitesNear(p.x, p.z, WAYSTONE_CELL * 0.36, 'waystone')[0]; // (a stone stands in the middle half of its square: this reach takes in that square's and no other's)
+    stones.set(k, st ? Object.assign({ id: st.id, kind: 'waystone', name: placeName(st) }, placeOf(st.x, st.z)) : null); if (performance.now() - t0 > ms) break;
   }
   return true;
 }
-/** How far from the map's middle its corners are (m). */
-const viewReach = () => Math.hypot(cssW, cssH) / 2 / view.scale + 100;
-/** The places to mark: those you have found (your camp where it stands now), and the waystones and harbours in view: awake (`awake`: a harbour you have been to) or not. */
+const at = (m) => (m.face !== undefined ? m : Object.assign({}, m, placeOf(m.x, m.z)));
+/** Everything to be marked, each with its place on the ball: the places you have found (your camp where it stands now), the waystones, awake or in view, whatever others mark (markOnMap), and what you track, whatever it is. */
 function places() {
-  const out = [], stones = new Map(stonesInView().map((st) => [st.id, st]));
-  for (const c of continentsNear(view.x, view.z, viewReach())) if (c.harbours) for (const h of c.harbours) stones.set(h.id, { id: h.id, kind: 'harbour', name: h.name, x: h.x, z: h.z });
-  for (const p of travelPoints()) if (p.kind === 'waystone' || p.kind === 'harbour') { stones.delete(p.id); out.push({ id: p.id, kind: p.kind, name: p.name, x: p.x, z: p.z, awake: true }); }
-  for (const s of stones.values()) if (!isAwake(s.id)) out.push(Object.assign({ awake: false }, s));
+  const out = [], byId = new Set(), put = (m) => { if (!byId.has(m.id)) { byId.add(m.id); out.push(m); } }, T = tracked();
+  if (V.scale < wide * 2.6) put(at({ id: 'home', kind: 'home', name: HOME.name, x: HOME.x, z: HOME.z, far: true })); // (closer in, the lake itself has its name on it)
+  for (const p of travelPoints()) if (p.kind === 'waystone') put(at({ id: p.id, kind: p.kind, name: p.name, x: p.x, z: p.z, awake: true }));
+  if (V.curl < 1) stonesInView((k) => { const s = stones.get(k); if (s && !isAwake(s.id)) put(Object.assign({ awake: false }, s)); });
   for (const f of store.found || []) {
-    if (f.id === 'camp') { if (store.camp) out.push({ id: f.id, kind: 'camp', name: f.name, x: store.camp.x, z: store.camp.z }); continue; }
-    out.push(f);
+    if (f.id === 'camp') { if (store.camp) put(at({ id: 'camp', kind: 'camp', name: f.name, x: store.camp.x, z: store.camp.z, far: true })); } else if (f.id !== 'lake:home' || !byId.has('home')) put(at(f));
   }
+  if (store.camp) put(at({ id: 'camp', kind: 'camp', name: 'Your camp', x: store.camp.x, z: store.camp.z, far: true }));
+  for (const list of lists) try { for (const m of list() || []) put(at(m)); } catch (e) { if (!failed.has(list)) { failed.add(list); console.warn('A list of marks for the map:', e); } } // (one that fails does not take the map with it)
+  for (const m of [chosen, T]) if (m) put(at(Object.assign({ kind: 'spot' }, m)));
   return out;
 }
+const farText = (m) => (m < 60 ? 'here' : m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
+const WAYS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const wayTo = (way) => WAYS[Math.round(bearingOf(player.x, player.z, way.x, way.z) / 45) % 8];
 
-function draw() {
-  dirty = false;
-  if (!ctx || !cssW) return;
-  const w = canvas.width, h = canvas.height, s = view.scale * dpr;
-  const X = (x) => (x - view.x) * s + w / 2, Z = (z) => (z - view.z) * s + h / 2;
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, w, h);
-  mctx.setTransform(1, 0, 0, 1, 0, 0); mctx.clearRect(0, 0, w, h);
-  ctx.imageSmoothingEnabled = mctx.imageSmoothingEnabled = true;
-  // the land's pictures, and over them the mask of what is explored
-  const rx0 = Math.floor((view.x - w / 2 / s) / REGION), rx1 = Math.floor((view.x + w / 2 / s) / REGION), rz0 = Math.floor((view.z - h / 2 / s) / REGION), rz1 = Math.floor((view.z + h / 2 / s) / REGION);
-  for (let rz = rz0; rz <= rz1; rz++) for (let rx = rx0; rx <= rx1; rx++) {
-    const T = tiles.get(rx + ',' + rz);
-    if (!T) continue;
-    // (whole pixels: the pictures meet without a seam)
-    const x0 = Math.round(X(rx * REGION)), x1 = Math.round(X((rx + 1) * REGION)), z0 = Math.round(Z(rz * REGION)), z1 = Math.round(Z((rz + 1) * REGION));
-    if (T.canvas) ctx.drawImage(T.canvas, x0, z0, x1 - x0, z1 - z0);
-    if (T.maskRev !== explored.rev) buildMask(T);
-    const cw = (x1 - x0) / SPAN, ch = (z1 - z0) / SPAN;
-    mctx.save(); mctx.beginPath(); mctx.rect(x0, z0, x1 - x0, z1 - z0); mctx.clip();
-    mctx.drawImage(T.mask, x0 - cw, z0 - ch, cw * (SPAN + 2), ch * (SPAN + 2));
-    mctx.restore();
-  }
-  ctx.globalCompositeOperation = 'destination-in';
-  ctx.drawImage(maskLayer, 0, 0);
-  // behind it: the unexplored dark, ruled every kilometre
-  ctx.globalCompositeOperation = 'destination-over';
-  if (REGION * s > 36 * dpr) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)'; ctx.lineWidth = dpr; ctx.beginPath();
-    for (let rx = rx0; rx <= rx1 + 1; rx++) { const x = Math.round(X(rx * REGION)) + 0.5; ctx.moveTo(x, 0); ctx.lineTo(x, h); }
-    for (let rz = rz0; rz <= rz1 + 1; rz++) { const z = Math.round(Z(rz * REGION)) + 0.5; ctx.moveTo(0, z); ctx.lineTo(w, z); }
-    ctx.stroke();
-  }
-  ctx.fillStyle = BACK; ctx.fillRect(0, 0, w, h);
-  ctx.globalCompositeOperation = 'source-over';
+/** What the map tells of a place: what kind of country it is, where it lies, what o'clock and what season it is there now, and what the land is rich in. */
+function tellOf(place) {
+  const s = spotOf(place), like = likeAt(s.x, s.z, rawHeight(s.x, s.z) > 0), lon = degreesOf(outTo(place)).lon - degreesOf(outTo(placeOf(player.x, player.z))).lon, year = yearSeen();
+  const goods = like ? goodsAt(like) : {}, rich = Object.keys(GOODS).filter((k) => goods[k] >= RICH && k !== 'stone' && k !== 'wood').sort((p, q) => goods[q] - goods[p]).slice(0, 4).map((k) => GOODS[k].toLowerCase());
+  return { kind: like ? kindOf(like) : 18 - DEGREES * coldBase(s.x, s.z) < -2 ? 'Frozen sea' : 'Sea', where: whereText(s.x, s.z), hour: formatHour(wrap24(timeCtl.hour + lon / 15)), season: seasonName(s.x, s.z, seasonPhase(year), year), rich };
+}
 
-  // over it, in screen pixels: the places, you, north and the scale
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const px = (x) => (x - view.x) * view.scale + cssW / 2, pz = (z) => (z - view.z) * view.scale + cssH / 2;
-  const named = [], list = places().map((f) => ({ f, x: px(f.x), y: pz(f.z) })).filter((m) => m.x > -40 && m.x < cssW + 40 && m.y > -40 && m.y < cssH + 40);
+// ── Drawing ────────────────────────────────────────────────────
+/** The shortest way over the ball from you to what you track, and how long it is. */
+function drawWay(T, me) {
+  const to = placeOf(T.x, T.z), a = outTo(me), b = outTo(to), far = farBetween(a, b); if (far < 40) return; const n = clamp(Math.ceil(far / 260), 2, 160), way = between(a, b, n), globe = V.curl >= 1, step = Math.max(40, (far / n) * V.scale * 4);
+  for (const back of globe ? [true, false] : [false]) { // (on the globe what lies round the back shows through, faintly)
+    ctx.beginPath(); let last = null, run = 0; const seen = [];
+    for (const h of way) { const p = globe ? V.ball(h) : V.at(placeUnder(h), h, last || undefined), on = p && (globe ? p.z < 0 === back : true); if (on && last && Math.hypot(p.x - last.x, p.y - last.y) < step) { ctx.lineTo(p.x, p.y); run++; } else if (on) ctx.moveTo(p.x, p.y); if (on && Math.abs(p.x) < W / 2 - 40 && Math.abs(p.y) < H / 2 - 24) seen.push(p); last = on ? p : null; }
+    if (!run) continue; ctx.setLineDash([7, 6]); ctx.lineCap = 'butt'; ctx.globalAlpha = back ? 0.25 : 1; if (!back) { ctx.strokeStyle = 'rgba(12, 18, 22, 0.55)'; ctx.lineWidth = 4; ctx.setLineDash([]); ctx.stroke(); ctx.setLineDash([7, 6]); } ctx.strokeStyle = 'rgba(255, 210, 122, 0.95)'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    if (back || seen.length < 3) continue; const p = seen[seen.length >> 1], q = seen[(seen.length >> 1) - 1], l = Math.hypot(p.x - q.x, p.y - q.y) || 1, up = p.x < q.x ? -1 : 1;
+    if (Math.hypot(seen[0].x - seen[seen.length - 1].x, seen[0].y - seen[seen.length - 1].y) > 70) say2(farText(far), p.x + ((p.y - q.y) / l) * 13 * up, p.y - ((p.x - q.x) / l) * 13 * up + 4, '#ffd27a');
+  }
+}
+function say2(text, x, y, ink, font = '700 11px Manrope, system-ui, sans-serif', side = 'center') { ctx.font = font; ctx.textAlign = side; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(text, x, y); ctx.fillStyle = ink; ctx.fillText(text, x, y); }
+
+function drawMarks() {
+  const T = tracked(), globe = V.curl > 0.5, named = [], picked = (f) => !!chosen && f.id === chosen.id, on = (f) => picked(f) || (!!T && T.id === f.id);
+  const list = []; for (const f of places()) { const p = V.at(f, outTo(f)); if (p && Math.abs(p.x) < W / 2 + 40 && Math.abs(p.y) < H / 2 + 40) list.push({ f, x: p.x, y: p.y, near: clamp(p.z / 0.22, 0, 1) }); }
   // (the chosen place first, then those nearest the middle: where names would run together, the later ones go without)
-  const picked = (f) => !!chosen && f.id === chosen.id;
-  list.sort((p, q) => picked(q.f) - picked(p.f) || Math.hypot(p.x - cssW / 2, p.y - cssH / 2) - Math.hypot(q.x - cssW / 2, q.y - cssH / 2));
-  const T = tracked();
+  list.sort((p, q) => picked(q.f) - picked(p.f) || on(q.f) - on(p.f) || Math.hypot(p.x, p.y) - Math.hypot(q.x, q.y));
   marks = [];
-  ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-  for (const m of list) {
-    const f = m.f, lake = f.kind === 'lake', G = glyph(f.kind), on = picked(f), stone = f.kind === 'waystone' || f.kind === 'harbour', ink = stone ? (f.awake ? '#9fe9ff' : 'rgba(247, 244, 236, 0.5)') : '#f7f4ec';
-    if (!lake) {
-      if (stone && f.awake) { const halo = ctx.createRadialGradient(m.x, m.y, 4, m.x, m.y, 22); halo.addColorStop(0, 'rgba(127, 227, 255, 0.55)'); halo.addColorStop(1, 'rgba(127, 227, 255, 0)'); ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(m.x, m.y, 22, 0, 7); ctx.fill(); }
-      ctx.beginPath(); ctx.arc(m.x, m.y, on ? 11 : 9.5, 0, 7);
-      ctx.fillStyle = 'rgba(14, 20, 24, 0.86)'; ctx.fill();
-      ctx.strokeStyle = on ? '#ffd27a' : stone ? (f.awake ? '#7fe3ff' : 'rgba(255, 255, 255, 0.35)') : 'rgba(255, 255, 255, 0.75)'; ctx.lineWidth = on ? 2 : 1.2; ctx.stroke();
-      if (G) {
-        ctx.save(); ctx.translate(m.x - 6, m.y - 6.2); ctx.scale(0.75, 0.75);
-        if (G.line) { ctx.strokeStyle = ink; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.stroke(G.path); } else { ctx.fillStyle = ink; ctx.fill(G.path); }
-        ctx.restore();
-      } else { ctx.beginPath(); ctx.arc(m.x, m.y, 3, 0, 7); ctx.fillStyle = '#f7f4ec'; ctx.fill(); }
+  for (let k = list.length - 1; k >= 0; k--) list[k].big = !globe || on(list[k].f) || !!list[k].f.far; // (on the globe the many are dots)
+  for (const m of [...list].sort((p, q) => p.big - q.big)) {
+    const { f, x, y } = m, lake = f.kind === 'lake', G = glyph(f.icon || f.kind), stone = f.kind === 'waystone', sleeps = stone && !f.awake, lit = on(f), ink = f.ink || (stone ? (sleeps ? 'rgba(247, 244, 236, 0.5)' : '#9fe9ff') : '#f7f4ec'); m.ink = lit ? '#ffd27a' : ink;
+    ctx.globalAlpha = sleeps ? m.near * (1 - V.curl) : m.near;
+    if (!m.big) { ctx.beginPath(); ctx.arc(x, y, lake ? 2.2 : 3, 0, 7); ctx.fillStyle = lake ? '#a9d6ff' : ink; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.fill(); continue; }
+    if (lake) continue;
+    if (stone && f.awake) { const halo = ctx.createRadialGradient(x, y, 4, x, y, 22); halo.addColorStop(0, 'rgba(127, 227, 255, 0.55)'); halo.addColorStop(1, 'rgba(127, 227, 255, 0)'); ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, 22, 0, 7); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(x, y, picked(f) ? 11 : 9.5, 0, 7); ctx.fillStyle = 'rgba(14, 20, 24, 0.86)'; ctx.fill();
+    ctx.strokeStyle = lit ? '#ffd27a' : stone ? (sleeps ? 'rgba(255, 255, 255, 0.35)' : '#7fe3ff') : 'rgba(255, 255, 255, 0.75)'; ctx.lineWidth = picked(f) ? 2 : 1.2; ctx.stroke();
+    if (G) {
+      ctx.save(); ctx.translate(x - 6, y - 6.2); ctx.scale(0.75, 0.75);
+      if (G.line) { ctx.strokeStyle = ink; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(G.path); } else { ctx.fillStyle = ink; ctx.fill(G.path); }
+      ctx.restore();
+    } else { ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fillStyle = ink; ctx.fill(); }
+    if (T && T.id === f.id) { ctx.strokeStyle = 'rgba(255, 210, 122, 0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 15, 0, 7); ctx.stroke(); }
+  }
+  // the names: under the lake's water, or under the place's mark (a sleeping stone's shows only when you choose it)
+  for (const { f, x, y, big, near, ink } of list) {
+    const lake = f.kind === 'lake', asleep = f.kind === 'waystone' && !f.awake; let label = false;
+    if ((big && V.scale >= wide * 1.4 && !asleep) || (big && globe && near > 0.4) || on(f)) {
+      ctx.globalAlpha = near; ctx.font = lake && big && !globe ? 'italic 600 16px "Cormorant Garamond", Georgia, serif' : '600 11px Manrope, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+      const tw = ctx.measureText(f.name).width / 2 + 5, ty = lake ? y + Math.max(16, 46 * V.scale + 14) : y + 23, b = { x0: x - tw, x1: x + tw, y0: ty - 14, y1: ty + 5 };
+      if (picked(f) || !named.some((q) => b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0)) { named.push(b); label = true; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(f.name, x, ty); ctx.fillStyle = ink; ctx.fillText(f.name, x, ty); }
     }
-    // the name: under the lake's water, or under the place's mark
-    let label = false;
-    if ((view.scale >= 0.1 && !(stone && !f.awake)) || on) { // (a sleeping stone's name shows only when you choose it)
-      ctx.font = lake ? 'italic 600 16px "Cormorant Garamond", Georgia, serif' : '600 11px Manrope, system-ui, sans-serif';
-      const tw = ctx.measureText(f.name).width / 2 + 5, ty = lake ? m.y + Math.max(16, 46 * view.scale + 14) : m.y + 23, box = { x0: m.x - tw, x1: m.x + tw, y0: ty - 14, y1: ty + 5 };
-      if (on || !named.some((q) => box.x0 < q.x1 && box.x1 > q.x0 && box.y0 < q.y1 && box.y1 > q.y0)) {
-        named.push(box); label = true;
-        ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(f.name, m.x, ty);
-        ctx.fillStyle = on ? '#ffd27a' : ink; ctx.fillText(f.name, m.x, ty);
-      }
-    }
-    marks.push({ tracked: !!T && T.id === f.id, id: f.id, name: f.name, kind: f.kind, x: Math.round(m.x), y: Math.round(m.y), label, awake: stone ? !!f.awake : undefined });
+    marks.push({ tracked: !!T && T.id === f.id, id: f.id, name: f.name, kind: f.kind, x: Math.round(x + W / 2), y: Math.round(y + H / 2), label, awake: f.kind === 'waystone' ? !!f.awake : undefined, f });
   }
-  // what you are tracking: a dashed line to it from where you stand, and a ring round it
-  if (T) {
-    const tx = px(T.x), ty = pz(T.z);
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 210, 122, 0.9)'; ctx.lineWidth = 2; ctx.setLineDash([7, 6]);
-    ctx.beginPath(); ctx.moveTo(px(player.x), pz(player.z)); ctx.lineTo(tx, ty); ctx.stroke();
-    ctx.setLineDash([]); ctx.beginPath(); ctx.arc(tx, ty, 15, 0, 7); ctx.stroke();
-    ctx.restore();
-  }
-  // you: an arrow pointing the way you look
-  {
-    const x = px(player.x), y = pz(player.z), a = Math.atan2(-Math.cos(camState.yaw), -Math.sin(camState.yaw));
-    ctx.save(); ctx.translate(x, y); ctx.rotate(a);
-    ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-7, 7); ctx.lineTo(-3.5, 0); ctx.lineTo(-7, -7); ctx.closePath();
-    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(12, 18, 22, 0.9)'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.fill();
-    ctx.restore();
-  }
-  // north, and a scale
-  ctx.font = '700 12px Manrope, system-ui, sans-serif'; ctx.fillStyle = 'rgba(247, 244, 236, 0.85)'; ctx.strokeStyle = 'rgba(247, 244, 236, 0.85)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-  ctx.fillText('N', cssW - 26, 50);
-  ctx.beginPath(); ctx.moveTo(cssW - 26, 34); ctx.lineTo(cssW - 26, 14); ctx.moveTo(cssW - 31, 20); ctx.lineTo(cssW - 26, 14); ctx.lineTo(cssW - 21, 20); ctx.stroke();
-  const len = [20, 50, 100, 250, 500, 1000, 2000, 5000, 10000].find((v) => v * view.scale >= 70) || 20000, bar = len * view.scale;
-  ctx.beginPath(); ctx.moveTo(16, cssH - 22); ctx.lineTo(16, cssH - 16); ctx.lineTo(16 + bar, cssH - 16); ctx.lineTo(16 + bar, cssH - 22); ctx.stroke();
-  ctx.textAlign = 'left'; ctx.font = '600 11px Manrope, system-ui, sans-serif';
-  ctx.fillText(len < 1000 ? len + ' m' : len / 1000 + ' km', 16, cssH - 28);
+  ctx.globalAlpha = 1;
+}
+/** You: an arrow pointing the way you look. */
+function drawYou(me) {
+  const p = V.at(me, outTo(me)); if (!p) return; const q = placeOf(player.x - Math.sin(camState.yaw) * 40, player.z - Math.cos(camState.yaw) * 40), to = V.at(q, outTo(q), p); if (!to) return;
+  ctx.save(); ctx.globalAlpha = clamp(p.z / 0.12, 0.3, 1); ctx.translate(p.x, p.y);
+  if (V.curl > 0) { ctx.beginPath(); ctx.arc(0, 0, 15, 0, 7); ctx.fillStyle = `rgba(255, 255, 255, ${0.2 * V.curl})`; ctx.fill(); }
+  ctx.rotate(Math.atan2(to.y - p.y, to.x - p.x)); ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-7, 7); ctx.lineTo(-3.5, 0); ctx.lineTo(-7, -7); ctx.closePath();
+  ctx.lineJoin = 'round'; ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(12, 18, 22, 0.9)'; ctx.lineWidth = 2.6; ctx.stroke(); ctx.fill(); ctx.restore();
+}
+/** North, and a scale: on the globe neither is wanted. */
+function drawScale() {
+  const a = 1 - smooth(0, 0.5, V.curl), x = W / 2 - 26, y = -H / 2, l = 16 - W / 2, b = H / 2; if (a <= 0) return;
+  const ink = 'rgba(247, 244, 236, 0.92)', line = () => { for (const [c, w] of [['rgba(12, 18, 22, 0.6)', 4.2], [ink, 1.6]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(); } }; ctx.globalAlpha = a; ctx.lineCap = ctx.lineJoin = 'round';
+  say2('N', x, y + 50, ink, '700 12px Manrope, system-ui, sans-serif'); ctx.beginPath(); ctx.moveTo(x, y + 34); ctx.lineTo(x, y + 14); ctx.moveTo(x - 5, y + 20); ctx.lineTo(x, y + 14); ctx.lineTo(x + 5, y + 20); line();
+  const len = [20, 50, 100, 250, 500, 1000, 2000, 5000, 10000].find((v) => v * V.scale >= 70) || 20000, bar = len * V.scale;
+  ctx.beginPath(); ctx.moveTo(l, b - 22); ctx.lineTo(l, b - 16); ctx.lineTo(l + bar, b - 16); ctx.lineTo(l + bar, b - 22); line();
+  say2(len < 1000 ? len + ' m' : len / 1000 + ' km', l, b - 28, ink, '600 11px Manrope, system-ui, sans-serif', 'left'); ctx.globalAlpha = 1;
+}
+/** (Where a line of the grid may have its number: not under the arrow, the scale or the buttons.) */
+const clear = (x, y) => y > 24 - H / 2 ? (x < 60 - W / 2 ? y < H / 2 - 56 : x < W / 2 - 60 || y < H / 2 - 180) && (y > 44 - H / 2 || x < W / 2 - 60) : x > 60 - W / 2 && x < W / 2 - 50;
+
+function draw(bare = false) {
+  dirty = false; if (!ctx || !W) return 0; const w = canvas.width, h = canvas.height, shown = drawChart(); box.classList.toggle('whole', V.curl > 0.6);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, w, h);
+  drawLand(ctx, V, W, H, dpr, landHere()); if (bare) return shown;
+  ctx.setTransform(dpr, 0, 0, dpr, w / 2, h / 2);
+  drawGrid(ctx, V, W, H, clear);
+  const me = placeOf(player.x, player.z), T = tracked(); if (T) drawWay(T, me);
+  drawMarks(); drawYou(me); drawScale(); return shown;
 }
 
-/** Paint cells still to be painted in the regions in view, nearest the middle first, for `ms` milliseconds. */
-function build(ms) {
-  if (!pendingCells || !cssW) return false;
-  const t0 = performance.now(), hw = cssW / 2 / view.scale + REGION / 2, hh = cssH / 2 / view.scale + REGION / 2, mid = (T, at, c) => (at + 0.5) * REGION - c;
-  const list = [...tiles.values()].filter((T) => T.pending.length && Math.abs(mid(T, T.rx, view.x)) < hw && Math.abs(mid(T, T.rz, view.z)) < hh)
-    .sort((p, q) => Math.hypot(mid(p, p.rx, view.x), mid(p, p.rz, view.z)) - Math.hypot(mid(q, q.rx, view.x), mid(q, q.rz, view.z)));
-  let did = false;
-  for (const T of list) while (T.pending.length) {
-    paintCell(T, T.pending.pop()); did = true;
-    if (performance.now() - t0 > ms) return true;
-  }
-  return did;
-}
-
+// ── The panel ──────────────────────────────────────────────────
 function resize() {
-  const box = $('mapView');
-  dpr = Math.min(2, window.devicePixelRatio || 1);
-  cssW = box.clientWidth; cssH = box.clientHeight;
-  if (!cssW || !cssH) return;
-  canvas.width = maskLayer.width = Math.round(cssW * dpr); canvas.height = maskLayer.height = Math.round(cssH * dpr);
-  dirty = true;
+  dpr = Math.min(2, window.devicePixelRatio || 1); W = box.clientWidth; H = box.clientHeight; if (!W || !H) return;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); limits(); hold = null; setScale(clamp(V.scale, least, MAX_SCALE));
 }
-function zoomBy(k, x = cssW / 2, y = cssH / 2) {
-  const to = clamp(view.scale * k, MIN_SCALE, MAX_SCALE);
-  if (!follow) { view.x += (x - cssW / 2) * (1 / view.scale - 1 / to); view.z += (y - cssH / 2) * (1 / view.scale - 1 / to); } // (what is under the pointer stays under it)
-  view.scale = to; dirty = true;
-}
-/** Where skating takes you for a place chosen on the map: a point you can travel to, or any waystone or harbour (the owner: "currently option to skate is only available for unlocked waypoint, i wanted for all"). */
+/** Where skating takes you for a place chosen on the map: home, your camp, or any waystone, awake or not. */
 function skateTo(c) {
-  if (!c) return null;
-  const p = pointFor(c.id);
-  if (p) return p;
-  if (c.kind === 'waystone') return { id: c.id, kind: 'waystone', name: c.name, x: c.x, z: c.z, ax: c.x, az: c.z + 2.6, asleep: true };
-  if (c.kind === 'harbour') { const h = harbourById(c.id); return h ? { id: h.id, kind: 'harbour', name: h.name, x: h.x, z: h.z, ax: h.ax, az: h.az, asleep: true } : null; }
-  return null;
+  if (!c) return null; const p = pointFor(c.id); if (p) return p;
+  return c.kind === 'waystone' ? { id: c.id, kind: 'waystone', name: c.name, x: c.x, z: c.z, ax: c.x, az: c.z + 2.6, asleep: true } : null;
 }
+/** Whether you can skate there now (features/journey.js: whoever has skates can). */
+const canSkate = () => (journey.journeyReady ? journey.journeyReady() : freeTravel);
 function say() {
-  const sum = $('mapSummary'), km2 = (explored.cells * CELL * CELL) / 1e6, n = (store.found || []).length;
-  const stones = travelPoints().filter((p) => p.kind === 'waystone').length, ports = travelPoints().filter((p) => p.kind === 'harbour').length;
-  sum.textContent = `${km2 < 10 ? km2.toFixed(1) : Math.round(km2)} km² explored · ${n} ${n === 1 ? 'place' : 'places'} · ${stones} ${stones === 1 ? 'waystone' : 'waystones'} awake${ports ? ` · ${ports} ${ports === 1 ? 'harbour' : 'harbours'}` : ''}`;
-  const place = $('mapPlace'), go = $('mapGo'), tr = $('mapTrack'), T = tracked();
+  const km2 = (explored.cells * CELL * CELL) / 1e6, n = (store.found || []).length, up = travelPoints().filter((p) => p.kind === 'waystone').length, globe = goal < wide * CURL, T = tracked(), line = $('mapPlace');
+  $('mapSummary').textContent = `${whereText(player.x, player.z)} · ${km2 < 10 ? km2.toFixed(1) : Math.round(km2)} km² explored · ${n} ${n === 1 ? 'place' : 'places'} · ${up} ${up === 1 ? 'waystone' : 'waystones'} awake`;
   if (chosen) {
-    const far = Math.hypot(chosen.x - player.x, chosen.z - player.z), b1 = document.createElement('b');
-    b1.textContent = chosen.name;
-    const port = chosen.kind === 'harbour', asleep = (chosen.kind === 'waystone' && !isAwake(chosen.id)) || (port && !harbourKnown(chosen.id));
-    const what = chosen.kind === 'waystone' ? (asleep ? 'Waystone, asleep' : 'Waystone') : port ? (asleep ? 'Harbour, not yet visited' : 'Harbour') : KIND_LABEL[chosen.kind] || chosen.kind;
-    place.replaceChildren(b1, ` · ${what} · ${far < 60 ? 'you are here' : farText(far) + ' to the ' + wayTo(chosen.x - player.x, chosen.z - player.z)}${asleep ? (port ? ' · track it and walk there, or take a passage to it from a harbour facing it' : ' · track it and walk there to wake it') : ''}`);
-  } else place.textContent = T ? `Tracking ${T.name}: follow the marker. Choose another waystone or harbour to track it instead.` : 'Drag to move the map, scroll to zoom. Choose a waystone or a harbour to track it; a woken stone, a harbour you have been to, home or your camp to travel there at once, or to skate there along the paths.';
-  tr.hidden = !chosen || (chosen.kind !== 'waystone' && chosen.kind !== 'harbour'); // (waystones and harbours are what you track)
-  tr.textContent = chosen && T && T.id === chosen.id ? 'Stop tracking' : 'Track';
-  go.hidden = !chosen || !(freeTravel || pointFor(chosen.id));
-  const sk = $('mapSkate'); if (sk) sk.hidden = !skateTo(chosen) || Math.hypot(chosen.x - player.x, chosen.z - player.z) < 60; // (or skate there, along the paths: features/journey.js; to any waystone or harbour, asleep or not)
+    const way = wayFrom(player.x, player.z, chosen.x, chosen.z), b = document.createElement('b'), stone = chosen.kind === 'waystone', asleep = stone && !isAwake(chosen.id), said = [];
+    b.textContent = chosen.name;
+    if (chosen.kind === 'spot') { const t = tellOf(chosen); said.push(t.kind, `${t.hour} there, ${t.season.toLowerCase()}`); if (t.rich.length) said.push(`rich in ${t.rich.join(', ')}`); } else said.push(chosen.what || (stone ? (asleep ? 'Waystone, asleep' : 'Waystone') : chosen.kind === 'home' ? 'Home' : KIND_LABEL[chosen.kind] || chosen.kind));
+    said.push(way.far < 60 ? 'you are here' : `${farText(way.far)} to the ${wayTo(way)}`); if (asleep) said.push('walk up to it to wake it');
+    line.replaceChildren(b, ' · ' + said.join(' · '));
+  } else line.textContent = T ? `Showing you the way to ${T.name}. Choose another place to be shown the way there instead.` : globe ? `Drag to turn the globe, ${FINGERS ? 'spread two fingers' : 'scroll'} to come down to the land. Choose any spot to be shown the way there.` : `Drag to move the map, ${FINGERS ? 'two fingers' : 'scroll'} to zoom: far enough out it is the whole globe. Choose a place to be shown the way to it.`;
+  const tr = $('mapTrack'), sk = $('mapSkate'), gl = $('mapGlobe'); tr.hidden = !chosen; tr.textContent = chosen && T && T.id === chosen.id ? 'Stop showing the way' : 'Show me the way';
+  $('mapGo').hidden = !chosen || !freeTravel; // (nobody is carried anywhere at once: docs/around-the-world.md)
+  if (sk) sk.hidden = !skateTo(chosen) || !canSkate() || wayFrom(player.x, player.z, chosen.x, chosen.z).far < 60; // (or skate there, along the paths: features/journey.js)
+  gl.setAttribute('aria-pressed', String(globe)); gl.title = globe ? 'Down to the land' : 'The whole globe';
+}
+/** What was clicked: the mark nearest, if one is close, or the bare spot; what was chosen already is let go of. */
+function choose(x, y) {
+  let best = null, bd = V.curl > 0.5 ? 15 : 24; for (const m of marks) { const d = Math.hypot(m.x - W / 2 - x, m.y - H / 2 - y); if (d < bd) { bd = d; best = m.f; } }
+  if (best && chosen && best.id === chosen.id) chosen = null; else if (best) { const { id, kind, name, face, a, b, what } = best; chosen = keep({ id, kind, name, what, face, a, b }); } else { const u = V.under(x, y); if (u) { const s = spotOf(u); chosen = keep({ id: 'spot:' + [u.face, Math.round(u.a), Math.round(u.b)].join(','), kind: 'spot', name: whereText(s.x, s.z), face: u.face, a: u.a, b: u.b }); } else chosen = null; }
+  say(); dirty = true;
 }
 
-/** For tests: how the map stands, a way to finish painting it, and the colour drawn at a spot. */
-export const mapView = () => ({
-  open: open && !!panel && !panel.hidden, cells: explored.cells, pending: pendingCells, follow, x: view.x, z: view.z, scale: view.scale, chosen: chosen && chosen.id, marks: marks.slice(),
-  settle: () => { syncWants(); while (build(1e9)); while (loadStones(1e9)); draw(); return pendingCells; },
-  /** The colour drawn at a spot in the world ([r, g, b]), or null off the map's edge. */
-  colourAt: (x, z) => { const sx = Math.round(((x - view.x) * view.scale + cssW / 2) * dpr), sy = Math.round(((z - view.z) * view.scale + cssH / 2) * dpr); return ctx && sx >= 0 && sy >= 0 && sx < canvas.width && sy < canvas.height ? Array.from(ctx.getImageData(sx, sy, 1, 1).data.slice(0, 3)) : null; },
-  explored: (x, z) => isExplored(Math.floor(x / CELL), Math.floor(z / CELL)),
-});
+// what the map tells of the spot under the mouse
+let tip = null, tipAt = null, tipIn = 0;
+function showTip() {
+  const u = tipAt && !grab ? V.under(tipAt.x, tipAt.y) : null; if (!u) { tip.classList.remove('on'); return; }
+  const m = marks.find((q) => Math.hypot(q.x - W / 2 - tipAt.x, q.y - H / 2 - tipAt.y) < 11), t = tellOf(u), b = document.createElement('b'), rich = document.createElement('i'), lines = [b, `${t.where}`, document.createElement('br'), `${t.hour} · ${t.season}`]; b.textContent = m ? m.name : t.kind;
+  if (t.rich.length) { rich.textContent = t.rich.join(', '); lines.push(rich); } tip.replaceChildren(...lines);
+  const w = tip.offsetWidth, h = tip.offsetHeight, x = tipAt.x + W / 2, y = tipAt.y + H / 2; tip.style.transform = `translate(${Math.round(x + 18 + w > W - 6 ? x - 14 - w : x + 18)}px, ${Math.round(clamp(y + 14, 6, H - h - 6))}px)`; tip.classList.add('on');
+}
 
-/** `goTo(x, z)` takes you to a place chosen on the map. */
+/** For tests: how the map stands, a way to finish moving and painting it, and the colour drawn at a spot. */
+export const mapView = () => {
+  const s = spotOf(V.place);
+  return {
+    open: open && !!panel && !panel.hidden, cells: explored.cells, pending: open && W && landHere() > 0 ? landLeft(V, W, H) : 0, follow, x: s.x, z: s.z, lat: V.lat, lon: V.lon, scale: V.scale, curl: V.curl, chosen: chosen && chosen.id, marks: marks.map(({ f, ...m }) => m), chart: chart && { ready: chart.ready, failed: chart.failed, size: chart.size },
+    settle: () => { if (!W) return 0; for (let n = 0; n < 9 && (V.scale !== goal || glide || fling || grab); n++) move(10); if (landHere() > 0) while (paintLand(V, W, H, 1e9)); while (findStones(1e9)); draw(); return landHere() > 0 ? landLeft(V, W, H) : 0; },
+    /** The colour of the land drawn at a spot in the world ([r, g, b]: without the grid and the marks), or null off the map's edge. */
+    colourAt: (x, z) => {
+      const p = V.at(placeOf(x, z)); if (!ctx || !p || Math.abs(p.x) >= W / 2 || Math.abs(p.y) >= H / 2) return null; const shown = draw(true), sx = Math.floor((p.x + W / 2) * dpr), sy = Math.floor((p.y + H / 2) * dpr), top = ctx.getImageData(sx, sy, 1, 1).data, c = BACK.slice();
+      if (shown > 0) { const one = document.createElement('canvas'); one.width = one.height = 1; const o = one.getContext('2d'); o.drawImage(chart.canvas, (sx / canvas.width) * chart.canvas.width, (sy / canvas.height) * chart.canvas.height, 1, 1, 0, 0, 1, 1); const u = o.getImageData(0, 0, 1, 1).data, k = (u[3] / 255) * shown; for (let i = 0; i < 3; i++) c[i] += (u[i] - c[i]) * k; }
+      for (let i = 0; i < 3; i++) c[i] = Math.round(c[i] + (top[i] - c[i]) * (top[3] / 255)); dirty = true; return c;
+    },
+    /** Where a spot in the world is on the canvas (CSS pixels), or null. */
+    spotAt: (x, z) => { const p = V.at(placeOf(x, z)); return p && { x: p.x + W / 2, y: p.y + H / 2 }; },
+    tell: (x, z) => tellOf(placeOf(x, z)),
+    explored: (x, z) => isExplored(Math.floor(x / CELL), Math.floor(z / CELL)),
+  };
+};
+
+const GLOBE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="8.500"/><ellipse cx="12" cy="12" rx="3.700" ry="8.500"/><path d="M3.500 12h17M5 7.500h14M5 16.500h14"/></g></svg>';
+/** `goTo(x, z)` takes you to a place chosen on the map (only when testing: core/env.js freeTravel). */
 export function initMap(goTo) {
   canvas = $('mapCanvas');
   if (!canvas) return;
-  panel = $('mapPanel');
-  ctx = canvas.getContext('2d');
-  maskLayer = document.createElement('canvas'); mctx = maskLayer.getContext('2d');
+  panel = $('mapPanel'); box = $('mapView'); ctx = canvas.getContext('2d');
+  tip = document.createElement('div'); tip.className = 'map-tip'; tip.setAttribute('aria-hidden', 'true'); box.append(tip);
+  const whole = document.createElement('button'); whole.type = 'button'; whole.className = 'glass'; whole.id = 'mapGlobe'; whole.setAttribute('aria-label', 'The whole globe'); whole.innerHTML = GLOBE_ICON; $('mapMe').before(whole);
   onPanel('mapPanel', (o) => {
-    open = o;
-    if (!o) return;
+    open = o; grab = fling = glide = hold = null; tipAt = null; tip.classList.remove('on'); ptrs.clear(); canvas.classList.remove('dragging'); if (!o) { idle = 0; return; }
     if (document.pointerLockElement) document.exitPointerLock(); // (the cursor is freed to use the map)
-    follow = true; chosen = null; view.x = player.x; view.z = player.z;
-    reveal(player.x, player.z);
-    resize(); syncWants(); say(); dirty = true;
+    follow = true; chosen = null; reveal(player.x, player.z); W = box.clientWidth; H = box.clientHeight; limits(); if (goal < wide * 1.6) goal = START_SCALE; V.scale = goal; // (it opens on the land about you, not on the globe)
+    resize(); V.look(placeOf(player.x, player.z)); say(); dirty = true;
   });
   bindKey('KeyM', () => togglePanel('mapPanel'));
   window.addEventListener('resize', () => { if (open) resize(); });
+  onQualityChange(() => { if (chart && chart.size !== chartSize()) dropChart(); dirty = true; });
 
-  // drag to move, two fingers or the wheel to zoom, a click or tap to choose a place
-  const ptrs = new Map();
-  let moved = 0, span0 = 0, scale0 = 1;
-  const spread = () => { const [p, q] = [...ptrs.values()]; return Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)); };
+  // drag to move or turn it, two fingers or the wheel to zoom, a click or tap to choose a place
+  const ptrs = new Map(); let moved = 0, pinch = null;
+  const spot = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left - W / 2, y: e.clientY - r.top - H / 2 }; };
+  const take = (p, on) => { const u = V.under(p.x, p.y); goal = V.scale; hold = fling = glide = null; grab = { h: u && u.h, x: p.x, y: p.y, px: p.x, py: p.y, vx: 0, vy: 0, on }; };
+  const two = () => { const [p, q] = [...ptrs.values()]; return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, span: Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)) }; };
   canvas.addEventListener('pointerdown', (e) => {
-    canvas.setPointerCapture(e.pointerId);
-    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (ptrs.size === 1) moved = 0;
-    if (ptrs.size === 2) { span0 = spread(); scale0 = view.scale; moved = 99; }
+    canvas.setPointerCapture(e.pointerId); const p = spot(e); ptrs.set(e.pointerId, p); tipAt = null; tip.classList.remove('on');
+    if (ptrs.size === 1) { moved = 0; take(p, false); } else if (ptrs.size === 2) { const m = two(), u = V.under(m.x, m.y); pinch = { span: m.span, scale: V.scale, h: u && u.h }; grab = null; moved = 99; }
     canvas.classList.add('dragging');
   });
   canvas.addEventListener('pointermove', (e) => {
-    const p = ptrs.get(e.pointerId);
-    if (!p) return;
-    const dx = e.clientX - p.x, dy = e.clientY - p.y;
-    p.x = e.clientX; p.y = e.clientY;
-    if (ptrs.size === 1) {
-      moved += Math.abs(dx) + Math.abs(dy);
-      if (moved > 4) { follow = false; view.x -= dx / view.scale; view.z -= dy / view.scale; dirty = true; }
-    } else if (ptrs.size === 2) { view.scale = clamp(scale0 * spread() / span0, MIN_SCALE, MAX_SCALE); dirty = true; }
+    const now = spot(e), p = ptrs.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse') { tipAt = now; tipIn = Math.max(tipIn, 0.05); } return; }
+    moved += Math.abs(now.x - p.x) + Math.abs(now.y - p.y); p.x = now.x; p.y = now.y;
+    if (pinch && ptrs.size === 2) { const m = two(); follow = false; hold = null; goal = clamp((pinch.scale * m.span) / pinch.span, least, MAX_SCALE); setScale(goal); if (pinch.h) V.bring(pinch.h, m.x, m.y); } else if (grab && moved > 4) { grab.on = true; follow = false; grab.px = p.x; grab.py = p.y; }
   });
   const end = (e) => {
-    if (!ptrs.delete(e.pointerId)) return;
-    if (!ptrs.size) canvas.classList.remove('dragging');
-    if (e.type !== 'pointerup' || ptrs.size || moved > 4) return;
-    // a click: the place nearest it, if one is close
-    const box = canvas.getBoundingClientRect(), x = e.clientX - box.left, y = e.clientY - box.top;
-    let best = null, bd = 24;
-    for (const f of places()) { const d = Math.hypot((f.x - view.x) * view.scale + cssW / 2 - x, (f.z - view.z) * view.scale + cssH / 2 - y); if (d < bd) { bd = d; best = f; } }
-    chosen = best; say(); dirty = true;
+    if (!ptrs.delete(e.pointerId)) return; pinch = null;
+    if (ptrs.size) { take([...ptrs.values()][0], true); return; }
+    canvas.classList.remove('dragging'); const g = grab; grab = null; if (g && g.on && !reduceMotion && Math.hypot(g.vx, g.vy) > 30) fling = { x: g.vx, y: g.vy };
+    if (e.type === 'pointerup' && moved <= 4) { const p = spot(e); choose(p.x, p.y); }
   };
-  canvas.addEventListener('pointerup', end);
-  canvas.addEventListener('pointercancel', end);
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); const box = canvas.getBoundingClientRect(); zoomBy(Math.exp(-e.deltaY * 0.0015), e.clientX - box.left, e.clientY - box.top); }, { passive: false });
-  $('mapIn').addEventListener('click', () => zoomBy(1.5));
-  $('mapOut').addEventListener('click', () => zoomBy(1 / 1.5));
-  $('mapMe').addEventListener('click', () => { follow = true; dirty = true; });
-  $('mapTrack').addEventListener('click', () => {
-    if (!chosen) return;
-    const T = tracked();
-    track(T && T.id === chosen.id ? null : chosen);
-    say(); dirty = true;
-  });
-  const sk = $('mapSkate');
-  if (sk) sk.addEventListener('click', () => { const p = skateTo(chosen); if (p) startJourney(p); });
+  canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end); canvas.addEventListener('pointerleave', () => { tipAt = null; tip.classList.remove('on'); });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); const p = spot(e); zoomBy(Math.exp(-clamp(e.deltaY * (e.deltaMode === 1 ? 33 : 1), -400, 400) * 0.0015), p.x, p.y); }, { passive: false });
+  $('mapIn').addEventListener('click', () => { zoomBy(1.5); say(); });
+  $('mapOut').addEventListener('click', () => { zoomBy(1 / 1.5); say(); });
+  $('mapMe').addEventListener('click', () => glideTo(placeOf(player.x, player.z), () => { follow = true; }));
+  whole.addEventListener('click', () => { const out = goal >= wide * CURL; hold = fling = null; goal = out ? least * 1.04 : START_SCALE * 0.6; say(); dirty = true; });
+  $('mapTrack').addEventListener('click', () => { if (!chosen) return; const T = tracked(); track(T && T.id === chosen.id ? null : chosen); say(); dirty = true; });
+  const sk = $('mapSkate'); if (sk) sk.addEventListener('click', () => { const p = skateTo(chosen); if (p) journey.startJourney(p); });
   $('mapGo').addEventListener('click', () => {
-    if (!chosen) return;
-    const p = pointFor(chosen.id);
+    if (!chosen) return; const p = pointFor(chosen.id);
     if (p) travelToPoint(p); else if (freeTravel) { goTo(chosen.x, chosen.z); reveal(player.x, player.z); follow = true; say(); dirty = true; }
   });
 
   // walking reveals the land; while the map is open it is kept up to date
-  let lookIn = 0, lastX = NaN, lastZ = NaN, seenRev = -1, drawnX = NaN, drawnZ = NaN, drawnYaw = NaN, sayIn = 0;
+  let lookIn = 0, lastX = NaN, lastZ = NaN, seenRev = -1, shownIn = 0, painting = false, drawnX = NaN, drawnZ = NaN, drawnYaw = NaN, sayIn = 0;
   hooks.frame.push((dt) => {
     lookIn -= dt;
-    if (lookIn <= 0) {
-      lookIn = 0.4;
-      if (!(Math.hypot(player.x - lastX, player.z - lastZ) < CELL / 2)) { lastX = player.x; lastZ = player.z; reveal(player.x, player.z); }
-    }
-    if (open && panel.hidden) open = false; // (another panel took its place: that hides it without a word)
-    if (!open) return;
-    if (seenRev !== explored.rev) { seenRev = explored.rev; syncWants(); dirty = true; }
-    if (follow && (view.x !== player.x || view.z !== player.z)) { view.x = player.x; view.z = player.z; dirty = true; }
-    if (Math.hypot(player.x - drawnX, player.z - drawnZ) * view.scale > 0.5 || Math.abs(camState.yaw - drawnYaw) > 0.02) dirty = true;
-    if (build(BUILD_MS)) dirty = true;
-    if (loadStones(4)) dirty = true;
-    sayIn -= dt;
-    if (sayIn <= 0) { sayIn = 1; say(); }
+    if (lookIn <= 0) { lookIn = 0.4; if (!(Math.hypot(player.x - lastX, player.z - lastZ) < CELL / 2)) { lastX = player.x; lastZ = player.z; reveal(player.x, player.z); } }
+    if (open && panel.hidden) { open = false; idle = 0; } // (another panel took its place: that hides it without a word)
+    if (!open) { if (chart && (idle += dt) > KEEP_CHART) dropChart(); return; }
+    move(dt); if (follow) { const p = V.place; V.look(placeOf(player.x, player.z)); if (p.face !== V.place.face || Math.hypot(p.a - V.place.a, p.b - V.place.b) * V.scale > 0.5) dirty = true; }
+    if (seenRev !== explored.rev) { seenRev = explored.rev; dirty = true; }
+    if (Math.hypot(player.x - drawnX, player.z - drawnZ) * V.scale > 0.5 || Math.abs(camState.yaw - drawnYaw) > 0.02) dirty = true;
+    const busy = chart && !chart.ready && !chart.failed; tendChart(dt); // (one heavy thing a frame)
+    if (!busy) { const land = landHere() > 0 && paintLand(V, W, H, ROUGH_MS, FINE_MS), more = findStones(2) || land; shownIn -= dt; if (more ? shownIn <= 0 : painting) { shownIn = 0.1; dirty = true; } painting = more; } // (what is newly painted is shown ten times a second, and at the end)
+    sayIn -= dt; if (sayIn <= 0) { sayIn = 1; say(); }
     if (dirty) { drawnX = player.x; drawnZ = player.z; drawnYaw = camState.yaw; draw(); }
+    if (tipAt && !grab && (tipIn -= dt) <= 0) { tipIn = 0.3; showTip(); }
   });
 }

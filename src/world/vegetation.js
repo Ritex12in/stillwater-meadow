@@ -3,7 +3,8 @@
 // grass, and the flowers you can pick (world/wilds.js says where those grow too).
 import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TAU, vnoise } from '../core/math.js';
+import { TAU } from '../core/math.js';
+import { field, noise1 } from '../core/fold.js';
 import { HOME } from '../core/shape.js';
 import { std, col, weatherize, addWind, bothSides, lodSet, slotSet, softEdges, neonAtNight } from '../core/materials.js';
 import { pineFarGeos, crownFarGeos, pineTrunkFarGeos, crownTrunkFarGeos, pineGeos, crownGeos, flowerHeadGeos, flowerCentreGeo, flowerStemGeo, variantAt, FLOWER_KINDS, FLOWER_CENTRE } from './detail.js';
@@ -130,6 +131,7 @@ function meadowFlowerGeos() {
 }
 
 const PETALS = ['#ffffff', '#f6d65a', '#f19cb7', '#b7a3e6', '#ff9f7a', '#fdf0b0'].map(col);
+const PATCHES = field(0.12, 40), TINTS = field(0.15, 41); // (where a kind of flower to pick grows, and its colour)
 /** How many kinds of flower there are to pick (two more, 5 and 6, come with the nature kit). */
 export const flowerKinds = () => (kit ? FLOWER_KINDS.length + 2 : FLOWER_KINDS.length);
 /**
@@ -139,11 +141,11 @@ export const flowerKinds = () => (kit ? FLOWER_KINDS.length + 2 : FLOWER_KINDS.l
  */
 export function dressFlower(f, drift, a, b, c) {
   const kinds = flowerKinds();
-  const patch = Math.floor(vnoise(f.x * 0.12 + 7, f.z * 0.12 + 3) * kinds * 1.6) % kinds;
+  const patch = Math.floor(noise1(PATCHES, f.x, f.z) * kinds * 1.6) % kinds;
   f.kind = drift !== undefined ? drift % kinds : a < 0.7 ? patch : Math.floor(b * kinds) % kinds;
   if (KIT_FLOWER_COLOURS[f.kind]) f.color = KIT_FLOWER_COLOURS[f.kind];
   else if (hasMeadow()) f.color = MEADOW_FLOWERS[f.kind].colour; // the clump's own colour, for the bouquet
-  else f.color = b < 0.8 ? PETALS[Math.floor(vnoise(f.x * 0.15, f.z * 0.15) * PETALS.length) % PETALS.length] : PETALS[Math.floor(c * PETALS.length) % PETALS.length];
+  else f.color = b < 0.8 ? PETALS[Math.floor(noise1(TINTS, f.x, f.z) * PETALS.length) % PETALS.length] : PETALS[Math.floor(c * PETALS.length) % PETALS.length];
   f.sy = f.s * (0.75 + 0.6 * c);
   return f;
 }
@@ -197,9 +199,9 @@ function lilyGeo() {
 
 /**
  * Make the slots every lake's reeds and lilies are drawn from (world/lakelife.js works out what
- * each lake has, and refills these for whichever lakes are near).
+ * each lake has, and refills these for whichever lakes are near). (x, z): where you begin.
  */
-export function buildReedsAndPads() {
+export function buildReedsAndPads(x = HOME.x, z = HOME.z) {
   const sets = {
     reeds: slotSet([new THREE.ConeGeometry(0.035, 1.5, 3).translate(0, 0.75, 0)], addWind(std('#ffffff'), 0.07), 2400, { colored: true }),
     heads: slotSet([new THREE.CylinderGeometry(0.045, 0.045, 0.24, 5).translate(0, 1.15, 0)], addWind(std('#6e4a2e'), 0.07), 820, { colored: true }),
@@ -209,5 +211,5 @@ export function buildReedsAndPads() {
   world.padMesh = sets.pads;     // (the seasons hide the lilies in winter through these two,
   world.bloomMesh = sets.blooms; //  and the evening makes the flowers glow)
   setLakeLifeSets(sets);
-  updateLakeLife(HOME.x, HOME.z);
+  updateLakeLife(x, z);
 }

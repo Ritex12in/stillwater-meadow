@@ -6,9 +6,11 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { heightAt, HOME } from '../core/shape.js';
+import { onHomeMoved, carried } from '../core/fold.js';
 import { std } from '../core/materials.js';
 import { hooks, seasonState } from '../core/state.js';
 import { player, hero } from '../characters/player.js';
+import { farOff } from '../characters/dwell.js';
 import { ferry, sk, skipper } from '../characters/boat.js';
 
 import { activity } from '../systems/activity.js';
@@ -66,29 +68,33 @@ export function initRod() {
   });
 
   // ── winter: pine cones under the pines, only while you still need them ──
-  const r = mulberry32(7310);
-  // (the pines of the squares round the home lake, as the land grows them: the same whatever is loaded just now;
-  //  reaching further out where the lake stands in open meadow)
-  let pines = [];
-  for (let reach = 2; reach <= 6 && pines.length < 5; reach++) {
-    pines = [];
-    const cx = Math.floor(HOME.x / 57.6), cz = Math.floor(HOME.z / 57.6);
-    for (let dz = -reach; dz <= reach; dz++) for (let dx = -reach; dx <= reach; dx++) for (const t of growSquare(cx + dx, cz + dz)) if (t.type === 'pine') pines.push(t);
+  // (They lie under the pines nearest the home lake, as the land grows them, the same whatever is loaded just now. To find those is to ask about all the land
+  //  there: that waits until you want them and are at home, and goes on by one square a frame.)
+  const cones = []; let search = null, laid = false;
+  function* layCones() {
+    const r = mulberry32(7310), pines = [], cx = Math.floor(HOME.x / 57.6), cz = Math.floor(HOME.z / 57.6);
+    // (reaching further out where the lake stands in open meadow)
+    for (let reach = 0; reach <= 6 && (reach <= 2 || pines.length < 5); reach++) for (let dz = -reach; dz <= reach; dz++) for (let dx = -reach; dx <= reach; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== reach) continue;
+      for (const t of growSquare(cx + dx, cz + dz)) if (t.type === 'pine') pines.push(t);
+      yield;
+    }
+    pines.sort((a, b) => Math.hypot(a.x - HOME.x, a.z - HOME.z) - Math.hypot(b.x - HOME.x, b.z - HOME.z)).splice(14);
+    const coneGeo = new THREE.ConeGeometry(0.07, 0.17, 7).rotateZ(Math.PI / 2), coneMat = std('#7a5232');
+    for (let i = 0; i < 18 && pines.length; i++) {
+      const t = pines[Math.floor(r() * pines.length)], a = r() * TAU + HOME.ang, d = 0.9 + r() * 1.2;
+      const x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
+      const m = new THREE.Mesh(coneGeo, coneMat);
+      m.position.set(x, heightAt(x, z) + 0.05, z); m.rotation.y = r() * TAU - HOME.ang; m.castShadow = true;
+      m.visible = false;
+      scene.add(m);
+      cones.push({ m, x, z, taken: false });
+    }
   }
-  pines.sort((a, b) => Math.hypot(a.x - HOME.x, a.z - HOME.z) - Math.hypot(b.x - HOME.x, b.z - HOME.z)).splice(14);
-  const coneGeo = new THREE.ConeGeometry(0.07, 0.17, 7).rotateZ(Math.PI / 2);
-  const coneMat = std('#7a5232');
-  const cones = [];
-  for (let i = 0; i < 18 && pines.length; i++) {
-    const t = pines[Math.floor(r() * pines.length)], a = r() * TAU, d = 0.9 + r() * 1.2;
-    const x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d;
-    const m = new THREE.Mesh(coneGeo, coneMat);
-    m.position.set(x, heightAt(x, z) + 0.05, z); m.rotation.y = r() * TAU; m.castShadow = true;
-    m.visible = false;
-    scene.add(m);
-    cones.push({ m, x, z, taken: false });
-  }
-  coneView = () => cones.filter((c) => !c.taken).map((c) => ({ x: c.x, z: c.z, shown: c.m.visible }));
+  const layOn = () => { search = search || layCones(); laid = search.next().done; };
+  // (they lie under home's pines, wherever home shows)
+  onHomeMoved((now, was) => { search = null; cones.forEach((c) => { const p = carried(was, now, c.x, c.z); c.x = c.m.position.x = p.x; c.z = c.m.position.z = p.z; c.m.rotation.y += p.yaw; }); });
+  coneView = () => { while (!laid) layOn(); return cones.filter((c) => !c.taken).map((c) => ({ x: c.x, z: c.z, shown: c.m.visible })); };
   let nearCone = null;
   registerAction({
     id: 'pick-cone', key: 'KeyG', keyLabel: 'G', score: () => 15,
@@ -115,6 +121,7 @@ export function initRod() {
   let scanIn = 0;
   hooks.frame.push((dt) => {
     const want = winter() && !hasRod() && count('cone') < CONES_NEEDED;
+    if (want && !laid && !farOff(HOME)) layOn();
     for (const c of cones) c.m.visible = want && !c.taken;
     scanIn -= dt;
     if (scanIn > 0) return;

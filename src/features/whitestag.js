@@ -2,7 +2,8 @@
 // stands where the trees begin and looks at you. Keep still and it stays; come near and it turns and walks away between the trees, and is gone. Once a dawn.
 import * as THREE from 'three';
 import { scene, camera } from '../core/render.js';
-import { TAU, clamp, smooth, mulberry32, fbm } from '../core/math.js';
+import { TAU, clamp, smooth, mulberry32 } from '../core/math.js';
+import { field, noise4 } from '../core/fold.js';
 import { heightAt, walkable, slopeAt, lakeT, riverBank, tarnDepth, trailDist, coldAt, snowOf, woodAt } from '../core/shape.js';
 import { biomesAt } from '../core/biome.js';
 import { fieldAt } from '../core/fields.js';
@@ -15,7 +16,8 @@ import { treeSpots } from '../world/vegetation.js';
 import { foundCreature } from './places.js';
 
 /** Does it live in this country (0..1)? */
-export const stagCountry = (x, z) => smooth(0.5, 0.56, fbm(x * 0.0005 + 71.3, z * 0.0005 - 44.8));
+const COUNTRY = field(0.0005, 52);
+export const stagCountry = (x, z) => smooth(0.5, 0.56, noise4(COUNTRY, x, z));
 const own = mulberry32(0x57A6), rnd = (a, b) => a + (b - a) * own();
 let deer = null, glow = null, wait = 4, came = false; // (came: this dawn)
 const hereU = { value: 1 };

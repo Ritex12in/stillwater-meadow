@@ -97,14 +97,16 @@ export function fit(parts, height, sink = 0) {
   return parts;
 }
 
-/** Load everything. `onProgress(fraction)` is called as each file arrives. */
-export async function loadKit(onProgress) {
+let coming = null, share = 0, tell = null;
+/** Load everything, once: begun by boot.js, waited for by main.js. `onProgress(fraction)` is called as each file arrives. */
+export function loadKit(onProgress) { if (onProgress) { tell = onProgress; tell(share); } return (coming ||= load()); }
+async function load() {
   if (query.get('assets') === '0') return null;
   const loader = new GLTFLoader();
   const tex = new THREE.TextureLoader();
   const total = MODELS.length + PROPS.length + MEADOW.length + TEXTURES.length + PROP_TEXTURES.length + MEADOW_TEXTURES.length + GROUND.length + 1;
   let got = 0;
-  const track = (p) => p.then((v) => { got++; if (onProgress) onProgress(got / total); return v; });
+  const track = (p) => p.then((v) => { share = ++got / total; if (tell) tell(share); return v; });
   try {
     const models = await Promise.all(MODELS.map((m) => track(loader.loadAsync(BASE + m + '.gltf')).then((g) => [m, piecesOf(g.scene)])));
     const props = await Promise.all(PROPS.map((m) => track(loader.loadAsync(PROPS_BASE + m + '.gltf')).then((g) => [m, piecesOf(g.scene)])));

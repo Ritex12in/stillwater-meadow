@@ -5,7 +5,7 @@
 // more). So:
 //   jump    Space. A short crouch, then up; a running jump goes flatter and further.
 //   fall    In the air you fall, steering a little. How you land goes by how far you fell: a soft
-//           landing, a heavy one (a hand to the ground), or a roll. Nothing hurts you.
+//           landing, a heavy one (a hand to the ground), a roll; from very high, you faint (systems/needs.js).
 //   climb   Push into a steep face that rises before you and you take hold of it: W up, S down,
 //           A and D sideways, Space to jump off. Walk out at the top or the bottom.
 //   slide   Push over the edge of a steep face that drops before you, or land on one, and you slide
@@ -20,9 +20,10 @@
 // from `dt`, so the tests' tick drives it. The poses: characters/movepose.js.
 import { damp, clamp, turnTo } from '../core/math.js';
 import { clock } from '../core/clock.js';
-import { heightAt, groundAt, walkable, onIce, slopeAt, MAX_SLOPE, landNear, nearestShore } from '../core/shape.js';
+import { heightAt, groundAt, walkable, onIce, onBridge, tooSteep, MAX_SLOPE, landNear, nearestShore } from '../core/shape.js';
 import { pushOut } from '../core/state.js';
 import { activity } from '../systems/activity.js';
+import { faint } from '../systems/needs.js';
 import { registerAction } from '../systems/actions.js';
 import { camState } from '../systems/input.js';
 import { toast, anyPanelOpen } from '../ui/hud.js';
@@ -31,7 +32,7 @@ export const MOVES = {
   G: 18,            // gravity, m/s2 (brisker than the world's: a jump is over in 0.7 s)
   JUMP: 6.2,        // the speed you leave the ground at (1.07 m high)
   CROUCH: 0.09,     // s between the key and leaving the ground
-  HEAVY: 2.2, ROLL: 6, // a fall of more than this many metres lands heavily; rolls
+  HEAVY: 2.2, ROLL: 6, FAINT: 18, // a fall of more than this many metres lands heavily; rolls; is too much for you
   CLIMB: 1.25,      // m/s along the face
   SLIDE: 7.5,       // m/s along the face, at most
   PUSH: 0.22,       // s you must push into a steep face before you take hold of it or go over its edge
@@ -44,12 +45,13 @@ const fresh = () => ({ ox: 0, oy: 0, oz: 0, crouch: 0, air: 0, vy: 0, run: 0, lo
 export const mv = fresh();
 const S = { vy: 0, ax: 0, az: 0, peak: 0, crouchT: 0, pushT: 0, landT: 0, landDur: 0, lock: 0, rollT: -1, rollDir: null, v: 0, topT: -1, top: null, restT: 0, shakeT: -1, fallT: 0, launch: null };
 let P = null; // (the player: characters/player.js hands it over, so neither module needs the other to load first)
-let hasGlider = () => false, fx = { puff() {}, wing() {}, splash() {} }, onFall = () => {};
+const fx = { puff() {}, wing() {}, splash() {} };
+let hasGlider = () => false, onFall = () => {};
 /** The glider, the islands and the dust come from outside (features/glider.js, world/landmarks.js). */
 export function setMovesWorld(o) { if (o.hasGlider) hasGlider = o.hasGlider; if (o.fx) Object.assign(fx, o.fx); if (o.onFall) onFall = o.onFall; }
 
 const water = (x, z) => heightAt(x, z) <= 0.22 && !onIce(x, z) && groundAt(x, z) <= heightAt(x, z) + 0.01; // (not ice, a jetty, a bridge or a stepping stone)
-const steep = (x, z) => heightAt(x, z) > 0.22 && slopeAt(x, z) >= MAX_SLOPE;
+const steep = (x, z) => heightAt(x, z) > 0.22 && tooSteep(x, z) && !onBridge(x, z); // (a bridge may cross right by a fall: its deck is no cliff)
 const up = { x: 0, z: 1, s: 0 };
 /** The way uphill at a spot (`up.x`, `up.z`, a unit) and how steep it is (`up.s`, m per m). */
 function uphill(x, z) {
@@ -120,6 +122,7 @@ function land(x, z, g) {
   else if (!wasGlide && fell > MOVES.HEAVY) { S.landT = 0; S.landDur = 0.62; mv.heavy = 1; S.lock = 0.42; P.move = 0; fx.puff(x, g, z, 5); }
   else { S.landT = 0; S.landDur = wasGlide ? 0.3 : 0.24; mv.heavy = 0; if (fell > 0.5) fx.puff(x, g, z, 2); }
   mv.land = 1;
+  if (!wasGlide && fell > MOVES.FAINT) faint('fall');
 }
 function splash(x, z) {
   fx.splash(x, z);
@@ -137,6 +140,7 @@ function splash(x, z) {
  */
 export function updateMoves(player, dt, c) {
   P = player;
+  if (!(dt > 0)) return !!P.mode; // (time stands still: a jump just begun would count as landed)
   dt = Math.min(dt, 0.05);
   S.in = c.mag > 0.05 ? { x: c.dx, z: c.dz } : null;
   ease(dt);

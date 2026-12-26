@@ -1,13 +1,14 @@
-// The compass along the top of the screen, and the names of places as you come to them.
+// The compass along the top of the screen with where on the ball you are, and the names of places as you come to them.
 //
-// North is -z, as the sky has it (the sun rises in the east-north-east, +x a little toward -z,
-// and stands due south, +z, at noon: systems/time.js). The strip shows the half of the horizon
+// North is the way to the north pole from where you stand (core/fold.js northAt: at home it is -z, elsewhere the plane
+// the ball is laid flat on lies turned). The strip shows the half of the horizon
 // you are facing, with the cardinal points and a few named places on it: the home lake, the
 // nearest shrine, and the lakes nearest you. Which places it shows is worked out twice
 // a second; only their positions follow the camera.
 import * as THREE from 'three';
 import { HOME, lakesNear, shrineSitesNear } from '../core/shape.js';
-import { hooks } from '../core/state.js';
+import { wayFrom, bearingOf, latLon } from '../core/fold.js';
+import { hooks, world } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { toast } from './hud.js';
 import { store } from '../systems/save.js';
@@ -17,9 +18,10 @@ const $ = (id) => document.getElementById(id);
 const SPAN = 180;  // degrees of horizon across the strip
 const MARKS = 4;   // named places shown at most
 const POINTS = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]];
-const deg = (r) => (r * 180) / Math.PI;
-/** Compass bearing (degrees, 0 north, 90 east) from one spot toward another. */
-export const bearing = (fx, fz, tx, tz) => (deg(Math.atan2(tx - fx, -(tz - fz))) + 360) % 360;
+/** Compass bearing (degrees, 0 north, 90 east) from one spot toward another, by the shortest way over the ball. */
+export const bearing = (fx, fz, tx, tz) => { const w = wayFrom(fx, fz, tx, tz); return bearingOf(fx, fz, w.x, w.z); };
+/** Where a spot is on the ball, as it is written down: "41.2° N, 3.5° E" (degrees east of home). */
+export function whereText(x, z) { const p = latLon(x, z), t = (v, a, b) => `${Math.abs(v).toFixed(1)}°${v > 0.05 ? ' ' + a : v < -0.05 ? ' ' + b : ''}`; return `${t(p.lat, 'N', 'S')}, ${t(p.lon, 'E', 'W')}`; }
 const far = (m) => (m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
 
 /** The named places worth a mark from here: `{ key, name, x, z, kind }`, nearest first after home. */
@@ -28,6 +30,9 @@ export function marksFrom(x, z) {
   const home = Math.hypot(HOME.x - x, HOME.z - z);
   if (home > 60) out.push({ key: 'lake:home', name: HOME.name, x: HOME.x, z: HOME.z, kind: 'home' });
   if (store.camp && Math.hypot(store.camp.x - x, store.camp.z - z) > 25) out.push({ key: 'camp', name: 'Your camp', x: store.camp.x, z: store.camp.z, kind: 'home' });
+  const pad = world.rocketPad; if (pad && Math.hypot(pad.x - x, pad.z - z) > 25) out.push(pad); // (your rocket: features/rocket.js)
+  const left = world.machineLeft && world.machineLeft(x, z); if (left) out.push(left); // (the machine you left nearest: machines/marks.js)
+  const dome = world.domeMark; if (dome && Math.hypot(dome.x - x, dome.z - z) > 30) out.push(dome); // (the old dome on the hill, until you have been in it: features/omens.js)
   const T = tracked(); // (what you are tracking comes before everything but home)
   if (T && Math.hypot(T.x - x, T.z - z) > 12) out.push({ key: 'track', name: T.name, x: T.x, z: T.z, kind: 'track' });
   const shrine = shrineSitesNear(x, z, 2500)[0];
@@ -49,7 +54,8 @@ export const compassView = () => view;
 export function initCompass() {
   const box = $('compass'), track = $('compassTrack');
   if (!box) return;
-  const width = () => box.clientWidth || 360;
+  const width = () => box.clientWidth || 360, where = document.createElement('div');
+  where.className = 'where'; box.appendChild(where);
   const points = POINTS.map(([label, at]) => {
     const el = document.createElement('span');
     el.className = 'pt' + (label.length === 1 ? ' main' : '');
@@ -78,7 +84,7 @@ export function initCompass() {
     lookIn -= dt;
     if (lookIn <= 0) {
       lookIn = 0.5;
-      marks = marksFrom(player.x, player.z);
+      marks = marksFrom(player.x, player.z); where.textContent = whereText(player.x, player.z);
       marks.forEach((m, i) => {
         const p = pin(i);
         p.el.className = 'mark ' + m.kind;
@@ -88,12 +94,12 @@ export function initCompass() {
       last = NaN; // (the distances and places may have changed: redraw)
     }
     camera.getWorldDirection(dir);
-    const heading = (deg(Math.atan2(dir.x, -dir.z)) + 360) % 360;
+    const heading = bearingOf(player.x, player.z, dir.x, dir.z);
     if (Math.abs(heading - last) < 0.05) return;
     last = heading;
     const w = width();
     for (const p of points) place(p.el, p.at, heading, w);
-    view = { heading, marks: marks.map((m) => ({ name: m.name, kind: m.kind, bearing: bearing(player.x, player.z, m.x, m.z), far: Math.hypot(m.x - player.x, m.z - player.z) })) };
+    view = { heading, marks: marks.map((m) => { const w = wayFrom(player.x, player.z, m.x, m.z); return { name: m.name, kind: m.kind, bearing: bearingOf(player.x, player.z, w.x, w.z), far: w.far }; }) };
     // (nearer places first: where two lie the same way, the farther shows only its dot)
     const named = [];
     view.marks.map((m, i) => [m, i]).sort((a, b) => a[0].far - b[0].far).forEach(([m, i]) => {
@@ -106,11 +112,11 @@ export function initCompass() {
   });
 
   // Coming to a place: its name. (The lake you are at changes only once you have left the last one behind.)
-  hooks.lake.push((L) => toast(L === HOME ? `${L.name} · home` : `${L.name}${L.frozen ? ' · frozen' : ''}`, 3.5));
+  hooks.lake.push((L, moved) => { if (!moved) toast(L === HOME ? `${L.name} · home` : `${L.name}${L.frozen ? ' · frozen' : ''}`, 3.5); });
   let atShrine = null;
   setInterval(() => {
     const s = shrineSitesNear(player.x, player.z, 40)[0] || null;
-    if (s && s !== atShrine) toast(s.name, 3.5);
+    if (s && !(atShrine && atShrine.id === s.id)) toast(s.name, 3.5); // (by its name on the ball: the land gives it afresh when the plane is laid anew)
     atShrine = s;
   }, 1000);
 }

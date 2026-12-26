@@ -141,7 +141,7 @@ export function initPets() {
   // near an untamed animal with nothing to give: say how
   registerAction({
     id: 'feed-hint', key: 'KeyT', keyLabel: 'T', score: () => -5,
-    available: () => activity.free && creel().length === 0 && animals.some((a) => !a.tamed && a.kind === 'cat' && Math.hypot(a.x - player.x, a.z - player.z) < THROW),
+    available: () => activity.free && creel().length === 0 && animals.some((a) => !a.tamed && a.kind === 'cat' && Math.hypot(a.x - player.x, a.z - player.z) < 2.6), // (when you walk up to one: not as the first words of the game)
     disabled: () => true,
     label: () => 'Cats want fish: catch some first',
     run: () => {},

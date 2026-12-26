@@ -13,9 +13,9 @@
 // - far (beyond FAR_AT): plain shapes in their colours.
 // The roofs, doors, glass and flags are coded parts, shown near and mid.
 import * as THREE from 'three';
-import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { std, weatherize } from '../core/materials.js';
+import { seenFar } from '../core/atmosphere.js';
 import { planFor } from './ruinplan.js';
 import { geometry } from './masonry.js';
 import { buildingSteps, Mason, ruinFor } from './ruins.js';
@@ -72,7 +72,7 @@ function mats() {
     banner: vc({ side: THREE.DoubleSide, roughness: 0.9 }),
     far: vc({ roughness: 0.97 }), // (lit as the near forms are, so nothing changes shade when it turns far)
   };
-  return MAT;
+  Object.values(MAT).forEach(seenFar); return MAT;
 }
 
 // ───────────── geometry helpers ─────────────
@@ -113,7 +113,6 @@ class Bag {
   }
 }
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const SNOW = [0.93, 0.95, 0.98];
 /** A box along a run, from u0 to u1, n0 to n1 through it, y0 to y1 up (its eight corners: Bag.box8). */
 const runBox = (g, u0, u1, n0, n1, y0, y1) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const [x, z] = g.pos(i & 1 ? u1 : u0, i & 4 ? n1 : n0); return [x, i & 2 ? y1 : y0, z]; });
@@ -505,7 +504,7 @@ function battered(bag, mat, x, y, z, w, d, h, inset, col, uvScale = 4) {
  */
 export function* kasbahSteps(variant, { ground = () => 0, low = false } = {}) {
   const R = mulberry32(10100 + variant * 61), m = mats(), bm = buildingMats(), bag = new Bag(), lods = [], group = new THREE.Group();
-  const earth = [[0.8, 0.56, 0.4], [0.86, 0.68, 0.48], [0.9, 0.8, 0.62]][Math.floor(R() * 3)], dark = mul(earth, 0.82);
+  const earth = [[0.8, 0.56, 0.4], [0.86, 0.68, 0.48], [0.9, 0.8, 0.62]][Math.floor(R() * 3)];
   const W = 17 + R() * 3, D = 14 + R() * 2, H = 9.5 + R() * 1.5, PZ = -8, bat = 0.45, T = 4.4, TH = H + 4 + R() * 1.5, tin = 0.55;
   const foot = Math.min(...[[-W / 2, PZ - D / 2], [W / 2, PZ - D / 2], [W / 2, PZ + D / 2], [-W / 2, PZ + D / 2], [0, PZ]].map(([x, z]) => ground(x, z))) - 0.4;
   const col = (q, n) => { const up = q[1] - ground(q[0], q[2]); return up < 1.2 ? mul(earth, 0.82 + 0.18 * Math.max(0, up) / 1.2) : n[1] > 0.5 ? mul(earth, 1.04) : earth; };
@@ -606,3 +605,6 @@ function tentInto(bag, x, y, z, ry, low, R) {
   for (const px of poles) { const [px0, pz0] = at(px, 0); bag.box8(m.plain, boxAt(0.08, 1.9, 0.08, px0, y - 0.05, pz0), WOOD); }
   for (const px of [-w / 2 + 0.2, -w / 6, w / 6, w / 2 - 0.2]) { const [px0, pz0] = at(px, -d / 2), h = hAt(px, -d / 2); bag.box8(m.plain, boxAt(0.06, h + 0.05, 0.06, px0, y - 0.05, pz0), WOOD); }
 }
+
+// (for what is built in their look elsewhere: world/observatory.js)
+export { Bag, mats as castleMats, boxAt, coneRoof, mul, GREY, ROOFS, WOOD, IRON, DARK };

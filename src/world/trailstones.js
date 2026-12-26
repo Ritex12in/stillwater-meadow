@@ -10,7 +10,9 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { trailsNear, heightAt, riverNear, lakeAt, biomesAt, snowOf, snowCold, coldAt, moistAt } from '../core/shape.js';
 import { std, weatherize } from '../core/materials.js';
-import { hash, clamp } from '../core/math.js';
+import { clamp } from '../core/math.js';
+import { lot, angAt } from '../core/fold.js';
+import { aloft } from './aloft.js';
 
 const REACH = 200, MAX_STEPS = 700, MAX_EDGE = 900, RISER = 0.3, STEEP = 0.2, DROP = 0.9;
 let steps = null, edges = null, lastX = NaN, lastZ = NaN;
@@ -53,16 +55,16 @@ export function trailStones(x, z, r = REACH) {
           carry -= RISER;
           const u = 1 - carry / Math.max(Math.abs(h1 - h0), 1e-3), sx = x0 + (x1 - x0) * u, sz = z0 + (z1 - z0) * u;
           // (a block as deep as the tread to the next step, level, so its riser shows on the downhill side and the stair reads whole)
-          st.push({ x: sx, y: heightAt(sx, sz) - 0.13, z: sz, ry, k: hash(Math.round(sx * 3), Math.round(sz * 3)), d: clamp(RISER / grade * 0.96, 0.5, 1.6) });
+          st.push({ x: sx, y: heightAt(sx, sz) - 0.13, z: sz, ry, k: lot(sx, sz, 3), d: clamp(RISER / grade * 0.96, 0.5, 1.6) });
         }
       } else carry = 0;
       // edging: where the ground beside the path falls away by more than DROP, a stone every 1.4 m on that side
       const nx = -(z1 - z0) / L, nz = (x1 - x0) / L;
-      for (let d = edgeAt; d < L; d += 1.4) {
+      for (let d = edgeAt; d < L - 1e-6; d += 1.4) { // (one that falls on the very end belongs to the next length, however the numbers are rounded)
         const px = x0 + (x1 - x0) * (d / L), pz = z0 + (z1 - z0) * (d / L), hp = heightAt(px, pz);
         for (const sd of [1, -1]) {
           const ex = px + nx * sd * 2.0, ez = pz + nz * sd * 2.0, fall = hp - heightAt(px + nx * sd * 3.6, pz + nz * sd * 3.6);
-          if (fall > DROP) { const k = hash(Math.round(ex * 5), Math.round(ez * 5)); ed.push({ x: ex, y: heightAt(ex, ez) - 0.06, z: ez, ry: k * 6.28, k, s: 0.75 + k * 0.5 }); }
+          if (fall > DROP) { const k = lot(ex, ez, 5); ed.push({ x: ex, y: heightAt(ex, ez) - 0.06, z: ez, ry: k * 6.28 - angAt(ex, ez), k, s: 0.75 + k * 0.5 }); }
         }
         edgeAt = d + 1.4 - L;
       }
@@ -74,7 +76,7 @@ export function trailStones(x, z, r = REACH) {
 
 /** Fill the stones for the trails about a spot (when moved a way, or `now`). */
 export function updateTrailStones(x, z, now = false) {
-  if (!now && Math.hypot(x - lastX, z - lastZ) < 40) return;
+  if (!now && (aloft() || Math.hypot(x - lastX, z - lastZ) < 40)) return;
   lastX = x; lastZ = z;
   const T = trailStones(x, z), near = (a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z);
   if (!T.steps.length && !T.edges.length && !steps) return;

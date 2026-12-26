@@ -7,7 +7,9 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { clamp, lerp } from '../core/math.js';
-import { SPAWN, DOCK_A, lakePoint, lakeAt, lakeIce, onIce, onDock, groundAt, heightAt, walkable, nearReserved, ICE_Y } from '../core/shape.js';
+import { HOME, LAKE, SPAWN, DOCK_A, lakePoint, lakeAt, lakeIce, onIce, onDock, groundAt, heightAt, walkable, nearReserved, ICE_Y } from '../core/shape.js';
+import { onHomeMoved, carried } from '../core/fold.js';
+import { whenNear } from '../core/footing.js';
 import { hooks, seasonState, obstacles, seats } from '../core/state.js';
 import { timeU, windU } from '../core/materials.js';
 import { player, hero } from '../characters/player.js';
@@ -141,8 +143,14 @@ function snowmanSpot() {
 
 export function initIceDance() {
   // the snowman: there all winter, a little obstacle you walk round
-  const spot = snowmanSpot(), snowman = spot && buildSnowman(), block = spot && { x: spot.x, z: spot.z, r: 0.48 };
-  if (snowman) { snowman.position.set(spot.x, heightAt(spot.x, spot.z) - 0.04, spot.z); snowman.rotation.y = Math.atan2(SPAWN.x - spot.x, SPAWN.z - spot.z); snowman.visible = false; scene.add(snowman); snowmanAt = snowman; } // (facing you as you arrive)
+  let snowman = null, block = null;
+  const raise = () => {
+    if (snowman || LAKE !== HOME) return; // (its spot is counted from the home lake's jetty: while that stands at another lake, it waits)
+    const spot = snowmanSpot(); if (!spot) return; snowman = buildSnowman(); block = { x: spot.x, z: spot.z, r: 0.48 };
+    snowman.position.set(spot.x, heightAt(spot.x, spot.z) - 0.04, spot.z); snowman.rotation.y = Math.atan2(SPAWN.x - spot.x, SPAWN.z - spot.z); snowman.visible = false; scene.add(snowman); snowmanAt = snowman; // (facing you as you arrive)
+  };
+  whenNear(HOME.x, HOME.z, raise); hooks.anchor.push(() => { if (!snowman) whenNear(HOME.x, HOME.z, raise); }); // (looking for the spot asks about the land there: once you are there)
+  onHomeMoved((now, was) => { if (!snowman) return; const p = carried(was, now, block.x, block.z); block.x = snowman.position.x = p.x; block.z = snowman.position.z = p.z; snowman.rotation.y += p.yaw; }); // (home shows elsewhere, gone round the ball: it stands there)
 
   registerAction({
     id: 'dance', key: 'KeyK', keyLabel: 'K', score: () => 5,

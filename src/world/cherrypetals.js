@@ -4,6 +4,7 @@
 // the GPU; each frame only the trees' places are passed in. Not under a tree whose blossom is gone (a cherry in winter),
 // fewer in the rain. The petals around you in a grove (features/seasons.js) are as they were; these are under any cherry.
 import * as THREE from 'three';
+import { WIND_DIR } from '../core/materials.js';
 import { scene } from '../core/render.js';
 import { mulberry32 } from '../core/math.js';
 import { CHERRY } from './kitplants.js';
@@ -38,7 +39,7 @@ const vertex = `
     vSpin = uTime * (2.0 + 3.0 * aSeed.y) + aSeed.w * 30.0;
     vCol = mix(hue, vec3(1.0), 0.6 * aSeed.y * aSeed.y); // (deeper than they show: the picture's grade takes a third of the pink out)
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
-    gl_Position = projectionMatrix * mv;
+    gl_Position = projectionMatrix * bent(mv);
     gl_PointSize = vA > 0.0 ? 0.24 * uScale / max(-mv.z, 0.1) : 0.0;
     vec4 mvPosition = mv;
     #include <fog_vertex>
@@ -119,7 +120,7 @@ export function updateCherryPetals(t, cam, light, wind, rain) {
   pts.visible = spots.length > 0;
   mat.uniforms.uTime.value = t % 20000;
   mat.uniforms.uPer.value = (per / MAX_PER) * (1 - rain * 0.6);
-  mat.uniforms.uDrift.value.set((0.1 + wind * 0.5) * 0.894, (0.1 + wind * 0.5) * 0.447); // (with the one wind: materials.js WIND_DIR)
+  mat.uniforms.uDrift.value.set((0.1 + wind * 0.5) * WIND_DIR[0], (0.1 + wind * 0.5) * WIND_DIR[1]); // (with the one wind: materials.js WIND_DIR)
   mat.uniforms.uLight.value.setScalar(light);
 }
 /** For tests: petals a tree sheds at once, blossom trees drawn near, and how many of them are shedding now. */

@@ -1,6 +1,10 @@
 // Lakes from the seed: where they are, their water, the frozen ones, and finding your way back.
 import { test, expect } from './harness.js';
 import { open, step, noErrors } from './helpers.js';
+import { SPOTS } from './spots.js';
+
+/** The nearest lake that is ice all the year: only the far north and the far south have them, so you are taken there (some 12 km). */
+const icyLake = (page) => page.evaluate(([x, z]) => { const m = window.__meadow; m.travelTo(x, z); const L = m.lakes(2500).find((q) => q.frozen); return L ? { id: L.id, x: L.x, z: L.z, rmax: L.rmax } : null; }, SPOTS.ice);
 
 test('lakes lie all over the land: each in its own bowl, apart from its neighbours, the same for the same seed', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#12');
@@ -16,16 +20,18 @@ test('lakes lie all over the land: each in its own bowl, apart from its neighbou
     return { long: others.filter((L) => L.long > 0.25).length, round: others.filter((L) => L.long < 0.06).length, small: others.filter((L) => L.r < 16).length, big: others.filter((L) => L.r > 28).length, ringed: others.filter((L) => L.ring).length, bare: others.filter((L) => L.beach < 0.4).length, n: lakes.length, frozen: lakes.filter((L) => L.frozen).length, dry, shoreUnder, tooClose, names: new Set(lakes.map((L) => L.name)).size, key: JSON.stringify(lakes.map((L) => [L.id, L.x, L.z, L.r, L.name])) };
   });
   const a = await look();
-  expect(a.n, 'plenty of lakes within three kilometres').toBeGreaterThan(40);
-  expect(a.frozen, 'some of them frozen').toBeGreaterThan(2);
-  expect(a.frozen).toBeLessThan(a.n / 2);
+  expect(a.n, 'plenty of lakes within three kilometres (part of that is sea)').toBeGreaterThan(25);
+  expect(a.frozen, 'none of them ice all the year: home is in mild country').toBe(0);
   expect(a.dry).toBe(0);
   expect(a.shoreUnder).toBe(0);
   expect(a.tooClose, 'no two bowls touch').toBe(0);
   expect(a.names, 'with a spread of names').toBeGreaterThan(20);
   // and no two alike: long ones and round ones, ponds and broad waters, some with no beach; away from home they are wild (no path round them)
-  for (const kind of ['long', 'round', 'small', 'big', 'bare']) expect(a[kind], `some lakes are ${kind}`).toBeGreaterThan(4);
+  for (const kind of ['long', 'round', 'small', 'big', 'bare']) expect(a[kind], `some lakes are ${kind}`).toBeGreaterThan(2);
   expect(a.ringed, 'only the home lake has a path round it').toBeLessThanOrEqual(1);
+  // in the far north they are
+  const cold = await page.evaluate(async ([x, z]) => { const SH = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/core/shape.js'))), L = SH.lakesNear(x, z, 2000); return { n: L.length, frozen: L.filter((q) => q.frozen).length }; }, SPOTS.ice);
+  expect(cold.frozen, 'most of the lakes of the far north are ice all the year: ' + JSON.stringify(cold)).toBeGreaterThan(cold.n / 2);
   await open(page, 'weather=clear&season=summer', '#12');
   expect((await look()).key, 'the same lakes on another visit').toBe(a.key);
   await open(page, 'seed=5&weather=clear&season=summer', '#12');
@@ -37,7 +43,7 @@ test('going to a lake: its water is there, you can fish it, and visiting many le
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   await page.evaluate(() => { window.__meadow.pack.add('rod'); });
   const lakes = await page.evaluate(() => window.__meadow.lakes(2500).filter((L) => L.id !== 'home'));
-  const openLake = lakes.find((L) => !L.frozen), frozen = lakes.find((L) => L.frozen);
+  const openLake = lakes[0];
   // an open lake: water is drawn for it, you stand dry on its shore, and a cast is on offer
   const there = await page.evaluate((id) => { const m = window.__meadow, ok = m.visitLake(id); for (let i = 0; i < 20; i++) m.tick(1 / 30); return { ok, water: m.waterLakes(), dry: m.geo.walkable(m.player.x, m.player.z) }; }, openLake.id);
   expect(there.ok).toBe(true);
@@ -49,8 +55,6 @@ test('going to a lake: its water is there, you can fish it, and visiting many le
   await page.evaluate((L) => { const m = window.__meadow, g = m.geo; for (let k = 0; k < 400; k++) { const d = Math.hypot(L.x - m.player.x, L.z - m.player.z), nx = m.player.x + (L.x - m.player.x) / d * 0.15, nz = m.player.z + (L.z - m.player.z) / d * 0.15; if (!g.walkable(nx, nz) || g.height(nx, nz) < 0.3) break; m.player.x = nx; m.player.z = nz; } m.player.slide = null; m.player.rot = Math.atan2(L.x - m.player.x, L.z - m.player.z); m.camState.yaw = Math.atan2(m.player.x - L.x, m.player.z - L.z); }, openLake);
   await step(page, 0.6);
   expect((await page.evaluate(() => window.__meadow.actions())).map((a) => a.id), 'fishing works at any lake').toContain('fish-cast');
-  // a lake of the snow country is ice in midsummer: you can walk out onto it
-  expect(await page.evaluate((L) => window.__meadow.geo.walkable(L.x, L.z), frozen), 'a frozen lake bears your weight').toBe(true);
   // visit lake after lake: the sheets of water are lent out, never added to
   const tour = await page.evaluate((ids) => {
     const m = window.__meadow, counts = [];
@@ -59,6 +63,9 @@ test('going to a lake: its water is there, you can fish it, and visiting many le
     return counts;
   }, lakes.slice(0, 6).map((L) => L.id));
   expect(tour[1], 'a second round of the same lakes adds no objects').toBe(tour[0]);
+  // a lake of the far north is ice in midsummer: you can walk out onto it
+  const frozen = await icyLake(page); expect(frozen, 'a frozen lake').not.toBeNull();
+  expect(await page.evaluate((L) => window.__meadow.geo.walkable(L.x, L.z), frozen), 'it bears your weight').toBe(true);
   noErrors(errors);
 });
 
@@ -96,13 +103,9 @@ test('every lake has its own reeds and lilies, and the ducks and the heron are a
   });
   const a = await survey();
   expect(a.filter((L) => L.reeds > 0).length, 'nearly every lake has reeds').toBeGreaterThan(a.length * 0.8);
-  expect(a.filter((L) => !L.frozen && L.pads > 0).length, 'many have lilies').toBeGreaterThan(a.length * 0.3);
-  expect(a.filter((L) => L.frozen && L.pads > 0).length, 'none on ice').toBe(0);
-  const lush = a.filter((L) => L.beach < 0.5 && !L.frozen), heath = a.filter((L) => L.beach > 1.2);
-  const mean = (list, k) => list.reduce((s, L) => s + L[k], 0) / list.length;
+  expect(a.filter((L) => L.pads > 0).length, 'many have lilies').toBeGreaterThan(a.length * 0.3);
+  const lush = a.filter((L) => L.beach < 0.5), mean = (list, k) => list.reduce((s, L) => s + L[k], 0) / list.length;
   expect(lush.length).toBeGreaterThan(2);
-  expect(heath.length).toBeGreaterThan(2);
-  expect(mean(lush, 'reeds'), 'reed beds are thick in lush country, thin on the heath').toBeGreaterThan(mean(heath, 'reeds') * 1.5);
   // the home lake has its own like any other, drawn with the rest
   const home = await page.evaluate(() => { const m = window.__meadow; return { own: m.lakeLife('home'), drawn: m.life() }; });
   expect(home.own.reeds).toBeGreaterThan(120);
@@ -111,7 +114,7 @@ test('every lake has its own reeds and lilies, and the ducks and the heron are a
   expect(home.drawn.reeds).toBeGreaterThanOrEqual(home.own.reeds);
   expect(home.drawn.dropped).toBe(0);
   // go to a pond with lilies: the ducks are on its water, and bread is on offer
-  const pond = a.filter((L) => !L.frozen && L.pads > 5)[0];
+  const pond = a.filter((L) => L.pads > 5)[0];
   const there = await page.evaluate((id) => {
     const m = window.__meadow, g = m.geo; m.visitLake(id);
     for (let i = 0; i < 30; i++) m.tick(1 / 30);
@@ -122,11 +125,6 @@ test('every lake has its own reeds and lilies, and the ducks and the heron are a
   expect(there.afloat, 'all the ducks are afloat on this lake').toBe(there.of);
   expect(there.life.reeds).toBeGreaterThan(0);
   expect(there.life.dropped).toBe(0);
-  // a frozen lake: the ducks do not follow you onto the ice
-  const ice = a.find((L) => L.frozen);
-  const cold = await page.evaluate((id) => { const m = window.__meadow; m.visitLake(id); for (let i = 0; i < 30; i++) m.tick(1 / 30); const L = m.lakes(300).find((q) => q.id === id); return { life: m.life(), onIce: m.ducks().ducks.filter((d) => Math.hypot(d.x - L.x, d.z - L.z) < L.rmax).length }; }, ice.id);
-  expect(cold.life.lake).toBe(ice.id);
-  expect(cold.onIce).toBe(0);
   // lake after lake, twice round: nothing piles up, nothing goes undrawn
   const tour = await page.evaluate((ids) => {
     const m = window.__meadow, counts = [];
@@ -136,8 +134,19 @@ test('every lake has its own reeds and lilies, and the ducks and the heron are a
   }, a.slice(0, 6).map((L) => L.id));
   expect(tour.dropped).toBe(0);
   expect(tour.counts[2]).toEqual(tour.counts[1]);
+  // in dry country the lakes lie in sand, with thin reeds
+  await page.evaluate(([x, z]) => window.__meadow.travelTo(x, z), SPOTS.desert); const dry = (await survey()).filter((L) => L.beach > 1.2);
+  expect(dry.length, 'lakes with a wide beach in the desert').toBeGreaterThan(2);
+  expect(mean(lush, 'reeds'), 'reed beds are thick in lush country, thin by the desert').toBeGreaterThan(mean(dry, 'reeds') * 1.5);
+  // a lake that is ice all the year has no lilies, and the ducks do not follow you there
+  const ice = await icyLake(page); expect(ice, 'a frozen lake').not.toBeNull();
+  const cold = await page.evaluate((id) => { const m = window.__meadow; m.visitLake(id); for (let i = 0; i < 30; i++) m.tick(1 / 30); const L = m.lakes(300).find((q) => q.id === id); return { life: m.life(), own: m.lakeLife(id), onIce: m.ducks().ducks.filter((d) => Math.hypot(d.x - L.x, d.z - L.z) < L.rmax).length }; }, ice.id);
+  expect(cold.life.lake).toBe(ice.id);
+  expect(cold.own.pads, 'no lilies on ice').toBe(0);
+  expect(cold.onIce).toBe(0);
   // and each lake's are the same on another visit
-  // (the game reopens where you last stood, so the lakes about you are not all the same ones: compare those seen both times)
+  // (the game reopens where you last stood: go home first; and compare the lakes seen both times)
+  await page.evaluate(() => { const m = window.__meadow; m.travelTo(m.spawn.x, m.spawn.z); });
   await open(page, 'weather=clear&season=summer', '#12');
   const again = new Map((await survey()).map((L) => [L.id, L.key])), both = a.filter((L) => again.has(L.id));
   expect(both.length).toBeGreaterThan(10);

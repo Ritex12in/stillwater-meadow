@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { riversNear, bridgesOf, deckY, lakesNear, stonesOf } from '../core/shape.js';
 import { std, mergeGeos } from '../core/materials.js';
+import { swift } from './aloft.js';
 
 const REACH = 700;
 const woodMat = std('#8b6a47'), beamMat = std('#6b4f34'), stoneMat = std('#94918a');
@@ -56,15 +57,15 @@ function stonesMesh(S) {
   return m;
 }
 
-const shown = new Map(); // key -> object in the scene
+const shown = new Map(); // key (what, and where on the plane: gone round the ball it is the same bridge elsewhere) -> object in the scene
 let lastX = NaN, lastZ = NaN;
 /** Bridges and stepping stones near (x, z) drawn, and those left behind taken away. */
 export function updateCrossings(x, z, now = false) {
-  if (!now && Math.hypot(x - lastX, z - lastZ) < 50) return;
+  if (!now && (swift() || Math.hypot(x - lastX, z - lastZ) < 50)) return;
   lastX = x; lastZ = z;
-  const want = new Map();
-  for (const r of riversNear(x, z, REACH)) bridgesOf(r).forEach((b, i) => want.set('b:' + r.id + ':' + i, () => bridgeMesh(b)));
-  for (const L of lakesNear(x, z, REACH)) { const S = stonesOf(L); if (S) want.set('s:' + L.id, () => stonesMesh(S)); }
+  const want = new Map(), at = (p) => '@' + Math.round(p.x) + ':' + Math.round(p.z);
+  for (const r of riversNear(x, z, REACH)) bridgesOf(r).forEach((b, i) => want.set('b:' + r.id + ':' + i + at(b), () => bridgeMesh(b)));
+  for (const L of lakesNear(x, z, REACH)) { const S = stonesOf(L); if (S) want.set('s:' + L.id + at(L), () => stonesMesh(S)); }
   for (const [k, make] of want) if (!shown.has(k)) { const o = make(); o.userData.pooledLandmark = true; scene.add(o); shown.set(k, o); } // (not counted among the scene's things: they come and go with the rivers)
   for (const [k, o] of shown) if (!want.has(k)) { scene.remove(o); o.traverse((c) => { if (c.isMesh) c.geometry.dispose(); }); shown.delete(k); }
 }

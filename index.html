@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Around the World in 80 Days</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2212%22 r=%225%22 fill=%22%23ffcf7a%22/%3E%3Cpath d=%22M2 24c6-4 10-4 14 0s8 4 14 0v6H2z%22 fill=%22%233f86d4%22/%3E%3C/svg%3E">
+<meta name="description" content="You wake on a small round planet. In 80 days an asteroid will hit it. Go round the world, gather what a rocket is made of, build it, and leave.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1420'/%3E%3Ccircle cx='13.5' cy='18.5' r='10' fill='%233f86d4'/%3E%3Cpath d='M5 13.5c4-3 7-.5 8 2.5s6 2 5.5 6-5 4.5-8 2.5-6.5-6-5.5-11z' fill='%2376b255'/%3E%3Ccircle cx='26' cy='7' r='3.2' fill='%23f0a05a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..700&family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Manrope:wght@500;600;700&display=swap">
@@ -63,7 +64,7 @@
     <button class="tool glass icon-only" type="button" data-panel="settingsPanel" aria-expanded="false" title="Settings" aria-label="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h3M11 17h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
     </button>
-    <button class="tool glass icon-only" type="button" data-panel="menuPanel" aria-expanded="false" title="Backpack, journal, photo mode and controls" aria-label="Menu">
+    <button class="tool glass icon-only" type="button" data-panel="menuPanel" aria-expanded="false" title="What to do, build, map, backpack, journal, photo mode and keys" aria-label="Menu">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     </button>
   </nav>
@@ -114,9 +115,10 @@
   </section>
 
   <section class="popover menu" id="menuPanel" data-exclusive="1" hidden aria-label="Menu">
-    <button type="button" class="tool glass" data-panel="backpack"><span>Backpack</span><kbd>I</kbd></button>
-    <button type="button" class="tool glass" data-panel="journal"><span>Catch journal</span><kbd>J</kbd></button>
+    <button type="button" class="tool glass" data-panel="workPanel"><span>Build and make</span><kbd>N</kbd></button>
     <button type="button" class="tool glass" data-panel="mapPanel"><span>Map</span><kbd>M</kbd></button>
+    <button type="button" class="tool glass" data-panel="backpack"><span>Backpack</span><kbd>I</kbd></button>
+    <button type="button" class="tool glass" data-panel="journal"><span>Journal</span><kbd>J</kbd></button>
     <button type="button" class="tool glass" id="menuPhoto"><span>Photo mode</span><kbd>P</kbd></button>
     <button type="button" class="tool glass" data-panel="controls"><span>All controls</span><kbd>H</kbd></button>
   </section>
@@ -124,27 +126,23 @@
   <section class="panel" id="controls" data-exclusive="1" hidden aria-label="Controls">
     <header><h2>Controls</h2><button type="button" class="close" data-close="controls" aria-label="Close">×</button></header>
     <dl class="keys">
-      <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk · <kbd>Shift</kbd> to jog</dd>
-      <dt>Mouse</dt><dd>Click the world, then look around · <kbd>Esc</kbd> frees the cursor · scroll to zoom</dd>
-      <dt><kbd>E</kbd></dt><dd>Sit, board the boat, light the campfire, wake a waystone</dd>
-      <dt><kbd>F</kbd></dt><dd>Pet a cat or dog once it's tame</dd>
-      <dt><kbd>T</kbd></dt><dd>Feed or throw a fish to a cat or dog to win its trust</dd>
-      <dt><kbd>R</kbd></dt><dd>Fish: cast, hook a bite, reel in</dd>
-      <dt><kbd>I</kbd></dt><dd>Backpack: what you are carrying</dd>
-      <dt><kbd>J</kbd></dt><dd>Catch journal</dd>
-      <dt><kbd>M</kbd></dt><dd>Map: the land you have explored, and the waystones · track one to be shown the way; travel to home, your camp and the stones you have woken</dd>
-      <dt><kbd>B</kbd></dt><dd>Toss bread to the ducks</dd>
-      <dt><kbd>G</kbd></dt><dd>Pick flowers, give or leave the bouquet</dd>
-      <dt><kbd>Y</kbd></dt><dd>Throw a stick for a tamed dog</dd>
-      <dt><kbd>C</kbd></dt><dd>Say hi or talk to your friend</dd>
-      <dt><kbd>X</kbd></dt><dd>Walk together, hand in hand</dd>
-      <dt><kbd>K</kbd></dt><dd>In winter, out on the ice together: dance</dd>
-      <dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Wave, cheer, sit on the grass, dance</dd>
-      <dt><kbd>Z</kbd></dt><dd>Lie down and watch the stars</dd>
-      <dt><kbd>P</kbd></dt><dd>Photo mode: <kbd>1</kbd>–<kbd>5</kbd> filters, <kbd>V</kbd> focus blur, <kbd>Enter</kbd> saves, <kbd>Space</kbd>/<kbd>C</kbd> up and down</dd>
+      <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk · <kbd>Shift</kbd> to run</dd>
+      <dt>Mouse</dt><dd>Click the world, then look round · <kbd>Esc</kbd> frees the cursor · scroll to zoom</dd>
       <dt><kbd>Space</kbd></dt><dd>Jump · on a steep face, jump off · in the air, open or fold the glider</dd>
-      <dt><kbd>U</kbd> <kbd>H</kbd></dt><dd>Music on or off · this panel</dd>
-      <dt><kbd>Esc</kbd></dt><dd>Close any open panel</dd>
+      <dt><kbd>E</kbd></dt><dd>Do what is before you: gather, drink, light a fire, sit, work at a station, get on a machine</dd>
+      <dt><kbd>O</kbd></dt><dd>What to do now, and what comes after it</dd>
+      <dt><kbd>N</kbd></dt><dd>Build and make: all there is, what each takes, and where that lies</dd>
+      <dt><kbd>M</kbd></dt><dd>Map: the planet, the lands you have seen, what you found · track a place to be shown the way</dd>
+      <dt><kbd>I</kbd> <kbd>Q</kbd> <kbd>L</kbd></dt><dd>Backpack · take the next tool in your hand · light a torch, or your lantern</dd>
+      <dt><kbd>J</kbd></dt><dd>Journal: catches, pets, flowers, places, small finds, album</dd>
+      <dt><kbd>Z</kbd></dt><dd>Lie down: sleep till morning, or watch the stars</dd>
+      <dt><kbd>R</kbd></dt><dd>Fish: cast, hook a bite, reel in</dd>
+      <dt><kbd>T</kbd> <kbd>F</kbd></dt><dd>Give a cat or dog a fish to win its trust · pet it once it is tame</dd>
+      <dt><kbd>C</kbd> <kbd>X</kbd></dt><dd>Talk to your friend · go together, hand in hand</dd>
+      <dt><kbd>G</kbd> <kbd>B</kbd> <kbd>Y</kbd></dt><dd>Pick flowers, give the bouquet · bread for the ducks · a stick for your dog</dd>
+      <dt><kbd>1</kbd>–<kbd>4</kbd> <kbd>K</kbd></dt><dd>Wave, cheer, sit on the grass, dance · dance together out on the ice</dd>
+      <dt><kbd>P</kbd></dt><dd>Photo mode: <kbd>1</kbd>–<kbd>5</kbd> filters, <kbd>V</kbd> focus blur, <kbd>Enter</kbd> saves, <kbd>Space</kbd>/<kbd>C</kbd> up and down</dd>
+      <dt><kbd>U</kbd> <kbd>H</kbd></dt><dd>Music on or off · this list</dd>
     </dl>
   </section>
 
@@ -184,11 +182,6 @@
     <div class="map-info"><span id="mapPlace"></span><button type="button" class="btn" id="mapTrack" hidden>Track</button><button type="button" class="btn" id="mapSkate" hidden>Skate there</button><button type="button" class="btn primary" id="mapGo" hidden>Travel there</button></div>
   </section>
 
-  <section class="panel" id="harbourPanel" data-exclusive="1" hidden aria-label="Harbour">
-    <header><h2 id="harbourTitle">Harbour</h2><span class="sum" id="harbourSummary"></span><button type="button" class="close" data-close="harbourPanel" aria-label="Close">×</button></header>
-    <p class="harbour-note">The skipper sails to the harbours facing this one across the sea.</p>
-    <ul class="passages" id="harbourList"></ul>
-  </section>
 
   <!-- The command line (ui/console.js): a debugging tool, opened with the / key -->
   <div class="cmd glass" id="cmd" hidden>

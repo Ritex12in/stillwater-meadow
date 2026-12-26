@@ -1,10 +1,13 @@
 // Renderer, scene and camera. Created once at import; everything else adds to `scene`.
 import * as THREE from 'three';
+import { aimBend } from './bend.js';
 
 export const canvas = document.getElementById('world');
 
+/** The one that draws it all; null until createRenderer (main.js), first of all. */
+export let renderer = null;
 export function createRenderer() {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
@@ -32,5 +35,6 @@ function floatDepths(renderer) {
 
 export const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfe5f2, 50, 220);
+scene.onBeforeRender = (_r, _s, cam) => aimBend(cam); scene.onAfterRender = () => aimBend(null); // (the world, and nothing else that three draws, sinks away with distance as on a ball)
 export const camera = new THREE.PerspectiveCamera(58, /* (wider: 55 until 2026-12-06, step D) */ window.innerWidth / window.innerHeight, 0.1, 3200); // (far enough for mountains two kilometres off)
 camera.layers.enable(1); // layer 1: small plants (kept apart so a second view of the scene can leave them out)

@@ -1,5 +1,5 @@
 // The rock that is on its way: a lump the size of a mountain, pocked with craters. Made once, as a mesh round a
-// ball; the grain of its stone is worked out where it is drawn.
+// ball; the grain of its stone is worked out where it is drawn. (The rock in the game's own sky is this one too: world/asteroid.js.)
 import { mesh } from '../core/gl2.js';
 import { NOISE3 } from '../world/globelook.js';
 
@@ -15,8 +15,8 @@ function shaper(seed) {
     return q;
   };
 }
-/** The mesh: place, the way its skin faces, and how open to the light a spot is. */
-export function rockMesh(gl, seed = 5, M = 84) {
+/** The mesh as numbers: `data`, seven to a point (its place, the way its skin faces, and how open to the light it is), and `index`. `M`: how finely it is cut. */
+export function rockData(seed = 5, M = 84) {
   const shape = shaper(seed), W = M + 1, V = 6 * W * W, at = new Float32Array(V * 3), data = new Float32Array(V * 7), index = new Uint32Array(6 * M * M * 6); let k = 0, n = 0;
   const FACES = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]];
   const spot = (F, u, v) => { const d = [0, 1, 2].map((i) => F[0][i] + F[1][i] * Math.tan(u * Math.PI / 4) + F[2][i] * Math.tan(v * Math.PI / 4)), l = Math.hypot(...d); d.forEach((q, i) => { d[i] = q / l; }); const r = shape(d); return [d[0] * r * 1.22, d[1] * r * 0.9, d[2] * r, r]; };
@@ -28,18 +28,25 @@ export function rockMesh(gl, seed = 5, M = 84) {
     }
   });
   for (let f = 0; f < 6; f++) for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const a = f * W * W + j * W + i; index.set([a, a + 1, a + W, a + 1, a + W + 1, a + W], n); n += 6; }
-  return mesh(gl, [3, 3, 1], data, index);
+  return { data, index };
 }
+export const rockMesh = (gl, seed, M) => { const R = rockData(seed, M); return mesh(gl, [3, 3, 1], R.data, R.index); };
 export const ROCK_VERT = `#version 300 es
 layout(location=0) in vec3 aAt; layout(location=1) in vec3 aOut; layout(location=2) in float aOpen; uniform vec4 uPlace; uniform mat3 uTurn; out vec3 vAt, vOut; out float vOpen;
 void main() { vec3 p = uTurn * aAt; vAt = aAt; vOut = uTurn * aOut; vOpen = aOpen; float near = 1.0 / (1.0 - p.z * 0.16); gl_Position = vec4((uPlace.x + p.x * uPlace.z * near) / uPlace.w, uPlace.y + p.y * uPlace.z * near, -p.z * 0.4, 1.0); }`;
+/** Its stone, at a spot `p` of it: how light it is (0..1), how rusty, and how its grain turns the way it faces (needs NOISE3). */
+export const ROCK_STONE = `
+float skin(vec3 p) { return fbm3(p * 9.0, 4) * 0.7 + fbm3(p * 34.0, 3) * 0.3; }
+float rusty(vec3 p) { return smoothstep(0.52, 0.7, fbm3(p * 2.6 + 4.0, 4)); }
+vec3 grain(vec3 p, float s) { float e = 0.012; return (vec3(skin(p + vec3(e, 0.0, 0.0)), skin(p + vec3(0.0, e, 0.0)), skin(p + vec3(0.0, 0.0, e))) - s) / e * 0.085; }`;
+/** The light that comes from it: `n` the way it faces with its grain and `face` without, z toward you; `glow`: how much its rim burns (1 in the opening). */
+export const ROCK_LIGHT = `
+vec3 rockLight(float s, float rust, vec3 n, vec3 face, vec3 sun, float open, float glow) {
+  float lit = max(dot(n, sun), 0.0) * smoothstep(-0.05, 0.22, dot(face, sun)); vec3 c = mix(vec3(0.118, 0.108, 0.102), vec3(0.235, 0.205, 0.178), smoothstep(0.35, 0.65, s)); c = mix(c, vec3(0.27, 0.150, 0.095), rust * 0.6);
+  vec3 col = c * (lit * vec3(3.5, 3.2, 2.85) * (0.35 + 0.65 * open) + vec3(0.016, 0.022, 0.036) * open); float rim = pow(1.0 - max(n.z, 0.0), 3.0); col += c * vec3(1.0, 0.36, 0.14) * rim * 0.55 * smoothstep(0.1, -0.7, dot(n, sun)) * glow;
+  return pow(1.0 - exp(-col * 1.25), vec3(0.4545));
+}`;
 export const ROCK_FRAG = `#version 300 es
 precision highp float; precision highp int; in vec3 vAt, vOut; in float vOpen; out vec4 o; uniform vec3 uSun; uniform mat3 uTurn; uniform float uLight, uTime;
-${NOISE3}
-float skin(vec3 p) { return fbm3(p * 9.0, 4) * 0.7 + fbm3(p * 34.0, 3) * 0.3; }
-void main() {
-  float s = skin(vAt), e = 0.012; vec3 g = vec3(skin(vAt + vec3(e, 0.0, 0.0)), skin(vAt + vec3(0.0, e, 0.0)), skin(vAt + vec3(0.0, 0.0, e))) - s, n = normalize(normalize(vOut) - uTurn * g / e * 0.085);
-  float lit = max(dot(n, uSun), 0.0) * smoothstep(-0.05, 0.22, dot(normalize(vOut), uSun)), rust = smoothstep(0.52, 0.7, fbm3(vAt * 2.6 + 4.0, 4)); vec3 c = mix(vec3(0.118, 0.108, 0.102), vec3(0.235, 0.205, 0.178), smoothstep(0.35, 0.65, s)); c = mix(c, vec3(0.27, 0.150, 0.095), rust * 0.6);
-  vec3 col = c * (lit * vec3(3.5, 3.2, 2.85) * (0.35 + 0.65 * vOpen) + vec3(0.016, 0.022, 0.036) * vOpen); float rim = pow(1.0 - max(n.z, 0.0), 3.0); col += c * vec3(1.0, 0.36, 0.14) * rim * 0.55 * smoothstep(0.1, -0.7, dot(n, uSun));
-  col = pow(1.0 - exp(-col * 1.25), vec3(0.4545)); o = vec4(col * uLight, 1.0);
-}`;
+${NOISE3}${ROCK_STONE}${ROCK_LIGHT}
+void main() { float s = skin(vAt); vec3 face = normalize(vOut), n = normalize(face - uTurn * grain(vAt, s)); o = vec4(rockLight(s, rusty(vAt), n, face, uSun, vOpen, 1.0) * uLight, 1.0); }`;

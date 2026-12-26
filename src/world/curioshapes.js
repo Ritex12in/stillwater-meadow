@@ -14,8 +14,8 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler()
 const A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(), U = new THREE.Vector3(), W = new THREE.Vector3();
 const place = (at, turn = [0, 0, 0], s = 1, out = new THREE.Matrix4()) => out.compose(P.set(at[0], at[1], at[2]), Q.setFromEuler(E.set(turn[0], turn[1], turn[2], 'YXZ')), typeof s === 'number' ? Z.set(s, s, s) : Z.set(s[0], s[1], s[2]));
 
-/** Solids put together into one geometry a part, each corner with its own colour. */
-class Shape {
+/** Solids put together into one geometry a part, each corner with its own colour. (Also for what you build: world/stations.js.) */
+export class Shape {
   constructor(low, seed) { this.low = low; this.R = mulberry32(seed); this.parts = { still: { p: [], n: [], c: [], mv: null }, moving: null, lit: null }; this.to = this.parts.still; this.at = [new THREE.Matrix4()]; this.id = 0; this.mv = null; }
   /** A draw between `a` and `b`. */
   r(a = 0, b = 1) { return a + (b - a) * this.R(); }

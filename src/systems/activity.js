@@ -10,9 +10,13 @@ const RULES = {
   fish:   { from: ['free', 'sit'] },
   lie:    { from: ['free'], locks: true },
   dialog: { from: ['free', 'pet', 'sit', 'fish'], locks: true },
-  photo:  { from: ['free', 'sit', 'pet', 'fish', 'lie', 'dance'], locks: true },
+  photo:  { from: ['free', 'sit', 'pet', 'fish', 'lie', 'dance', 'ride'], locks: true },
   dance:  { from: ['free'], locks: true },
+  work:   { from: ['free'] }, // felling, digging, picking (features/gather.js): a move key stops it
   aloft:  { from: ['free'] },
+  rest:   { from: ['free', 'sit', 'pet', 'fish', 'lie', 'dialog', 'aloft', 'journey', 'work', 'ride'], locks: true }, // hours go by: asleep, in a faint, a day lost (systems/needs.js)
+  launch: { from: ['free', 'sit', 'pet'], locks: true }, // in the rocket, on your way (features/launch.js)
+  ride:   { from: ['free'] }, // on a machine: skates, a boat, a plane (systems/ride.js)
   journey: { from: ['free'] }, // skating along the paths to a place you can travel to (features/journey.js): a move key stops it // off the ground: jumping, falling, climbing, sliding, gliding (characters/moves.js)
 };
 

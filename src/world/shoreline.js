@@ -4,8 +4,8 @@
 // where the ground's map says there is a beach, by how high the sand lies there above the sea. With no beach on the map none of it is worked out.
 import * as THREE from 'three';
 import { TAU, mulberry32 } from '../core/math.js';
-import { weatherize, bothSides, timeU, windU, gustU, camU, wxU } from '../core/materials.js';
-import { GROUND_GLSL, layOut, takeUp, groundMaps } from './grassfield.js';
+import { weatherize, bothSides, timeU, windU, gustU, camU, wxU, windWayU } from '../core/materials.js';
+import { GROUND_GLSL, driftOf, layOut, takeUp, groundMaps } from './grassfield.js';
 import { farHaze } from './terrain.js';
 
 // ── the shapes, each about a metre across and scaled where it is put; a colour whose blue is 2 is one of the kind's three, times its red ──
@@ -101,16 +101,16 @@ const KINDS = {
   fan: { spacing: 0.95, size: [0.07, 0.125], colours: ['#f2b9a0', '#fbead2', '#e58f86'], out: 0.8, where: 'smoothstep(0.08, 0.16, h) * step(r, 0.05 + 0.4 * smoothstep(0.34, 0.06, abs(h - line)))' },
   whelk: { spacing: 1.25, size: [0.07, 0.13], colours: ['#e6c193', '#f4ead8', '#c98e6c'], out: 0.8, where: 'smoothstep(0.08, 0.16, h) * step(r, 0.04 + 0.32 * smoothstep(0.34, 0.06, abs(h - line)))' },
   star: { spacing: 2.3, size: [0.13, 0.24], colours: ['#ec6a3c', '#e2505a', '#f2a640'], out: 1, where: 'smoothstep(0.06, 0.13, h) * smoothstep(line + 0.12, line - 0.08, h) * step(r, 0.34)' },
-  pebble: { spacing: 0.7, size: [0.16, 0.34], colours: ['#8d9298', '#bdb6a8', '#76808a'], out: 0.8, where: 'smoothstep(0.57, 0.68, vn2(base / 10.0 + 20.0)) * step(r, 0.75) * smoothstep(1.25, 0.95, h) * smoothstep(-0.25, -0.1, h)' },
-  marram: { spacing: 0.72, size: [0.42, 1.12], colours: ['#ffffff', '#ffffff', '#ffffff'], out: 2, tall: true, where: 'smoothstep(1.15, 1.75, h) * smoothstep(0.46, 0.7, vn2(base / 8.0 + 60.0) * 0.6 + vn2(base / 2.4 + 9.0) * 0.4) * step(r, 0.72)' }, // (thick and tall in the middle of a patch, small and few at its edge)
+  pebble: { spacing: 0.7, size: [0.16, 0.34], colours: ['#8d9298', '#bdb6a8', '#76808a'], out: 0.8, where: `smoothstep(0.57, 0.68, ${driftOf('pebbles')}) * step(r, 0.75) * smoothstep(1.25, 0.95, h) * smoothstep(-0.25, -0.1, h)` },
+  marram: { spacing: 0.72, size: [0.42, 1.12], colours: ['#ffffff', '#ffffff', '#ffffff'], out: 2, tall: true, where: `smoothstep(1.15, 1.75, h) * smoothstep(0.46, 0.7, ${driftOf('lush')}) * step(r, 0.72)` }, // (thick and tall in the middle of a patch, small and few at its edge)
 };
 const reachU = {};
 function material(kind, K) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), M = groundMaps();
   reachU[kind] = { value: 0 };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { tGround: { value: M.ground }, tLook: { value: M.look }, uMapOrigin: M.at.origin, uMap: M.at.size, uTime: timeU, uWind: windU, uGusts: gustU, uCamG: camU, uFade: reachU[kind], uFreshSnow: wxU.fresh, uPal: { value: K.colours.map((c) => new THREE.Color(c)) } });
-    sh.vertexShader = `uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform float uGusts; uniform vec3 uCamG; uniform float uFade; uniform vec3 uPal[3];
+    Object.assign(sh.uniforms, { tGround: { value: M.ground }, tLook: { value: M.look }, tDrift: { value: M.drift }, uMapOrigin: M.at.origin, uMap: M.at.size, uTime: timeU, uWind: windU, uGusts: gustU, uWay: windWayU, uCamG: camU, uFade: reachU[kind], uFreshSnow: wxU.fresh, uPal: { value: K.colours.map((c) => new THREE.Color(c)) } });
+    sh.vertexShader = `uniform sampler2D tGround; uniform vec2 uMapOrigin; uniform float uTime; uniform float uWind; uniform float uGusts; uniform vec3 uWay; uniform vec3 uCamG; uniform float uFade; uniform vec3 uPal[3];
       attribute vec2 aCell;
       ` + GROUND_GLSL + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         {
@@ -130,9 +130,9 @@ function material(kind, K) {
           else {
             float ang = h1 * 6.2832, sz = mix(${K.size[0].toFixed(3)}, ${K.size[1].toFixed(3)}, h3) * smoothstep(0.0, 0.3, k); vec3 p = position * sz;
             p.xz = vec2(cos(ang) * p.x - sin(ang) * p.z, sin(ang) * p.x + cos(ang) * p.z);
-            ${K.tall ? `float wv = sin(uTime * 1.7 + base.x * 0.31 + base.y * 0.23) * 0.6 + sin(uTime * 3.1 + base.x * 0.8 - base.y * 0.5) * 0.25, gb = dot(base, vec2(0.894, 0.447)) * 0.075 - uTime * 0.9 + sin(base.x * 0.043 - base.y * 0.061 + uTime * 0.13) * 2.2; // (the one wind, as the grass has it)
+            ${K.tall ? `float wv = sin(uTime * 1.7 + base.x * 0.31 + base.y * 0.23) * 0.6 + sin(uTime * 3.1 + base.x * 0.8 - base.y * 0.5) * 0.25, gb = dot(base, uWay.xy) * 0.075 + uWay.z - uTime * 0.9 + sin(base.x * 0.043 - base.y * 0.061 + uTime * 0.13) * 2.2; // (the one wind, as the grass has it)
             float gust = pow(0.5 + 0.5 * sin(gb), 4.0) * (0.55 + 0.45 * sin(base.y * 0.021 + base.x * 0.013 + uTime * 0.07)) * uGusts, bend = (0.35 + (wv + gust * 1.8) * uWind * 0.4) * p.y * p.y;
-            p.xz += vec2(0.894, 0.447) * bend; p.y -= bend * bend * 0.35;` : ''}
+            p.xz += uWay.xy * bend; p.y -= bend * bend * 0.35;` : ''}
             // (what lies there lies on the slope)
             ${K.tall ? '' : 'p.y += dot(p.xz, groundTilt);'}
             transformed = vec3(base.x + p.x, g.x ${K.tall ? '- 0.03' : '- 0.004'} + p.y, base.y + p.z);

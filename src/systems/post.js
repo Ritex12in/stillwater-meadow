@@ -16,10 +16,12 @@ const pass = (uniforms, fragmentShader, defines = {}) => new THREE.ShaderMateria
 
 // What glows. Once the lamps are lit, the whole colour of whatever is bright (`whole` 1, as before). By day only the part of it that is
 // over the bend: a wide bright place (snow, sand, cloud) taken whole laid half its own brightness over itself, and lost its form.
+// So too in the evening with the sky (its alpha is 0 while the sun is up: world/sky.js): taken whole, all that was bright about a low sun
+// shone as one white bell with a hard edge, and once more on the horizon under it.
 const SHINE = `uniform sampler2D tScene; uniform float whole; varying vec2 vUv;
   void main() {
-    vec3 c = texture2D(tScene, vUv).rgb; float l = dot(c, vec3(0.299, 0.587, 0.114));
-    gl_FragColor = vec4(min(c, 2.0) * mix(max(l - 0.82, 0.0) / max(l, 0.001), smoothstep(0.82, 0.83, l), whole), 1.0);
+    vec4 p = texture2D(tScene, vUv); vec3 c = p.rgb; float l = dot(c, vec3(0.299, 0.587, 0.114));
+    gl_FragColor = vec4(min(c, 2.0) * mix(max(l - 0.82, 0.0) / max(l, 0.001) * (1.0 + whole), smoothstep(0.82, 0.83, l), whole * min(1.0, p.a * 2.0)), 1.0);
   }`;
 /** three's bloom, stopped before it is laid over the picture: the last pass does that. */
 class Glow extends UnrealBloomPass {
@@ -115,8 +117,10 @@ const LAST = END_GLSL + `#ifdef SHADED
     #ifdef SHADED
     if (on.x > 0.5) c *= shadeHere();
     #endif
-    if (on.y > 0.5) c += texture2D(tGlow, vUv).rgb;
-    if (on.z > 0.0) c += raysTint * texture2D(tRays, vUv).r * on.z;
+    // (light over light: what is bright already takes little more. Until 2026-12-26 both were simply added, and over a clear horizon the sun was a white blot across a quarter of the sky)
+    float full = on.w > 0.5 ? 1.2 : 1.0;
+    if (on.y > 0.5) c += texture2D(tGlow, vUv).rgb * max(1.0 - c / full, 0.0);
+    if (on.z > 0.0) c += raysTint * texture2D(tRays, vUv).r * on.z * max(1.0 - c / full, 0.0);
     c = gain * c + lift * max(1.0 - c, 0.0);
     c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, sat);
     c = (c - 0.5) * con + 0.5;

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, clamp, lerp, damp, smooth, angDiff, rnd } from '../core/math.js';
-import { lakeT, lakePoint, dockAt, DOCK_A, DOCK_LEN, DOCK_Y, KIT } from '../core/shape.js';
+import { LAKE, lakePoint, dockAt, DOCK_A, DOCK_LEN, DOCK_Y, KIT } from '../core/shape.js';
 import { std, weatherize, glowTex, mergeStatic } from '../core/materials.js';
 import { seasonState, hooks } from '../core/state.js';
 import { makeKid, KIDS, KID_DIMS } from './kid.js';
@@ -33,7 +33,7 @@ let boatPath = null, BOAT_PATH_LEN = 1;
 const lanternMat = new THREE.MeshStandardMaterial({ color: '#f08a4b', emissive: '#ff8a3d', emissiveIntensity: 0, flatShading: true });
 const lanternGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffb070', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
 const lanternPool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowTex, color: '#ffa860', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-const lanternLight = new THREE.PointLight('#ffb070', 0, 9, 2);
+const lanternLight = new THREE.PointLight('#ffb070', 0, 9, 2); scene.add(lanternLight); // (the light is not the boat's own, and it is there from the first line on: at a lake without a jetty the boat is put away, and with one light less every shader in the world would be built anew)
 const skPole = new THREE.Group();
 let wakeMat = null;
 
@@ -42,7 +42,7 @@ function layTour() {
   Object.assign(MOOR, dockAt(DOCK_LEN + 0.85, 0));
   Object.assign(BOARD_POINT, dockAt(DOCK_LEN - 0.55, 0));
   boatSeat.slideMinY = DOCK_Y + 0.05;
-  const T_MOOR = lakeT(MOOR.x, MOOR.z), pts = [], N = 28;
+  const T_MOOR = LAKE.t(MOOR.x, MOOR.z), pts = [], N = 28;
   for (let i = 0; i < N; i++) {
     // (a lake with no jetty has no boat: it waits, unseen, where the jetty is put away)
     const p = i === 0 ? MOOR : KIT.dock ? lakePoint(DOCK_A + (i / N) * TAU, T_MOOR) : { x: MOOR.x + Math.cos((i / N) * TAU) * 3, z: MOOR.z + Math.sin((i / N) * TAU) * 3 };
@@ -55,8 +55,8 @@ function layTour() {
 
 export function buildBoat() {
   layTour();
-  // the jetty has moved to another lake: the boat is moored there, its tour laid round that lake
-  hooks.anchor.push(() => { layTour(); Object.assign(ferry, { state: 'docked', dist: 0, speed: 0, timer: 0, dockedT: 10, bowT: 0, rideT: 0 }); });
+  // the jetty has moved to another lake: the boat is moored there, its tour laid round that lake (`same`: the lake is the same, and lies elsewhere on the plane: nothing else has changed)
+  hooks.anchor.push((same) => { layTour(); if (!same) Object.assign(ferry, { state: 'docked', dist: 0, speed: 0, timer: 0, dockedT: 10, bowT: 0, rideT: 0 }); });
   scene.add(boat);
 
   const bambooA = weatherize(std('#b9a35e'), 'std'), bambooB = weatherize(std('#a89050'), 'std');
@@ -84,7 +84,7 @@ export function buildBoat() {
   lanternGlow.position.set(0.7, 1.22, 0.15); lanternGlow.scale.set(1.5, 1.5, 1);
   lanternPool.position.set(0.95, -0.01, 0.15); lanternPool.scale.set(3.4, 1, 3.4);
   lanternLight.position.set(0.7, 1.2, 0.15);
-  boat.add(lanternGlow, lanternPool, lanternLight);
+  boat.add(lanternGlow, lanternPool);
   mergeStatic(boat); // (some forty poles, slats and boards drawn as six)
 
   // the skipper, drawn as the children are (characters/kid.js: KIDS.skipper), a little taller, under a straw hat
@@ -110,7 +110,7 @@ export function buildBoat() {
       void main() {
         vUv = uv;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * mvPosition;
+        gl_Position = projectionMatrix * bent(mvPosition);
         #include <fog_vertex>
       }`,
     fragmentShader: `
@@ -215,7 +215,7 @@ export function updateBoat(dt, t, eve, dayLevel) {
   lanternMat.emissiveIntensity = eve * 1.8;
   lanternGlow.material.opacity = eve * 0.8;
   lanternPool.material.opacity = eve * 0.45;
-  lanternLight.intensity = eve * 1.4;
+  lanternLight.intensity = boat.visible ? eve * 1.4 : 0; boat.localToWorld(lanternLight.position.set(0.7, 1.2, 0.15));
 }
 
 function poseSkipper(push, t, dt) {

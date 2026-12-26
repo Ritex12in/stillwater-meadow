@@ -5,12 +5,13 @@
 import * as THREE from 'three';
 import { lerp } from '../core/math.js';
 
-import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, leafLight, neonAtNight, blossomGlow, neonU } from '../core/materials.js';
+import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, leafLight, windowed, neonAtNight, blossomGlow, neonU } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
 import { variantAt } from './detail.js';
 import { world } from '../core/state.js';
 import { GROWN, KINDS } from './newtrees.js';
 import { blossomSpray, blossomBonsai } from './proctrees.js';
+import { twigCards, bareInWinter, bareShade } from '../core/bare.js';
 
 export const KIT_GRASS_FADE = [6, 22];   // detailed grass thins out from near you; the light tufts fill in
 export const KIT_FLOWER_FADE = [26, 54];
@@ -19,8 +20,10 @@ const FAR_KEEP = 0.4; // share of leaf cards a far tree keeps
 const ROCK_SLOTS = 96; // how many wild boulders of one shape can be drawn at once
 
 const tex = (n) => kit.tex[n];
-/** Tree crowns: the leaf material, swaying a little at the top and rustling as gusts pass. */
-const crownStd = (map) => leafLight(softEdges(weatherize(addWind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0022, null, null, 0.07), 'std')));
+/** Tree crowns: the leaf material, swaying a little at the top and rustling as gusts pass; between the camera and you it opens. */
+const crownStd = (map) => windowed(leafLight(softEdges(weatherize(addWind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0022, null, null, 0.07), 'std'))));
+/** Their trunks: they open too, or you stand hidden behind the very tree whose leaves have made way. */
+const barkStd = (map) => windowed(weatherize(std('#ffffff', { map, flatShading: false, vertexColors: true }), 'std'));
 const pieces = (name) => kit.models[name];
 const first = (parts, re) => Object.entries(parts).find(([k]) => re.test(k))[1];
 /** The kit keeps wind weights in its vertex colours; give small plants a root-to-tip shade instead. */
@@ -38,7 +41,7 @@ function upNormals(geo) {
   return geo;
 }
 /** Leafy clumps lit like a ball, so the cards read as one soft mass. */
-function roundNormals(geo) {
+export function roundNormals(geo) {
   const p = geo.attributes.position, n = geo.attributes.normal, c = new THREE.Vector3(), v = new THREE.Vector3();
   geo.boundingBox.getCenter(c);
   for (let i = 0; i < p.count; i++) { v.set(p.getX(i) - c.x, (p.getY(i) - c.y) * 0.7 + 0.3, p.getZ(i) - c.z).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
@@ -173,13 +176,14 @@ export function kitTrees(lists, lod) {
   const tag = (l) => { for (const k in l) l[k].forEach((t) => { if (!t.family) t.family = treeFamily(t); }); };
   tag(lists);
   // (leaf lists carry colours; trunk lists don't)
-  const lodSetOf = (near, far, mat, role, kind, o) => { const set = lodSet(near, far, mat, lists[role], kind, Object.assign({ colored: /Items$/.test(role) }, o)); sets.push([role, set]); return set; };
+  let wood = null; // (each kind's trunks are made just before its crowns)
+  const lodSetOf = (near, far, mat, role, kind, o) => { if (role === 'rounds') wood = [...near, ...far]; if (role === 'roundItems') { [...near, ...far].forEach((g, i) => twigCards(g, wood[i])); bareInWinter(mat); bareShade(o.depthMat); } const set = lodSet(near, far, mat, lists[role], kind, Object.assign({ colored: /Items$/.test(role) }, o)); sets.push([role, set]); return set; };
   const pineModels = [1, 2, 3, 4, 5].map((i) => fit(pieces('Pine_' + i), 6.4, 0.15));
   const roundModels = [1, 2, 3, 4, 5].map((i) => fit(pieces('CommonTree_' + i), 6.2, 0.15));
-  const bark = weatherize(std('#ffffff', { map: tex('bark'), flatShading: false, vertexColors: true }), 'std');
+  const bark = barkStd(tex('bark'));
   const pineLeaf = crownStd(tex('leaves_pine')), roundLeaf = treeWarp(crownStd(tex('leaves_round')));
   // broadleaf trees each take their own shape (treeWarp): bark, leaves and both shadows bent alike
-  const warpedBark = (map) => treeWarp(weatherize(std('#ffffff', { map, flatShading: false, vertexColors: true }), 'std'));
+  const warpedBark = (map) => treeWarp(barkStd(map));
   const barkDepth = () => treeWarp(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
   const leafDepth = (map) => treeWarp(cutoutDepth(map));
   const meadow = !!kit.models.MapleTree_1, slim = !!kit.models.PineTree_1;
@@ -231,7 +235,7 @@ export function kitTrees(lists, lod) {
     Object.entries(GROWN).forEach(([fam, name], k) => {
       const K = KINDS[name], models = [1, 2, 3, 4, 5].map((i) => fit(pieces(name + '_' + i), K.h, 0.15)), pine = fam === 'cloudpine';
       const kind = (t) => (t.family === fam ? variantAt(t.x, t.z, 5, 40 + k) : -1), mb = models.map((m) => first(m, /Bark/));
-      if (pine) lodSetOf(mb, mb.map((b) => farBark(b, 0)), weatherize(std('#ffffff', { map: tex(fam + '_bark'), flatShading: false, vertexColors: true }), 'std'), 'pines', kind, L);
+      if (pine) lodSetOf(mb, mb.map((b) => farBark(b, 0)), barkStd(tex(fam + '_bark')), 'pines', kind, L);
       else lodSetOf(mb, mb.map((b) => farBark(b, 3)), warpedBark(tex(fam + '_bark')), 'rounds', kind, Object.assign({}, L, { depthMat: barkDepth() }));
       if (!K.bare) {
         const ml = models.map((m) => first(m, /Leaves/));
@@ -250,17 +254,21 @@ export function kitTrees(lists, lod) {
     const models = [1, 2, 3, 4, 5].map((i) => fit(pieces('PineTree_' + i), 7.6, 0.15));
     const sl = models.map((m) => first(m, /Leaves/)), sb = models.map((m) => first(m, /Bark/));
     const kind = (t) => (t.family === 'slimpine' ? variantAt(t.x, t.z, 5, 18) : -1);
-    lodSetOf(sb, sb.map((b) => farBark(b, 0)), weatherize(std('#ffffff', { map: tex('slimpine_bark'), flatShading: false, vertexColors: true }), 'std'), 'pines', kind, L);
+    lodSetOf(sb, sb.map((b) => farBark(b, 0)), barkStd(tex('slimpine_bark')), 'pines', kind, L);
     lodSetOf(sl, sl.map((l) => farLeaves(l, FAR_KEEP)), crownStd(tex('slimpine_leaves')), 'pineItems', kind, Object.assign({}, L, { depthMat: cutoutDepth(tex('slimpine_leaves')) }));
   }
   // one handle for the seasons, whichever set draws each tree
   return {
     get count() { return lists.roundItems.length; },
-    material: roundLeaf,
+    material: roundLeaf, bares: true, // (its crowns can stand bare in winter: core/bare.js)
     setColorAt(i, c) { crowns.forEach((h) => h.setColorAt(i, c)); },
     commit() {},
     set visible(v) { crowns.forEach((h) => { h.visible = v; }); },
     setItems(next) { lists = next; tag(lists); sets.forEach(([role, set]) => set.setItems(lists[role])); },
+    /** The parts one tree is drawn with, trunk and crown (core/materials.js formOf). */
+    formsOf(t) { if (!t.family) t.family = treeFamily(t); return sets.filter(([role]) => /^pine/.test(role) === (t.type === 'pine')).map(([, set]) => set.formOf(t)).filter(Boolean); },
+    /** Draw one tree leaning for a moment, or as it stands again (core/materials.js lean). */
+    lean(t, m16) { sets.forEach(([, set]) => set.lean(t, m16)); },
     get dropped() { return sets.reduce((a, [, set]) => a + set.dropped, 0); },
   };
 }
@@ -305,6 +313,7 @@ export function kitRocks() {
   // with the meadow pack, half the rocks are its light, craggy boulders
   const meadow = !!kit.models.Rock_1;
   const pick = (r) => (meadow ? variantAt(r.x, r.z, 8, 11) : variantAt(r.x, r.z, 3, 11));
+  const WIDE = [1, 1, 1, 0.44, 0.565, 0.4, 0.235, 0.465]; // (half the breadth of each shape: the crags are narrow, and you can go up to them)
   const wildCrag = meadow ? slotSet([1, 2, 3, 4, 5].map((i) => first(fit(pieces('Rock_' + i), 1.2), /Rock/)), weatherize(mossTop(std('#ffffff', { map: tex('crag'), flatShading: false })), 'std'), ROCK_SLOTS, { cast: true, colored: true }) : null;
   world.setWildRocks = (list) => {
     for (const r of list) {
@@ -312,7 +321,7 @@ export function kitRocks() {
       // (decided once per rock: which shape, and that shape's own proportions and brightness;
       //  the rock texture is dark and mossy, so the greys are lifted)
       const p = pick(r);
-      r.crag = p >= 3; r.shape = r.crag ? p - 3 : p;
+      r.crag = p >= 3; r.shape = r.crag ? p - 3 : p; r.wide = Math.min(0.95, (WIDE[p] * (r.sx + r.sz)) / (2 * r.s));
       if (r.crag) r.color = r.color.clone().multiplyScalar(1.6);
       else { r.sx *= 0.95; r.sz *= 0.95; r.sy *= 1.2; r.color = r.color.clone().multiplyScalar(2.4); }
     }

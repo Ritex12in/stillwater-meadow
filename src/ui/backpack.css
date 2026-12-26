@@ -1,0 +1,18 @@
+/* The backpack (ui/backpack.js; its base is in style.css): bigger pictures, and what a thing is for. */
+.pack-grid { gap: 7px; }
+.pack-grid .slot { padding: 6px; }
+.pack-grid .slot svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); transition: transform 0.12s ease-out; }
+.pack-grid .slot.full:hover svg { transform: scale(1.07); }
+.pack-grid .slot .n { right: 6px; bottom: 4px; font-size: 12.5px; }
+.panel header .btn.tidy { margin-left: 10px; padding: 4px 11px; font-size: 12px; color: var(--ink-soft); }
+.panel header .btn.tidy[hidden] { display: none; }
+.pack-info.one { grid-template-columns: 72px minmax(0, 1fr); column-gap: 14px; row-gap: 10px; align-items: start; min-height: 132px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pack-info .pic { width: 72px; height: 72px; padding: 8px; box-sizing: border-box; border-radius: 12px; background: rgba(255, 255, 255, 0.07); }
+.pack-info .pic svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35)); }
+.pack-info .what { display: grid; gap: 5px; align-content: start; }
+.pack-info .what b { font-size: 16px; }
+.pack-info .uses { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.pack-info .uses i { font-style: normal; }
+.pack-info .use { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; min-height: 20px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: var(--ink); font-size: 12px; }
+.pack-info .use svg { width: 16px; height: 16px; margin-left: -3px; }
+.pack-info.one .row { grid-column: 1 / -1; }

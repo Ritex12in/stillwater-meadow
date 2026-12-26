@@ -17,9 +17,11 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { hash, TAU } from '../core/math.js';
+import { lot } from '../core/fold.js';
 import { riversNear, riverIce, height } from '../core/shape.js';
 import { waterU, asWater, MIRROR_GLSL } from './water.js';
 import { GRADE_GLSL, HAZE_GLSL } from '../core/atmosphere.js';
+import { BEND_GLSL } from '../core/bend.js';
 import { glowTex, std, weatherize } from '../core/materials.js';
 
 const REACH = 1000;            // rivers within this many metres have water drawn
@@ -28,12 +30,12 @@ const TALL = 4;                // a fall dropping more than this (m) is a tall o
 
 const NOISE = `
   float vn(vec2 q) {
-    vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
-    float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7))) * 43758.5453);
-    float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7))) * 43758.5453);
+    vec2 i = mod(floor(q), 1024.0), j = mod(i + 1.0, 1024.0), f = fract(q); f = f * f * (3.0 - 2.0 * f); // (wrapped: far from the middle of the plane the numbers get too big for sin() to scatter)
+    float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(vec2(j.x, i.y), vec2(127.1, 311.7))) * 43758.5453);
+    float c = fract(sin(dot(vec2(i.x, j.y), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(j, vec2(127.1, 311.7))) * 43758.5453);
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
   }`;
-const VERT = `
+const VERT = BEND_GLSL + `
   attribute vec2 aFlow;   // metres along the river, and across it (-1 .. 1 half-widths)
   attribute vec2 aFall;   // how much this is a fall (0 calm .. 1 pouring), and foam below one
   attribute float aW;     // the river's width here
@@ -41,14 +43,15 @@ const VERT = `
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
     vWP = wp.xyz; vFlow = aFlow; vFall = aFall; vW = aW;
-    gl_Position = projectionMatrix * viewMatrix * wp;
+    gl_Position = projectionMatrix * bent(viewMatrix * wp);
   }`;
 const UNIFORMS = `
   uniform float uTime; uniform float uIce; uniform float uIceLight; uniform float uLight; uniform float uRain;
   uniform vec4 uHeart;    // a grove's heart: its water's blue-violet, and how much of it (0 on every other river)
   uniform vec3 deep; uniform vec3 shallow; uniform vec3 skyTop; uniform vec3 skyHorizon;
   uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun;
-  uniform float fogNear; uniform float fogFar;
+  uniform float fogNear; uniform float fogFar; uniform float uHazeCap;
+  float farFog(float f, float d) { return f * uHazeCap + (1.0 - uHazeCap) * (1.0 - exp(-d / 3500.0)); } // (far off a river shows through the haze as the land about it does: world/terrain.js farHaze)
   varying vec3 vWP; varying vec2 vFlow; varying vec2 vFall; varying float vW;`;
 const FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + MIRROR_GLSL + `
   // the water's surface: ripples drawn out along the current (finer and livelier on quick water)
@@ -102,7 +105,7 @@ const FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + MIRROR_GLSL + `
     ice = mix(ice, iceFall, vFall.x);
     c = mix(c, ice, uIce);
     float dist = length(cameraPosition - vWP);
-    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), smoothstep(fogNear, fogFar, dist));
+    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), farFog(smoothstep(fogNear, fogFar, dist), dist));
     // the calm water thins to nothing at its edges (the bed shows through: no hard border); a fall's edge is ragged spray
     float calmA = (1.0 - smoothstep(0.6, 1.0, edge)) * 0.94 + lace * 0.25;
     float fallA = 1.0 - smoothstep(0.62, 1.0, edge + (vn(vec2(across * 6.0, along * 0.6)) - 0.5) * 0.4);
@@ -120,11 +123,11 @@ const SHEET_FRAG = GRADE_GLSL + HAZE_GLSL + UNIFORMS + NOISE + `
     vec3 c = mix(vec3(0.97, 0.98, 0.99), uHeart.rgb * 1.3, uHeart.a * 0.3) * max(uLight, 0.7) * mix(vec3(1.0), vec3(0.84, 0.92, 1.12), night); // (moonlit by night)
     c = mix(c, vec3(0.8, 0.94, 1.0), night * uHeart.a); // (and at a heart, glowing)
     float dist = length(cameraPosition - vWP);
-    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), smoothstep(fogNear, fogFar, dist));
+    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), farFog(smoothstep(fogNear, fogFar, dist), dist));
     gl_FragColor = vec4(meadowGrade(c), a * (0.85 - 0.3 * uHeart.a) * (1.0 - uIce));
   }`;
 // Mist: soft puffs rising from a fall's foot, each swelling and thinning as it climbs.
-const MIST_VERT = `
+const MIST_VERT = BEND_GLSL + `
   attribute vec3 aPuff;   // how far it rises (m), how big it grows (m), and where in its rise it starts (0..1)
   uniform float uTime; uniform float uScale;
   varying float vLife; varying vec3 vWP;
@@ -134,18 +137,19 @@ const MIST_VERT = `
     vec4 wp = modelMatrix * vec4(p, 1.0), mv = viewMatrix * wp;
     vLife = life; vWP = wp.xyz;
     gl_PointSize = aPuff.y * (0.45 + 0.75 * life) * uScale / max(1.0, -mv.z);
-    gl_Position = projectionMatrix * mv;
+    gl_Position = projectionMatrix * bent(mv);
   }`;
 const MIST_FRAG = GRADE_GLSL + HAZE_GLSL + `
   uniform sampler2D tPuff; uniform float uLight; uniform float uIce; uniform vec4 uHeart;
-  uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun; uniform float fogNear; uniform float fogFar;
+  uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun; uniform float fogNear; uniform float fogFar; uniform float uHazeCap;
+  float farFog(float f, float d) { return f * uHazeCap + (1.0 - uHazeCap) * (1.0 - exp(-d / 3500.0)); }
   varying float vLife; varying vec3 vWP;
   void main() {
     float a = texture2D(tPuff, gl_PointCoord).a * smoothstep(0.0, 0.15, vLife) * (1.0 - vLife) * (0.7 + 0.9 * uHeart.a) * (1.0 - uIce);
     float night = (1.0 - smoothstep(0.42, 0.8, uLight)) * uHeart.a;
     vec3 c = mix(vec3(0.96, 0.98, 1.0), vec3(0.84, 0.79, 0.93), uHeart.a) * clamp(uLight, 0.62, 1.0); // (lilac at a heart; pale in the moonlight, not dark)
     c = mix(c, vec3(0.55, 0.8, 1.0), night * 0.8); a *= 1.0 + 0.6 * night; // (by night the mist holds the falls' glow)
-    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), smoothstep(fogNear, fogFar, length(cameraPosition - vWP)));
+    c = mix(c, meadowHaze(fogColor, fogGlow, vWP - cameraPosition, fogSun), farFog(smoothstep(fogNear, fogFar, length(cameraPosition - vWP)), length(cameraPosition - vWP)));
     gl_FragColor = vec4(meadowGrade(c), a);
   }`;
 const mistScale = { value: 600 };
@@ -178,10 +182,10 @@ const ROCK_TINTS = ['#a8a498', '#96938a', '#b3ad9f', '#8b8982', '#a39f8f'].map((
 
 /** Where a river's stones lie: [{ x, y, z, sx, sy, sz, ry, tint }], by rule from the river alone (the same every visit). */
 function stonesFor(r) {
-  const out = [], key = Math.round(r.x[0] * 3 + r.z[0] * 7);
+  const out = [], key = Math.floor(lot(r.x[0], r.z[0], 3) * 99991);
   let n = 0;
   const roll = () => hash(key + n * 13, 31 + (n++) * 7);
-  const put = (x, y, z, s, flat = 0.75) => out.push({ x, y, z, sx: s * (0.85 + roll() * 0.4), sy: s * flat * (0.8 + roll() * 0.4), sz: s * (0.85 + roll() * 0.4), ry: roll() * TAU, tint: Math.floor(roll() * ROCK_TINTS.length) });
+  const put = (x, y, z, s, flat = 0.75) => { const q = { x, y, z, sx: s * (0.85 + roll() * 0.4), sy: s * flat * (0.8 + roll() * 0.4), sz: s * (0.85 + roll() * 0.4), ry: roll() * TAU, tint: Math.floor(roll() * ROCK_TINTS.length) }; if (Number.isFinite(x)) out.push(q); }; // (no place: a row of none, below)
   for (let i = 0; i < r.n - 1; i++) {
     const dx = r.x[i + 1] - r.x[i], dz = r.z[i + 1] - r.z[i], len = Math.hypot(dx, dz) || 1, tx = dx / len, tz = dz / len, nx = -tz, nz = tx;
     const hw = r.w[i] / 2, drop = r.lv[i] - r.lv[i + 1];
@@ -363,7 +367,7 @@ function ribbon(r) {
   return { mesh, u, mist, own, river: r, stones: stones.length, falls: falls.length };
 }
 
-const shown = new Map(); // river id -> { mesh, u, own, river }
+const shown = new Map(); // river id and where it lies -> { mesh, u, own, river }
 let lastX = NaN, lastZ = NaN;
 /** Once a frame: water drawn on the rivers near (x, z), and taken away from those left behind. */
 export function updateRivers(x, z, now = false) {
@@ -371,8 +375,8 @@ export function updateRivers(x, z, now = false) {
     lastX = x; lastZ = z;
     const want = new Set();
     for (const r of riversNear(x, z, REACH)) {
-      want.add(r.id);
-      if (!shown.has(r.id)) { const s = ribbon(r); scene.add(s.mesh); shown.set(r.id, s); }
+      const key = r.id + '@' + Math.round(r.x[0]) + ':' + Math.round(r.z[0]); want.add(key); // (the same river may lie elsewhere on the plane now: core/fold.js)
+      if (!shown.has(key)) { const s = ribbon(r); scene.add(s.mesh); shown.set(key, s); }
     }
     for (const [id, s] of shown) if (!want.has(id)) { scene.remove(s.mesh); for (const o of s.own) o.dispose(); shown.delete(id); }
   }
@@ -381,6 +385,6 @@ export function updateRivers(x, z, now = false) {
 /** The mist's puffs are sized by the height of the view (called when the canvas is resized). */
 export function resizeRivers(h) { mistScale.value = h * 0.9; }
 /** For tests: the rivers with water drawn just now. */
-export const riversShown = () => [...shown.keys()];
+export const riversShown = () => [...shown.values()].map((s) => s.river.id);
 /** For tests and tools: what is drawn of the rivers just now. */
 export const riversView = () => [...shown.values()].map((s) => ({ id: s.river.id, falls: s.falls, stones: s.stones }));

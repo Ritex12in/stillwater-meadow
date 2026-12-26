@@ -8,6 +8,7 @@ import { snowU } from '../core/materials.js';
 import { seasonState as st } from '../core/state.js';
 import { height, coldBase, coldAt, northness, ASPECT, moistAt, snowCold, yearAt } from '../core/shape.js';
 import { snowFrom } from '../core/year.js';
+import { swift } from './aloft.js';
 
 const N = 80, STEP = 32, HALF = N / 2, FIRST = 80; // (FIRST: how many of the nearest numbers are worked out at once in a new place: all within 160 m)
 /** How much snow cover (0..1) a full snow gives trees, rocks and things. */
@@ -26,11 +27,13 @@ function lies(x, z) {
 /**
  * Keep the map round (x, z): once a frame, for up to `ms` milliseconds. It moves with you a step at a time; what comes into it is worked out from the middle outward and
  * until then has the number of its nearest neighbour (in a new place, or when a season is held for a look, that of the spot where you stand). All at once it took a second or more.
+ * As the year moves on every number is worked out again, one after another over the old ones.
  */
 export function updateSnowMap(x, z, ms = 1) {
+  if (tex && swift()) return; // (the land goes by too fast to ask how high it lies)
   const ix = Math.round(x / STEP) - HALF, iz = Math.round(z / STEP) - HALF;
   if (!tex) { tex = snowU.map.value = new THREE.DataTexture(data, N, N, THREE.RedFormat); tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.unpackAlignment = 1; }
-  const all = st.season !== season || !(Math.abs(ix - mapX) < N && Math.abs(iz - mapZ) < N), moved = all || ix !== mapX || iz !== mapZ;
+  const on = Math.abs(st.season - season), all = !(on < 0.05) || !(Math.abs(ix - mapX) < N && Math.abs(iz - mapZ) < N), older = on > 0.003, moved = all || older || ix !== mapX || iz !== mapZ;
   if (!moved && from >= N * N) return;
   if (all) { known.fill(0); data.fill(lies(x, z)); }
   else if (moved) {
@@ -38,7 +41,9 @@ export function updateSnowMap(x, z, ms = 1) {
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const oi = at(i + dx), oj = at(j + dz), o = oj * N + oi, k = j * N + i; next[k] = data[o]; knownNext[k] = oi === i + dx && oj === j + dz ? known[o] : 0; }
     [data, next] = [next, data]; [known, knownNext] = [knownNext, known];
   }
-  if (moved) { mapX = ix; mapZ = iz; season = st.season; from = 0; }
+  if (older) known.fill(0);
+  if (all || older) season = st.season;
+  if (moved) { mapX = ix; mapZ = iz; from = 0; }
   const until = performance.now() + ms;
   for (let n = 0; from < N * N; from++) {
     const k = ORDER[from]; if (known[k]) continue;

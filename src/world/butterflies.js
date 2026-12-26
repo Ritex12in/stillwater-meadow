@@ -10,6 +10,7 @@ import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtil
 import { scene } from '../core/render.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { heightAt } from '../core/shape.js';
+import { aloft } from './aloft.js';
 
 const MAX = 24;
 /** The kinds: name, how big, and how its wings are painted (on a 128-square, the hinge on the left edge, the head up). */
@@ -113,7 +114,7 @@ export function setButterflyCount(n) { count = Math.max(0, Math.min(MAX, n)); }
 /** Once a frame: `on` says if it is butterfly weather (day, fair, the season's insects about). */
 export function updateButterflies(dt, t, center, on) {
   flutters.forEach((b, i) => {
-    const show = on && i < Math.round(count * share);
+    const show = on && !aloft() && i < Math.round(count * share);
     b.g.visible = show;
     if (!show) { b.placed = false; return; }
     const R = b.rnd;
@@ -129,7 +130,7 @@ export function updateButterflies(dt, t, center, on) {
       // wandering: the heading drifts, back toward you when far off; up and down in little hops
       b.h += (Math.sin(t * 0.9 + b.ph) * 1.6 + (R() - 0.5) * 3) * dt;
       const away = Math.hypot(b.x - center.x, b.z - center.z);
-      if (away > 22) { const back = Math.atan2(center.x - b.x, center.z - b.z); let dh = ((back - b.h + Math.PI) % TAU + TAU) % TAU - Math.PI; b.h += dh * Math.min(1, dt * 0.8); }
+      if (away > 22) { const back = Math.atan2(center.x - b.x, center.z - b.z); const dh = ((back - b.h + Math.PI) % TAU + TAU) % TAU - Math.PI; b.h += dh * Math.min(1, dt * 0.8); }
       b.x += Math.sin(b.h) * b.sp * dt; b.z += Math.cos(b.h) * b.sp * dt;
       const want = ground + b.alt + Math.sin(t * 2.1 + b.ph) * 0.25;
       b.y += (want - b.y) * Math.min(1, dt * 2) + Math.sin(t * b.f * 0.5 + b.ph) * 0.012;

@@ -1,6 +1,6 @@
 // The backpack's contents: SLOTS slots, each empty or holding one item. What you carry lives here
 // and nowhere else (the rod, pine cones, fish, flowers, bouquets; later tools and other things),
-// kept in the save as `store.pack`. It goes with you from world to world.
+// kept in the save as `store.pack`, for the world you are in (a new world begins with an empty one).
 //
 // An item is `{ uid, type, key, n, list }`: its kind (`type`, from the table of kinds below), what
 // sets it apart from others of its kind (`key`: a flower's kind, a fish's species), how many
@@ -69,6 +69,27 @@ export function add(type, key = null, unit = undefined) {
   changed();
   return true;
 }
+/** How many more of these there is room for. */
+export function roomLeft(type, key = null) {
+  const max = kindOf(type).max; let n = 0;
+  for (const it of slots()) n += !it ? max : max > 1 && it.type === type && it.key === key ? Math.max(0, max - it.n) : 0;
+  return n;
+}
+/** Put in `n` of what has no entry of its own (materials: systems/items.js), on stacks first. Returns how many there was room for. */
+export function addMany(type, key = null, n = 1) {
+  const max = kindOf(type).max, s = slots(); let left = n;
+  if (max > 1) for (const it of s) if (it && left > 0 && it.type === type && it.key === key) { const k = Math.max(0, Math.min(left, max - it.n)); it.n += k; left -= k; }
+  for (let i = 0; i < s.length && left > 0; i++) if (!s[i]) { const k = Math.min(left, max); s[i] = { uid: newUid(), type, key, n: k }; left -= k; }
+  if (left < n) changed();
+  return n - left;
+}
+/** Take `n` of them out, from the last stacks first. Returns how many there were. */
+export function takeMany(type, key, n = 1) {
+  const s = slots(); let left = n;
+  for (let i = s.length - 1; i >= 0 && left > 0; i--) { const it = s[i]; if (!it || it.type !== type || it.key !== key) continue; const k = Math.min(left, it.n); it.n -= k; left -= k; if (it.n <= 0) { s[i] = null; if (store.hand === it.uid) store.hand = null; } }
+  if (left < n) changed();
+  return n - left;
+}
 /** Put in a whole item that does not stack (a bouquet): `{ type, key, list }`. Returns it, or null if there is no room. */
 export function addItem(item) {
   const s = slots(), at = s.indexOf(null);
@@ -116,6 +137,18 @@ export function swap(a, b) {
   const s = slots();
   if (a === b || a < 0 || b < 0 || a >= SLOTS || b >= SLOTS) return;
   [s[a], s[b]] = [s[b], s[a]];
+  changed();
+}
+
+/** Tidy the slots: stacks of one kind are filled up, all are put in the order of `by(item)` (a text or a number), the empty slots last. */
+export function tidy(by) {
+  const all = slots().filter(Boolean).sort((a, b) => { const p = by(a), q = by(b); return p < q ? -1 : p > q ? 1 : b.n - a.n; }), out = [];
+  for (const it of all) {
+    const max = kindOf(it.type).max;
+    for (const into of max > 1 ? out : []) if (it.n && into.type === it.type && into.key === it.key && into.n < max) { const k = Math.min(it.n, max - into.n); into.n += k; it.n -= k; if (it.list) (into.list || (into.list = [])).push(...it.list.splice(0, k)); if (!it.n && store.hand === it.uid) store.hand = into.uid; }
+    if (it.n) out.push(it);
+  }
+  store.pack = Array.from({ length: SLOTS }, (_, i) => out[i] || null);
   changed();
 }
 

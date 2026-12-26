@@ -44,12 +44,43 @@ test('the ball laid flat: no step where its faces meet, the same land once round
   const n = northAt(0, 0); expect(n.z, 'north is up at home').toBeLessThan(-0.99);
 });
 
-test('what lies where: every seed has each thing the rocket needs, none of it everywhere', async () => {
-  const { makePlanet, CW, CH } = await import('../src/core/planet.js'), { goodsOf, goodSpots, GOODS } = await import('../src/core/goods.js'), keys = Object.keys(GOODS);
-  for (const seed of [2, 5, 9]) {
-    const P = makePlanet(seed), sum = {}; let land = 0;
-    for (let n = 0; n < CW * CH; n++) { const g = goodsOf(P, n); if (!g) continue; land++; for (const k of keys) if (g[k] > 0.5) sum[k] = (sum[k] || 0) + 1; }
-    for (const k of keys) { expect(sum[k] || 0, `${k} in world ${seed}`).toBeGreaterThan(0); expect(sum[k] / land, `${k} in world ${seed}`).toBeLessThan(0.5); }
-    expect(goodSpots(P, keys, 12).length).toBeGreaterThan(8);
+test('what lies where: every world has each thing the rocket needs, each in a country of its own, and the land under your feet holds what the globe says', async () => {
+  const { P, planet, fold } = await load(3), { cellGoods, goodsAt, countryOf, goodSpots, GOODS, RICH } = await import('../src/core/goods.js'), { goodsOf } = await import('../src/core/lodes.js'), keys = Object.keys(GOODS), { CW, CH, makePlanet } = planet;
+  expect(keys.length).toBe(17);
+  for (const Q of [P, makePlanet(2)]) {
+    const sum = {}; let land = 0;
+    for (let n = 0; n < CW * CH; n++) { const g = cellGoods(Q, n); if (!g) continue; land++; for (const k of keys) { if (g[k] >= RICH) sum[k] = (sum[k] || 0) + 1; if (!(g[k] >= 0 && g[k] <= 1)) throw new Error(`${k} is ${g[k]}`); } }
+    for (const k of keys) { expect(sum[k] || 0, `${k} in world ${Q.seed}`).toBeGreaterThan(0); if (!['wood', 'stone', 'clay', 'ice'].includes(k)) expect(sum[k] / land, `${k} is not everywhere in world ${Q.seed}`).toBeLessThan(0.4); }
+    expect(goodSpots(Q, keys, 12).length).toBeGreaterThan(12);
   }
+  // each in the country the plan gives it (docs/around-the-world.md, section 4)
+  const place = (o) => goodsAt({ high: 200, inland: 0.5, warm: 20, cold: 2, wet: 0.5, fire: 0, ...o }), rich = (o) => { const g = place(o); return keys.filter((k) => g[k] >= RICH); };
+  expect(rich({}), 'mild lowland').toEqual(expect.arrayContaining(['wood', 'clay', 'grain', 'flax']));
+  for (const warm of [15, 20, 25]) for (const cold of [-14, -4, 8]) for (const wet of [0.42, 0.5, 0.57]) expect(rich({ warm, cold, wet, high: 300 }), `wherever a home may be (${warm}, ${cold}, ${wet})`).toEqual(expect.arrayContaining(['wood', 'clay', 'grain', 'flax']));
+  expect(rich({ inland: 1.2 }), 'the old middle of a continent').toContain('iron'); expect(rich({})).not.toContain('iron');
+  expect(rich({ warm: 33, cold: 16, wet: 0.15 }), 'desert').toContain('sand'); expect(rich({ warm: 33, cold: 16, wet: 0.15 })).not.toContain('wood');
+  expect(rich({ warm: 28, cold: 25, wet: 0.7 }), 'rainforest').toEqual(expect.arrayContaining(['rubber', 'bauxite', 'wood']));
+  expect(rich({ high: 1700 }), 'young mountains').toEqual(expect.arrayContaining(['copper', 'crystal'])); expect(rich({ high: 2600 }), 'and the highest').toContain('titanium');
+  expect(rich({ high: 1500, fire: 1 }), 'a volcano\'s country').toEqual(expect.arrayContaining(['sulphur', 'obsidian', 'copper']));
+  expect(rich({ warm: -8, cold: -35 }), 'the ice of a pole holds nothing but ice').toEqual(['ice']);
+  // the game's own land at a spot, and the globe's coarse grid there, tell the same (but at the edges between two countries)
+  let spots = 0, same = 0, seaToo = 0, sea = 0;
+  for (const q of fold.faceSquares()) for (let j = -9; j <= 9; j++) for (let i = -9; i <= 9; i++) {
+    const x = q.x + i * 1050 + 90, z = q.z + j * 1050 - 70, g = goodsOf(x, z), o = fold.wayOut(x, z, []), c = countryOf(P, Math.asin(o[1]) * 180 / Math.PI, Math.atan2(o[2], o[0]) * 180 / Math.PI);
+    if (!g) { sea++; if (!c || c.inland < 0.15) seaToo++; continue; } if (!c) continue; const e = goodsAt(c); for (const k of keys) { spots++; if ((g[k] >= RICH) === (e[k] >= RICH)) same++; }
+  }
+  expect(sea, 'nothing lies in the sea').toBeGreaterThan(500); expect(seaToo / sea).toBeGreaterThan(0.98);
+  expect(same / spots, 'the ground and the globe agree').toBeGreaterThan(0.92);
+});
+
+test('the check of a new world: one picked by chance has all that the journey takes, and is always the same one; one asked for by its name is kept, and what it lacks is said', async () => {
+  const { check, planetFor, PLACES, FIRST, DAYS } = await import('../src/core/seedcheck.js'), { GOODS } = await import('../src/core/goods.js'), { GOOD_SEEDS } = await import('../src/core/goodseeds.js');
+  const kept = planetFor(2); expect(kept.seed).toBe(2); expect(kept.lacks.join('; '), 'world 2: ice near home, and the first coal a long way over land').toMatch(/^polar ice \d\.\d km from home; coal \d+\.\d km from home, by land$/);
+  expect(GOOD_SEEDS.length, 'there are many to pick from').toBeGreaterThan(30); expect(GOOD_SEEDS.includes(2) || GOOD_SEEDS.includes(3), 'worlds 2 and 3 are none of them: the first coal, the first iron lie too far').toBe(false);
+  const picked = planetFor(2, true), good = check(picked); expect(picked.seed, 'picked by chance, world 2 is passed over for one known to pass, by its seed').toBe(GOOD_SEEDS[3 % GOOD_SEEDS.length]); expect(picked.lacks, 'it has all').toEqual([]); expect(good.lacks).toEqual([]);
+  expect(planetFor(4, true).seed, 'one that passes is kept').toBe(4);
+  expect(good.day, 'there is time for the rocket, and none to waste').toBeGreaterThanOrEqual(DAYS[0]); expect(good.day).toBeLessThanOrEqual(DAYS[1]);
+  for (const k in FIRST) expect(good.first[k], `${k}, before you have a boat`).toBeLessThanOrEqual(FIRST[k]);
+  for (const k in GOODS) expect(good.counts[k], `places with ${k}`).toBeGreaterThanOrEqual(PLACES);
+  expect(good.away.sand, 'desert is a journey away').toBeGreaterThan(2); expect(good.away.rubber).toBeGreaterThan(5);
 });

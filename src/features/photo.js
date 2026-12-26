@@ -9,6 +9,7 @@ import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
 import { bindKey } from '../systems/actions.js';
+import { dayNow } from '../systems/clock.js';
 import { keys, joy, camState } from '../systems/input.js';
 import { post } from '../systems/post.js';
 import * as THREE from 'three';
@@ -21,8 +22,10 @@ const FILTERS = [
   { name: 'Mono', css: 'grayscale(1) contrast(1.15) brightness(1.02)', vignette: 0.35 },
 ];
 
-let on = false, filter = 0, saved = null;
+let on = false, filter = 0, saved = null, leave = () => {};
 export const photoOn = () => on;
+/** Leave photo mode, if you are in it (features/ending.js: the end of days takes the picture over). */
+export const leavePhoto = () => leave();
 
 const photoListeners = [];
 /** Call `fn(canvas)` with each photo saved (features/places.js makes postcards of them). */
@@ -66,6 +69,7 @@ export function initPhoto(renderNow) {
     vignette.style.opacity = '0';
     post.focus = false;
   };
+  leave = exit;
   const toggleFocus = () => { post.focus = !post.focus; applyFilter(); };
   const save = () => {
     if (!on) return;
@@ -91,7 +95,7 @@ export function initPhoto(renderNow) {
     }
     for (const fn of photoListeners) { try { fn(out); } catch (e) { console.error('photo', e); } }
     const d = new Date(), pad = (n) => String(n).padStart(2, '0');
-    const name = `stillwater-meadow-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
+    const name = `around-the-world-day-${pad(dayNow())}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
     out.toBlob((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
@@ -130,7 +134,7 @@ export function initPhoto(renderNow) {
     // (no further than 140 m from you. It was from the middle of the old valley, so anywhere else photo mode looked at that, over a kilometre off)
     const dx = target.x - player.x, dz = target.z - player.z, r = Math.hypot(dx, dz);
     if (r > 140) { target.x = player.x + (dx * 140) / r; target.z = player.z + (dz * 140) / r; }
-    target.y = clamp(target.y, Math.max(heightAt(target.x, target.z), 0) + 0.3, 60);
+    target.y = clamp(target.y, Math.max(heightAt(target.x, target.z), 0) + 0.3, Math.max(60, player.y + 60)); // (on a hill, or in the air, as high above you as by the sea)
     const cp = Math.cos(camState.pitch), d = camState.dist, cam = camera.position;
     cam.set(target.x + Math.sin(yaw) * cp * d, target.y + Math.sin(camState.pitch) * d, target.z + Math.cos(yaw) * cp * d);
     cam.y = Math.max(cam.y, Math.max(heightAt(cam.x, cam.z), 0.02) + 0.25);

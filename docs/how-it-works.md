@@ -1,0 +1,79 @@
+# How "Around the World in 80 Days" is put together
+
+For whoever works on the code. The plan and the reasons are in [around-the-world.md](around-the-world.md); how the climate is made,
+in [earth-study.md](earth-study.md). Here is what you must know before you add something, and where it goes. Each file says more at its head.
+
+## 1. The ball and the flat plane
+
+The planet is a ball 80,640 m round, and the game works on a flat plane: x to the east of home, z to the south. The ball is a cube puffed up; its six
+faces are squares of 20,160 m, and the plane is an endless board of such squares, each showing one face (`core/fold.js`).
+
+- **Never keep a spot on the plane.** The same place on the ball has another x and z when you come to it the other way round. What is saved, and what stands
+  somewhere for good, goes through `keep({ x, z, rot, … })` (`systems/kept.js`): its x, z and rot follow the ball by themselves.
+- **Ask by the place on the ball, never by x and z.** Noise: `field(k, salt)` and `noise4`. Things in the squares of a grid: `cellOf`, whose cell size must go
+  into 20,160 an even number of times. Chance for a single spot: `lot(x, z, …)`. A row of chances for a cell: `streamOf(cellOf(…), salt)`. So everybody finds the same thing, whichever way they came.
+- **Angles** drawn by chance in a cell are the cell's own: add `c.ang` (or `c.yaw` for a turn about the upright).
+- **Home moves.** `HOME` (`core/shape.js`) is in the square nearest to you that shows home's face.
+- **What you remember of the land** goes in `cellCache` or `boxCache`, which forget what no longer holds. If you keep spots of your own, listen: `onHomeMoved`, then `onRefold(changed)`,
+  then `onCross`, in that order. `onRebase(dx, dz)` comes first of all, when the whole plane is moved back to its middle after a long way round.
+- **Do not ask `height()` of far-off land on the page's own thread.** Rivers and lakes are found first, about 25 ms for a spot where nobody has been. Ask what is drawn (the
+  tiles), or let the land's worker do it (`world/landahead.js`, `core/beside.worker.js`).
+
+- **The planet decides first** what each spot is: `core/globe.js` (plates), `core/climate.js` (sun, winds, rain), `core/planet.js`. Then `core/lie.js` and `core/shape.js` say how high the land lies there and what country it is.
+
+## 2. Time
+
+Everything runs by the game's clock, never by the computer's (`systems/clock.js`). A day is 1,200 s of play and an hour 50 s; `daysGone()` counts from the first morning, `clockHour()` is the hour at
+home, and every place has its own (15° east is an hour later). The 80 days are one year of the planet (`core/year.js`). When hours go by at once, by sleeping or fainting, `onHours(fn)` of `systems/needs.js` tells you.
+
+## 3. Things, and making them
+
+| You want to add | Do it with |
+|---|---|
+| a material, part, food or tool | the list `ITEM` or `TOOL` in `systems/items.js`; its icon in `ui/itemicons.js` |
+| something that is made | `recipe({ id, name, says, sort, at, cost, hours, gives })` in `systems/recipes.js`; the list on the N key shows it |
+| something that is built and stands | `buildKind(id, { name, cost, r, make, use, … })` in `systems/build.js`: placing, saving, taking down and what is in your way come with it |
+| a station things are made at | the same, with `station: true`; recipes name it in `at` |
+| something found in the land | what each country has: `core/goods.js`; where it lies: `world/veins.js`; that it is used up: `systems/taken.js` |
+| a machine | `machineKind({ … })` in `systems/ride.js`, its look in `machines/looks/`, its recipe in `machines/recipes.js` |
+| a goal | `addGoal({ … })` in `features/goals.js` |
+| something that warms or shelters | `addWarmth`, `addShelter`, `addHaven` in `systems/needs.js` |
+| a typed command | `registerCommand(name, help, fn)`; every kind of thing has one, so that it can be had at once for a test |
+
+`pay`, `have` and `missing` look in the backpack; `payHere`, `atHand` and `shortOf` (`systems/build.js`) also in the chests within 30 m.
+
+## 4. Needs, the rock and the rocket
+
+- **Needs** (`systems/needs.js`): food, water, warmth, sleep and air, each from 0 to 1. `pace()` slows you down to 0.6. At nothing for some time you faint: six hours pass and you wake at the nearest `addHaven`.
+- **The rock** (`systems/doom.js`): `doom.left` days until it strikes, `doom.stage` 0 to 4, `onDoom` for what happens. Its look is `world/asteroid.js`. The tide of the last weeks is `tide.up` in `core/state.js`:
+  whoever draws or stands on the sea adds it.
+- **The rocket** (`features/rocket.js`): the pad is something you build, the sections are recipes made at it. What stands is the world's (`store.rocket.done`), not the pad's. The launch is `features/launch.js`, fetched only when somebody climbs in.
+- **What belongs to one world** in the save is listed in `WORLD_KEYS` (`systems/save.js`): a new world begins without it, and `beginAgain()` clears it.
+- When the rules of the land change, so that old places no longer fit, `WORLD_GEN` in `systems/save.js` goes up by one.
+
+## 5. How the parts hang together
+
+- **main.js** builds the world in a fixed order and runs the frame. Features stand alone: each is started by itself, and one that fails is reported and left out while the rest go on.
+- **What a key does** is told to one registry (`systems/actions.js`): a label, a test and a score; the best one is the prompt on the screen. `systems/activity.js` says what you are doing, and what may begin on top of it.
+- **Each frame**: `hooks.frame` in `core/state.js`. main.js runs that list from the last one given to the first; `hooks.pose` runs in the order given. A camera of your own: `hooks.camera.unshift((dt, target) => true)`.
+
+## 6. Drawing it far and fast
+
+- **The picture is bent, the plane is not** (`core/bend.js`). Every shader sinks what it draws by its distance. A material of your own must do so too: `BEND_GLSL`. What is far and must be seen through the haze: `seenFar(material)` in `core/atmosphere.js`.
+- **Shaders are built beside the page** (`core/ahead.js`). A thing whose shader is not ready is left out of the picture for a few frames; one that only changes its shader wears the old one until then. So a material may be made whenever it is needed, and nothing has to be warmed up. At the start the shaders of all that stands in the scene are asked for in one go (`askAll`, in `main.js`), and are built while the rest of the world is made. What draws a scene of its own (the workshop's pictures, the trees' far pictures, the passes after the scene) still waits for its shaders. `__meadow.shaders()` tells how many were built; `?noahead` turns it off, to compare.
+- **The number of lights never changes.** three builds a lit material for a certain number of them: one light more, or one hidden, and every shader in the game is built again, a pause of many seconds. The boat's lantern and the fires' lamp stand in the scene from the start and are put out by their brightness.
+- **From high up, or fast** (`world/aloft.js`: `aloft()`, `swift()`) small things are not grown at all, and the woods are set out by the graphics card (`world/skywoods.js`) from a small picture of the land about you: how high, how wooded, and with which kind of tree (`world/species.js`).
+- **The haze lies low**: `clearAir` thins it as you climb.
+- **Between the camera and you** leaves and trunks open: `windowed(material)` in `core/materials.js`.
+- **Graphics levels**: build the full look, then a cheaper form for Low (`onQualityChange`).
+
+## 7. The opening and the seed
+
+`src/boot.js` comes first: the opening's picture is drawn in a worker of its own while another works out the planet (about 4 s); only then the game itself is loaded. A seed that lacks something, or whose shortest game is too long, is passed over for the
+next (`core/seedcheck.js`); `core/goodseeds.js` holds some that are known to be good. `SEED=7 node tools/planet/pace.mjs` (from Git Bash) plays a whole game by numbers: when each machine and the rocket can stand.
+
+**Beside the page** (`core/beside.js`, `core/beside.worker.js`): while the opening plays, helpers work on the other cores. `boot.js` starts one for the figures at once (`characters/figures.js`, `cast.js`: it builds each by the page's own code and sends what its sculptures came to, `core/noted.js`) and one for the land, which begins as soon as there is a planet: it finds where you begin by the same steps as the page (`world/begin.js`) and makes the first ground from the nearest tile outward. The page waits only for the finest tiles, since what stands on the ground reads its height off them, and takes the rest at the end (`buildGround`, `groundComes` in `world/terrain.js`). Later the land's helper makes the tiles ahead of you (`world/landahead.js`), and another sculpts your warm clothes once they are ordered (`features/clothes.js`). All of it is what the page would have made, bit for bit; with four threads or fewer one helper does both; without any (`?landhere`), or if one fails, the page does it all itself.
+
+## 8. Tests
+
+`node tests/run.mjs "part of a name"` runs single tests against a running `npm run dev` (several: `"one | another"`), `npm run test:quick` all of them, three at a time. They are played in a real browser with the game's own clock stepped by hand. `tests/game.spec.js` plays a whole game, from the first berries to the launch.

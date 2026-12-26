@@ -1,13 +1,13 @@
 // Settled lakes and the landmarks that follow you: the jetty with its boat, the fire, the bench.
 import { test, expect } from './harness.js';
-import { open, step, teleport, press, actions, noErrors } from './helpers.js';
+import { open, holdLevel, step, teleport, press, actions, pickFlowers, noErrors } from './helpers.js';
 
-const settled = (page) => page.evaluate(() => window.__meadow.settled(3000));
+const settled = (page, r = 3000) => page.evaluate((r) => window.__meadow.settled(r), r);
 
 test('settled lakes lie far apart, each with its own landmarks; the home lake has them all', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer&settlements=1', '#12');
-  const a = await settled(page);
-  expect(a.length, 'a fair number within three kilometres').toBeGreaterThan(8);
+  const a = await settled(page, 5000);
+  expect(a.length, 'a fair number within five kilometres, much of which is sea').toBeGreaterThan(8);
   let gap = Infinity;
   for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) gap = Math.min(gap, Math.hypot(a[i].x - a[j].x, a[i].z - a[j].z));
   expect(gap, 'no two within sight of each other').toBeGreaterThan(480);
@@ -28,12 +28,13 @@ test('settled lakes lie far apart, each with its own landmarks; the home lake ha
     expect(j.deck && j.boat).toBe(true);
   }
   await open(page, 'weather=clear&season=summer&settlements=1', '#12');
-  expect(await settled(page), 'the same on another visit').toEqual(a);
+  expect(await settled(page, 5000), 'the same on another visit').toEqual(a);
   noErrors(errors);
 });
 
 test('the landmarks follow you from lake to lake: everything works there, and nothing is left behind', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer&settlements=1', '#12');
+  await holdLevel(page, 'low');
   await page.evaluate(() => { window.__meadow.pack.add('rod'); });
   const there = (await settled(page)).find((L) => L.id !== 'home' && L.kit.dock && L.kit.fire && L.kit.bench);
   await page.evaluate((id) => { window.__meadow.visitLake(id); }, there.id);
@@ -48,9 +49,9 @@ test('the landmarks follow you from lake to lake: everything works there, and no
   expect((await actions(page)).map((x) => x.id)).toContain('sit');
   // the fire: light it
   const f = await page.evaluate(() => window.__meadow.geo.FIRE_SPOT);
-  await teleport(page, f.x + 1.5, f.z);
-  await step(page, 0.4);
-  expect((await actions(page)).map((x) => x.id)).toContain('campfire');
+  let lit = false;
+  for (let a = 0; a < 6.2 && !lit; a += 0.8) { await teleport(page, f.x + Math.cos(a) * 1.5, f.z + Math.sin(a) * 1.5); await step(page, 0.4); lit = (await actions(page)).some((x) => x.id === 'campfire'); } // (beside a log E sits you down: between two of them it lights the fire)
+  expect(lit, 'the fire can be lit').toBe(true);
   await press(page, 'KeyE', 0.5);
   expect(await page.evaluate(() => window.__meadow.fire.on)).toBe(true);
   // the jetty: you stand on its deck, can cast from it, and can board the boat at its end
@@ -75,7 +76,7 @@ test('the landmarks follow you from lake to lake: everything works there, and no
   const second = await round(), third = await round();
   expect(second.away.anchor).toBe(there.id);
   expect(second.home.anchor).toBe('home');
-  expect(second.home.counts.seats).toBe(6);
+  expect(second.home.counts.seats, 'the bench, three chairs, two logs at the lake’s fire, and the log of your own camp').toBe(7);
   expect(third.away.counts, 'nothing piles up at the far lake').toEqual(second.away.counts);
   expect(third.home.counts, 'nor at home').toEqual(second.home.counts);
   noErrors(errors);
@@ -109,11 +110,7 @@ test('walking, the landmarks move only when the old lake is well behind you, and
 test('each place keeps its own: a bouquet left on one bench is not on another, and waits for you', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer&settlements=1', '#11');
   await step(page, 1.5);
-  for (let k = 0; k < 3; k++) {
-    const f = await page.evaluate(() => { const m = window.__meadow; return m.flowers().filter((it) => it.shown).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0]; });
-    await teleport(page, f.x + 0.4, f.z);
-    await press(page, 'KeyG', 0.8);
-  }
+  await pickFlowers(page, 3);
   expect(await page.evaluate(() => window.__meadow.pack.tie()), 'tied into a bouquet in the backpack').toBe(true);
   const b = await page.evaluate(() => window.__meadow.geo.bench());
   await teleport(page, b.x + Math.sin(b.rot) * 1.3, b.z + Math.cos(b.rot) * 1.3);

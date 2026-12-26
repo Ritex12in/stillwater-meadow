@@ -39,11 +39,11 @@ test('the opening: a first screen, a story to hear or skip, then you wake on the
 
 test('the opening on a later visit: Continue, no story, the same day and place', async ({ page }) => {
   const gen = +readFileSync(new URL('../src/systems/save.js', import.meta.url), 'utf8').match(/WORLD_GEN = (\d+)/)[1];
-  const errors = await come(page, 3, { version: 3, seed: 3, seedText: '3', gen, begun: 1, told: true, days: 4.5, lastVisit: Date.now() - 6e5, where: { seed: 3, x: 80, z: 10 } });
-  expect(await page.evaluate(() => window.__meadow.geo.walkable(80, 10)), 'the spot in this save can be stood on (choose another if the land has changed)').toBe(true);
+  const errors = await come(page, 3, { version: 3, seed: 3, seedText: '3', gen, begun: 1, told: true, days: 4.5, lastVisit: Date.now() - 6e5, where: { seed: 3, face: 0, a: 270, b: 305 } }); // (a place is kept by its face of the ball and how far it lies from that face's middle: systems/kept.js; about home that is x and z)
+  expect(await page.evaluate(() => window.__meadow.geo.walkable(270, 305)), 'the spot in this save can be stood on (choose another if the land has changed)').toBe(true);
   await expect(page.locator('#startBtn')).toHaveText('Continue'); await page.locator('#startBtn').click(); await gone(page);
   await step(page, 3.6); const back = await page.evaluate(() => { const m = window.__meadow; return { ...m.arrival.view(), x: m.player.x, z: m.player.z, left: m.days.left, card: document.querySelector('.region-card .rc-name').textContent, hint: document.getElementById('hint').classList.contains('gone') }; });
-  expect(back).toMatchObject({ coming: false, asleep: false, day: 5, left: 76, card: 'Day 5', hint: true }); expect(Math.hypot(back.x - 80, back.z - 10), 'where you stood').toBeLessThan(1.5);
+  expect(back).toMatchObject({ coming: false, asleep: false, day: 5, left: 76, card: 'Day 5', hint: true }); expect(Math.hypot(back.x - 270, back.z - 305), 'where you stood').toBeLessThan(1.5);
   noErrors(errors);
 });
 

@@ -74,9 +74,11 @@ function renderPad(list) {
     b.className = 'pad-btn glass' + (i === 0 ? ' first' : '') + (a.urgent && a.urgent() ? ' urgent' : '');
     if (off) { b.classList.add('off'); b.setAttribute('aria-disabled', 'true'); }
     b.title = a.label(); b.setAttribute('aria-label', a.label());
-    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round">${iconFor(a.id)}</svg>`;
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round">${a.icon ? a.icon() : iconFor(a.id)}</svg>`;
     // an icon alone can't say why something isn't possible yet: tapping a greyed one tells you
-    b.addEventListener('click', () => { if (off) toast(a.label(), 3); else runAction(a); b.blur(); });
+    const act = () => { if (off) toast(a.label(), 3); else runAction(a); b.blur(); };
+    b.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); act(); }, { passive: false }); // (at the touch itself: a click is made only of a lone finger, and the other one may be on the stick)
+    b.addEventListener('click', act);
     return b;
   }));
 }
@@ -116,7 +118,7 @@ export function togglePanel(id, force) {
 }
 export const onPanel = (id, fn) => { const prev = panels.get(id); panels.set(id, prev ? (open) => { prev(open); fn(open); } : fn); };
 function syncMenuButtons() {
-  document.querySelectorAll('[data-panel]').forEach((b) => b.setAttribute('aria-expanded', String(!$(b.dataset.panel).hidden)));
+  document.querySelectorAll('[data-panel]').forEach((b) => b.setAttribute('aria-expanded', String(!($(b.dataset.panel) || { hidden: true }).hidden)));
 }
 export const anyPanelOpen = () => [...panels.keys()].some((id) => !$(id).hidden);
 

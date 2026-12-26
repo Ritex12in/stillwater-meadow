@@ -1,0 +1,56 @@
+// Who and what leaves with you in the rocket, and what there is to tell at the end (ui/rocketpanel.js says it at the pad beforehand,
+// features/launch.js on the last page): your friend if they walk with you or wait by the pad, the pets that follow you or are about,
+// and what you carry. What stays behind is said as well, while there is still time to fetch it.
+import { player } from '../characters/player.js';
+import { animals } from '../characters/animals.js';
+import { store } from '../systems/save.js';
+import { packSlots, count } from '../systems/pack.js';
+import { ITEM, have } from '../systems/items.js';
+import { dayNow, clockHour } from '../systems/clock.js';
+import { builtOf } from '../systems/build.js';
+import { friendView } from './friend.js';
+
+/** How near the pad someone has to be to come along (m), if they do not walk with you. */
+const NEAR = 60;
+const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`), some = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const pad = () => builtOf('pad')[0] || player, by = (p) => Math.hypot(p.x - pad().x, p.z - pad().z) < NEAR;
+/** Does your friend come? */
+export const friendComes = () => { const f = friendView(); return !!f && (f.together || by(f)); };
+const tame = () => animals.filter((a) => a.tamed);
+/** The pets that come, as they are in characters/animals.js. */
+export const petsCome = () => tame().filter((a) => a.state === 'follow' || by(a));
+const called = (a) => a.name || `the ${a.kind}`, staying = () => { const f = friendView(), come = petsCome(); return [...(f && !friendComes() ? ['your friend'] : []), ...tame().filter((a) => !come.includes(a)).map(called)]; };
+const SEEDS = ['grain', 'flax'];
+/** What you carry that will grow, how many days it feeds you, and what your books hold. */
+function carried() {
+  let food = 0, meals = 0; for (const q of packSlots()) if (q && q.type === 'item' && ITEM[q.key] && ITEM[q.key].sort === 'food') { food += (ITEM[q.key].food || 0) * q.n; meals += q.n; }
+  const seen = (o) => Object.keys(o || {}).length;
+  return { cones: count('cone', 'cone') || packSlots().reduce((n, q) => n + (q && q.type === 'cone' ? q.n : 0), 0), seeds: SEEDS.reduce((n, id) => n + have(id), 0), food, meals, fish: seen(store.journal), flowers: seen(store.flowerJournal), photos: seen(store.album), finds: seen(store.finds), places: (store.found || []).length };
+}
+/** One line each for whoever and whatever comes, and for who stays: `[{ comes, says }]`. */
+export function whoComes() {
+  const L = [], f = friendView(), pets = petsCome(), stay = tame().filter((a) => !pets.includes(a)), c = carried();
+  if (f) L.push(friendComes() ? { comes: true, says: 'Your friend comes with you' } : { comes: false, says: 'Your friend is far off: they would stay here' });
+  if (pets.length) L.push({ comes: true, says: `${cap(list(pets.map(called)))} ${pets.length > 1 ? 'come' : 'comes'} too` }); if (stay.length) L.push({ comes: false, says: `${cap(list(stay.map(called)))} ${stay.length > 1 ? 'are' : 'is'} far off, and would stay` });
+  const seeds = c.cones + c.seeds; L.push(seeds ? { comes: true, says: `${some(seeds, 'seed')} for the new land` } : { comes: false, says: 'You carry no seeds: pine cones, grain or flax' });
+  L.push(c.food >= 1 ? { comes: true, says: `Food for ${some(Math.floor(c.food), 'day')}` } : { comes: false, says: 'You carry hardly any food' });
+  return L;
+}
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** What of your backpack comes to the new land: the seeds, and food for the first days. As the backpack holds it: `[[type, key, n]]`. */
+const along = () => packSlots().filter((q) => q && (q.type === 'cone' || (q.type === 'item' && (SEEDS.includes(q.key) || (ITEM[q.key] && ITEM[q.key].sort === 'food'))))).slice(0, 6).map((q) => [q.type, q.key, q.n]);
+/** All there is to tell on the last page; taken at the moment you leave. */
+export function account() {
+  const c = carried(), pets = petsCome(), h = clockHour(), hour = ((Math.floor(h) % 24) + 24) % 24;
+  return {
+    day: dayNow(), at: `${hour}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`, km: ((store.rocket || {}).way || 0) / 1000, friend: friendComes(), pets: pets.map((a) => ({ kind: a.kind, name: a.name || '' })),
+    seeds: c.cones + c.seeds, food: Math.floor(c.food), fish: c.fish, flowers: c.flowers, photos: c.photos, finds: c.finds, places: c.places,
+    along: along(), stay: staying(),
+  };
+}
+/** You fly on to another planet: whoever is not among those who came along stays in this one, and is no longer yours. (It was said at the pad, and on the last page, from where you can still turn back.) */
+export function leaveBehind(pets, friendToo) {
+  for (const a of tame()) if (!pets.includes(a)) Object.assign(a, { tamed: false, trust: 0, bond: 0, name: '', tamedAt: '', favKnown: false });
+  if (!friendToo) store.friend = {};
+}
+export { some, list, cap };

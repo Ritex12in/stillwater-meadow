@@ -5,6 +5,7 @@
 // with smooth normals from the field's gradient and a colour per vertex from whichever layer of
 // the sculpture is nearest. Used for the characters; anything organic can be built this way.
 import * as THREE from 'three';
+import { known, note } from './noted.js';
 
 const { sqrt, abs, max, min } = Math;
 
@@ -129,8 +130,14 @@ export function frontOf(f, x, y, z0 = 0.6, zMin = -0.2) {
 }
 
 // ───────────── meshing ─────────────
+const FORM = [['position', 3], ['normal', 3], ['color', 3], ['aKind', 1]];
+/** A mesh from its lists of numbers, in the order of FORM, and its triangles. */
+function meshOf(lists, I) {
+  const geo = new THREE.BufferGeometry(); FORM.forEach(([name, size], i) => geo.setAttribute(name, new THREE.BufferAttribute(lists[i], size)));
+  geo.setIndex(new THREE.BufferAttribute(I, 1)); geo.computeBoundingBox(); geo.computeBoundingSphere(); return geo;
+}
 /**
- * Mesh a sculpture. `layers` is a list of { f, color } (colour as '#rrggbb' or a function of the
+ * Mesh a sculpture. (It may have been worked out beforehand: noted.js.) `layers` is a list of { f, color } (colour as '#rrggbb' or a function of the
  * point returning one); the surface is their union, blended over `k`, and each vertex takes the
  * colour of its nearest layer. `box` is [x0, y0, z0, x1, y1, z1]; `n` cells span its longest side.
  * A layer's `kind` (a number, 1 if not given) goes to every vertex as `aKind`, for a material to tell
@@ -140,6 +147,10 @@ export function frontOf(f, x, y, z0 = 0.6, zMin = -0.2) {
  * relief from throwing hard shades.
  */
 export function sculpt(layers, box, n = 40, k = 0.02, o = {}) {
+  const how = [layers.length, n, k, ...box].join(), had = known(how); if (had) return meshOf(had, had[FORM.length]);
+  const geo = meshed(layers, box, n, k, o); note(how, () => [...FORM.map(([name]) => geo.attributes[name].array.slice()), geo.index.array.slice()]); return geo;
+}
+function meshed(layers, box, n, k, o) {
   const fs = layers.map((l) => l.f);
   const f = fs.length === 1 ? fs[0] : (k > 0 ? blend(k, ...fs) : union(...fs));
   // (a margin of two cells all round: a surface within a cell of the box's edge would otherwise be left open)
@@ -194,14 +205,7 @@ export function sculpt(layers, box, n = 40, k = 0.02, o = {}) {
   }
   const kinds = layers.map((l) => (l.kind === undefined ? 1 : l.kind));
   if (fs.length > 1) return creases(crispColours({ f, fs, colors, kinds, pos, nor, lab, I, h }), f, o.ao);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setAttribute('aKind', new THREE.BufferAttribute(Float32Array.from(lab, (L) => kinds[L]), 1));
-  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1));
-  geo.computeBoundingBox(); geo.computeBoundingSphere();
-  return creases(geo, f, o.ao);
+  return creases(meshOf([pos, nor, col, Float32Array.from(lab, (L) => kinds[L])], new Uint32Array(I)), f, o.ao);
 }
 
 /**
@@ -281,6 +285,10 @@ export function flipped(geo) {
  * lace), all are kept.
  */
 export function lighter(geo, k = 2) {
+  const how = `lighter ${geo.attributes.position.count} ${geo.index.count} ${k}`, had = known(how); if (had) return had;
+  const few = lightened(geo, k); note(how, () => new Uint32Array(few)); return few;
+}
+function lightened(geo, k) {
   const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array, I = geo.index.array, n = P.length / 3, T = I.length, PIECE = 500, PATCH = 260; // (triangles)
   // the places: points of different colours that lie at one place are one place
   const place = new Int32Array(n).fill(-1), at = [], next = new Int32Array(n).fill(-1), seen = new Map(), q = (v) => Math.round(v * 5e4) + 65536;
@@ -399,14 +407,7 @@ function crispColours({ f, fs, colors, kinds, pos, nor, lab, I, h }) {
     at(p1, A); corner(va, A); corner(vb, A);
     at(p1, A); corner(vb, A); at(p2, A);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
-  geo.setAttribute('aKind', new THREE.Float32BufferAttribute(K, 1));
-  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(out), 1));
-  geo.computeBoundingBox(); geo.computeBoundingSphere();
-  return geo;
+  return meshOf([P, N, Cc, K].map((v) => new Float32Array(v)), new Uint32Array(out));
 }
 
 /**

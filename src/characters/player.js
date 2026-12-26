@@ -2,7 +2,9 @@
 import { scene } from '../core/render.js';
 import { damp, turnTo } from '../core/math.js';
 import { clock } from '../core/clock.js';
-import { SPAWN, LAKE, height, groundAt, walkable, onIce, nearestShore, ICE_Y } from '../core/shape.js';
+import { SPAWN, LAKE, rawHeight, groundAt, walkable, trailAt, onIce, nearestShore, ICE_Y } from '../core/shape.js';
+import { onRebase } from '../core/fold.js';
+import { seenBy } from '../core/footing.js';
 import { timeU, windU } from '../core/materials.js';
 import { seats, pushOut, hooks } from '../core/state.js';
 import { makeKid, KIDS, moveAttachments } from './kid.js';
@@ -10,18 +12,22 @@ import { poseKid, STRIDE_RATE } from './kidpose.js';
 import { poseMoves } from './movepose.js';
 import { updateMoves, initMoves, mv } from './moves.js';
 import { activity } from '../systems/activity.js';
+import { pace } from '../systems/needs.js';
 import { registerAction } from '../systems/actions.js';
 import { camState, moveInput } from '../systems/input.js';
 import { toast } from '../ui/hud.js';
 
 export const player = {
-  x: SPAWN.x, z: SPAWN.z, y: height(SPAWN.x, SPAWN.z),
+  x: SPAWN.x, z: SPAWN.z, y: rawHeight(SPAWN.x, SPAWN.z), // (the bare land's height: to ask for its paths and places too takes seconds, as this file loads, and you may begin elsewhere)
   rot: Math.atan2(LAKE.x - SPAWN.x, LAKE.z - SPAWN.z),
   phase: 0, move: 0, seat: null, sitAmt: 0, seatTop: 0.44, slide: null,
   petting: null, petTimer: 0, petAmt: 0, heartT: 0,
   idleT: 0, turn: 0, lastRot: 0, t: 0,
 };
+seenBy(player);
 export let hero = null;
+// (the plane laid anew behind a closed picture: you are where you were, by other numbers)
+onRebase((dx, dz) => { for (const p of [player, player.slide, player.seat, hero && hero.root.position]) if (p) { p.x += dx; p.z += dz; } });
 const stepListeners = new Set();
 /** Called with (foot 0|1, x, z) each time a foot lands. */
 export const onStep = (fn) => stepListeners.add(fn);
@@ -93,7 +99,7 @@ export function updatePlayer(dt, petting) {
   if (player.ride && player.ride(dt, input)) { poseHero(dt); return; }
   const locked = activity.locksMovement();
   const mag = locked ? 0 : input.mag;
-  const speed = (input.running ? 5.4 : 2.7) * mag * clock.walk; // (clock.walk: the `speed` debug command)
+  const speed = (input.running ? 5.4 : 2.7) * mag * clock.walk * pace(); // (clock.walk: the `speed` debug command; pace: slower when you are hungry, tired or cold)
   const yaw = camState.yaw;
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const dx = fx * input.iz + rx * input.ix, dz = fz * input.iz + rz * input.ix;
@@ -172,7 +178,7 @@ export function updatePlayer(dt, petting) {
   const gy = Math.max(groundAt(player.x, player.z), onIce(player.x, player.z) ? ICE_Y : -99, floor);
   // (a slope, not a step, is ground that changed no more than walking up or down a slope can change it, for how far you went this frame)
   const went = Math.hypot(player.x - (player.lastGX ?? player.x), player.z - (player.lastGZ ?? player.z));
-  const was = player.lastGY ?? gy, slope = Math.abs(gy - was) <= went * 1.3 + 0.05; // (1.3: just over the steepest walkable slope, MAX_SLOPE)
+  const was = player.lastGY ?? gy, rose = Math.abs(gy - was) - 0.05, slope = rose <= went * 1.3 || (rose <= went * 2.1 && trailAt(player.x, player.z) >= 0.5); // (just over the steepest you can walk, on the open land and on a path: MAX_SLOPE and PATH_SLOPE, core/shape.js)
   // (and you stood on it a frame ago. Asked of the ground come to, the slope itself counted: in one slow frame at a high speed that was over the 0.6 m, and you
   // floated 0.4 m above a hill for the first strides down it)
   const stood = Math.abs(player.y - was) < 0.6;

@@ -12,6 +12,8 @@
 import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { scene } from '../core/render.js';
+import { BEND_GLSL, bendU } from '../core/bend.js';
+import { onRefold, onRebase, arrivals } from '../core/fold.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { homeShrineSite, shrineSiteAt, shrineSitesNear } from '../core/shape.js';
 import { std, weatherize, addWind, cutoutDepth, glowTex, softEdges, neonAtNight } from '../core/materials.js';
@@ -207,11 +209,11 @@ function petalFall(o) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 2));
-  const u = { uTime: { value: 0 }, uLight: { value: 1 }, uGround: { value: 0 }, uSize: { value: 1 } };
+  const u = { uTime: { value: 0 }, uLight: { value: 1 }, uGround: { value: 0 }, uSize: { value: 1 }, ...bendU };
   const H = (o.top - o.low).toFixed(1), LOW = o.low.toFixed(1), HW = (W / 2).toFixed(1), WW = W.toFixed(1), SLOW = o.slow.toFixed(2);
   const m = new THREE.Points(g, new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false,
-    vertexShader: `uniform float uTime; uniform float uGround; uniform float uSize; attribute vec2 aSeed; varying float vSpin; varying float vTone; varying float vFlat;
+    vertexShader: BEND_GLSL + `uniform float uTime; uniform float uGround; uniform float uSize; attribute vec2 aSeed; varying float vSpin; varying float vTone; varying float vFlat;
       void main() {
         vec3 p = position;
         float t = uTime * ${SLOW}, fall = 0.45 + aSeed.x * 0.45;
@@ -224,7 +226,7 @@ function petalFall(o) {
         vSpin = t * (0.8 + aSeed.y * 1.6) + aSeed.x * 6.28; vTone = aSeed.y; vFlat = abs(sin(t * (0.7 + aSeed.x) + aSeed.y * 5.0));
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = min(uSize * (0.1 + aSeed.x * 0.06) / -mv.z, 22.0);
-        gl_Position = projectionMatrix * mv;
+        gl_Position = projectionMatrix * bent(mv);
       }`,
     fragmentShader: `uniform float uLight; varying float vSpin; varying float vTone; varying float vFlat;
       void main() {
@@ -264,18 +266,25 @@ function greatCherry(group, p, mats) {
 }
 
 /** The shrine's parts and the site it stands at; `setDown` puts it at another. */
-let setDown = null, here = null;
+let setDown = null, here = null, laid = null; const come = arrivals();
 /**
  * Have the shrine stand at the site nearest (x, z). While walking it only moves once the place it
  * stands is well out of sight; with `now`, at once (on arriving somewhere by the Places list, and at load).
  */
 export function shrineNear(x, z, now = false) {
-  if (!setDown) return;
+  if (!setDown) return; now = come(x, z) && now;
   const best = shrineSitesNear(x, z, 900)[0];
   if (!best || best === here) return;
   if (!now && Math.hypot(x - here.x, z - here.z) < HIDE + 30) return;
   setDown(best);
 }
+
+// (where it stands, the plane has come to show another part of the ball: it waits by the home lake; but the plane laid anew, it stands on where it stood)
+onRebase((dx, dz) => { laid = here && { x: here.x + dx, z: here.z + dz }; });
+onRefold((changed) => {
+  if (setDown && laid) setDown(shrineSitesNear(laid.x, laid.z, 1).find((s) => s.id === here.id) || homeShrineSite()); else if (setDown && changed(here.x, here.z)) setDown(homeShrineSite());
+  laid = null;
+});
 
 /** Build the shrine (once) and set it down by the home lake. `lampSpots` gains the shrine's lantern light if there is room. */
 export function buildShrine(lampSpots) {

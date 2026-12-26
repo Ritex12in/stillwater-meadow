@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { std, weatherize, addWind, cutoutDepth, blossomGlow } from '../core/materials.js';
+import { seenFar } from '../core/atmosphere.js';
 import { cherryOld } from './proctrees.js';
 import { palm } from './makers.js';
 
@@ -22,7 +23,7 @@ export function buildingMats() {
     glass: new THREE.MeshStandardMaterial({ color: '#2b3540', emissive: '#ffb45e', emissiveIntensity: 0 }), // (windows: lit at dusk)
     paper: new THREE.MeshStandardMaterial({ color: '#8a6a45', emissive: '#ffb45e', emissiveIntensity: 0.9 }), // (a pagoda's paper windows: warm by day too, as in the owner's picture of the valley; brighter at dusk)
   };
-  return M;
+  Object.values(M).forEach(seenFar); return M; // (a tower, a pagoda or a ship at sea shows from further off than the haze lets other things be seen)
 }
 
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
@@ -140,7 +141,7 @@ export function lavaBridge(variant = 0, low = false, ground = () => 0) {
 }
 /** A snowy cottage: stone walls, a steep roof under snow, a chimney, warm lit windows (round the snow fortress). */
 export function cottageInto(k, R, x, y, z, turn, low) {
-  const m = buildingMats(); if (!M.snowCap) M.snowCap = weatherize(std('#f3f6fa', { flatShading: true }), 'std');
+  const m = buildingMats(); if (!M.snowCap) M.snowCap = seenFar(weatherize(std('#f3f6fa', { flatShading: true }), 'std'));
   const W = 4 + R() * 1.2, D = 3.4 + R(), H = 2.4, rh = 2.1, put = (g) => g.rotateY(turn).translate(x, y, z);
   k.add(m.stone, put(box(W, H, D, 0, -0.3, 0)));
   k.add(m.darkWood, put(new THREE.CylinderGeometry(0.01, (W + 0.8) * 0.72, rh, 4, 1).rotateY(Math.PI / 4).scale(1, 1, D / W).translate(0, H - 0.3 + rh / 2, 0)));
@@ -260,7 +261,7 @@ function beam(x0, y0, z0, x1, y1, z1, t) {
  */
 export function lookoutTower(variant = 0, low = false, snowy = false) {
   const R = mulberry32(9900 + variant * 59), m = buildingMats(), k = new Kit();
-  if (!M.snowCap) M.snowCap = weatherize(std('#f3f6fa', { flatShading: true }), 'std');
+  if (!M.snowCap) M.snowCap = seenFar(weatherize(std('#f3f6fa', { flatShading: true }), 'std'));
   const H = 6.5 + (variant % 3) * 0.8 + R() * 0.5, foot = 1.9, top = 1.4, P = 1.9, PY = H + 0.22;
   const leg = (sx, sz, f) => [sx * (foot + (top - foot) * f), f * H, sz * (foot + (top - foot) * f)];
   const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
@@ -364,7 +365,7 @@ function greatCherry(n = 0) {
   const t = HEROS[n] || (HEROS[n] = cherryOld(n)), g = new THREE.Group();
   const blossom = blossomGlow(weatherize(addWind(std('#ffffff', { map: t.blossomTex, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true, emissive: '#ff8db4', emissiveIntensity: 0.14 }), 0.0007, null, null, 0.12), 'std')); // (a little light of its own: seen from beneath, its blossom was in its own shade and a third darker than the picture's)
   blossom.color.set(['#ff8db4', '#fff2f6', '#ff8db4', '#ffa0bf'][n]).multiply(new THREE.Color(1.5, 1.24, 1.34)); blossom.emissive.set(blossom.color).multiplyScalar(0.6); // (its heart's blossom colour: world/vegetation.js BLOSSOM_PALETTES)
-  const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std');
+  const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std'); seenFar(blossom); seenFar(bark);
   [[t.blossom, blossom], [t.bark, bark]].forEach(([geo, mat]) => {
     const m = new THREE.Mesh(geo, mat);
     m.castShadow = m.receiveShadow = true;
@@ -399,44 +400,3 @@ export function heartPlace(variant = 0) {
   return { group: g, radius: 26, height: big.height || 16, small: variant ? 19 : -19 };
 }
 
-/**
- * A harbour (features/harbours.js): a plank jetty on posts running out to sea from the shore, a
- * lantern at its end (lit at dusk), a little sailing boat moored alongside with its sail furled, and
- * crates, barrels and a signboard where it meets the land. Local +z runs out to sea; the deck stands
- * 1.4 m above the water (the group sits at the sea's level).
- */
-export function harbour(variant = 0) {
-  const R = mulberry32(9900 + variant * 61), m = buildingMats(), k = new Kit();
-  const L = 15 + R() * 4, deck = 1.4, W = 2.4;
-  // the deck: planks across, a little apart, each a shade off straight
-  for (let z = -2; z < L; z += 0.8) k.add(R() < 0.5 ? m.wood : m.darkWood, box(W, 0.12, 0.72, 0, deck - 0.12, z + 0.36).rotateY((R() - 0.5) * 0.03));
-  for (const sx of [-1, 1]) k.add(m.darkWood, box(0.18, 0.2, L + 2, sx * (W / 2 - 0.15), deck - 0.32, L / 2 - 1)); // (the beams under it)
-  // the posts, down into the sea bed; taller ones at the end
-  for (let z = 1; z < L + 0.1; z += 3.2) for (const sx of [-1, 1]) k.add(m.darkWood, cyl(0.15, 0.13, deck + 4.6 + (z > L - 3 ? 0.7 : 0), 6, sx * (W / 2 + 0.05), -4.5, Math.min(z, L - 0.2)));
-  // a rope along each side at the far end
-  if (!M.rope) M.rope = weatherize(std('#c9b48a', { flatShading: true }), 'std');
-  for (const sx of [-1, 1]) k.add(M.rope, new THREE.CylinderGeometry(0.03, 0.03, 6.4, 4).rotateX(Math.PI / 2).translate(sx * (W / 2 + 0.05), deck + 0.6, L - 3.4), false);
-  // the lantern at the end: a post, an arm and a lamp with glass that lights at dusk
-  k.add(m.darkWood, box(0.16, 3.0, 0.16, W / 2 - 0.2, deck, L - 0.3));
-  k.add(m.darkWood, box(0.7, 0.1, 0.1, W / 2 - 0.45, deck + 2.9, L - 0.3));
-  k.add(m.glass, box(0.34, 0.42, 0.34, W / 2 - 0.75, deck + 2.42, L - 0.3), false);
-  k.add(m.darkStone, cone(0.3, 0.22, 4, W / 2 - 0.75, deck + 2.84, L - 0.3).rotateY(0));
-  // the boat, moored alongside: a hull that narrows to its bow, a thwart, a mast, its sail furled on the boom
-  const bx = -(W / 2 + 1.3), bz = L * 0.55, hullLen = 4.4 + R() * 0.8, paint = [m.red, m.tealRoof, m.slate][variant % 3];
-  const hull = new THREE.CylinderGeometry(0.85, 0.55, hullLen, 8, 1, true).rotateX(Math.PI / 2).scale(1, 0.62, 1);
-  k.add(m.wood, hull.clone().translate(bx, 0.32, bz));
-  k.add(paint, new THREE.CylinderGeometry(0.88, 0.58, hullLen * 0.98, 8, 1, true).rotateX(Math.PI / 2).scale(1, 0.2, 1).translate(bx, 0.52, bz));
-  k.add(m.wood, cone(0.62, 1.1, 8, 0, 0, 0).rotateX(Math.PI / 2).scale(1, 0.62, 1).translate(bx, 0.32, bz + hullLen / 2 + 0.55));
-  k.add(m.darkWood, box(1.3, 0.08, 0.3, bx, 0.45, bz - 0.4));
-  k.add(m.darkWood, cyl(0.06, 0.05, 5.4, 5, bx, 0.3, bz + 0.6));
-  k.add(m.darkWood, new THREE.CylinderGeometry(0.04, 0.04, 2.6, 5).rotateX(Math.PI / 2).translate(bx, 1.5, bz - 0.6));
-  k.add(m.cloth, new THREE.CylinderGeometry(0.16, 0.12, 2.3, 6).rotateX(Math.PI / 2).translate(bx, 1.68, bz - 0.6));
-  k.add(M.rope, new THREE.CylinderGeometry(0.025, 0.025, 1.5, 4).rotateZ(Math.PI / 2 - 0.35).translate(bx + 0.75, 0.95, bz + 1.8), false);
-  // on the shore: crates and barrels, and a signboard on a post
-  k.add(m.wood, box(0.8, 0.8, 0.8, 1.9, -0.4, -1.6).rotateY(0.1));
-  k.add(m.darkWood, box(0.6, 0.6, 0.6, 2.0, 0.4, -1.55));
-  for (const [x, z] of [[2.9, -0.8], [2.6, -2.5]]) { k.add(m.darkWood, cyl(0.32, 0.36, 0.95, 9, x, -0.3, z)); k.add(m.wood, cyl(0.37, 0.37, 0.08, 9, x, 0.25, z)); }
-  k.add(m.darkWood, box(0.12, 2.6, 0.12, -1.9, -0.6, -1.4));
-  k.add(m.wood, box(1.2, 0.5, 0.08, -1.9, 1.35, -1.36));
-  return { group: k.build(), radius: L + 2, height: deck + 3 };
-}

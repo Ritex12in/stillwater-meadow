@@ -1,0 +1,121 @@
+// The story of the 80 days: the rock in the sky and what it does (systems/doom.js, world/asteroid.js, world/meteors.js), the
+// old observatory (world/observatory.js, ui/telescope.js), what to do now (features/goals.js), and the end (features/ending.js).
+import { test, expect } from './harness.js';
+import { open as go, step, press, noErrors } from './helpers.js';
+
+/** Into the world, in Low (what is tested here is the same in every quality, and it is there sooner), with a way to the game's own modules in the page: `mod('core/shape.js')`. (By the address each was loaded from: a server that has seen a file change adds a mark to it, and the plain address would be a second copy.) */
+const open = async (page, query, hash) => {
+  await page.addInitScript(() => { performance.setResourceTimingBufferSize(3000); if (!localStorage.getItem('stillwater-meadow')) localStorage.setItem('stillwater-meadow', JSON.stringify({ version: 3, settings: { quality: 'low' } })); window.mod = (file) => import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => new URL(u).pathname.endsWith('/src/' + file)) || '/src/' + file); });
+  return go(page, query, hash);
+};
+
+const cmd = (page, line) => page.evaluate((l) => String(window.__meadow.command(l)), line);
+/** Something out of a module of the game: `fn(module, arg)`, run in the page. */
+const from = (page, file, fn, arg) => page.evaluate(async ([file, fn, arg]) => { const m = await window.mod(file); return new Function('m', 'a', `return (${fn})(m, a)`)(m, arg); }, [file, fn.toString(), arg]);
+const rock = (page) => from(page, 'systems/doom.js', (m) => { const d = m.doom; return { on: d.on, left: d.left, stage: d.stage, deg: d.size * 57.2958, up: d.dir.y, red: d.red, sea: m.seaLift(), struck: m.struck() }; });
+const live = (page) => cmd(page, 'time live');
+
+test('the rock: a star at first, a disc after four weeks, a quarter of the sky at the end; and none in the calm mode', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await live(page); await step(page, 0.2);
+  const seen = {}; for (const day of [1, 15, 35, 59, 80]) { await cmd(page, `doom ${day} 20.5`); await step(page, 0.3); seen[day] = await rock(page); }
+  expect(seen[1].deg, 'only a star').toBeLessThan(0.02); expect(seen[15].stage).toBe(1); expect(seen[35].deg, 'a small disc').toBeGreaterThan(0.4); expect(seen[59].deg, 'as the moon').toBeGreaterThan(seen[35].deg); expect(seen[80].deg).toBeGreaterThan(36);
+  expect(seen[80].red).toBeGreaterThan(0.9); expect(seen[1].red).toBe(0); expect(seen[1].sea, 'no high tides yet').toBe(0); expect(seen[80].left).toBeLessThan(0.1);
+  // on the far side of the ball it is under your feet when it is over home
+  const far = await page.evaluate(() => { const m = window.__meadow; m.command('tp 40S 180E'); m.tick(1 / 30); m.tick(1 / 30); return true; }); expect(far).toBe(true); expect((await rock(page)).up, 'below the horizon there').toBeLessThan(0);
+  await cmd(page, 'doom off'); await step(page, 0.2); expect(await rock(page)).toMatchObject({ on: false, struck: false, deg: 0 }); expect(await page.locator('#rockMode').inputValue()).toBe('off');
+  await cmd(page, 'doom on'); noErrors(errors);
+});
+
+test('its signs come on their days, each once: by day, a disc, the moon, two weeks, the first quake, and the last evening', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await live(page); await step(page, 0.2);
+  /** What is said in so many seconds after a line is typed. */
+  const said = (line, secs) => page.evaluate(([line, secs]) => { const m = window.__meadow, el = document.getElementById('toast'), out = new Set(); el.textContent = ''; m.command(line); for (let i = 0; i < secs * 12; i++) { m.tick(1 / 12); if (i % 6 === 0 && el.textContent) out.add(el.textContent); } return [...out].join(' | '); }, [line, secs]);
+  expect(await said('doom 10 9', 11), 'nothing new yet').not.toMatch(/star can be seen/);
+  for (const [day, words] of [[11, 'can be seen by day'], [26, 'a small disc'], [46, 'as large as the moon'], [66, 'Two weeks are left']]) expect(await said(`doom ${day} 9`, 13), 'day ' + day).toContain(words);
+  expect(await said('doom 12 9', 1) + (await said('doom 26 9', 12)), 'said once').not.toContain('a small disc');
+  expect(await said('quake', 11)).toContain('The ground was shaking');
+  expect(await said('doom 80 15.4', 6)).toContain('It will not set again'); expect((await rock(page)).up).toBeGreaterThan(-0.13);
+  noErrors(errors);
+});
+
+test('what to do now: one line at a time, done by doing it, and a page of it on O', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await step(page, 9);
+  const line = page.locator('#goalLine span'), before = await line.textContent(); expect(before.length).toBeGreaterThan(5); expect(await page.locator('.goal').count(), 'never more than one').toBe(1);
+  const now = await from(page, 'features/goals.js', (m) => m.goalNow().id); await from(page, 'features/goals.js', (m, id) => m.markGoal(id), now); await step(page, 5);
+  expect(await line.textContent(), 'on to the next').not.toBe(before); expect(await from(page, 'features/goals.js', (m, id) => m.goalDone(id), now)).toBe(true);
+  await press(page, 'KeyO', 0.5); await expect(page.locator('#goalsPanel')).toBeVisible(); await expect(page.locator('#goalsPanel .g-now h3')).toHaveText(await line.textContent()); await press(page, 'KeyO', 0.5); await expect(page.locator('#goalsPanel')).toBeHidden();
+  // whoever is ahead finds the goal done
+  await page.evaluate(() => window.__meadow.command('item steel 1')); await step(page, 1); expect(await from(page, 'features/goals.js', (m) => m.goalDone('steel'))).toBe(true);
+  // the night is ticked off by having slept, not by feeling less tired
+  const slept = () => from(page, 'features/goals.js', (m) => m.goalDone('sleep')); for (const v of [0.4, 0.9]) { await page.evaluate((v) => { window.__meadow.store.needs.sleep = v; }, v); await step(page, 0.7); } expect(await slept()).toBe(false);
+  await page.evaluate(async () => { const S = await window.mod('features/sleep.js'); let over = false; S.sleep({ where: null, hours: 5 }).then(() => { over = true; }); for (let i = 0; i < 400 && !over; i++) { window.__meadow.tick(1 / 20); if (i % 10 === 0) await new Promise((q) => setTimeout(q, 0)); } }); expect(await slept(), 'after five hours of sleep').toBe(true);
+  noErrors(errors);
+});
+
+test('a boat is built where it is to float: first the way down to the sea, then a workbench there; and the mark goes with the goal', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await live(page); await cmd(page, 'goal wheels'); await step(page, 0.7);
+  const goal = () => from(page, 'features/goals.js', (m) => (m.goalNow() || {}).id), words = () => page.locator('#goalsPanel .g-now p').first().textContent(), way = () => page.evaluate(() => { const t = window.__meadow.store.track, p = window.__meadow.player; return t && { x: t.x, z: t.z, far: Math.hypot(t.x - p.x, t.z - p.z) }; });
+  expect(await goal()).toBe('sea'); await press(page, 'KeyO', 0.5); expect(await words(), 'and why').toContain('where it is to float'); await page.locator('#goalsPanel .g-way .btn').click(); const first = await way(); expect(first.far, 'the sea is out of sight of home').toBeGreaterThan(300);
+  // (the mark goes by the planet's rough picture while it is far off, and moves to where a boat can lie as you come near)
+  for (let k = 0; k < 4 && (await goal()) === 'sea'; k++) { const to = await way(); if (to) await cmd(page, `tp ${to.x} ${to.z}`); await step(page, 2); }
+  expect(await goal(), 'you stand by the sea').toBe('boat'); expect(await words()).toContain('must stand by a flat shore, within 150 m of the sea'); await page.locator('#goalsPanel .g-way .btn').click(); const shore = await way(); // (none if you stand on it already)
+  if (shore) { expect(shore.far).toBeLessThan(1500); await cmd(page, `tp ${shore.x} ${shore.z}`); await step(page, 1); }
+  const can = () => from(page, 'systems/recipes.js', (m) => m.recipeOf('sailboat').blocked()); await cmd(page, 'build bench now'); await step(page, 1.2);
+  expect(await words()).toContain('At the workbench by the sea'); expect(await can(), 'a boat can be made there').toBe(null); await cmd(page, 'make sailboat'); await step(page, 1); expect(await goal(), 'and that is done').not.toBe('boat'); expect(await way(), 'its mark is gone').toBeFalsy();
+  noErrors(errors);
+});
+
+test('the old dome on the hill: a path leads there; through its telescope you see the rock, and where things lie', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#21');
+  const s = await page.evaluate(async () => { const S = await window.mod('core/shape.js'), d = S.domeSite(), H = S.HOME; return { far: Math.hypot(d.x - H.x, d.z - H.z), up: d.y - S.heightAt(H.x + H.R0 * 1.3, H.z), path: S.trailDist(d.x + Math.sin(d.turn) * 13, d.z + Math.cos(d.turn) * 13) }; });
+  expect(s.far).toBeGreaterThan(280); expect(s.far).toBeLessThan(1560); expect(s.path, 'a path to its yard').toBeLessThan(4);
+  await page.evaluate(async () => { const m = window.__meadow, O = await window.mod('world/observatory.js'), q = O.domeSpot(0.3, 2.1); m.player.x = q.x; m.player.z = q.z; for (let i = 0; i < 20; i++) m.tick(1 / 30); });
+  const glass = () => from(page, 'ui/telescope.js', (m) => m.telescopeView()), days = page.locator('.tele-page.on .tele-words h2');
+  await press(page, 'KeyE', 1); expect((await glass()).on).toBe(true); await expect(page.locator('body')).toHaveClass(/looking/); await expect(days, 'the days left').toHaveText('80 days');
+  await page.keyboard.press('Enter'); await step(page, 1); const globe = await glass(); expect(globe.page).toBe(1); expect(globe.lands.length, 'where the things lie that you have not got at home').toBeGreaterThan(4); for (const q of globe.lands) { expect(q.far, q.key).toBeGreaterThan(1500); expect(q.far, q.key).toBeLessThan(40400); } expect(await page.locator('.tele-page.on li').count()).toBe(globe.lands.length);
+  await page.keyboard.press('Escape'); await step(page, 1); await cmd(page, 'doom 60'); await cmd(page, 'scope'); await step(page, 0.5); await expect(days, 'and on a later day').toHaveText('21 days'); await cmd(page, 'scope close'); await step(page, 1);
+  expect(await from(page, 'features/goals.js', (m) => ['star', 'dome', 'scope'].map(m.goalDone))).toEqual([true, true, true]); expect(await page.evaluate(() => window.__meadow.activity.current)).toBe('free');
+  noErrors(errors);
+});
+
+test('a piece of it falls: near you but not on you, and leaves iron', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await live(page); await cmd(page, 'doom 40 12'); await step(page, 0.3); await cmd(page, 'meteor'); await step(page, 9);
+  const c = await page.evaluate(async () => { const m = window.__meadow, M = await window.mod('world/meteors.js'), c = M.cratersNear(m.player.x, m.player.z, 400)[0]; return c && { far: c.far, iron: c.iron, smoking: c.smoking }; });
+  expect(c, 'a crater').toBeTruthy(); expect(c.far).toBeGreaterThan(45); expect(c.iron).toBeGreaterThanOrEqual(6); expect(c.iron).toBeLessThanOrEqual(12); expect(c.smoking).toBe(true);
+  noErrors(errors);
+});
+
+test('the end of days: light, silence, a last page; and beginning again is day 1 with your journal', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await live(page);
+  await page.evaluate(() => { const m = window.__meadow; m.store.journal.perch = m.store.journal.perch || { n: 3, best: 31 }; m.command('endnow 3'); }); await step(page, 5);
+  expect(await from(page, 'features/ending.js', (m) => m.endingView())).toMatchObject({ at: 'down', near: true, locked: true });
+  await step(page, 12); await expect(page.locator('#ending .en-page h2')).toBeVisible(); await expect(page.locator('#ending [data-do=other]')).toBeVisible();
+  expect(await page.locator('#ending .en-page dt').allTextContents()).toEqual(expect.arrayContaining(['How far you went', 'Of the rocket'])); await page.waitForTimeout(1200); await Promise.all([page.waitForNavigation({ timeout: 60000, waitUntil: 'commit' }), page.locator('#ending [data-do=again]').click()]);
+  // (what it begins with stands in the browser's store before anything of the world is loaded again)
+  let save = null; for (let i = 0; i < 30 && !save; i++) save = await page.evaluate(() => JSON.parse(localStorage.getItem('stillwater-meadow'))).catch(() => page.waitForTimeout(300)); // (asked in the very moment of the change of pages, the old one may still answer, and is gone)
+  expect(new URL(page.url()).searchParams.get('seed'), 'the same land').toBe('1'); expect(save.days || 0, 'its first morning').toBe(0); expect(Object.keys((save.goals || { done: {} }).done || {})).toEqual([]); expect(save.journal.perch, 'your journal').toBeTruthy();
+  noErrors(errors);
+});
+
+test('the end comes to you at a fire and in photo mode too; and a world that has outlived its day without the rock is spared for good', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await live(page); const view = () => from(page, 'features/ending.js', (m) => m.endingView()), doing = () => page.evaluate(() => window.__meadow.activity.current), off = async () => { await cmd(page, 'doom 5 12'); await step(page, 0.5); expect(await view()).toBe(null); expect(await doing()).toBe('free'); };
+  // at the lake's fire, with its dishes on the screen
+  await page.evaluate(async () => { const C = await window.mod('features/campfire.js'), M = await window.mod('features/meals.js'), m = window.__meadow, c = m.geo.FIRE_SPOT; m.command(`tp ${c.x + 2} ${c.z}`); for (let i = 0; i < 20; i++) m.tick(1 / 20); m.command('endnow 60'); m.tick(1 / 20); const f = C.fireNear(m.player.x, m.player.z, 8, true); C.setFire(f, 10); M.sitByFire(f); m.tick(1 / 20); });
+  expect(await doing(), 'sitting at it').toBe('rest'); await expect(page.locator('.fireside')).toBeVisible(); expect(await view()).toBe(null);
+  await step(page, 14); expect(await view(), 'its last minute has begun').toMatchObject({ at: 'coming' }); expect(await doing(), 'and you have got up').toBe('free'); await expect(page.locator('.fireside')).toBeHidden(); await off();
+  // looking through the camera
+  await press(page, 'KeyP', 0.3); expect(await doing()).toBe('photo'); await cmd(page, 'endnow 3'); await step(page, 5); expect(await view()).toMatchObject({ at: 'down', near: true, locked: true }); await expect(page.locator('body')).not.toHaveClass(/photo-mode/); await expect(page.locator('#ending')).toBeVisible(); await expect(page.locator('#photoBar')).toBeHidden(); await off();
+  // past its day in the calm mode, and then the rock is wanted again (in another world: the switch is one for all of them)
+  await cmd(page, 'doom off'); await from(page, 'systems/clock.js', (m) => m.setDays(80.4)); await step(page, 0.5); await cmd(page, 'doom on'); await step(page, 1); expect(await view(), 'no end').toBe(null); expect(await rock(page)).toMatchObject({ on: false, struck: false });
+  expect(await from(page, 'systems/clock.js', (m) => m.dayNow()), 'its days go on').toBe(81); expect(await page.evaluate(() => window.__meadow.store.settings.noRock)).toBe(false); expect(await page.locator('#rockMode').inputValue()).toBe('off'); expect(await page.locator('#rockMode option').first().evaluate((o) => o.disabled), 'and it cannot be switched on here').toBe(true); await expect(page.locator('#ending')).toHaveCount(0);
+  noErrors(errors);
+});
+
+test('from the last page on, and to another world: a new planet, on its first day; and the end is called off if the clock is set back', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await live(page);
+  await cmd(page, 'endnow 3'); await step(page, 5); expect((await from(page, 'features/ending.js', (m) => m.endingView())).at).toBe('down');
+  await cmd(page, 'doom 5 12'); await step(page, 0.5); expect(await from(page, 'features/ending.js', (m) => m.endingView()), 'called off').toBe(null); await expect(page.locator('#ending')).toHaveCount(0); expect(await page.evaluate(() => window.__meadow.activity.current)).toBe('free');
+  await cmd(page, 'endnow 2'); await step(page, 16); await expect(page.locator('#ending .en-page h2')).toBeVisible(); await page.waitForTimeout(1200);
+  await page.locator('#ending [data-do=other]').click(); await page.waitForURL((u) => new URL(u).searchParams.get('seed') !== '1' && !new URL(u).searchParams.has('any'), { timeout: 60000, waitUntil: 'commit' }); // (which planet it is, is settled before anything of it is loaded)
+  await page.waitForFunction(() => localStorage.getItem('stillwater-meadow')); noErrors(errors);
+});

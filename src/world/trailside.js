@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { trailsNear, trailPoint, groveAt, heightAt, walkable, lakeAt, riverNear, siteAt, seatNear } from '../core/shape.js';
 import { std, mergeGeos } from '../core/materials.js';
-import { hash } from '../core/math.js';
+import { lot } from '../core/fold.js';
+import { aloft } from './aloft.js';
 
 const REACH = 260, MAX = 96, GAP = 16, OFF = 2.5;
 let stone = null, light = null, lastX = NaN, lastZ = NaN, count = 0;
@@ -41,7 +42,7 @@ export function lanternSpots(x, z, r = REACH) {
       const q = trailPoint(s, Math.min(1, t + 2 / s.len)), dx = q.x - p.x, dz = q.z - p.z, dl = Math.hypot(dx, dz) || 1;
       const lx = p.x - (dz / dl) * OFF * side, lz = p.z + (dx / dl) * OFF * side;
       if (groveAt(lx, lz) < 0.5 || !walkable(lx, lz) || lakeAt(lx, lz).t(lx, lz) < 1.5 || wet(lx, lz) || seatNear(lx, lz) || siteAt(lx, lz, -1)) continue; // (nor before the seat of a heart's view: in seed 42 one stood a metre in front of it)
-      out.push({ x: lx, z: lz, ry: Math.atan2(dx, dz), s: (s.inner ? 1.25 : 0.92) + 0.2 * hash(Math.round(lx * 3), Math.round(lz * 3)) });
+      out.push({ x: lx, z: lz, ry: Math.atan2(dx, dz), s: (s.inner ? 1.25 : 0.92) + 0.2 * lot(lx, lz, 3) });
     }
   }
   return out;
@@ -49,7 +50,7 @@ export function lanternSpots(x, z, r = REACH) {
 
 /** Lanterns by the trails near (x, z) set out, the rest put away. */
 export function updateTrailside(x, z, now = false) {
-  if (!now && Math.hypot(x - lastX, z - lastZ) < 40) return;
+  if (!now && (aloft() || Math.hypot(x - lastX, z - lastZ) < 40)) return;
   lastX = x; lastZ = z;
   const spots = lanternSpots(x, z).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, MAX);
   if (!spots.length && !stone) return;

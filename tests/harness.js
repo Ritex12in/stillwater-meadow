@@ -1,5 +1,5 @@
 // The specs import `test` and `expect` from here. Under `npm test` this is Playwright Test.
-// Under `npm run test:quick` (MEADOW_RUNNER=1) a small in-process runner collects the tests
+// Under `npm run test:quick` (tests/run.mjs) a small in-process runner collects the tests
 // instead; it needs no worker processes, so it also works in restricted sandboxes.
 import { expect } from '@playwright/test';
 

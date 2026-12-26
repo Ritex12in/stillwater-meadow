@@ -82,14 +82,14 @@ function heather(low) {
   }
   return B.build();
 }
-/** A berry bush: a rounded dark shrub with red berries; `snowy`, white on its top. Full 6 lobes and 16 berries, Low 3 and 6. */
-function berryBush(low, snowy) {
+/** A berry bush: a rounded dark shrub with red berries; `snowy`, white on its top; `bare`, picked of them. Full 6 lobes and 16 berries, Low 3 and 6. */
+function berryBush(low, snowy, bare = false) {
   const B = builder(), R = mulberry32(snowy ? 0xBE77 : 0xBE11), n = low ? 3 : 6, top = snowy ? C('#eef2f8') : C('#4f7a3a');
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + R(), d = i === 0 ? 0 : 0.25 + R() * 0.15, r = 0.28 + R() * 0.14;
     B.lobe(Math.cos(a) * d, 0.3 + R() * 0.2, Math.sin(a) * d, r, 0.85, C('#22381c'), top, R, low ? 0 : 1); // (the full form's lobes rounder)
   }
-  for (let i = 0, m = low ? 6 : 16; i < m; i++) {
+  for (let i = 0, m = bare ? 0 : low ? 6 : 16; i < m; i++) {
     const a = R() * TAU, h = 0.25 + R() * 0.45, d = 0.35 + R() * 0.2;
     B.bead(Math.cos(a) * d, h, Math.sin(a) * d, 0.035 + R() * 0.015, C(R() < 0.8 ? '#c8202a' : '#e04040'));
   }
@@ -129,6 +129,8 @@ const KINDS = {
   heather: { make: heather, cap: 1000, wind: 0.05, cast: false },
   berry: { make: (low) => berryBush(low, false), cap: 260, wind: 0.04, cast: true },
   berrySnow: { make: (low) => berryBush(low, true), cap: 260, wind: 0.03, cast: true },
+  berryBare: { make: (low) => berryBush(low, false, true), cap: 60, wind: 0.04, cast: true },
+  berrySnowBare: { make: (low) => berryBush(low, true, true), cap: 60, wind: 0.03, cast: true },
   shrub: { make: dryShrub, cap: 700, wind: 0.08, cast: false },
   snowgrass: { make: snowGrass, cap: 900, wind: 0.25, cast: false },
   reeds: { make: reeds, cap: 600, wind: 0.12, cast: false },

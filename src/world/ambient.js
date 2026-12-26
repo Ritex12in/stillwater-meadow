@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, rng, rand, wrap, mulberry32 } from '../core/math.js';
 import { heightAt } from '../core/shape.js';
-import { std, glowTex } from '../core/materials.js';
+import { glowTex, WIND_DIR } from '../core/materials.js';
+import { aloft } from './aloft.js';
+import { doom } from '../systems/doom.js';
 
 // clouds: soft painted puffs (sprites) gathered into banks; each bank is tinted by the sky and
 // glows warm when it sits near a low sun
@@ -38,7 +40,7 @@ const pnSeed = [];
 const pnGeo = new THREE.BufferGeometry();
 export const pollenMat = new THREE.PointsMaterial({ size: 0.11, map: glowTex, color: '#fff1c2', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
 export const pollen = new THREE.Points(pnGeo, pollenMat);
-let pnDrift = 0;
+const pnDrift = [0, 0];
 
 // a flock in a loose V, wheeling round the valley; one dynamic mesh, rebuilt each frame
 const BIRDS = 13;
@@ -61,8 +63,10 @@ const bv = new THREE.Vector3();
 function updateBirds(t, center) {
   // the leader's path: a wide, slowly wandering loop over the valley
   const a = t * 0.045, R = 85 + 25 * Math.sin(t * 0.017);
-  const cx = center.x + Math.cos(a) * R + 6, cz = center.z + Math.sin(a) * R * 0.75 - 20, cy = Math.max(center.y, 0) + 46 + 6 * Math.sin(t * 0.05);
-  const hx = -Math.sin(a), hz = Math.cos(a) * 0.75, hl = Math.hypot(hx, hz), fx = hx / hl, fz = hz / hl; // heading
+  let cx = center.x + Math.cos(a) * R + 6, cz = center.z + Math.sin(a) * R * 0.75 - 20, cy = Math.max(center.y, 0) + 46 + 6 * Math.sin(t * 0.05);
+  const hx = -Math.sin(a), hz = Math.cos(a) * 0.75, hl = Math.hypot(hx, hz); let fx = hx / hl, fz = hz / hl; // heading
+  // (in the last weeks they leave: flock after flock passes over, away from the rock, until there are none: systems/doom.js)
+  if (doom.unrest > 0.12) { const l = Math.hypot(doom.dir.x, doom.dir.z) || 1, on = ((t * 9.5) % 640) - 320, u = Math.sin(Math.floor((t * 9.5) / 640) * 2.4) * 90; fx = -doom.dir.x / l; fz = -doom.dir.z / l; cx = center.x + fx * on - fz * u; cz = center.z + fz * on + fx * u; cy = doom.unrest > 0.93 ? -900 : Math.max(center.y, 0) + 62; }
   const arr = birdGeo.attributes.position.array;
   let o = 0;
   const put = (x, y, z) => { arr[o++] = x; arr[o++] = y; arr[o++] = z; };
@@ -135,14 +139,15 @@ export function buildFireflies() {
 
 /** Fireflies and pollen wrap around `center` so there are always some nearby (the butterflies: world/butterflies.js). */
 export function updateAmbientLife(dt, t, center, dayLevel, wind) {
+  if (aloft()) pollen.visible = fireflies.visible = false; // (they drift over the grass)
   if (birds.visible) updateBirds(t, center);
   if (pollen.visible) {
-    pnDrift += dt * (0.25 + wind * 1.6);
+    pnDrift[0] += dt * (0.25 + wind * 1.6) * WIND_DIR[0]; pnDrift[1] += dt * (0.25 + wind * 1.6) * WIND_DIR[1];
     const arr = pnGeo.attributes.position.array;
     for (let i = 0; i < PN; i++) {
       const f = pnSeed[i];
-      const x = wrap(f.x + pnDrift * 0.894 * f.s - center.x, -24, 24) + center.x + Math.sin(t * 0.21 * f.s + f.p) * 0.8;
-      const z = wrap(f.z + pnDrift * 0.447 * f.s - center.z, -24, 24) + center.z + Math.cos(t * 0.17 * f.s + f.p) * 0.8;
+      const x = wrap(f.x + pnDrift[0] * f.s - center.x, -24, 24) + center.x + Math.sin(t * 0.21 * f.s + f.p) * 0.8;
+      const z = wrap(f.z + pnDrift[1] * f.s - center.z, -24, 24) + center.z + Math.cos(t * 0.17 * f.s + f.p) * 0.8;
       const y = Math.max(heightAt(x, z), 0) + f.y + Math.sin(t * 0.5 * f.s + f.p * 2.0) * 0.4;
       arr[i * 3] = x; arr[i * 3 + 1] = y; arr[i * 3 + 2] = z;
     }

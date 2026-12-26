@@ -46,7 +46,7 @@ const cover = { value: 0 }, square = new THREE.Vector2(), lean = new THREE.Vecto
     uniform vec2 square; uniform vec2 lean; varying vec2 vAt;
     ${CLOUD_GLSL}
     void main() {
-      vec2 at = square + vAt * ${WIDE.toFixed(1)};
+      vec2 at = square + vAt * ${WIDE.toFixed(1)}; cOver(at);
       #if CLOUDS >= 2
       float k = 0.0; // (six steps through the lower three quarters of the clouds' height, where they are thick; the small ones as much lower as they are narrower)
       for (int i = 0; i < 6; i++) {

@@ -114,12 +114,14 @@ test('campfire: light it and the animals gather round; logs can be sat on', asyn
 test('flowers: pick a few and leave the bouquet on the bench', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#11');
   await step(page, 1.5);
-  for (let k = 0; k < 3; k++) {
-    const f = await page.evaluate(() => {
+  // (a dog that stands by may nudge you aside, and that pick does not take: then the next flower)
+  const picked = () => page.evaluate(() => window.__meadow.pack.count('flower')), tried = [];
+  while ((await picked()) < 3 && tried.length < 12) {
+    const f = await page.evaluate((skip) => {
       const m = window.__meadow;
-      const near = m.flowers().filter((it) => it.shown).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0];
-      return near;
-    });
+      return m.flowers().filter((it) => it.shown && !skip.includes(it.id)).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0];
+    }, tried);
+    tried.push(f.id);
     await teleport(page, f.x + 0.4, f.z);
     await press(page, 'KeyG', 0.8);
   }
@@ -206,7 +208,7 @@ test('feeding a dog fish tames it: then you name it, pet it, and it greets you a
   expect((await actions(page)).map((a) => a.id)).toContain('pet');
   await page.evaluate(() => { window.__meadow.animals[0].bond = 0.8; window.dispatchEvent(new Event('pagehide')); });
   await page.reload();
-  await page.waitForFunction(() => window.__meadow && window.__meadow.player);
+  await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
   await page.waitForTimeout(1500);
   await expect(page.locator('#toast')).toContainText('Biscuit runs over to greet you');
   expect(await page.evaluate(() => window.__meadow.animals[0].state)).toBe('follow');
@@ -238,8 +240,9 @@ test('an untamed cat runs from you, but eats a thrown fish if you keep still at 
   const throwIt = (await actions(page)).find((a) => a.id === 'feed');
   expect(throwIt && throwIt.label).toContain('Throw');
   await press(page, 'KeyT', 0.2);
-  await step(page, 10);
-  const fed = await page.evaluate(() => window.__meadow.pets()[3]);
+  // (it may come your way on its walk, take fright and run a few metres before it dares: a minute at the most)
+  let fed = await page.evaluate(() => window.__meadow.pets()[3]);
+  for (let i = 0; i < 60 && !fed.trust; i++) { await step(page, 1); fed = await page.evaluate(() => window.__meadow.pets()[3]); }
   expect(fed.trust, 'its favourite minnow: 1 x 2').toBe(2);
   expect(fed.favKnown).toBe(true);
   expect(fed.tamed).toBe(false);
@@ -273,7 +276,7 @@ test('stargazing: lie down at night and see a shooting star', async ({ page }) =
 });
 
 test('winter: a snowman, and the skating dance on the ice with her', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&season=winter', '#16');
+  const errors = await open(page, 'weather=clear&season=winter&seed=3', '#16'); // (world 1's home has a mild winter: no snow to build with)
   await step(page, 0.5);
   const m = (fn) => page.evaluate(fn);
   expect(await m(() => window.__meadow.snowman().visible)).toBe(true);

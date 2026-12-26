@@ -1,12 +1,16 @@
 // Minimal runner for the specs: one Chrome, a fresh page per test, a few tests at a time.
 import { chromium } from 'playwright';
 import { readdirSync } from 'node:fs';
-import { collected } from './harness.js';
 
-const only = process.argv.slice(2).join(' ');
+process.env.MEADOW_RUNNER ||= '1'; // (before the harness is read: it looks there for which runner it is)
+const { collected } = await import('./harness.js');
+
+const only = process.argv.slice(2).join(' ').split(' | '); // (parts of names: "one test | another")
 for (const f of readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.spec.js'))) await import('./' + f);
-const tests = collected.filter((t) => !only || t.name.includes(only));
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+const tests = collected.filter((t) => only.some((part) => t.name.includes(part)));
+// (drawn by the processor, as on a computer without a graphics card; MEADOW_GPU=1 draws on the card there is, which takes a third of the time)
+const drawn = process.env.MEADOW_GPU ? ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const browser = await chromium.launch({ channel: 'chrome', args: [...drawn, '--autoplay-policy=no-user-gesture-required'] });
 let pass = 0, fail = 0;
 const queue = [...tests];
 async function worker() {

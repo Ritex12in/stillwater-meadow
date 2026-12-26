@@ -9,6 +9,7 @@ import { scene } from '../core/render.js';
 import { heightAt, lakeT, coldAt, snowOf, tarnsNear, TARN_GRID as GRID, TARN_N as N } from '../core/shape.js';
 import { obstacles } from '../core/state.js';
 import { tarnMaterial } from './water.js';
+import { swift } from './aloft.js';
 export { tarnsNear, tarnDepth } from '../core/shape.js';
 
 /** The water's sheet: a square for each wet cell and each cell next to one (the land hides what reaches under it). */
@@ -50,7 +51,8 @@ function blocksOf(t) {
   return out;
 }
 
-const shown = new Map(); // id -> { t, sheet, outlet, blocks }
+const shown = new Map(); // key (its id, and where on the plane it shows) -> { t, sheet, outlet, blocks }
+const keyOf = (t) => t.id + '@' + Math.round(t.x) + ':' + Math.round(t.z);
 let low = false, lastX = NaN, lastZ = NaN;
 function show(t) {
   const frozen = snowOf(coldAt(t.x, t.z, t.level)) > 0.5 ? 1 : 0, mat = tarnMaterial(frozen);
@@ -58,7 +60,7 @@ function show(t) {
   let outlet = null;
   if (!low && !frozen) { const g = outletGeo(t); if (g) { outlet = new THREE.Mesh(g, mat); outlet.geometry.computeBoundingSphere(); outlet.renderOrder = 2; scene.add(outlet); } }
   const blocks = blocksOf(t); obstacles.push(...blocks);
-  shown.set(t.id, { t, sheet, outlet, blocks, frozen });
+  shown.set(keyOf(t), { t, sheet, outlet, blocks, frozen });
 }
 function hide(id) {
   const s = shown.get(id);
@@ -69,11 +71,11 @@ function hide(id) {
 }
 /** Once a frame (cheap unless you have walked 40 m): the tarns round you shown, those left behind let go. */
 export function updateTarns(x, z, force = false) {
-  if (!force && Math.hypot(x - lastX, z - lastZ) < 40) return;
+  if (!force && (swift() || Math.hypot(x - lastX, z - lastZ) < 40)) return;
   lastX = x; lastZ = z;
-  const want = tarnsNear(x, z, low ? 300 : 500).slice(0, low ? 3 : 6), ids = new Set(want.map((t) => t.id));
+  const want = tarnsNear(x, z, low ? 300 : 500).slice(0, low ? 3 : 6), ids = new Set(want.map(keyOf));
   for (const id of [...shown.keys()]) if (!ids.has(id)) hide(id);
-  for (const t of want) if (!shown.has(t.id)) show(t);
+  for (const t of want) if (!shown.has(keyOf(t))) show(t);
 }
 /** The Low form (fewer, nearer, no outlet streams): from the graphics level. */
 export function setTarnsLow(v) {

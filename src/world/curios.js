@@ -10,10 +10,13 @@
 // Each kind is drawn with one instanced mesh a part (what stands still, what the wind turns, what is lit at night), made the first time one comes near.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
-import { TAU, mulberry32, hash, smooth } from '../core/math.js';
-import { WORLD, SPAWN, height, lakeT, lakeAt, lakesNear, clearingAt, trailDist, gladeAt, siteAt, heartAt, coldBase, coldAt, moistAt, dryOf, lushOf, snowOf, snowCold, woodAt, groveAt, cliffsAt, seaAt, beachAt, biomesAt, feltHeight, northness } from '../core/shape.js';
+import { TAU, hash, smooth } from '../core/math.js';
+import { cellOf, streamOf, onRefold, northAt } from '../core/fold.js';
+import { latAt } from '../core/lie.js';
+import { belts } from '../core/climate.js';
+import { WORLD, SPAWN, height, lakeT, lakeAt, lakesNear, clearingAt, trailDist, gladeAt, siteAt, heartAt, coldBase, coldAt, moistAt, dryOf, lushOf, snowOf, tundraOf, snowCold, woodAt, groveAt, cliffsAt, seaAt, beachAt, biomesAt, feltHeight, northness } from '../core/shape.js';
 import { fieldAt } from '../core/fields.js';
-import { std, weatherize, neonAtNight, timeU, camU, WIND_DIR } from '../core/materials.js';
+import { std, weatherize, neonAtNight, timeU, camU, windWayU } from '../core/materials.js';
 import { rockAmt, TILE_N, CELL } from './terrain.js';
 import { treadGrass } from './grassfield.js';
 import { curioGeos } from './curioshapes.js';
@@ -61,25 +64,26 @@ const NAMES = Object.keys(CURIOS);
 /** What a spot is like, for the kinds' wants (each 0..1). */
 function envAt(x, z, h, trail) {
   const base = coldBase(x, z), rain = moistAt(x, z), cold = coldAt(x, z, h, base), snow = snowOf(snowCold(cold, rain)), B = biomesAt(x, z, h, base, rain), odd = Math.max(B.desert, B.swamp, B.volcanic, B.enchanted, B.beach);
-  const tundra = smooth(0.42, 0.62, cold) * (1 - snow) * (1 - odd), dry = dryOf(rain) * (1 - snow) * (1 - tundra) * (1 - odd), wood = woodAt(x, z), grove = groveAt(x, z) * (1 - snow), f = fieldAt(x, z);
+  const tundra = tundraOf(cold, snow) * (1 - odd), dry = dryOf(rain) * (1 - snow) * (1 - tundra) * (1 - odd), wood = woodAt(x, z), grove = groveAt(x, z) * (1 - snow), f = fieldAt(x, z);
   return { B, snow: snow * (1 - B.desert), tundra, dry, lush: lushOf(rain), wood, grove, plains: B.plains, cliffs: cliffsAt(x, z), high: smooth(26, 60, h), field: f.amount, trail, mild: (1 - snow) * (1 - tundra) * (1 - odd) * (1 - dry) * (1 - grove * 0.7) };
 }
 
-const seedOf = (ix, iz, salt) => mulberry32((Math.floor(hash(ix * 7 + 3, iz * 13 - 5) * 4294967296) ^ Math.imul(WORLD.seed, 0x9E3779B1) ^ salt) | 0);
 const hosts = new Map();
-/** Which square of a cell may have a thing (0..3): the one with a trail nearest its middle, or any. */
-function hostOf(cx, cz) {
-  const key = cx + ':' + cz; let h = hosts.get(key);
-  if (h !== undefined) return h;
-  h = Math.floor(hash(cx * 11 + (WORLD.seed | 0) % 9973, cz * 17 + 41) * 4) % 4;
-  let best = 34;
-  for (let k = 0; k < 4; k++) { const d = trailDist((cx * 2 + (k & 1) + 0.5) * S, (cz * 2 + (k >> 1) + 0.5) * S); if (d < best) { best = d; h = k; } }
-  if (hosts.size > 3000) hosts.clear();
-  hosts.set(key, h);
-  return h;
+onRefold(() => hosts.clear());
+/** The pair of squares a square belongs to, each way along its own face of the ball, and which of the four it is (0..3). */
+const pairOf = (c) => { const a = c.a - c.face * 1009; return { p: (a >> 1) + c.face * 1009, r: c.b >> 1, k: (a & 1) + (c.b & 1) * 2 }; };
+/** Is a square the one of its cell that may have a thing: the one with a trail nearest its middle, or any? */
+export function curioSquare(ix, iz) {
+  const c = cellOf(ix, iz, S), { p, r, k: mine } = pairOf(c), key = p * 1000 + r; let h = hosts.get(key);
+  if (h === undefined) {
+    h = Math.floor(hash(p * 11 + (WORLD.seed | 0) % 9973, r * 17 + 41) * 4) % 4;
+    let best = 34;
+    for (let k = 0; k < 4; k++) { const da = (k & 1) - (mine & 1), db = (k >> 1) - (mine >> 1), d = trailDist((ix + 0.5 + da * c.ax[0] + db * c.az[0]) * S, (iz + 0.5 + da * c.ax[1] + db * c.az[1]) * S); if (d < best) { best = d; h = k; } }
+    if (hosts.size > 3000) hosts.clear();
+    hosts.set(key, h);
+  }
+  return h === mine;
 }
-/** Is a square the one of its cell that may have a thing? */
-export const curioSquare = (ix, iz) => hostOf(Math.floor(ix / 2), Math.floor(iz / 2)) === (ix & 1) + (iz & 1) * 2;
 
 const lieOf = (x, z, r) => { const a = height(x + r, z), b = height(x - r, z), c = height(x, z + r), d = height(x, z - r); return { rise: Math.max(a, b, c, d) - Math.min(a, b, c, d), low: Math.min(a, b, c, d), nx: (b - a) / (2 * r), nz: (d - c) / (2 * r) }; };
 /**
@@ -88,12 +92,12 @@ const lieOf = (x, z, r) => { const a = height(x + r, z), b = height(x - r, z), c
  */
 export function growCurio(ix, iz, trees = [], rocks = [], logs = [], kept = () => false) {
   if (!curioSquare(ix, iz)) return null;
-  const R = seedOf(ix, iz, 0x5C0F1E), x0 = ix * S, z0 = iz * S, rolls = [R(), R(), R()], turn = R(), size = R(), tint = R();
+  const c = cellOf(ix, iz, S), R = streamOf(c, 0x5C0F1E), x0 = ix * S, z0 = iz * S, rolls = [R(), R(), R()], turn = R(), size = R(), tint = R();
   if (siteAt(x0 + S / 2, z0 + S / 2, 46) || heartAt(x0 + S / 2, z0 + S / 2, 40)) return null; // (a place has things enough of its own)
   // the spots it could stand on, the best first: beside a trail if there is one, where you will pass it
   const spots = [], lakes = lakesNear(x0 + S / 2, z0 + S / 2, S * 2).length > 0;
   for (let k = 0; k < TRIES; k++) {
-    const x = x0 + EDGE + R() * (S - 2 * EDGE), z = z0 + EDGE + R() * (S - 2 * EDGE), own = R();
+    const u = (EDGE + R() * (S - 2 * EDGE)) / S, v = (EDGE + R() * (S - 2 * EDGE)) / S, own = R(), { x, z } = c.at(u, v);
     const lt = lakes ? lakeT(x, z) : 9, shore = lt > 1.05 && lt < 1.24, sea = seaAt(x, z) > 0;
     if (lt <= 1.05 || (lt < 1.34 && !shore) || (x - SPAWN.x) ** 2 + (z - SPAWN.z) ** 2 < 45 * 45) continue;
     const td = trailDist(x, z);
@@ -103,14 +107,14 @@ export function growCurio(ix, iz, trees = [], rocks = [], logs = [], kept = () =
     spots.push({ x, z, h, td, at: shore ? 'shore' : beach ? 'beach' : undefined, score: (td < 24 ? 1 - td / 40 : 0.25) + own * 0.3 + (shore ? 0.35 : beach ? 0.5 : 0) });
   }
   spots.sort((a, b) => b.score - a.score);
-  const bias = (((ix >> 1) + 2 * (iz >> 1)) % 5 + 5) % 5; // (each cell leans to a fifth of the kinds, and its neighbours to other fifths: the same thing twice in sight looks made)
+  const { p, r } = pairOf(c), bias = (p + 2 * r) % 5; // (each cell leans to a fifth of the kinds, and its neighbours to other fifths: the same thing twice in sight looks made)
   for (const roll of rolls) {
     if (!spots.length) return null;
     const s0 = spots[0], e = envAt(s0.x, s0.z, s0.h, s0.td), want = NAMES.map((n, i) => (CURIOS[n].at === s0.at ? Math.max(0, CURIOS[n].want(e)) * (i % 5 === bias ? 3 : 1) : 0)), sum = want.reduce((a, b) => a + b, 0);
     if (sum < 0.05) { spots.shift(); continue; }
     let t = roll * sum, i = 0; while (i < want.length - 1 && (t -= want[i]) > 0) i++;
     const kind = NAMES[i], K = CURIOS[kind], s = spots.find((q) => q.at === K.at && fits(q, K, x0, z0, trees, rocks, logs));
-    if (s) return setDown(s, kind, K, turn, size, tint);
+    if (s) return setDown(s, kind, K, turn, size, tint, c.yaw);
   }
   return null;
 }
@@ -126,11 +130,13 @@ function fits(q, K, x0, z0, trees, rocks, logs) {
   if (rocks.some((k) => (k.x - x) ** 2 + (k.z - z) ** 2 < (r + k.s * 0.9) ** 2)) return false;
   return !logs.some((l) => (l.x - x) ** 2 + (l.z - z) ** 2 < (r + l.len / 2) ** 2);
 }
-function setDown(q, kind, K, turn, size, tint) {
-  const { x, z } = q, lie = lieOf(x, z, K.r); let ry = turn * TAU;
+/** Which way the wind mostly blows at a spot (radians, as a thing is turned): by the belts of wind round the ball, not by the weather of the moment, or the same thing would stand another way each time you come. */
+function mostlyTo(x, z) { const N = northAt(x, z), { u, v } = belts(latAt(x, z), 0); return Math.atan2(N.x * v - N.z * u, N.z * v + N.x * u); }
+function setDown(q, kind, K, turn, size, tint, yaw) {
+  const { x, z } = q, lie = lieOf(x, z, K.r); let ry = turn * TAU + yaw;
   if (K.face === 'path' && q.td < 40) { const gx = trailDist(x + 1, z) - trailDist(x - 1, z), gz = trailDist(x, z + 1) - trailDist(x, z - 1); if (Math.hypot(gx, gz) > 0.2) ry = Math.atan2(-gx, -gz) + (turn - 0.5) * 0.7; }
   else if (K.face === 'water') { const L = lakeAt(x, z); ry = q.at === 'shore' ? Math.atan2(L.x - x, L.z - z) : Math.atan2(lie.nx, lie.nz); }
-  else if (K.face === 'wind') ry = Math.atan2(WIND_DIR[0], WIND_DIR[1]) + (turn - 0.5) * 0.6;
+  else if (K.face === 'wind') ry = mostlyTo(x, z) + (turn - 0.5) * 0.6;
   const s = 0.93 + size * 0.16, c = Math.cos(ry), n = Math.sin(ry);
   return {
     kind, x, z, y: (K.lie ? q.h : Math.min(q.h, (q.h + lie.low) / 2)) - (K.sink || 0.04), ry, s, r: K.r * s, nx: K.lie ? lie.nx : 0, nz: K.lie ? lie.nz : 0, tint: 0.92 + tint * 0.16,
@@ -149,11 +155,12 @@ function come(mat, moves) {
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
-    sh.uniforms.uCam = camU; sh.uniforms.uReach = reachU; if (moves) sh.uniforms.uTime = timeU;
-    sh.vertexShader = 'uniform vec3 uCam;\nuniform float uReach;\n' + (moves ? 'attribute vec4 mv;\nuniform float uTime;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.uniforms.uCam = camU; sh.uniforms.uReach = reachU; if (moves) Object.assign(sh.uniforms, { uTime: timeU, uWay: windWayU });
+    sh.vertexShader = 'uniform vec3 uCam;\nuniform float uReach;\n' + (moves ? 'attribute vec4 mv;\nuniform float uTime;\nuniform vec3 uWay;\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
       ${moves ? `{ vec2 ip = instanceMatrix[3].xz;
-        if (mv.w > 1.5) { float down = mv.y - transformed.y, w = uTime * 4.2 + mv.z * 1.7 + ip.x; transformed.z += down * (0.75 + 0.35 * sin(w - down * 6.0)); transformed.y += down * (0.2 + 0.12 * sin(w)); }
+        if (mv.w > 1.5) { float down = mv.y - transformed.y, w = uTime * 4.2 + mv.z * 1.7 + ip.x; // (a flag streams the way the wind blows now, however its line hangs)
+          transformed.xz += normalize(vec2(dot(instanceMatrix[0].xz, uWay.xy), dot(instanceMatrix[2].xz, uWay.xy)) + 1e-5) * down * (0.75 + 0.35 * sin(w - down * 6.0)); transformed.y += down * (0.2 + 0.12 * sin(w)); }
         else { float a = uTime * (1.7 + 1.9 * fract(mv.x * 7.31 + ip.y * 0.37)), c = cos(a), s = sin(a); vec2 d = transformed.xy - mv.xy; transformed.xy = mv.xy + vec2(d.x * c + d.y * s, d.y * c - d.x * s); } }` : ''}
       transformed *= 1.0 - smoothstep(uReach - 16.0, uReach, distance(instanceMatrix[3].xz, uCam.xz));
       #endif`);

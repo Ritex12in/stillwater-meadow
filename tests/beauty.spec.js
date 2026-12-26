@@ -3,9 +3,10 @@
 // built (2026-12-06) and run together once the plan was finished.
 import { test, expect } from './harness.js';
 import { open, step } from './helpers.js';
+import { SPOTS as ALL } from './spots.js';
 
-// seed 1's spots, one in the middle of each country (tools/look-tour.mjs)
-const SPOTS = { meadow: [-179, 876], heath: [1147, -88], desert: [2173, 1831], snow: [-1460, 1487], swamp: [-292.6, -270.4], lush: [-979, -810] }; // (meadow and lush moved with the rain shadow, WORLD_GEN 6)
+// world 1's places (tests/spots.js), and of them one in the middle of each country
+const SPOTS = Object.fromEntries(['meadow', 'heath', 'desert', 'snow', 'swamp', 'lush'].map((k) => [k, ALL[k]]));
 
 test('every country has its own mood: the moods at a spot sum to one, each country takes its own, and the air turns to it as you arrive', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#16');
@@ -72,7 +73,8 @@ test('along the paths: split-rail fences by stretches of trail in the open count
     const bad = f.filter((q) => { const h = S.heightAt(q.x, q.z), B = S.biomesAt(q.x, q.z, h); return B.desert > 0.6 || B.swamp > 0.6 || S.groveAt(q.x, q.z) > 0.6 || !S.walkable(q.x, q.z) || S.lakeT(q.x, q.z) < 1.1; }).length;
     const offTrail = f.filter((q) => { const d = S.trailDist(q.x, q.z); return !(d > 1.2 && d < 5); }).length;
     const again = P.fenceSpots(0, 0, 2000).length;
-    return { fences: f.length, snowy: f.filter((q) => q.snow).length, lamps: l.length, bad, offTrail, again, first: l[0] };
+    const cold = window.__spots.ice, snowy = P.fenceSpots(cold[0], cold[1], 1200).filter((q) => q.snow).length; // (there is no lasting snow by a trail about world 1's home: in the north)
+    return { fences: f.length, snowy, lamps: l.length, bad, offTrail, again, first: l[0] };
   });
   expect(r.fences, 'fence lengths along the trails within 2 km of home').toBeGreaterThan(300);
   expect(r.snowy, 'some of them in the snow, capped').toBeGreaterThan(0);
@@ -114,7 +116,7 @@ test('E. life in every country: rabbits in the open (white in the snow), songbir
     for (const o of c.out) { const k = o.kind + (o.kind === 'rabbit' && o.v ? ':white' : ''); by[k] = (by[k] || 0) + 1; }
     return { by, perched: c.out.filter((o) => o.perched).length, bf: m.butterflies(), tris: c.tris };
   }, [x, z]);
-  const meadow = await at(SPOTS.meadow), desert = await at(SPOTS.desert), snow = await at(SPOTS.snow), lush = await at([-786, -908]); // (a trail with fences, for the perches)
+  const meadow = await at(SPOTS.meadow), desert = await at(SPOTS.desert), snow = await at(SPOTS.snow), lush = await at(ALL.fences); // (a trail with fences, for the perches)
   expect(meadow.by.rabbit || 0, 'brown rabbits in the meadow').toBeGreaterThan(0);
   expect(meadow.by.lizard || 0, 'no lizards in the meadow').toBe(0);
   expect(desert.by.lizard || 0, 'lizards in the desert').toBeGreaterThan(0);
@@ -255,7 +257,7 @@ test('U4. light comes through leaves and grass toward the sun, on High and Ultra
     const small = document.createElement('canvas'); small.width = 160; small.height = 90; const g = small.getContext('2d', { willReadFrequently: true });
     const look = async (tier, turn) => {
       Q.setQuality(tier); m.timeCtl.live = false; m.timeCtl.hour = m.timeCtl.target = 17.3; m.tick(0.02);
-      const a = Math.atan2(T.sunDir.x, T.sunDir.z) + turn; m.travelTo(285, 277, 285 + Math.sin(a) * 50, 277 + Math.cos(a) * 50);
+      const a = Math.atan2(T.sunDir.x, T.sunDir.z) + turn, D = m.spawn; m.travelTo(D.x, D.z, D.x + Math.sin(a) * 50, D.z + Math.cos(a) * 50);
       for (let i = 0; i < 40; i++) m.tick(1 / 60);
       await new Promise((res) => setTimeout(res, 400)); m.tick(0.001);
       const set = leafU.value.clone();
@@ -284,10 +286,10 @@ test('U5. the woods go on to the horizon: on Ultra to 1200 m, on High to 500, no
     // one block of cards against the trees of its sixteen squares
     const c = shown().sort((a, b) => b.geometry.instanceCount - a.geometry.instanceCount)[0], g = c.geometry, at0 = g.attributes.aPos.array, bx = Math.floor(g.boundingSphere.center.x / S / 4) * 4, bz = Math.floor(g.boundingSphere.center.z / S / 4) * 4, key = (x, z) => Math.round(x * 50) + ':' + Math.round(z * 50);
     const cards = new Set(); for (let i = 0; i < g.instanceCount; i++) cards.add(key(at0[i * 3], at0[i * 3 + 2]));
-    let trees = 0, missing = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) for (const t of m.wilds.square(bx + i, bz + j)) { trees++; if (!cards.has(key(t.x, t.z))) missing++; }
+    let trees = 0, missing = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) for (const t of m.wilds.square(bx + i, bz + j)) { trees++; if (!cards.has(key(Math.fround(t.x), Math.fround(t.z)))) missing++; } // (as a card has them, in 32 bits: one tree in a thousand rounded to another fiftieth of a metre)
     out.block = { cards: cards.size, trees, missing };
     // a journey: the old blocks are let go, and the nearest new ones stand at once
-    m.travelTo(-1500, 900); m.wilds.growBeyond(m.player.x, m.player.z, 0);
+    m.travelTo(...window.__spots.far); m.wilds.growBeyond(m.player.x, m.player.z, 0);
     out.after = Object.assign(m.wilds.beyond(), { far: Math.max(...shown().map((s) => Math.hypot(s.geometry.boundingSphere.center.x - m.player.x, s.geometry.boundingSphere.center.z - m.player.z))) });
     out.back = grown('low');
     return out;
@@ -316,13 +318,13 @@ test('U6. bare rock is a picture made in code, laid larger the further off, on e
     for (let i = 0; i < d.length; i += 4) { if (d[i + 1] > Math.max(d[i], d[i + 2]) + 6) green++; low = Math.min(low, d[i + 3]); high = Math.max(high, d[i + 3]); }
     out.picture = { seam: edge / inside, green, low, high };
     // a hill of dry country, from below: how much there is to see on its bare rock
-    const W = 960, H = 540, c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d', { willReadFrequently: true });
+    const ROCK = window.__spots.rock, W = 960, H = 540, c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d', { willReadFrequently: true });
     const look = async (tier) => {
-      Q.setQuality(tier); m.timeCtl.live = false; m.timeCtl.hour = m.timeCtl.target = 12; m.travelTo(-1391, -1035, -1444, -982); m.camState.dist = 9; m.camState.pitch = 0.1;
+      Q.setQuality(tier); m.timeCtl.live = false; m.timeCtl.hour = m.timeCtl.target = 12; m.travelTo(...ROCK); m.camState.dist = 9; m.camState.pitch = 0.1;
       const t0 = performance.now(); do { m.tick(1 / 60); await new Promise((res) => setTimeout(res, 5)); } while ((m.ground.stats().queued || performance.now() - t0 < 1500) && performance.now() - t0 < 20000);
       P.renderFrame(Q.quality.opts.effects); ctx.drawImage(m.renderer.domElement, 0, 0, W, H); const px = ctx.getImageData(0, 0, W, H).data, lum = (x, y) => { const k = (y * W + x) * 4; return 0.3 * px[k] + 0.59 * px[k + 1] + 0.11 * px[k + 2]; };
       const v = camera.position.clone(), o = camera.position; let seen = 0, detail = 0;
-      for (let x = -1600; x < -1300; x += 4) for (let z = -1035; z < -820; z += 4) {
+      for (let x = ROCK[2] - 150; x < ROCK[2] + 150; x += 4) for (let z = ROCK[3] - 150; z < ROCK[3] + 150; z += 4) {
         const h = S.height(x, z); if (Math.hypot(S.height(x + 1.5, z) - S.height(x - 1.5, z), S.height(x, z + 1.5) - S.height(x, z - 1.5)) / 3 < 1.3) continue;
         v.set(x, h, z).project(camera); const X = Math.floor((v.x / 2 + 0.5) * W), Y = Math.floor((0.5 - v.y / 2) * H); if (X < 8 || Y < 8 || X > W - 9 || Y > H - 9 || v.z > 1) continue;
         const D = Math.hypot(x - o.x, z - o.z); let clear = true; for (let s = 6; s < D - 8 && clear; s += 4) if (S.height(o.x + (x - o.x) * s / D, o.z + (z - o.z) * s / D) + 1 > o.y + (h - o.y) * s / D) clear = false;
@@ -350,7 +352,7 @@ test('U7. the water mirrors the sky that is there: its clouds on High and Ultra,
   const r = await page.evaluate(async () => {
     const u = performance.getEntriesByType('resource').map((e) => e.name), at = (n) => import(u.find((q) => q.includes(n))), m = window.__meadow, out = {};
     const Q = await at('/src/systems/quality.js'), P = await at('/src/systems/post.js'), S = await at('/src/core/shape.js'), { camera, scene } = await at('/src/core/render.js'), { cloudU } = await at('/src/world/skyclouds.js');
-    const L = S.HOME, W = 960, H = 540, c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d', { willReadFrequently: true });
+    const L = S.HOME, SHORE = L.point(S.DOCK_A + 0.25, 1), W = 960, H = 540, c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d', { willReadFrequently: true });
     const frame = () => { P.renderFrame(Q.quality.opts.effects); ctx.drawImage(m.renderer.domElement, 0, 0, W, H); return ctx.getImageData(0, 0, W, H).data; };
     // from the shore by the dock, looking out over the lake: spots of it whose bed lies between two depths, no further off than `far`
     const spots = (d0, d1, far) => { const v = camera.position.clone(), list = [];
@@ -359,7 +361,7 @@ test('U7. the water mirrors the sky that is there: its clouds on High and Ultra,
     const each = (list, p, q) => list.map((k) => (Math.abs(p[k] - q[k]) + Math.abs(p[k + 1] - q[k + 1]) + Math.abs(p[k + 2] - q[k + 2])) / 3);
     const mean = (...o) => { const a = each(...o); return a.reduce((s, v) => s + v, 0) / a.length; }, median = (...o) => each(...o).sort((p, q) => p - q)[o[0].length >> 1];
     const look = async (tier) => {
-      Q.setQuality(tier); m.timeCtl.live = false; m.timeCtl.hour = m.timeCtl.target = 11; m.travelTo(290, 251, L.x, L.z); m.camState.dist = 6; m.camState.pitch = 0.2;
+      Q.setQuality(tier); m.timeCtl.live = false; m.timeCtl.hour = m.timeCtl.target = 11; m.travelTo(SHORE.x, SHORE.z, L.x, L.z); m.camState.dist = 6; m.camState.pitch = 0.2;
       const t0 = performance.now(); do { m.tick(1 / 60); await new Promise((res) => setTimeout(res, 5)); } while ((m.ground.stats().queued || performance.now() - t0 < 1500) && performance.now() - t0 < 20000);
       m.camState.pitch = 0.22; for (let k = 0; k < 90; k++) m.tick(1 / 60); P.renderFrame(Q.quality.opts.effects); // (left alone that long, the camera had begun to rest and drift round: back it comes)
       const water = []; scene.traverse((o) => { if (o.visible && o.material && o.material.fragmentShader && o.material.fragmentShader.includes('mirrorSky')) water.push(o); });
@@ -396,7 +398,7 @@ test('M1. haze on high ground: grass and flowers there keep the colour the groun
   const r = await page.evaluate(async () => {
     const u = performance.getEntriesByType('resource').map((e) => e.name), at = (n) => import(u.find((q) => q.includes(n))), m = window.__meadow;
     const Q = await at('/src/systems/quality.js'), P = await at('/src/systems/post.js'), { camera, scene } = await at('/src/core/render.js');
-    Q.setQuality('high'); m.timeCtl.live = false; m.timeCtl.hour = m.timeCtl.target = 10; m.travelTo(-542, 1515, -492, 1466); m.camState.dist = 6; m.camState.pitch = 0.3;
+    Q.setQuality('high'); m.timeCtl.live = false; m.timeCtl.hour = m.timeCtl.target = 10; m.travelTo(...window.__spots.high); m.camState.dist = 6; m.camState.pitch = 0.3;
     const t0 = performance.now(); do { m.tick(1 / 60); await new Promise((res) => setTimeout(res, 5)); } while ((m.ground.stats().queued || performance.now() - t0 < 1500) && performance.now() - t0 < 20000);
     const W = 960, H = 540, c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d', { willReadFrequently: true });
     const frame = () => { P.renderFrame(Q.quality.opts.effects); ctx.drawImage(m.renderer.domElement, 0, 0, W, H); return ctx.getImageData(0, 0, W, H).data; };
@@ -442,7 +444,7 @@ test('M3. nothing that gives the computer away: no sine hash strews the grass, p
     const u = performance.getEntriesByType('resource').map((e) => e.name), at = (n) => import(u.find((q) => q.includes(n))), m = window.__meadow, gl = m.renderer.getContext();
     const Q = await at('/src/systems/quality.js'), S = await at('/src/core/shape.js'), { waterU } = await at('/src/world/water.js'), out = {};
     for (const tier of ['ultra', 'low']) {
-      Q.setQuality(tier); m.travelTo(-2205, -701, -2225, -701); m.camState.dist = 7; m.camState.pitch = 0.2; // (a frozen lake with snow round it)
+      Q.setQuality(tier); m.travelTo(...window.__spots.ice); m.camState.dist = 7; m.camState.pitch = 0.2; // (a frozen lake with snow round it)
       const t0 = performance.now(); do { m.tick(1 / 60); await new Promise((res) => setTimeout(res, 5)); } while ((m.ground.stats().queued || performance.now() - t0 < 1500) && performance.now() - t0 < 20000);
       const src = m.renderer.info.programs.map((p) => [gl.getShaderSource(p.vertexShader), gl.getShaderSource(p.fragmentShader)]);
       const grass = src.filter(([v]) => v.includes('attribute vec2 aCell') || v.includes('in vec2 aCell')), ice = src.filter(([, f]) => f.includes('uIce') && f.includes('texture2D(tIce'));
@@ -465,9 +467,9 @@ test('M5. a mountain\'s crest is a line, not a row of teeth: rounded over a few 
   const errors = await open(page, 'weather=clear', '#10');
   const r = await page.evaluate(async () => {
     const S = await import(performance.getEntriesByType('resource').map((e) => e.name).find((q) => q.includes('/src/core/shape.js'))), lines = [], out = {};
-    // seed 1's crests that run more or less north, followed a metre at a time from where they begin
+    // crests that run more or less north, followed a metre at a time from where they begin
     const top = (X, Z, r, step) => { let best = -Infinity, bx = X; for (let q = X - r; q <= X + r; q += step) { const h = S.height(q, Z); if (h > best) { best = h; bx = q; } } return [bx, best]; };
-    for (const [x, z] of [[-1751, -1500], [-1745, -1380], [-1759, -1140], [-1492, -420], [-495, 1140], [-372, 1380], [141, 1260], [160, 1380], [386, 660], [618, -60]]) {
+    for (const [x, z] of window.__spots.crests) {
       const [c0, h] = top(x, z, 6, 0.5); let cx = c0; if (Math.min(h - S.height(cx - 14, z), h - S.height(cx + 14, z)) < 9) continue;
       const l = []; for (let j = 0; j < 60; j++) { const [bx, b] = top(cx, z + j, 4, 0.1); if (j && Math.abs(bx - cx) > 3.9) break; cx = bx; l.push([bx, z + j, b]); }
       if (l.length === 60) lines.push(l);
@@ -498,10 +500,10 @@ test('M6. snow by place: every tree, stone and roof wears the snow of the countr
     const M = await at('/src/world/snowmap.js'), { wx } = await at('/src/systems/weather.js'), S = await at('/src/core/shape.js'), out = {};
     const grid = (x, z) => { const l = []; for (let j = -36; j <= 36; j += 3) for (let i = -36; i <= 36; i += 3) l.push(M.snowMapAt(x + i * 32, z + j * 32)); return l; };
     // on the snow line, a green slope: snow on one side of you, none on the other, at one and the same time
-    m.travelTo(2353, -545, 2374, -524); out.known = grid(2353, -545).filter((v) => !Number.isNaN(v)).length; M.updateSnowMap(2353, -545, 1e6); const l = grid(2353, -545); out.white = l.filter((v) => v > 0.5).length; out.bare = l.filter((v) => v === 0).length;
+    const [X, Z] = window.__spots.snowline; m.travelTo(...window.__spots.snowline); out.known = grid(X, Z).filter((v) => !Number.isNaN(v)).length; M.updateSnowMap(X, Z, 1e6); const l = grid(X, Z); out.white = l.filter((v) => v > 0.5).length; out.bare = l.filter((v) => v === 0).length;
     // walked there and come back, a strip at a time: the same map as one made whole
-    for (const [dx, dz] of [[70, 0], [70, 70], [200, -40], [90, -300], [-40, -20], [0, 0]]) M.updateSnowMap(2353 + dx, -545 + dz, 1e6);
-    out.same = grid(2353, -545).every((v, i) => v === l[i]);
+    for (const [dx, dz] of [[70, 0], [70, 70], [200, -40], [90, -300], [-40, -20], [0, 0]]) M.updateSnowMap(X + dx, Z + dz, 1e6);
+    out.same = grid(X, Z).every((v, i) => v === l[i]);
     m.travelTo(...snow); for (let i = 0; i < 5; i++) m.tick(1 / 60); out.there = M.snowMapAt(m.player.x, m.player.z);
     m.travelTo(...heath); out.heath = M.snowMapAt(m.player.x, m.player.z);
     // every material the weather touches has the snow of its place, or its own way of knowing it (the ground, the grass)
@@ -606,7 +608,7 @@ test('F4. stands of turned trees: gold, amber, crimson or copper all year, on hi
 
 test('F5. small things to come upon: in most cells of the country one thing that suits it, the same for the same seed, beside a trail where there is one, clear of the water, the paths, the trees and the boulders; the grass trodden down round it, and a simpler shape on Low', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#10');
-  const r = await page.evaluate(async () => {
+  const r = await page.evaluate(async (SPOTS) => {
     const u = performance.getEntriesByType('resource').map((e) => e.name), at = (n) => import(u.find((q) => q.includes(n))), m = window.__meadow, out = {};
     const S = await at('/src/core/shape.js'), C = await at('/src/world/curios.js'), G = await at('/src/world/grassfield.js'), Q = await at('/src/systems/quality.js'), W = m.wilds, SQ = 57.6, H = S.HOME, things = [], bad = [];
     let cells = 0, byTrail = 0;
@@ -620,9 +622,10 @@ test('F5. small things to come upon: in most cells of the country one thing that
     }
     Object.assign(out, { cells, share: things.length / cells, kinds: new Set(things.map((c) => c.kind)).size, bad, byTrail });
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b); out.same = things.slice(0, 6).every((c) => same(c, W.curio(Math.floor(c.x / SQ), Math.floor(c.z / SQ))));
-    // what other countries have suits them
-    out.far = {};
-    for (const c of m.countries()) if ((c.id === 'desert' || c.id === 'swamp') && c.far !== null) { const q = W.nearestCurio(c.x, c.z, null, 420); out.far[c.id] = q ? q.kind : 'none'; }
+    // what other countries have suits them: what stands on ground that is all desert, and on the swamp's (the one nearest home is a small one)
+    out.far = { desert: [], swamp: [] };
+    for (const id in out.far) { const [px, pz] = SPOTS[id]; for (let i = -9; i <= 9; i++) for (let j = -9; j <= 9; j++) { const q = W.curio(Math.floor(px / SQ) + i, Math.floor(pz / SQ) + j); if (q && m.biomes(q.x, q.z)[id] > (id === 'desert' ? 0.9 : 0.3)) out.far[id].push(q.kind); } }
+    out.athome = things.filter((c) => c.kind === 'jars' || c.kind === 'ribs' || c.kind === 'planks').length;
     // go to one: it stands there, in your way, on grass trodden down about it
     const q = things.filter((c) => c.blocks.length && c.r < 2.5 && S.snowOf(S.coldAt(c.x, c.z, S.height(c.x, c.z))) < 0.1 && Math.hypot(c.x - H.x, c.z - H.z) > 80).sort((a, b) => Math.hypot(a.x - H.x, a.z - H.z) - Math.hypot(b.x - H.x, b.z - H.z))[0];
     const go = async (x, z) => { m.travelTo(x, z); const t0 = performance.now(); do { m.tick(1 / 60); await new Promise((res) => setTimeout(res, 5)); } while ((m.ground.stats().queued || performance.now() - t0 < 1500) && performance.now() - t0 < 20000); for (let i = 0; i < 90; i++) m.tick(1 / 60); }; // (until the camera has come after you as well)
@@ -636,15 +639,17 @@ test('F5. small things to come upon: in most cells of the country one thing that
     out.tris = C.CURIO_KINDS.map((k) => [k, C.curioTris(k, false), C.curioTris(k, true)]);
     Q.setQuality('low'); m.tick(1 / 60); out.low = W.curios().low;
     return out;
-  });
+  }, SPOTS);
   const say = JSON.stringify(r);
   expect(r.share, 'most cells of the country have one, and not every one: ' + say).toBeGreaterThan(0.35);
-  expect(r.share, say).toBeLessThan(0.95);
+  expect(r.share, say).toBeLessThan(1); // (nearly every one in the gentle valley where world 1 begins; on its heath four in ten)
   expect(r.kinds, 'of many kinds: ' + say).toBeGreaterThan(8);
   expect(r.byTrail, 'some of them beside a trail: ' + say).toBeGreaterThan(3);
   expect([r.bad, r.same], 'each on ground of its own, and the same however often you ask: ' + say).toEqual([[], true]);
-  if (r.far.desert) expect(['jars', 'ribs', 'camp', 'well', 'stack', 'flags', 'none'], say).toContain(r.far.desert);
-  if (r.far.swamp) expect(['planks', 'stump', 'boat', 'fisher', 'none'], say).toContain(r.far.swamp);
+  expect(r.far.desert.length, 'the desert has its things: ' + say).toBeGreaterThan(8);
+  expect(r.far.desert.filter((k) => !['jars', 'ribs', 'camp', 'well', 'stack', 'flags', 'basalt'].includes(k)), 'and none that belong elsewhere: ' + say).toEqual([]); // (basalt: this one runs up a volcano's side)
+  expect(r.far.swamp, 'a plank walk through the swamp: ' + say).toContain('planks');
+  expect(r.athome, 'neither jars and bones nor plank walks about home: ' + say).toBe(0);
   expect([r.here.there, r.here.drawn, r.here.solid, r.here.dropped, r.gone], 'it stands there, is drawn and solid, and is gone when you are: ' + say).toEqual([true, true, true, 0, true]);
   expect(r.here.trodden, 'the grass is trodden down where it stands: ' + say).toBeLessThan(0.12);
   expect(r.here.about, 'and grows beside it: ' + say).toBeGreaterThan(0.5);
@@ -670,7 +675,7 @@ test('N2. light falls through the woods in shafts: under the pines by day and by
       const t0 = performance.now(); do { m.tick(1 / 60); await new Promise((res) => setTimeout(res, 5)); } while ((m.ground.stats().queued || performance.now() - t0 < 1500) && performance.now() - t0 < 20000);
       m.wilds.growBeyond(x, z, 4000); for (let i = 0; i < 150; i++) m.tick(1 / 60);
     };
-    const PINES = [-49, 200];
+    const PINES = window.__spots.pines;
     Q.setQuality('high'); await go(PINES, 10); out.high = added();
     wx.cloud = 1; wx.rain = 1; out.rain = added(); wx.cloud = wx.rain = 0;
     Q.setQuality('low'); for (let i = 0; i < 10; i++) m.tick(1 / 60); out.low = added();
@@ -692,7 +697,7 @@ test('C1. each country has its own clouds: a low lid over the heath, a few high 
   const errors = await open(page, 'weather=clear', '#12');
   const r = await page.evaluate(async (SPOTS) => {
     const u = performance.getEntriesByType('resource').map((e) => e.name), at = (n) => import(u.find((q) => q.includes(n))), m = window.__meadow, out = {};
-    const K = await at('/src/world/skyclouds.js'), Q = await at('/src/systems/quality.js'), { scene, camera } = await at('/src/core/render.js'), T = await at('/src/systems/time.js'), U = K.cloudU, M = U.cMap.value, WHERE = { ...SPOTS, plains: [2699, -335], coast: [-2677, -2972] };
+    const K = await at('/src/world/skyclouds.js'), Q = await at('/src/systems/quality.js'), { scene, camera } = await at('/src/core/render.js'), T = await at('/src/systems/time.js'), U = K.cloudU, M = U.cMap.value, WHERE = { ...SPOTS, plains: window.__spots.plains, coast: window.__spots.coast };
     const now = () => ({ cover: U.cCover.value, low: U.cKind.value.x, high: U.cKind.value.y, fray: U.cKind.value.z, size: 1 / Math.sqrt(M.x * M.w - M.y * M.z), belly: U.cShade.value.r / Math.max(U.cShade.value.b, 0.01) });
     m.timeCtl.live = false; m.timeCtl.hour = m.timeCtl.target = 12;
     for (const id in WHERE) { m.travelTo(...WHERE[id]); for (let i = 0; i < 90; i++) m.tick(1 / 30); out[id] = now(); }
@@ -702,7 +707,7 @@ test('C1. each country has its own clouds: a low lid over the heath, a few high 
     go(0.1, [0, 1100, 2400, 0.4, 1, 1, 1], true); const from = over(); for (let i = 0; i < 40; i++) go(1, [0.5, 800, 1450, 0.5, 0.6, 1.5, 0.7]); const to = over();
     out.border = { moved: Math.hypot(to[0] - from[0], to[1] - from[1]), size: now().size };
     // both ways of drawing them build, in the sky, in the lakes and in the shade on the land
-    for (const tier of ['low', 'high']) { Q.setQuality(tier); m.travelTo(285, 277, 318, 261); for (let i = 0; i < 5; i++) m.tick(1 / 60); m.renderer.shadowMap.needsUpdate = true; m.renderer.render(scene, camera); }
+    for (const tier of ['low', 'high']) { Q.setQuality(tier); m.travelTo(m.spawn.x, m.spawn.z, m.home.x, m.home.z); for (let i = 0; i < 5; i++) m.tick(1 / 60); m.renderer.shadowMap.needsUpdate = true; m.renderer.render(scene, camera); }
     return out;
   }, SPOTS);
   const say = JSON.stringify(r);
@@ -736,13 +741,13 @@ test('N1. the sea: waves break along its shore on every level, and by night they
       for (let i = 0; i < 90; i++) m.tick(1 / 60);
       return A.waterU.uGlow.value;
     };
-    const BEACH = [1295, 2950, 1293, 3010], OTHER = [2612, 1150, 2654, 1193];
+    const BEACH = window.__spots.beach, OTHER = window.__spots.darkBeach;
     const look = () => { const g = A.waterU.uGlow.value; shot(); const a = shot(); A.waterU.uGlow.value = 0; const b = shot(); A.waterU.uGlow.value = g; return more(a, b); };
     // (the breakers: the same picture with them and without)
     const surf = (tier) => { const a = shot(); const full = tier !== 'low'; A.setWaterLook(full ? 2 : 0, 3, false, false); const b = shot(); A.setWaterLook(full ? 2 : 0, 3, false, true); return more(a, b); };
     for (const tier of ['low', 'high']) { Q.setQuality(tier); const o = out[tier] = {}; o.noon = await go(BEACH, 12); o.surf = surf(tier); o.night = await go(BEACH, 23); o.glow = look(); }
     out.other = await go(OTHER, 23); out.otherSea = A.seaShown();
-    await go([285, 277, 318, 261], 23); A.waterU.uGlow.value = 1; out.lake = look();
+    await go([m.spawn.x, m.spawn.z, m.home.x, m.home.z], 23); A.waterU.uGlow.value = 1; out.lake = look();
     return out;
   });
   const say = JSON.stringify(r);
@@ -771,7 +776,7 @@ test('U8b, F6. grass across the valley: on Ultra tufts stand out to 110 m, below
     const shot = () => { m.renderer.setRenderTarget(null); m.renderer.render(scene, camera); ctx.drawImage(m.renderer.domElement, 0, 0, W, H); return ctx.getImageData(0, 0, W, H).data; };
     const share = (list, from) => { for (const o of list) o.visible = true; const a = shot(); for (const o of list) o.visible = false; const b = shot(); for (const o of list) o.visible = true; let n = 0, all = 0; for (let k = from * W * 4; k < a.length; k += 4) { all++; if (Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]) > 18) n++; } return n / all; };
     for (const tier of ['low', 'high', 'ultra']) {
-      Q.setQuality(tier); m.timeCtl.live = false; m.timeCtl.hour = m.timeCtl.target = 11; m.travelTo(285, 277, 150, 260); m.camState.dist = 9; m.camState.pitch = 0.12;
+      Q.setQuality(tier); m.timeCtl.live = false; m.timeCtl.hour = m.timeCtl.target = 11; m.travelTo(m.spawn.x, m.spawn.z, m.spawn.x * 5 - m.home.x * 4, m.spawn.z * 5 - m.home.z * 4); m.camState.dist = 9; m.camState.pitch = 0.12; // (from the front door, away from the lake)
       const t0 = performance.now(); do { m.tick(1 / 60); await new Promise((res) => setTimeout(res, 5)); } while ((m.ground.stats().queued || performance.now() - t0 < 1200) && performance.now() - t0 < 20000);
       for (let i = 0; i < 60; i++) m.tick(1 / 60);
       const v = G.grassView(), blades = []; scene.traverse((o) => { if (o.isMesh && o.material && o.material.userData && o.material.userData.spacing && o.visible) blades.push(o); });
@@ -806,8 +811,8 @@ test('S1. the shore: weed, sticks and shells along the reach of the tide, marram
     const shows = () => { const list = mine(), a = shot(); for (const o of list) o.visible = false; const b = shot(); for (const o of list) o.visible = true; let n = 0; for (let k = 0; k < a.length; k += 4) if (Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]) > 18) n++; return n / (W * H); };
     const walk = (n) => { const p = m.player, was = m.footprints().made; for (let i = 0; i < n; i++) { p.x += 0.055; p.z -= 0.02; p.move = 1; m.tick(1 / 30); } return m.footprints().made - was; };
     for (const tier of ['low', 'high']) {
-      Q.setQuality(tier); await go(285, 277, 318, 261); const away = S.shoreView().shown, grass = tier === 'high' ? walk(60) : 0;
-      await go(1295, 2946, 1293, 3010); const v = S.shoreView(); out[tier] = { away, grass, here: v.shown, kinds: Object.keys(v.kinds), corners: Object.values(v.kinds).reduce((n, k) => n + k.corners, 0), shows: shows(), sand: tier === 'high' ? walk(60) : 0 };
+      Q.setQuality(tier); await go(m.spawn.x, m.spawn.z, m.home.x, m.home.z); const away = S.shoreView().shown, grass = tier === 'high' ? walk(60) : 0;
+      await go(...window.__spots.beach); const v = S.shoreView(); out[tier] = { away, grass, here: v.shown, kinds: Object.keys(v.kinds), corners: Object.values(v.kinds).reduce((n, k) => n + k.corners, 0), shows: shows(), sand: tier === 'high' ? walk(60) : 0 };
     }
     return out;
   });
@@ -830,10 +835,10 @@ test('W1. rare creatures: off some coasts a whale comes up, blows, rolls and div
     out.coasts = coast / shore; out.woods = wood / land;
     const go = async (x, z, fx, fz, hour) => { m.timeCtl.live = false; m.timeCtl.hour = m.timeCtl.target = hour; m.travelTo(x, z, fx, fz); m.camState.dist = 7; m.camState.pitch = 0.1; const t0 = performance.now(); do { m.tick(1 / 60); await new Promise((res) => setTimeout(res, 5)); } while ((m.ground.stats().queued || performance.now() - t0 < 1200) && performance.now() - t0 < 20000); for (let i = 0; i < 90; i++) m.tick(1 / 60); };
     const journal = (k) => P.foundView().filter((f) => f.kind === k).length;
-    await go(1295, 2950, 1293, 3010, 9);
+    await go(...window.__spots.beach, 9);
     for (const kind of ['roll', 'leap']) { m.whales.call(kind); const o = out[kind] = { came: m.whales.view().on, top: -99, dots: 0, seconds: 0 }; while (m.whales.view().on && o.seconds < 90) { m.tick(1 / 30); o.seconds += 1 / 30; const v = m.whales.view(); if (v.on) o.top = Math.max(o.top, v.top); o.dots = Math.max(o.dots, v.dots); } o.gone = !m.whales.view().on; }
     out.whaleInJournal = journal('whale');
-    await go(-179, 876, -229, 876, 6.6); out.stag = { came: m.stag.call(), state: m.stag.view().state }; for (let i = 0; i < 150; i++) m.tick(1 / 30); out.stag.stays = m.stag.view().state;
+    await go(...window.__spots.stag, 6.6); out.stag = { came: m.stag.call(), state: m.stag.view().state }; for (let i = 0; i < 150; i++) m.tick(1 / 30); out.stag.stays = m.stag.view().state;
     { const s = m.stag.view(); m.player.x = s.x + 8; m.player.z = s.z + 8; for (let i = 0; i < 30; i++) m.tick(1 / 30); out.stag.near = m.stag.view().state; for (let i = 0; i < 330; i++) m.tick(1 / 30); out.stag.gone = !m.stag.view().shown; }
     out.stagInJournal = journal('whitestag');
     return out;
@@ -847,26 +852,21 @@ test('W1. rare creatures: off some coasts a whale comes up, blows, rolls and div
   expect([r.whaleInJournal, r.stagInJournal], 'each once in the journal: ' + say).toEqual([1, 1]);
   expect(errors).toEqual([]);
 });
-test('6. generation: the ranges cast a rain shadow, rivers run as wide as their rain, rare valleys (golden, misty, autumn) away from home, lookout towers on the overlooks with a Low form; WORLD_GEN 7', async ({ page }) => {
+test('6. generation: rivers run as wide as their rain, rare valleys (golden, misty, autumn) away from home, lookout towers on the overlooks with a Low form; WORLD_GEN 8', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#12');
   await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('high'); });
   const r = await page.evaluate(async () => {
     const m = window.__meadow, u = performance.getEntriesByType('resource').map((e) => e.name), imp = (p) => import(u.find((q) => q.includes(p)));
     const Sh = await imp('/src/core/shape.js'), Sv = await imp('/src/systems/save.js'), B = await imp('/src/world/buildings.js');
-    let lo = 0, hi = 0;
-    for (let x = -6000; x <= 6000; x += 150) for (let z = -6000; z <= 6000; z += 150) { const s = Sh.rainShadow(x, z); lo = Math.min(lo, s); hi = Math.max(hi, s); }
     const rare = m.rareNear(0, 0, 14000), kinds = [...new Set(rare.map((q) => q.kind))].sort();
     const nearHome = rare.filter((q) => Math.hypot(q.x - Sh.HOME.x, q.z - Sh.HOME.z) < Sh.RARE_HOME).length;
     const towers = Sh.sitesNear(0, 0, 3000, 'tower');
     const tris = (o) => { let n = 0; o.traverse((c) => { if (c.geometry) n += c.geometry.attributes.position.count; }); return n; };
     const full = B.lookoutTower(0, false, true), low = B.lookoutTower(0, true, true);
     const flowWet = Sh.riverFlow(0, 0) <= 1.3 && Sh.riverFlow(0, 0) >= 0.7;
-    return { lo, hi, kinds, nearHome, towers: towers.length, full: tris(full.group), low: tris(low.group), gen: Sv.WORLD_GEN, flowWet, golden: rare.find((q) => q.kind === 'golden'), misty: rare.find((q) => q.kind === 'misty'), autumn: rare.find((q) => q.kind === 'autumn') };
+    return { kinds, nearHome, towers: towers.length, full: tris(full.group), low: tris(low.group), gen: Sv.WORLD_GEN, flowWet, golden: rare.find((q) => q.kind === 'golden'), misty: rare.find((q) => q.kind === 'misty'), autumn: rare.find((q) => q.kind === 'autumn') };
   });
-  expect(r.gen, 'the land changed: WORLD_GEN raised once, and again for the crests (M5)').toBe(7);
-  expect(r.lo, 'a lee somewhere, drier').toBeLessThan(-0.03);
-  expect(r.lo, 'the shadow stays gentle').toBeGreaterThanOrEqual(-0.1001);
-  expect(r.hi, 'and windward slopes a little wetter').toBeLessThanOrEqual(0.0501);
+  expect(r.gen, 'the land changed: WORLD_GEN raised for the round world').toBe(8);
   expect(r.flowWet, 'a river\'s width by its rain, 0.7 to 1.3').toBe(true);
   expect(r.kinds, 'all three rare kinds within 14 km').toEqual(['autumn', 'golden', 'misty']);
   expect(r.nearHome, 'none round home').toBe(0);
@@ -898,8 +898,8 @@ test('5. arriving and finding: the country\'s name as you come into it, the rare
     const laidThere = D.view().laid.some((q) => q.id === f.id);
     m.travelTo(f.x, f.z); for (let i = 0; i < 30; i++) m.tick(1 / 30);
     const after = D.view(), stillLaid = after.laid.some((q) => q.id === f.id);
-    m.travelTo(-179, 876); for (let i = 0; i < 200; i++) m.tick(1 / 30);
-    m.travelTo(1147, -88); for (let i = 0; i < 200; i++) m.tick(1 / 30);
+    m.travelTo(...window.__spots.meadow); for (let i = 0; i < 200; i++) m.tick(1 / 30);
+    m.travelTo(...window.__spots.heath); for (let i = 0; i < 200; i++) m.tick(1 / 30);
     const card = D.view().card;
     const rare = m.rareNear(0, 0, 8000)[0];
     m.travelTo(rare.x, rare.z); for (let i = 0; i < 90; i++) m.tick(1 / 30);

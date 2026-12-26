@@ -1,13 +1,16 @@
 // Around the World in 80 Days: build the world in a fixed order, and run the frame loop. (The page begins in boot.js.)
 import './style.css';
-import { updateAtmosphere, setCoolHaze, setHeightHaze, heightHazeView } from './core/atmosphere.js'; // patches the fog shader; keep first
+import { updateAtmosphere, setCoolHaze, setHeightHaze, heightHazeView, clearAir } from './core/atmosphere.js'; // patches the fog shader; keep first
 import * as THREE from 'three';
 import { clamp, smooth, rng } from './core/math.js';
-import { reduceMotion, debug, query } from './core/env.js';
+import { reduceMotion, debug } from './core/env.js';
 import { scene, camera, canvas, createRenderer } from './core/render.js';
+import { buildAhead, askAll, rehearse, shadersReady, askRest, tendShaders, shadersView } from './core/ahead.js';
 import { timeU, updateDetail, neonU, gustU, leafU } from './core/materials.js';
 import { forms } from './core/sculpt.js';
-import { rareAt, rarePlacesNear, rainShadow, lakeT, lakePoint, walkable, dockAt, dockDir, onDock, FIRE_SPOT, SPAWN, WORLD, height, rawHeight, heightAt, shrineSitesNear, coldAt, moistAt, snowCold, dryOf, lushOf, snowOf, groveAt, lakesNear, groundAt, kitOf, KIT, BENCH_SPOT, HOME, landNear, riverNear, harbourById, slopeAt, continentAt, latitudeAt, beltOf, seaAt } from './core/shape.js';
+import { rareAt, rarePlacesNear, lakeT, lakePoint, walkable, dockAt, dockDir, onDock, FIRE_SPOT, SPAWN, WORLD, height, rawHeight, heightAt, shrineSitesNear, coldAt, moistAt, snowCold, dryOf, lushOf, snowOf, groveAt, lakesNear, groundAt, kitOf, KIT, BENCH_SPOT, HOME, landNear, riverNear, slopeAt, continentAt, latitudeAt, beltOf, seaAt } from './core/shape.js';
+import { travel, drift, rebase } from './core/fold.js';
+import { onClosed } from './systems/needs.js';
 import { hooks, seasonState, seats, world, obstacles } from './core/state.js';
 import { clock } from './core/clock.js';
 import { buildSky, sky, skyU, setSkyClouds } from './world/sky.js';
@@ -15,7 +18,9 @@ import { updateSkyClouds } from './world/skyclouds.js';
 import { setCherryPetals, updateCherryPetals, resizeCherryPetals } from './world/cherrypetals.js';
 import { buildLights, hemi, ambient, sun, placeSun, aimShadows } from './world/lights.js';
 import { setCloudShade } from './world/cloudshade.js';
-import { buildGround, updateGround, pumpGround, settleGround, groundStats, groundU, setGroundClear } from './world/terrain.js';
+import { landUnder, buildGround, groundComes, updateGround, pumpGround, settleGround, groundStats, groundU, setGroundClear, landReach, landEnd } from './world/terrain.js';
+import { beginHere } from './world/landahead.js';
+import { figuresReady } from './characters/figures.js';
 import { buildWater, updateWater, waterLakes, waterU, setWaterLook, seaShown, seaDrawnAt, lightSea, glowCoast } from './world/water.js';
 import { updateRivers, riversShown, resizeRivers, riversView } from './world/rivers.js';
 import { updateCrossings, crossingsShown } from './world/crossings.js';
@@ -51,9 +56,9 @@ import { activity } from './systems/activity.js';
 import { evaluateActions, bindKey } from './systems/actions.js';
 import { audio, updateBeds } from './systems/audio.js';
 import { camState, initPointer } from './systems/input.js';
-import { updateCamera, camView, camTarget } from './systems/camera.js';
-import { cur, sunDir, moonDir, lightDir, solar, timeCtl, advanceTime, periodName, formatHour, goLive, setManual, wrap24 } from './systems/time.js';
-import { wx, WX_LABEL, buildWeather, updateWeather, updatePrecip, weatherModify, cycleWeather, onRainStopped, restoreWeather, resizeWeather } from './systems/weather.js';
+import { updateCamera, camView, camTarget, cutCamera } from './systems/camera.js';
+import { cur, sunDir, moonDir, lightDir, solar, timeCtl, advanceTime, periodName, formatHour, setManual, wrap24 } from './systems/time.js';
+import { wx, WX_LABEL, buildWeather, updateWeather, updatePrecip, weatherModify, onRainStopped, restoreWeather, resizeWeather } from './systems/weather.js';
 import { quality, initQuality, tickQuality, onQualityChange, loadingStarted, loadingFinished } from './systems/quality.js';
 import { grassU, updateGrassMap, resetGrassMap, plantU, setMeadowReach, setGrassTier, grassView } from './world/grassfield.js';
 import { farForest } from './world/farforest.js';
@@ -66,6 +71,7 @@ import { buildBiomeThings } from './world/biomethings.js';
 import { biomesAt, biomeAt } from './core/biome.js';
 import { initPost, resizePost, renderFrame, post } from './systems/post.js';
 import { store, onSave, flush, saveSoon, landChanged, worldSeedText } from './systems/save.js';
+import { keep } from './systems/kept.js';
 import { initHud, updateHud, renderPrompts, setClockLabel, togglePanel, reportProblem, showFatal, toast } from './ui/hud.js';
 import { initWorldPanel, hereText } from './ui/world-panel.js';
 import { nearestCountries } from './ui/countries.js';
@@ -80,11 +86,29 @@ import { dayNow, daysLeft, setDays } from './systems/clock.js';
 import { initMap, mapView } from './ui/map.js';
 import { initWaypoints, waypointsView, travelToPoint, travelling, track } from './features/waypoints.js';
 import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, skipJourney, journeyMoment } from './features/journey.js';
-import { initHarbours, harboursView, sail } from './features/harbours.js';
+import { initMachines } from './machines/index.js';
+import { setDown, aloft } from './world/aloft.js';
+import { rideView, machinesView, boardAgain, landFrom } from './systems/ride.js';
+import { initLamp, withLamp, lampView } from './features/lamp.js';
+import { initWorkshop } from './features/workshop.js';
+import { built } from './systems/build.js';
+import { initGather, gatherView } from './features/gather.js';
+import { initMeals } from './features/meals.js';
+import { initSleep } from './features/sleep.js';
+import { initClothes } from './features/clothes.js';
+import { initNeeds, needsView } from './ui/needs.js';
+import { initAsteroid, redden, rockSeen } from './world/asteroid.js';
+import { initMeteors, meteorView } from './world/meteors.js';
+import { initObservatory } from './world/observatory.js';
+import { initGoals, goalsView } from './features/goals.js';
+import { initOmens } from './features/omens.js';
+import { initEnding } from './features/ending.js';
+import { initRocket, rocketView } from './features/rocket.js';
+import { doom } from './systems/doom.js';
 import { initGlider, gliderView } from './features/glider.js';
 import { initCamp } from './features/camp.js';
-import { initLandmarks, landmarksView, landmarkBlocks, landmarkSeats } from './world/landmarks.js';
-import { initCloudSea } from './world/cloudsea.js';
+import { initLandmarks, updateLandmarks, finishLandmarks, landmarksView, landmarkBlocks, landmarkSeats } from './world/landmarks.js';
+import { initCloudSea, cloudSea } from './world/cloudsea.js';
 import * as pack from './systems/pack.js';
 import { initCompass, compassView } from './ui/compass.js';
 import { updateAnchor, moveAnchor, anchorId, settledAbout } from './systems/anchor.js';
@@ -115,6 +139,7 @@ import { seasonNow, holdPhase, settleSeason, moodsAtSpot } from './features/seas
 let renderer;
 try {
   renderer = createRenderer();
+  buildAhead(renderer);
 } catch (e) {
   showFatal('Your browser could not start WebGL, which this world is drawn with.');
   throw e;
@@ -130,23 +155,28 @@ loadingStarted(); // (cleared once the first frame is drawn: still set next time
 // ── Build the world: the models and the things made once. What grows where is worked out as you walk. ──
 // (the opening's ring of days follows along; `paint` lets the browser draw it between the heavy steps)
 await loadKit((f) => loadingStep(0.05 + f * 0.5, 'Gathering trees and flowers…')); // nature models; the meadow falls back to hand-built shapes without them
-loadingStep(0.58, 'Raising the hills…'); await paint();
+loadingStep(0.58, 'Planting the forest…'); await paint();
 buildSky();
 buildLights();
-buildGround(SPAWN.x, SPAWN.z);
-buildWater();
-loadingStep(0.68, 'Planting the forest…'); await paint();
+// (first what asks nothing of the land: the ground is being made beside the page meanwhile, world/landahead.js)
 buildTrees();
-chooseShrineSite();
 buildRocks();
 buildGrass();
 buildFlowers();
 buildBiomeThings();
-buildReedsAndPads();
 if (kit) buildUndergrowth();
 buildMiddleLayer(); // (the middle layer of plants, made in code: heather, berries, dry shrubs, straw in the snow, reeds)
 if (kit) buildWildflowers();
 if (kit) buildFarForest(renderer);
+loadingStep(0.68, 'Raising the hills…'); await paint();
+// Where you begin: where you last were in this world (the save remembers), or `?at=x,z` in the
+// address, or by the home lake (world/begin.js). From here on everything is made for the place where you are.
+Object.assign(player, await beginHere());
+await buildGround(player.x, player.z);
+player.y = groundAt(player.x, player.z);
+buildWater();
+chooseShrineSite();
+buildReedsAndPads(player.x, player.z);
 loadingStep(0.8, 'Setting out the jetty…'); await paint();
 buildDockAndBench();
 buildChairs();
@@ -161,15 +191,8 @@ buildMist(); buildSunShafts(); buildFootprints(); // (mist in the hollows, print
 let butterfliesOut = false;
 buildPollen();
 buildBirds();
-loadingStep(0.9, 'Waking the animals…'); await paint();
+loadingStep(0.9, 'Waking the animals…'); await paint(); await figuresReady('skipper'); // (they are sculpted beside the page: characters/figures.js)
 buildPlayer();
-// Where you begin: where you last were in this world (the save remembers), or `?at=x,z` in the
-// address, or by the home lake.
-{
-  const at = (query.get('at') || '').split(',').map(Number);
-  const from = at.length === 2 && at.every(Number.isFinite) ? { x: at[0], z: at[1] } : store.where && store.where.seed === WORLD.seed ? store.where : null;
-  if (from && Number.isFinite(from.x) && Number.isFinite(from.z) && walkable(from.x, from.z)) { player.x = from.x; player.z = from.z; player.y = groundAt(from.x, from.z); }
-}
 buildAnimals();
 buildBoat();
 buildEffects();
@@ -187,24 +210,44 @@ initCompass();
 initPointer();
 initSettings();
 initWorldPanel();
-/** Go to a spot at once (the Places list): the ground and what grows there are made ready first. */
-function travelTo(x, z, faceX, faceZ) {
-  if (!walkable(x, z)) { const to = landNear(x, z); if (faceX === undefined && (to.x !== x || to.z !== z)) { faceX = x; faceZ = z; } x = to.x; z = to.z; } // (out at sea, say: the nearest shore, facing it)
-  resetMoves();
-  player.x = x; player.z = z; player.slide = null; player.y = groundAt(x, z);
-  if (faceX !== undefined) { player.rot = Math.atan2(faceX - x, faceZ - z); camState.yaw = Math.atan2(x - faceX, z - faceZ); }
+/** Make everything ready that lies about (x, z): the ground, what grows and stands there, the water. */
+function landHere(x, z) {
   updateAnchor(0, true); // (if this is another settled lake, its jetty, fire and bench are here when you arrive)
   updateLifeLake(0, x, z, true);
   shrineNear(x, z, true); // (and the shrine, if a site of its own is nearer here)
   settleSeason(x, z); // (and the season is the one here)
   settleGround(x, z); settleWilds(x, z); updateWater(x, z, true); updateRivers(x, z, true); updateCrossings(x, z, true); updateTrailside(x, z, true); updatePathside(x, z, true); updateTrailStones(x, z, true); updateLakeLife(x, z);
+}
+/** Go to a spot at once (the Places list): the ground and what grows there are made ready first. */
+function travelTo(x, z, faceX, faceZ) {
+  travel(x, z); // (core/fold.js: the land about there is laid out as it is)
+  const by = rebase(x, z); if (by) { x += by.x; z += by.z; if (faceX !== undefined) { faceX += by.x; faceZ += by.z; } } // (many rounds out: by small numbers again)
+  if (!walkable(x, z)) { const to = landFrom(x, z) || landNear(x, z); if (faceX === undefined && (to.x !== x || to.z !== z)) { faceX = x; faceZ = z; } x = to.x; z = to.z; travel(x, z); } // (out at sea, say: the nearest shore, facing it)
+  resetMoves(); setDown(); cutCamera();
+  player.x = x; player.z = z; player.slide = null; player.y = groundAt(x, z);
+  if (faceX !== undefined) { player.rot = Math.atan2(faceX - x, faceZ - z); camState.yaw = Math.atan2(x - faceX, z - faceZ); }
+  if (by) updateCamera(0, player); // (what follows is made about the camera)
+  landHere(x, z);
   bringCompanions(x, z);
   flush();
 }
+/** Set down somewhere while the picture is closed (drifted ashore, or the plane laid anew): the buildings stand, too, when it opens. */
+function landUnseen(x, z) { landHere(x, z); updateLandmarks(x, z); finishLandmarks(); }
+hooks.landed.push(landUnseen);
+// (while the picture is closed, asleep or as hours pass: is the plane to be laid anew, core/fold.js?)
+onClosed(() => { if (rebase(player.x, player.z)) landUnseen(player.x, player.z); });
 /** Your companions come with you: your friend if you walk together, and the dogs following you. */
 function bringCompanions(x, z) {
   if (friend && friend.st && friend.st.together) { friend.st.x = x + 1; friend.st.z = z + 0.5; friend.st.y = groundAt(x + 1, z + 0.5); }
   for (const a of animals) if (a.state === 'follow') { const ang = Math.random() * Math.PI * 2; a.x = x + Math.cos(ang) * 2; a.z = z + Math.sin(ang) * 2; if (a.root) a.root.position.set(a.x, groundAt(a.x, a.z), a.z); }
+}
+/** Who was with you when you left is with you again: your friend, hand in hand, and the pets about you; and a friend you had parted from out in the world is where she was. */
+function companyAgain() {
+  const c = store.crew; if (!c) return;
+  if (friend && c.together) friend.st.together = friend.st.met = true;
+  else if (friend && Math.hypot(c.x - friend.st.x, c.z - friend.st.z) > 150) Object.assign(friend.st, { x: c.x, z: c.z, y: (Math.hypot(c.x - player.x, c.z - player.z) > 600 ? rawHeight : groundAt)(c.x, c.z) });
+  for (const i of c.pets || []) { const a = animals[i]; if (!a || !a.tamed) continue; const by = { x: player.x - 1.5 - i * 0.7, z: player.z - 1 }; Object.assign(a, by, { home: by, state: a.kind === 'dog' ? 'follow' : 'idle', timer: 45, hasTarget: false }); a.root.position.set(a.x, groundAt(a.x, a.z), a.z); }
+  bringCompanions(player.x, player.z);
 }
 /** The lakes within reach, for the Places list and the tests. */
 const lakesAbout = (r = 1500) => lakesNear(player.x, player.z, r).map((L) => ({ id: L.id, name: L.name, x: L.x, z: L.z, r: L.R0, rmax: L.rmax, long: L.E, beach: L.beach, ring: L.ring, frozen: L.frozen, settled: !!L.settled, kit: L.settled ? Object.assign({}, kitOf(L)) : null, far: Math.round(Math.max(0, Math.hypot(L.x - player.x, L.z - player.z) - L.R0)) }));
@@ -264,9 +307,11 @@ onQualityChange((o) => {
   { const full = o.grass >= 1 && !(SOFTWARE && quality.setting === 'auto'), best = full && o.view >= 2; setGroundClear(setWaterLook(full ? cl : 0, best ? 5 : 3, best && renderer.capabilities.isWebGL2, renderer.capabilities.isWebGL2)); } // (the water mirrors the clouds on High and up; clear shallows on Ultra: world/water.js)
 });
 window.addEventListener('resize', resize);
+askAll(camera); // (the shaders of all that is there by now: the browser builds them while the page goes on, core/ahead.js)
 
+await figuresReady('girl');
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initDiscovery, initArrival, initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initJourney: () => initJourney(bringCompanions), initHarbours, initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initIceDance, initDanceCam, initDanceMusic, initFoley };
+const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initDiscovery, initArrival, initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initWorkshop, initGather: () => initGather((x, z) => travelTo(x, z)), initMachines, initJourney: () => initJourney(bringCompanions), initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initLamp, initMeals, initSleep: () => initSleep((x, z) => travelTo(x, z)), initClothes, initNeeds, initAsteroid: () => initAsteroid(renderer), initMeteors, initObservatory: () => initObservatory(renderer), initGoals, initOmens, initEnding, initRocket, initIceDance, initDanceCam, initDanceMusic, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();
@@ -277,6 +322,8 @@ resize();
 // the landmarks stand where you are: at the settled lake you last left them by, or the one nearest you now
 updateAnchor(0, true);
 updateLifeLake(0, player.x, player.z, true); // (and the ducks, the heron and the mist are at the lake you are at)
+safe('company', companyAgain);
+safe('machine', () => { const { x, z } = player; boardAgain(); if (Math.hypot(player.x - x, player.z - z) > 60) landUnseen(player.x, player.z); }); // (aboard what you left off on; if it is gone, on the nearest land)
 
 // ── Hotkeys ──
 bindKey('KeyH', () => togglePanel('controls'));
@@ -288,7 +335,8 @@ restoreWeather(store.weather);
 onSave((s) => {
   s.time = { live: timeCtl.live, hour: timeCtl.target };
   s.weather = { auto: wx.auto, type: wx.type };
-  if (!player.mode) s.where = { seed: WORLD.seed, x: +player.x.toFixed(2), z: +player.z.toFixed(2) }; // (not on a face or in the air: you wake where you last stood)
+  if (friend) { const far = Math.hypot(player.x - HOME.x, player.z - HOME.z) > 300; s.crew = keep({ x: friend.st.x, z: friend.st.z, together: !!friend.st.together, pets: far ? animals.flatMap((a, i) => (a.tamed && Math.hypot(a.x - player.x, a.z - player.z) < 60 ? [i] : [])) : [] }); } // (at home the pets are at home)
+  if (!player.mode && !player.riding) s.where = keep({ seed: WORLD.seed, x: player.x, z: player.z }); // (not on a face or in the air: you wake where you last stood; on a machine, where you could last have got off it: systems/ride.js)
 });
 
 // ── Apply the time-of-day palette to the scene ──
@@ -348,7 +396,7 @@ function lightInWood() {
   airNow += (airTo - airNow) * 0.03;
   let thick = 1; for (const id in AIR) thick += AIR[id] * (moodW[id] || 0);
   const amount = airNow * thick * (1 - wx.cloud * 0.9) * (1 - wx.rain) * (1 - wx.snow * 0.8) * (1 - wx.fog * 0.6) * cur.lightI * 1.2;
-  updateSunShafts(clock.elapsed, player.x, player.z, amount, shaftC.copy(cur.glow).lerp(cur.light, 0.6).lerp(MOONLIT, 1 - cur.day), lightDir);
+  updateSunShafts(clock.elapsed, player.x, player.z, amount, shaftC.copy(cur.glow).lerp(cur.light, 0.6).lerp(MOONLIT, smooth(0, -5, solar.sunElev)), lightDir); // (moonlit only once the sun is down: under a low sun the shafts looked blue)
 }
 /**
  * Each country's clouds (world/skyclouds.js; docs/beauty-and-discovery.md, "Clouds by region"): how much more of the sky they cover than the weather alone
@@ -423,7 +471,8 @@ function airOfPlace() {
 }
 function applySky() {
   weatherModify(cur);
-  airOfPlace();
+  airOfPlace(); redden(cur); // (and as the last weeks have them: world/asteroid.js)
+  clearAir(cur, camera.position.y, Math.max(wx.fog, wx.rain * 0.5, wx.snow * 0.5), landEnd()); // (the haze lies low: from a height you see further, core/atmosphere.js)
   skyU.sunDir.value.copy(sunDir);
   skyU.moonDir.value.copy(moonDir);
   skyU.moonAmt.value = (1 - smooth(-4, 8, solar.sunElev)) * (1 - wx.cloud * 0.9) * (1 - smooth(0.35, 0.75, wx.cloud)); // (no moon behind rain clouds, nor the sun's disc: the owner's report of a grey evening with both in it)
@@ -445,7 +494,7 @@ function applySky() {
   plantU.bloom.value = seasonState.flowerFrac ?? 1;
   const wildOn = seasonState.flowerFrac > 0.05 && world.wildAllowed !== false; // the wildflowers die back under the snow (or are switched off)
   if (world.wild && world.wildOn !== wildOn) { world.wildOn = wildOn; world.wild.forEach((h) => { h.visible = wildOn; }); }
-  groundU.autumn.value += ((seasonState.leavesHere === 'autumn' ? 1 : 0) - groundU.autumn.value) * 0.02; // leaves gather and melt away slowly
+  groundU.autumn.value += ((seasonState.autumnHere || 0) - groundU.autumn.value) * 0.02; // leaves gather and melt away slowly
   scene.fog.color.copy(cur.horizon);
   // (in a blossom grove the distance is violet against the pink sky: the far cliffs and the peak of the owner's picture, `#8780b8`)
   { const g = smooth(0.15, 0.7, groveAir); if (g > 0.002) { airC.set('#8f86c8'); scene.fog.color.lerp(airC.multiplyScalar(Math.min(1.7, lumOf(scene.fog.color) * 0.92 / lumOf(airC))), 0.6 * g); } }
@@ -504,14 +553,19 @@ function runHooks(list, name, ...args) {
 let actionTimer = 0;
 const sunAim = new THREE.Vector3();
 export function tick(dt) {
+  travel(player.x, player.z); // (core/fold.js: over an edge of the sheet the ball is laid flat on?)
   clock.elapsed += dt;
   timeU.value += dt * (reduceMotion ? 0.35 : 1) * (1 + wx.wind * 0.7);
   waterU.uTime.value = clock.elapsed * (reduceMotion ? 0.4 : 1);
   skyU.uTime.value = waterU.uTime.value;
   safe('weather', () => updateWeather(dt, { hour: timeCtl.hour, sunElev: solar.sunElev, center: player }));
-  safe('time', () => { advanceTime(dt); applySky(); });
+  safe('time', () => { advanceTime(dt, player.x, player.z); applySky(); });
   safe('boat', () => updateBoat(dt, clock.elapsed, cur.eve, cur.day));
-  safe('player', () => updatePlayer(dt, updatePetting));
+  safe('player', () => {
+    const x = player.x, z = player.z; updatePlayer(dt, updatePetting);
+    // (straight on over the ball: the sheet's own straight lines bend a little)
+    const dx = player.x - x, dz = player.z - z; if ((dx || dz) && Math.abs(dx) + Math.abs(dz) < 100) { const d = drift(x, z, dx, dz); camState.yaw -= d; player.rot -= d; }
+  });
   safe('places', () => updateAnchor(dt));
   safe('lake life', () => updateLifeLake(dt, player.x, player.z));
   safe('camera', () => updateCamera(dt, player));
@@ -523,7 +577,7 @@ export function tick(dt) {
   // mist in the hollows: on the heath and over the swamp, a little in the north and lush country; thickest at dawn and dusk
   safe('tarns', () => updateTarns(player.x, player.z)); // (the upland lakes round you: step 9)
   safe('mist', () => updateMist(dt, clock.elapsed, player.x, player.z, ((moodW.heath || 0) * 0.85 + (moodW.swamp || 0) + (moodW.tundra || 0) * 0.3 + (moodW.lush || 0) * 0.15 + (moodW.enchanted || 0) * 0.4) * (0.45 + 0.55 * (1 - smooth(4, 30, solar.sunElev))) * (1 - wx.rain * 0.5) + (seasonState.mistyHere || 0) * 0.6, scene.fog.color, wx.wind, seasonState.mistyHere || 0));
-  safe('footprints', () => updateFootprints(dt, player, (seasonState.moodHere && seasonState.moodHere.snow > 0.45) || seasonState.coverFloor > 0.5, !player.seat && Math.abs(player.y - heightAt(player.x, player.z)) < 0.4, bareSand)); // (on foot on the ground; footprints.js lays one each stride you cover)
+  safe('footprints', () => updateFootprints(dt, player, (seasonState.moodHere && seasonState.moodHere.snow > 0.45) || seasonState.coverFloor > 0.5, !player.seat && !aloft() && Math.abs(player.y - heightAt(player.x, player.z)) < 0.4, bareSand)); // (on foot on the ground; footprints.js lays one each stride you cover)
   safe('effects', () => updateEffects(dt, cur.day));
   safe('precipitation', () => updatePrecip(dt, clock.elapsed, camera, cur, sunDir, solar.sunElev));
   safe('sound', () => updateBeds(dt, { nearWater: 1 - smooth(1.0, 1.9, lakeT(player.x, player.z)), day: cur.day, eve: cur.eve, rain: wx.rain, storm: wx.storm, snow: wx.snow, wind: wx.wind, bugs: seasonState.bugs, moods: moodW })); // (moods: each country's own bed and voices, step 2)
@@ -535,14 +589,14 @@ export function tick(dt) {
   placeSun(sunAim, lightDir);
   safe('detail', () => updateDetail(camera, camTarget));
   safe('grass', () => { updateGrassMap(camera.position.x, camera.position.z); updateShoreline(); });
-  updateAtmosphere(camera, sunDir, cur.glow, 1, lampSpots, cur.eve);
+  updateAtmosphere(camera, sunDir, cur.glow, 1, withLamp(lampSpots), cur.eve);
   aimShadows(cur.day);
   // haze pooling in the low ground (step 4): by country (most on the heath, over the swamp and by the sea, little in the
   // clear snow), thicker in the low sun of morning and evening and in fog; its base 8 m below where you stand, so the
   // valleys below you fill and the hilltops stand clear. Medium and up; on Low the plain sun-tinted haze.
   { const g = (k) => moodW[k] || 0, low = 1 - smooth(4, 30, solar.sunElev);
     const dens = (0.0015 + g('heath') * 0.006 + g('swamp') * 0.009 + g('lush') * 0.003 + g('coast') * 0.004 + g('cliffs') * 0.003 + g('enchanted') * 0.005 + g('tundra') * 0.002 + g('desert') * 0.0015 - g('snow') * 0.001 + (seasonState.mistyHere || 0) * 0.012) * (1 + low * 1.5) * (1 + wx.fog * 2) * (1 - wx.rain * 0.3);
-    setHeightHaze(Math.max(0, dens), 0.07, heightAt(player.x, player.z) - 8, hazeOn !== false); }
+    setHeightHaze(Math.max(0, dens), 0.07, (aloft() ? landUnder : heightAt)(player.x, player.z) - 8, hazeOn !== false, cloudSea.amt); } // (from the air by the tiles that are made: to ask the land itself, its trails and all, held the picture up for half a second now and then)
   actionTimer -= dt;
   if (actionTimer <= 0) { actionTimer = 0.1; safe('prompts', () => renderPrompts(evaluateActions())); }
   updateHud(dt);
@@ -573,9 +627,9 @@ function makeReport() {
     season: part(() => Object.assign({}, seasonState, { mapWeather: undefined })),
     here: part(() => hereText()),
     place: part(() => { const c = continentAt(x, z), L = latitudeAt(x, z), lake = lakesNear(x, z, 600)[0]; return { continent: c ? c.name : null, belt: beltOf(L), latitude: +L.toFixed(3), sea: +seaAt(x, z).toFixed(3), climate: m.climate(x, z), biomes: m.biomes(x, z), biome: m.biomeAt(x, z), river: !!riverNear(x, z), nearestLake: lake ? { name: lake.name, far: Math.round(Math.hypot(lake.x - x, lake.z - z)), frozen: !!lake.frozen } : null }; }),
-    about: part(() => ({ landmarks: landmarksView().map((l) => ({ kind: l.kind, name: l.name, far: Math.round(Math.hypot(l.x - x, l.z - z)) })), harbours: harboursView().near.slice(0, 3).map((h) => ({ name: h.name, far: Math.round(Math.hypot(h.x - x, h.z - z)), known: h.known })), actions: evaluateActions().map((a) => a.id) })),
+    about: part(() => ({ landmarks: landmarksView().map((l) => ({ kind: l.kind, name: l.name, far: Math.round(Math.hypot(l.x - x, l.z - z)) })), actions: evaluateActions().map((a) => a.id) })),
     carried: part(() => ({ pack: pack.packView().filter(Boolean).map((it) => `${it.type}${it.key !== null && it.key !== undefined ? ':' + it.key : ''} x${it.n}${it.held ? ' (held)' : ''}`), glider: gliderView().has })),
-    travel: part(() => { const w = waypointsView(); return { awake: w.awake.length, tracking: w.track, harboursKnown: harboursView().known.length, placesFound: foundView().length, mapCells: mapView().cells, mapKm2: +(mapView().cells * 32 * 32 / 1e6).toFixed(2) }; }),
+    travel: part(() => { const w = waypointsView(); return { awake: w.awake.length, tracking: w.track, placesFound: foundView().length, mapCells: mapView().cells, mapKm2: +(mapView().cells * 32 * 32 / 1e6).toFixed(2) }; }),
     drawing: part(() => ({ fps: Math.round(quality.fps), quality: quality.level, setting: quality.setting, options: quality.opts, scale: quality.scale, pixelRatio: quality.dpr, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, ground: groundStats(), wilds: wildStats(), objects: m.objects() })),
     debug: { tickRate: clock.rate, frozen: clock.frozen, walkSpeed: clock.walk, landNumber: store.gen, typed: typed.slice(-20), problems: problems.slice() },
     machine: { screen: `${window.innerWidth}x${window.innerHeight}`, devicePixelRatio: window.devicePixelRatio, canvas: `${canvas.width}x${canvas.height}`, gpu, browser: navigator.userAgent, touch: matchMedia('(pointer: coarse)').matches, language: navigator.language },
@@ -589,7 +643,7 @@ function frame(now) {
   const dt = clamp(real, 0, 0.05);
   last = now;
   // (the opening is over everything: the world stands still and is not drawn, but the land goes on being made ready)
-  if (covered()) { updateGround(camera.position.x, camera.position.z); pumpGround(4); updateWilds(camera.position.x, camera.position.z); updateFarWoods(camera.position.x, camera.position.z, 6); requestAnimationFrame(frame); return; }
+  if (covered()) { updateGround(camera.position.x, camera.position.z); pumpGround(4); updateWilds(camera.position.x, camera.position.z); updateFarWoods(camera.position.x, camera.position.z, 6); tendShaders(camera); requestAnimationFrame(frame); return; }
   // (the game's own time: as real time, unless a debug command has it faster, slower, frozen or stepping;
   // run faster, it is taken in steps no longer than a real frame's, so nothing moves too far at once)
   if (clock.frozen) { if (clock.steps > 0) { clock.steps--; tick(1 / 60); } else tick(0); }
@@ -599,7 +653,7 @@ function frame(now) {
   // in the same frame; done after drawing, the cleared canvas would be shown for a frame as a black flicker)
   tickQuality(clamp(real, 0, 0.5));
   // the ground: choose the tiles round the camera, and spend a few milliseconds making new ones
-  const far = [1900, 3200, 3600][quality.opts.view === undefined ? 1 : quality.opts.view]; if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } // (the view distance setting)
+  const far = Math.max([1900, 3200, 3600][quality.opts.view === undefined ? 1 : quality.opts.view], Math.ceil(landReach() * 1.15 / 100) * 100); if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } // (the view distance setting; from high up, as far as there is land to be seen)
   updateGround(camera.position.x, camera.position.z);
   pumpGround(3);
   updateWilds(camera.position.x, camera.position.z);
@@ -614,19 +668,23 @@ function frame(now) {
   renderNow();
   requestAnimationFrame(frame);
 }
-advanceTime(0);
+advanceTime(0, player.x, player.z);
 applySky();
 updateBoat(0, 0, cur.eve, cur.day);
 updatePlayer(0, updatePetting);
 updateCamera(0, player);
 updateDetail(camera, camTarget);
+const ground = groundComes(camera.position.x, camera.position.z); // (what is still missing of it: made beside the page while the shaders are waited for)
+renderer.shadowMap.needsUpdate = true;
+rehearse(camera); await Promise.all([shadersReady(), ground]); // (all the shaders of the first picture, side by side: core/ahead.js)
 settleGround(camera.position.x, camera.position.z);
 updateGrassMap(camera.position.x, camera.position.z);
 renderer.shadowMap.needsUpdate = true;
 renderNow();
+askRest();
 loadingFinished();
 quality.fast = true; // tune quickly while the start screen is up
-loadingDone((how) => { quality.fast = false; if (!how.plain) arrive(how); if (landChanged) setTimeout(() => { toast('The land beyond home has changed since you were last here: the world now has poles and an equator. Your map, places and waystones start afresh; what you carry and your journals are kept.', 12); saveSoon(); }, 6500); }); // (after the welcome's own line)
+loadingDone((how) => { quality.fast = false; if (!how.plain) arrive(how); if (landChanged) setTimeout(() => { toast('The world has changed since you were last here: it is round now, 80 km about. Your map, places and waystones start afresh; what you carry and your journals are kept.', 12); saveSoon(); }, 6500); }); // (after the welcome's own line)
 requestAnimationFrame(frame);
 
 // A small handle for automated tests and the debug panel.
@@ -646,16 +704,18 @@ window.__meadow = {
   /** Waystones (features/waypoints.js): those awake, the points you can travel to, those asleep about you; and a way to travel to a point. */
   get waypoints() { return waypointsView(); }, travelToPoint, track,
   journey: { start: startJourney, get view() { return journeyView(); }, points: journeyPoints, stop: stopJourney, skip: skipJourney, moment: journeyMoment },
-  /** Harbours (features/harbours.js): those about you, those visited, the passages from the nearest; and a way to sail one. */
   /** Jumping, climbing, sliding, gliding (characters/moves.js): how it stands, and Space. */
   /** Run a debug command as typed (ui/console.js). */
   command: runCommand,
   get moves() { return movesView(); }, get glider() { return gliderView(); }, jump: pressJump, dropFrom, MOVES,
-  get harbours() { return harboursView(); }, sail: (id) => { const h = harbourById(id); return !!h && sail(h); },
+  /** The machine you are on, and those that stand about the world (systems/ride.js). */
+  get ride() { return rideView(); }, machines: machinesView,
+  /** What you need, what you gather and build, what is coming, what to do now, how the rocket stands. */
+  get needs() { return needsView(); }, get gather() { return gatherView(); }, built, doom, rock: rockSeen, meteors: meteorView, get goals() { return goalsView(); }, get rocket() { return rocketView(); }, lamp: lampView,
   /** The year: hold it at a phase (0 midwinter .. 0.5 midsummer; null lets it run), and how it is now. */
   year: { hold: holdPhase, get state() { return Object.assign({}, seasonState, { mapWeather: undefined }); } },
   /** The home lake's middle, and where you first arrive beside it. */
-  home: { x: HOME.x, z: HOME.z, r: HOME.R0, rmax: HOME.rmax }, spawn: { x: SPAWN.x, z: SPAWN.z },
+  get home() { return { x: HOME.x, z: HOME.z, r: HOME.R0, rmax: HOME.rmax }; }, get spawn() { return { x: SPAWN.x, z: SPAWN.z }; },
   /** Lakes: those about you, the ones with water drawn just now, and a way to go to one or to any spot. */
   lakes: lakesAbout, waterLakes, visitLake, travelTo,
   /** Lake life: the lake the creatures are at, and the reeds and lilies drawn just now. */
@@ -685,12 +745,13 @@ window.__meadow = {
   camView, // (step D: how far the camera has come to rest)
   /** Arriving (features/arrival.js), and the days (systems/clock.js). */
   arrival: { view: arrivalView, arrive }, days: { get now() { return dayNow(); }, get left() { return daysLeft(); }, set: setDays },
-  herd: { view: herdView, at: herdAt }, whales: { view: whaleView, call: callWhale, coast: whaleCoast }, stag: { view: stagView, call: callStag, country: stagCountry }, butterflies: butterflyView, critters: critterView, mist: mistView, sunShafts: sunShaftsView, shore: shoreView, footprints: footprintsView, heightHaze: heightHazeView, tarns: { view: tarnsView, near: tarnsNear, depth: tarnDepth }, discovery: { view: discoveryView, heard: heardOf, findsNear, card: showCard }, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), rainShadow: (x, z) => rainShadow(x, z), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
+  herd: { view: herdView, at: herdAt }, whales: { view: whaleView, call: callWhale, coast: whaleCoast }, stag: { view: stagView, call: callStag, country: stagCountry }, butterflies: butterflyView, critters: critterView, mist: mistView, sunShafts: sunShaftsView, shore: shoreView, footprints: footprintsView, heightHaze: heightHazeView, tarns: { view: tarnsView, near: tarnsNear, depth: tarnDepth }, discovery: { view: discoveryView, heard: heardOf, findsNear, card: showCard }, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
   wilds: { stats: wildStats, beyond: farWoodsStats, growBeyond: updateFarWoods, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome,
     /** The small things to come upon (world/curios.js): those about you, one square's, the nearest of a kind, the kinds and their triangles. */
     curios: curiosView, curio: curioOf, nearestCurio, curioKinds: CURIO_KINDS, curioTris },
   /** The biomes at a spot (core/biome.js): their weights, and the strongest. */
   biomes: (x, z) => biomesAt(x, z, height(x, z)), biomeAt: (x, z) => biomeAt(x, z, height(x, z)),
+  shaders: shadersView, // (those built beside the page: core/ahead.js)
   /** How many objects the scene holds (it must not creep up as you travel). */
   objects: () => { let n = 0; scene.traverse(() => { n++; }); return n; },
   hour: () => wrap24(timeCtl.hour),

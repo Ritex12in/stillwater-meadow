@@ -5,7 +5,7 @@
 // Everything is in home's own axes (x east at home, y south, z out of the ground there), lengths in the planet's radius.
 
 /** The two ways along the ball at a spot that the fall of the land is kept by (world/globepaint.js). */
-const FRAME = `
+export const FRAME = `
 void ballFrame(vec3 h, out vec3 a, out vec3 b) { float k = 1.0 / (1.0 + max(h.z, -0.9999)), m = -h.x * h.y * k; a = vec3(1.0 - h.x * h.x * k, m, -h.x); b = vec3(m, 1.0 - h.y * h.y * k, -h.y); }`;
 
 /** Soft noise in space (0..1), for clouds and the like. */
@@ -50,6 +50,9 @@ void main() {
 
 /** `vec3 globe(vec3 h, vec3 v)`: the light that comes from a spot `h` of the ball's surface toward `v` (both of length 1). Needs the uniforms at its head. */
 export const GLOBE = `
+#ifndef NEAR_AT // (where a way out lies on the closer picture, its middle at 0 0 and its depth last: it is of home's own country, unless whoever draws says otherwise, as the rocket's window does)
+#define NEAR_AT(h) vec3((h).x, -(h).y, (h).z)
+#endif
 uniform samplerCube uColour, uData, uClouds; uniform sampler2D uNear, uNearData; uniform float uNearSpan;
 uniform vec3 uSun, uPole; // the ways to the sun and to the north pole
 uniform float uYear, uTurn, uCloudy; // the time of the year (0 the middle of the north's winter), how far the clouds have gone round (radians), and how far they have come up (0..1)
@@ -59,7 +62,7 @@ vec3 aboutPole(vec3 p, float a) { float s = sin(a), c = cos(a); return p * c + c
 vec3 sunlight(float up) { float way = 1.0 / (max(up, 0.0) + 0.12); return exp(-vec3(0.045, 0.11, 0.24) * way) * smoothstep(-0.09, 0.07, up); }
 vec3 globe(vec3 h, vec3 v) {
   vec4 c = texture(uColour, h), d = texture(uData, h);
-  { vec2 q = vec2(h.x, -h.y) / max(h.z, 0.001) / uNearSpan; float in1 = h.z > 0.0 ? 1.0 - smoothstep(0.8, 1.0, max(abs(q.x), abs(q.y))) : 0.0; q = q * 0.5 + 0.5; vec4 c1 = texture(uNear, q), d1 = texture(uNearData, q); c = mix(c, c1, in1); d = mix(d, d1, in1); }
+  { vec3 w = NEAR_AT(h); vec2 q = w.xy / max(w.z, 0.001) / uNearSpan; float in1 = w.z > 0.0 ? 1.0 - smoothstep(0.8, 1.0, max(abs(q.x), abs(q.y))) : 0.0; q = q * 0.5 + 0.5; vec4 c1 = texture(uNear, q), d1 = texture(uNearData, q); c = mix(c, c1, in1); d = mix(d, d1, in1); }
   vec3 a, b; ballFrame(h, a, b); vec2 fall = (d.ba - 0.5) * 2.0; float up = dot(h, uSun), north = dot(h, uPole), land = c.a, nv = max(dot(h, v), 0.0);
   // the year: how far each half of the planet is from winter to summer, and so what lies under snow and ice
   float summer = 0.5 - 0.5 * cos(6.2831853 * (uYear - 0.07)), t = mix(d.g, d.r, north > 0.0 ? summer : 1.0 - summer) * 100.0 - 60.0;

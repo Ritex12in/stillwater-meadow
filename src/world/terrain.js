@@ -24,6 +24,7 @@ import { wxU, neonU } from '../core/materials.js';
 import { heartSeat, heartLayout, setGroundSampler, sitesNear, SNOW_DRY } from '../core/shape.js';
 import { TREES_END, ALL_TUNDRA } from '../core/measures.js';
 import { weatherize, camU, farCasters } from '../core/materials.js';
+import { askAll } from '../core/ahead.js';
 import { world } from '../core/state.js';
 import { kit } from '../core/assets.js';
 import { sandTexture } from './sandtex.js';
@@ -343,6 +344,8 @@ export async function buildGround(x, z) {
   textured = !!(kit && kit.tex.grass_lush);
   groundMat = weatherize(groundDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }), textured), 'std');
   if (clearBed) groundMat.defines.CLEAR_BED = '';
+  // (its shader takes the browser ten seconds, by far the longest of all: it is asked for now, before there is any ground, and with it those of all that stands there already)
+  const like = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('color', new THREE.BufferAttribute(new Float32Array(3), 3)), groundMat); like.receiveShadow = true; groundMat.userData.slow = true; askAll(camera, like);
   world.terrain = { material: groundMat };   // (the seasons tint the ground through this)
   const near = tilesAbout(x, z).filter((q) => !q.lv); fitFirst(textured);
   updateGround(x, z); if (near.some((q) => firstDue(q.key))) await firstTiles(near);

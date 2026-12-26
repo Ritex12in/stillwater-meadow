@@ -27,7 +27,7 @@ const frag = (last) => `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 in vec2 vSheet; in vec3 vOut, vSx, vSz;
 out vec4 oOut;
-uniform sampler2D uLand, uAir; uniform bool uHome; uniform mat3 uAxes; uniform ivec3 uM;
+uniform sampler2D uLand, uAir; uniform bool uHome; uniform mat3 uAxes; uniform ivec3 uM; uniform int uThree;
 // noise1 and noise4 of core/fold.js: the same sums in whole numbers, so it is the same land
 struct Field { ivec4 n; vec4 f; ivec4 s; };
 uniform Field uCoast, uFoot, uWarm, uWetter;
@@ -48,7 +48,9 @@ vec4 grid(sampler2D g, float lat, float lon) {
 }
 // (finer, for the painting alone: the ridges of the mountains, the rolling of the hills, the patches of wood and field)
 ${GRAIN3}
-float ridges(vec3 q) { q += vec3(grain3(q * 13.0), grain3(q * 13.0 + 5.0), grain3(q * 13.0 - 5.0)) * 0.022; vec3 r = 1.0 - abs(vec3(grain3(q * 17.0), grain3(q * 41.0 + 9.0), grain3(q * 97.0 - 4.0)) * vec3(1.5, 1.7, 1.8)); r = max(r, 0.0); r *= r; return clamp(r.x * 0.46 + (0.25 + 0.75 * r.x) * r.y * (0.36 + 0.34 * r.z) + r.z * 0.10, 0.0, 1.2); }
+// (three grains at once. Only the page knows that the loop has three rounds (uThree): what it knows for certain the browser writes out one by one, and it was four times as long at making these shaders, with the planet waiting for them)
+vec3 grains(vec3 q, vec3 by, vec3 add) { vec3 g = vec3(0.0); for (int k = 0; k < uThree; k++) { vec3 on = vec3(k == 0, k == 1, k == 2); g += on * grain3(q * dot(on, by) + dot(on, add)); } return g; }
+float ridges(vec3 q) { q += grains(q, vec3(13.0), vec3(0.0, 5.0, -5.0)) * 0.022; vec3 r = 1.0 - abs(grains(q, vec3(17.0, 41.0, 97.0), vec3(0.0, 9.0, -4.0)) * vec3(1.5, 1.7, 1.8)); r = max(r, 0.0); r *= r; return clamp(r.x * 0.46 + (0.25 + 0.75 * r.x) * r.y * (0.36 + 0.34 * r.z) + r.z * 0.10, 0.0, 1.2); }
 float hills(vec3 q) { return grain3(q * 52.0) * 0.4 + grain3(q * 110.0) * 0.2; }
 vec3 rgb(float r, float g, float b) { return vec3(r, g, b) / 255.0; }
 void main() {
@@ -59,10 +61,11 @@ void main() {
   if (corner < 4200.0) s = min(s, ${n5(DEEP * 1.5)} + 0.4 * smoothstep(1700.0, 3000.0, corner + foot * 2400.0) + rag * smoothstep(1200.0, 2600.0, corner));
   float range = smoothstep(${n1(RANGE_FROM)}, ${n1(RANGE_FULL)}, land.y + foot * ${n1(FOOT_BY)}) * smoothstep(300.0, 1000.0, d) * smoothstep(-0.02, 0.06, s);
   float mild = smoothstep(140.0, 500.0, d), t = air.x + (noise4(uWarm, p) - 0.5) * ${n1(WARM_BY)}, cold = clamp((18.0 - t) / 30.0, -0.6, 1.6) * (0.3 + 0.7 * mild), wet = 0.52 + (air.z + (noise4(uWetter, p) - 0.5) * ${n5(WET_BY)} - 0.52) * mild;
-  float crest = ridges(o), broad = 0.5 + 0.55 * (grain3(o * 40.0 + 3.0) * 0.62 + grain3(o * 83.0) * 0.38), fine = 0.5 + 0.6 * grain3(o * 210.0), dryLand = smoothstep(-0.005, 0.005, s);
+  vec3 G = grains(o, vec3(40.0, 83.0, 210.0), vec3(3.0, 0.0, 0.0)); float broad = 0.5 + 0.55 * (G.x * 0.62 + G.y * 0.38), fine = 0.5 + 0.6 * G.z, dryLand = smoothstep(-0.005, 0.005, s);
 ${last}
 }`;
 const COLOURS = frag(`  // what grows on it
+  float crest = ridges(o);
   float dry = smoothstep(0.45, 0.37, wet), desert = smoothstep(0.31, 0.21, wet), lush = smoothstep(0.55, 0.66, wet), hot = smoothstep(-0.18, -0.36, cold), taiga = smoothstep(0.05, 0.2, cold), tundra = smoothstep(0.24, 0.3, cold);
   float wood = smoothstep(0.42, 0.6, broad + (fine - 0.5) * 0.14);
   vec3 c = mix(rgb(112.0, 132.0, 76.0), rgb(58.0, 88.0, 48.0), wood * 0.85); c = mix(c, rgb(42.0, 82.0, 46.0), lush * (0.55 + 0.45 * wood)); c = mix(c, mix(rgb(156.0, 142.0, 100.0), rgb(116.0, 114.0, 74.0), wood), dry);
@@ -75,7 +78,9 @@ const COLOURS = frag(`  // what grows on it
   vec3 w = mix(rgb(16.0, 54.0, 96.0), rgb(7.0, 30.0, 68.0), deep * (0.7 + 0.3 * broad)); w = mix(w, rgb(18.0, 58.0, 86.0), 0.45 * (1.0 - warmSea)); w = mix(w, mix(rgb(38.0, 86.0, 104.0), rgb(46.0, 124.0, 138.0), warmSea), shallow * shallow * shallow);
   oOut = vec4(mix(w, c, dryLand), dryLand);`);
 const LIE = frag(`  // which way it falls, for the light, along two ways of its own at every spot; and for the snow, which comes and goes with the year (world/globelook.js), how warm its warmest month is and its coldest, up on its heights
-  const float e = 24.0; vec3 ex = o + vSx * (e / ${n1(BALL)}), ez = o + vSz * (e / ${n1(BALL)}); vec2 fall = (range * 250.0 * (vec2(ridges(ex), ridges(ez)) - crest) + 34.0 * (vec2(hills(ex), hills(ez)) - hills(o))) / e;
+  const float e = 24.0; vec3 R = vec3(0.0), H = vec3(0.0); // (here, a little to the east, a little to the south)
+  for (int k = 0; k < uThree; k++) { vec3 on = vec3(k == 0, k == 1, k == 2), q = o + (on.y * vSx + on.z * vSz) * (e / ${n1(BALL)}); R += on * ridges(q); H += on * hills(q); }
+  float crest = R.x; vec2 fall = (range * 250.0 * (R.yz - R.x) + 34.0 * (H.yz - H.x)) / e;
   float up = range * (0.35 + 0.65 * crest) * 15.0 + (fine - 0.5) * 1.6 + (broad - 0.5) * 4.0; vec3 g = (normalize(vSx) * fall.x + normalize(vSz) * fall.y) * dryLand * uAxes;
   float a = 1.0 / (1.0 + max(h.z, -0.9999)), b = -h.x * h.y * a; vec2 k = vec2(dot(g, vec3(1.0 - h.x * h.x * a, b, -h.x)), dot(g, vec3(b, 1.0 - h.y * h.y * a, -h.y)));
   oOut = vec4(clamp((vec2(t, air.y) - up + 60.0) / 100.0, 0.0, 1.0), 0.5 + 0.5 * clamp(k, -1.0, 1.0));`);
@@ -110,7 +115,7 @@ export function* paintSteps(gl, S, fold, lie, size = 1024, cells = 72, close = t
   const colour = blank(gl, cube, size), data = blank(gl, cube, size), near = close ? blank(gl, flat, size) : null, nearData = close ? blank(gl, flat, size) : null, fb = gl.createFramebuffer();
   const tell = (f) => S.each.forEach((s) => { s.use(); f((name) => s.u(name)); }), begin = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, size, size); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); tables.forEach((t, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(flat, t); }); };
   tell((u) => {
-    gl.uniform1i(u('uLand'), 0); gl.uniform1i(u('uAir'), 1); gl.uniformMatrix3fv(u('uAxes'), false, fold.HOME_AXES.flat());
+    gl.uniform1i(u('uLand'), 0); gl.uniform1i(u('uAir'), 1); gl.uniform1i(u('uThree'), 3); gl.uniformMatrix3fv(u('uAxes'), false, fold.HOME_AXES.flat());
     for (const [name, F] of Object.entries({ uCoast: lie.COAST, uFoot: lie.FOOT, uWarm: lie.WARM, uWetter: lie.WETTER })) { gl.uniform4iv(u(name + '.n'), F.n); gl.uniform4fv(u(name + '.f'), F.f); gl.uniform4iv(u(name + '.s'), F.s); }
   });
   const rest = () => gl.bindFramebuffer(gl.FRAMEBUFFER, null); // (whoever draws between two steps draws on the page, not into the painting)

@@ -679,6 +679,7 @@ updatePlayer(0, updatePetting);
 updateCamera(0, player);
 updateDetail(camera, camTarget);
 const ground = groundComes(camera.position.x, camera.position.z); // (what is still missing of it: made beside the page while the shaders are waited for)
+updateWater(camera.position.x, camera.position.z, true); updateRivers(camera.position.x, camera.position.z, true); // (at once, or whoever comes back aboard sits on bare sand for a moment: frame by frame the sea takes a second or two)
 renderer.shadowMap.needsUpdate = true;
 rehearse(camera); await Promise.all([shadersReady(), ground]); // (all the shaders of the first picture, side by side: core/ahead.js)
 settleGround(camera.position.x, camera.position.z);

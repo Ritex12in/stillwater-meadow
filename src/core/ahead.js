@@ -15,6 +15,9 @@ import { remember } from './gl2.js';
 let R = null, gl = null, ext = null, Uniforms = null, tell = null;
 let world = null, lights = null, hollow = false, dry = false, made = 0, missed = 0, slowest = 0, rest = null, round = 0;
 const building = new Map(); // program → { since, wait: [[material, what three is to know of it then]] }
+// (the start's shaders are asked for only as many at a time as the browser has helpers to make them, and one. It draws the page's own letters with shaders too, and whenever it needs a new one everything stands still, the opening's picture too,
+// until a helper has made it: with a hundred of ours in line before it, that was seven seconds in the middle of the story; with 16, one; with 8, a third of one, and the world was ready as soon)
+const line = []; let many = Math.max(3, navigator.hardwareConcurrency || 4), eyes = null, going = 0; // (`line`: what is still to be asked for: [material, object, scene]; `eyes`: the camera; `going`: the timer that sees to it whenever the page has a moment)
 
 /** Set it going (main.js, before anything of the world is drawn). */
 export function buildAhead(renderer) {
@@ -24,6 +27,7 @@ export function buildAhead(renderer) {
   gl.getProgramParameter = (p, what) => (hollow && what === gl.ACTIVE_UNIFORMS ? 0 : tell(p, what));
   const draw = R.renderBufferDirect, before = scene.onBeforeRender, after = scene.onAfterRender;
   R.renderBufferDirect = (cam, sc, geometry, material, object, group) => {
+    if (dry && sc) { line.push([material, object, sc]); return; }
     if (world && (!readyFor(material, object, sc) || dry)) { missed++; return; }
     draw(cam, sc, geometry, material, object, group);
   };
@@ -84,7 +88,8 @@ function tend(ms) {
     if (p.program !== undefined && !tell(p.program, ext.COMPLETION_STATUS_KHR)) { if (performance.now() - b.since > (start ? 1000 : 250)) b.late = true; building.delete(p); building.set(p, b); if (performance.now() > until) return; continue; } // (to the end of the line)
     building.delete(p); p.waits = false;
     if (p.program === undefined) continue; // (let go of before it was done)
-    slowest = Math.max(slowest, performance.now() - b.since);
+    const took = performance.now() - b.since; slowest = Math.max(slowest, took);
+    if (start && took < 1500 && b.wait.some(([m]) => m.userData.slow)) many = Infinity; // (what takes ten seconds to make is there at once: they come out of the browser's store, and all may be asked for)
     if (tell(p.program, gl.LINK_STATUS)) { if (b.late) fresh.push(p); else if (start) start.push(p); } else console.error('Shader not built (' + p.name + '):', gl.getProgramInfoLog(p.program), ...(gl.getAttachedShaders(p.program) || []).map((s) => gl.getShaderInfoLog(s)));
     if (!Uniforms) Uniforms = p.getUniforms().constructor;
     let u = null; p.getUniforms = () => { if (!u) { const h = hollow; hollow = false; u = new Uniforms(gl, p.program); hollow = h; } return u; }; // (never while we tell it that there are none: another material may ask for this same program, and what wears it would be drawn with no place and no colour. The balloon was without its envelope)
@@ -94,18 +99,25 @@ function tend(ms) {
 }
 
 /**
- * Ask at once for the shaders of all that is in the scene so far (main.js, before the slowest work of the start): the browser builds them
- * while the page goes on with the world.
+ * Ask for the shaders of all that is in the scene so far, and of what is not there yet (`soon`: a mesh that wears it). Called before the slowest work of the start (main.js, and buildGround
+ * in world/terrain.js): the browser builds them while the page goes on with the world. First those that take long (`slow` in the material's userData), not to be the last to come.
  */
-export function askAll(camera) {
+export function askAll(camera, ...soon) {
   if (!ext) return;
-  world = camera; lights = null;
-  scene.traverseVisible((o) => { if (!o.material) return; for (const m of [].concat(o.material)) if (m.visible !== false) readyFor(m, o, scene); if (o.castShadow && o.customDepthMaterial) readyFor(o.customDepthMaterial, o, null); }); // (what is hidden comes later: askRest)
-  world = null; gl.flush();
+  const add = (o) => { if (!o.material) return; for (const m of [].concat(o.material)) if (m.visible !== false) line.push([m, o, scene]); if (o.castShadow && o.customDepthMaterial) line.push([o.customDepthMaterial, o, null]); };
+  eyes = camera; soon.forEach(add); scene.traverseVisible(add); line.sort((a, b) => !!b[0].userData.slow - !!a[0].userData.slow); // (what is hidden comes later: askRest)
+  feed(400); if (line.length && !going) going = setInterval(() => tendShaders(eyes), 16);
+}
+/** The next ones in line, as long as there is room, for up to `ms` milliseconds. */
+function feed(ms) {
+  if (!line.length || building.size >= many) return;
+  const until = performance.now() + ms, had = made; world = eyes; lights = null;
+  while (line.length && building.size < many && performance.now() < until) readyFor(...line.shift());
+  world = null; if (made > had) gl.flush();
 }
 /** Ask for the shaders of all that is to be seen just now, and draw nothing: the picture on the screen stays. (Each is asked for anew: what was asked for early may have been changed since.) */
 export function rehearse(camera) {
-  if (!ext) return; round++;
+  if (!ext) return; round++; eyes = camera; line.length = 0;
   const clear = R.autoClear; dry = true; R.autoClear = false;
   try { R.render(scene, camera); } finally { dry = false; R.autoClear = clear; }
 }
@@ -120,13 +132,13 @@ function askNext(ms) {
   while (rest.length && building.size < 6 && performance.now() < until) { const [m, o] = rest.pop(); if (m.visible !== false) readyFor(m, o, scene); }
   if (!rest.length) rest = null;
 }
-/** While nothing is drawn (the opening lies over it all): go on with what is being built, and what is to be asked for. */
-export function tendShaders(camera) { if (!ext) return; if (fresh.length) jot(150); if (!building.size && !rest) return; world = camera; lights = null; tend(2); if (rest) askNext(6); world = null; }
+/** While nothing is drawn (between the steps of the start, and while the opening lies over it all): go on with what is being built, and what is to be asked for. */
+export function tendShaders(camera) { if (!ext) return; if (fresh.length && !start) jot(150); if (!building.size && !rest && !line.length) return; world = camera; lights = null; tend(2); if (rest) askNext(6); world = null; feed(30); }
 /** Wait until every shader asked for is ready. */
 export async function shadersReady(most = 60) {
   const end = performance.now() + most * 1000;
-  while (ext && building.size && performance.now() < end) { tend(12); if (building.size) await new Promise((done) => setTimeout(done, 8)); }
-  if (start) { if (fresh.length) fresh.push(...start); start = null; }
+  while (ext && (building.size || line.length) && performance.now() < end) { tend(12); feed(40); if (building.size || line.length) await new Promise((done) => setTimeout(done, line.length && building.size < many ? 0 : 8)); }
+  clearInterval(going); going = 0; if (start) { if (fresh.length) fresh.push(...start); start = null; }
 }
 /** For tests and the debug panel: how many were built beside the page, how many are being built, how often something was left out for want of one, and how long the slowest took (ms). */
 export const shadersView = () => ({ beside: !!ext, made, building: building.size, toAsk: rest ? rest.length : 0, missed, slowest: Math.round(slowest), toKeep: fresh.length });

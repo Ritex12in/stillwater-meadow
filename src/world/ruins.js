@@ -887,7 +887,8 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
     const y0 = st.c * ch - sink;
     if (st.kind === 'core') { // (rubble in plenty of mortar: a mortar block with a rough stone in it)
       if (!shows(st)) return;
-      lay(st.run, st.a, st.b, st.n0 - 0.03, st.n1 + 0.03, y0 - 0.03, ch + 0.03, 0, { flat: coreMortar, gap: 0, rough: 0 }); // (one with the core under it)
+      const lap = st.b - st.a < 0.25 ? 0.05 : 0; // (a sliver beside an arch: its mortar runs into the joints about it, so it sits on the jamb)
+      lay(st.run, st.a - lap, st.b + lap, st.n0 - 0.03, st.n1 + 0.03, y0 - 0.03, ch + 0.03, 0, { flat: coreMortar, gap: 0, rough: 0 }); // (one with the core under it)
       const w = st.b - st.a, m = (st.a + st.b) / 2 + M.r(-0.1, 0.1) * w;
       lay(st.run, m - w * 0.36, m + w * 0.36, st.n0 - 0.02, st.n1 + 0.02, y0 + ch * M.r(0.05, 0.25), ch * M.r(0.55, 0.75), 0.3, { gap: 0.04, rough: 0.3, tone: true, wear: wear.wear(i) });
       tops[i] = y0 + ch;
@@ -1003,7 +1004,7 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
   yield;
   // ivy: rooted at a wall's foot (not in a doorway), climbing only while there is wall on that face to climb
   const faceAt = (r, side, u, y) => {
-    const c = Math.floor((y + sink) / ch); if (c < 0) return true;
+    const c = Math.max(0, Math.floor((y + sink) / ch)); // (where the ground falls away the lowest course reaches down to it, but not across an arch or a doorway)
     const t = runOf[r].t; return (at.get(r * 1000 + c) || []).some((s) => s.a - 0.02 <= u && u <= s.b + 0.02 && (side > 0 ? s.n1 > t / 2 - 0.12 : s.n0 < -t / 2 + 0.12));
   };
   /** The top, as drawn, of the stone of that face at (u, y): a leaf keeps within reach of it (a short rubble stone ends well under its course). */

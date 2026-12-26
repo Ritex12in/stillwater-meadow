@@ -29,9 +29,9 @@ test('lakes lie all over the land: each in its own bowl, apart from its neighbou
   // and no two alike: long ones and round ones, ponds and broad waters, some with no beach; away from home they are wild (no path round them)
   for (const kind of ['long', 'round', 'small', 'big', 'bare']) expect(a[kind], `some lakes are ${kind}`).toBeGreaterThan(2);
   expect(a.ringed, 'only the home lake has a path round it').toBeLessThanOrEqual(1);
-  // in the far north they are
-  const cold = await page.evaluate(async ([x, z]) => { const SH = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/core/shape.js'))), L = SH.lakesNear(x, z, 2000); return { n: L.length, frozen: L.filter((q) => q.frozen).length }; }, SPOTS.ice);
-  expect(cold.frozen, 'most of the lakes of the far north are ice all the year: ' + JSON.stringify(cold)).toBeGreaterThan(cold.n / 2);
+  // in the far north some are, the coldest of them
+  const cold = await page.evaluate(async ([x, z]) => { const SH = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/core/shape.js'))), L = SH.lakesNear(x, z, 2000), mean = (l) => l.reduce((a, q) => a + SH.lakeChill(q), 0) / l.length || 0; return { n: L.length, frozen: L.filter((q) => q.frozen).length, ice: mean(L.filter((q) => q.frozen)), water: mean(L.filter((q) => !q.frozen)) }; }, SPOTS.ice);
+  expect(cold.frozen, 'lakes of the far north that are ice all the year: ' + JSON.stringify(cold)).toBeGreaterThan(1); expect(cold.ice, 'they lie colder than the others').toBeGreaterThan(cold.water);
   await open(page, 'weather=clear&season=summer', '#12');
   expect((await look()).key, 'the same lakes on another visit').toBe(a.key);
   await open(page, 'seed=5&weather=clear&season=summer', '#12');

@@ -693,7 +693,7 @@ renderNow();
 askRest();
 loadingFinished();
 quality.fast = true; // tune quickly while the start screen is up
-loadingDone((how) => { quality.fast = false; if (!how.plain) arrive(how); if (landChanged) setTimeout(() => { toast('The world has changed since you were last here: it is round now, 80 km about. Your map, places and waystones start afresh; what you carry and your journals are kept.', 12); saveSoon(); }, 6500); }); // (after the welcome's own line)
+loadingDone((how) => { quality.fast = false; if (!how.plain) arrive(how); if (landChanged) setTimeout(() => { toast('The world has changed since you were last here: a round planet 80 km about, with lands and seas of its own. Your map, places and waystones start afresh; what you carry and your journals are kept.', 12); saveSoon(); }, 6500); }); // (after the welcome's own line)
 requestAnimationFrame(frame);
 
 // A small handle for automated tests and the debug panel.

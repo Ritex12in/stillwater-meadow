@@ -1,7 +1,7 @@
 // What lies where (docs/around-the-world.md, section 4): the one place that says so. The kind of a land decides what
-// it holds, as on Earth: iron in the old, flat middles of the continents, copper and titanium where mountains are young, glass
+// it holds, as on Earth: iron in the old, flat middle of every continent, copper and titanium where mountains are young, glass
 // sand in deserts, rubber where it is hot and rains all year, clean ice at the poles. So the map tells you where to look, and
-// no one land has it all.
+// no one land has it all: a land in the mild north has the first things, and the sea lies between it and most of the others.
 //
 // goodsAt() is a plain rule: told what a place is like, it says how rich it is in each thing. The planet's coarse grids
 // tell it (countryOf: for the globe, the opening, and the check of a new world, core/seedcheck.js), or the game's own land at
@@ -19,23 +19,17 @@ export const GOODS = {
 /** From here on a place is rich in a thing: the country it is at home in. */
 export const RICH = 0.5;
 
-/** How far inland the inmost tenth of a planet's flat land lies (in the units of its `shore`): a world of islands has its iron too. */
-const heart = new WeakMap();
-export function heartOf(P) {
-  if (!heart.has(P)) { const all = []; for (let n = 0; n < LW * LH; n += 3) if (P.high[n] > 0 && P.high[n] < 1000) all.push(P.shore[n]); all.sort((a, b) => a - b); heart.set(P, all[Math.floor(all.length * 0.9)] || 0.2); }
-  return heart.get(P);
-}
 /** How far a place lies from the middle of home's own land (m: core/lie.js homeFar, near enough; right only near home). */
 const fromHome = ({ lat, lon }, la, lo) => { const m = BALL * Math.PI / 180; return Math.hypot((((lo - lon) % 360 + 540) % 360 - 180) * Math.cos(la * Math.PI / 180) * m - 210, (lat - la) * m - 210); };
 /**
  * What the planet's grids say of a place (`lat` degrees north, `lon` degrees east of the planet's own first meridian), or null at sea:
- * `high` how high the country stands (Earth's metres, as the planet has them), `inland` 0 at the coast .. 1 as far from the sea as the
- * planet's flat land lies, `warm` and `cold` its warmest and its coldest month (degrees C, at the height of the sea),
- * `wet` 0 parched .. 1 soaked, `fire` 0..1 how much it is a volcano's country. (Close about home there are no mountains, whatever the grid says: core/lie.js.)
+ * `high` how high the country stands (Earth's metres, as the planet has them), `inland` 0 at the coast .. 1 in the middle of its own
+ * land (core/planet.js inlandOf), `warm` and `cold` its warmest and its coldest month (degrees C, at the height of the sea),
+ * `wet` 0 parched .. 1 soaked, `fire` 0..1 how much it is a volcano's country. (Close about home there are no mountains, whatever the grid says: core/lie.js. On a planet with no home yet, there are.)
  */
 export function countryOf(P, lat, lon) {
-  aim(lat, lon, LW, LH); const inland = read(P.shore) / heartOf(P); if (inland <= 0) return null;
-  let high = read(P.high); const fire = read(P.ember); if (high > RANGE_FROM) high = RANGE_FROM + (high - RANGE_FROM) * smooth(300, 1000, fromHome(P.home, lat, lon));
+  aim(lat, lon, LW, LH); const inland = read(P.inland); if (inland <= 0) return null;
+  let high = read(P.high); const fire = read(P.ember); if (high > RANGE_FROM && P.home) high = RANGE_FROM + (high - RANGE_FROM) * smooth(300, 1000, fromHome(P.home, lat, lon));
   aim(lat, lon, CW, CH); return { high, inland, warm: read(P.warm), cold: read(P.cold), wet: read(P.wet), fire };
 }
 
@@ -48,7 +42,7 @@ export function goodsAt({ high, inland, warm, cold, wet, fire }, out = {}) {
   out.wood = smooth(0.35, 0.46, wet) * smooth(7, 12, summer) * (1 - smooth(1300, 2000, high));
   out.stone = (0.35 + 0.65 * smooth(200, 900, high)) * (0.2 + 0.8 * thawed);
   out.clay = flat * smooth(0.36, 0.47, wet) * thawed;
-  // the old, flat middles of the continents
+  // the old, flat middle of every land
   out.iron = smooth(0.62, 1.05, inland) * flat * thawed;
   // lowlands that were once swamp: coal where it is cool and wet, oil along the warm coasts
   out.coal = low * smooth(0.48, 0.58, wet) * smooth(-3, 3, year) * smooth(20, 15, year);

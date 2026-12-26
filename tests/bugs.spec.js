@@ -11,7 +11,7 @@ test('boots without errors and shows the interface', async ({ page }) => {
 });
 
 test('thawing ice carries you back to the shore instead of trapping you', async ({ page }) => {
-  const errors = await open(page, 'season=winter&weather=clear&seed=3'); // (world 1's home lies further south: its lake never freezes)
+  const errors = await open(page, 'season=winter&weather=clear&seed=15'); // (world 1's home lies further south: its lake never freezes)
   await step(page, 1);
   const p = await page.evaluate(() => window.__meadow.geo.lakePoint(Math.PI / 2, 0.6));
   await teleport(page, p.x, p.z);
@@ -30,7 +30,7 @@ test('thawing ice carries you back to the shore instead of trapping you', async 
 });
 
 test('frozen lakes: the ice of a small one lets you off again on every side, and a buggy left on the ice stands on the shore when it has thawed', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&seed=3&season=winter', '#12');
+  const errors = await open(page, 'weather=clear&seed=15&season=winter', '#12');
   await still(page);
   await step(page, 1);
   const lake = await page.evaluate(async () => {

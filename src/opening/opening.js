@@ -118,7 +118,7 @@ export function startOpening() {
     /** Is the picture over everything (so the world need not be drawn)? */
     get covering() { return covering; },
     step(share, text) { send({ load: share }); if (text) lastText = text; if (wait.classList.contains('on') && text) wait.textContent = text; },
-    planet(p) { P = p; name.textContent = `World ${worldSeedText}`; const big = P.lands.filter((L) => L.area >= 0.015).length, small = P.lands.length - big, many = (n, one, more) => `${n} ${n === 1 ? one : more}`; facts.textContent = [many(big, 'continent', 'continents'), many(small, 'island', 'islands')].join(', ') + (p.lacks || []).slice(0, 2).map((l) => ` · ${l.replace(', by', ' by')}`).join(''); }, // (what a world asked for by its name lacks: core/seedcheck.js)
+    planet(p) { P = p; name.textContent = `World ${worldSeedText}`; const big = P.lands.filter((L) => L.area > 0.01).length, small = P.lands.length - big, many = (n, one, more) => `${n} ${n === 1 ? one : more}`; facts.textContent = [many(big, 'continent', 'continents'), many(small, 'island', 'islands')].join(', ') + (p.lacks || []).slice(0, 2).map((l) => ` · ${l.replace(', by', ' by')}`).join(''); }, // (what a world asked for by its name lacks: core/seedcheck.js)
     /** The world stands behind the picture: go in when asked to (`start` is called as it comes into view). */
     ready(start) { ready = start; send({ load: 1 }); if (wanted && state === 'waiting') { if (begun) send({ show: 'home' }); dive(begun ? 0.7 : 0); } },
     failed(text) { wait.textContent = text; wait.classList.add('on'); },

@@ -30,11 +30,12 @@ rainforests, Siberia's cold woods, Tibet and Antarctica among them.
 
 | On Earth | On our planet |
 |---|---|
-| The crust is cut into plates that drift. Some carry land, some only sea floor. | 7 to 16 plates by seed, each with its own drift. **How many continents come of it is not set**: the first eight seeds gave 1 to 3 large ones and 19 to 59 islands. |
+| The crust is cut into plates that drift. Some carry land, some only sea floor. | 7 to 16 plates by seed, each with its own drift. **How many continents come of it is not set** (next line). |
+| Where plates part, a sea opens between the lands they carry (the Atlantic); where they press together, the lands are joined (India and Asia). | The same: between two plates that do not press together lies the sea, two to five kilometres wide, a strait of one or two where they come closest, with bays and now and then a neck of land. How far the lands have drifted apart the seed says as well. Of the first 480 seeds 15 have one large land, 78 have two, 118 three, 121 four, 83 five and 65 six to nine; with each come ten to seventy islands. |
 | Where two plates close, mountains rise. Two lands meeting make broad highlands (Himalaya); sea floor diving under land makes a long narrow range by the coast (Andes). | The same, by how fast the two plates close. |
 | Volcanoes stand mostly where sea floor dives under, and over a few hot spots. | Volcanoes along those coasts, and island chains in the sea. Hot spots: still to add. |
-| Where plates part, the land sinks in a rift. | The same. |
-| Far from the edges the land is old, worn and flat. | **Plains** lie in the middle of plates. |
+| Where a land begins to part, it sinks in a rift. | The same. |
+| Far from the edges the land is old, worn and flat, and holds iron. | **Plains** lie in the middle of plates, and each land has iron in the old middle of its own. |
 
 ### 2. Warmth
 

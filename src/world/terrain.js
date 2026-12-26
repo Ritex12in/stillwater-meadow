@@ -42,9 +42,9 @@ import { air, noteAir, noAir, aloft } from './aloft.js';
  * mountains show through as pale shapes; 1 in fog, when they are lost). `woods`: how far off the last
  * trees are drawn (m), and how much of a wood's colour the land takes nearer than that (world/farwoods.js).
  * `mix`: over how much of the way from one size of a far picture to the next both are drawn (groundDetail's laidFar; little on Low).
- * `flowers`: how far out the field flowers are drawn one by one (m; world/grassfield.js). `grass`: from where to where (m) the ground stops being the floor under blades of grass.
+ * `high`: how much of a view from the air this is, 0 to 1 (world/aloft.js). `flowers`: how far out the field flowers are drawn one by one (m; world/grassfield.js). `grass`: from where to where (m) the ground stops being the floor under blades of grass.
  */
-export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, haze: farCap, woods: { value: new THREE.Vector2(235, 1) }, mix: { value: 0.5 }, flowers: { value: 0 }, grass: { value: new THREE.Vector2(18, 75) } };
+export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, haze: farCap, woods: { value: new THREE.Vector2(235, 1) }, mix: { value: 0.5 }, high: { value: 0 }, flowers: { value: 0 }, grass: { value: new THREE.Vector2(18, 75) } };
 
 // ── the grid every tile shares ──
 // (the numbers of a tile, and how it is filled: world/tilefill.js)
@@ -206,6 +206,7 @@ export function updateGround(x, z, seen = null) {
     // (how high: over the land under the picture, or under what it looks at, whichever is higher. On the brink of a cliff the camera hangs over the drop, and you stand in the grass)
     const by = seen || camera.position; noteAir(by.x, camera.position.y, by.z, Math.max(landUnder(x, z), landUnder(by.x, by.z)));
   } else noAir();
+  groundU.high.value = air.high;
   // (on foot, and in anything slow and low, this changes nothing: as fine as ever, by how far off it is)
   far = Math.max(0, air.over - 14); quick = air.v > 14 ? Math.min(1400, air.v * 2.6) : 0; wayX = air.fx; wayZ = air.fz; low = 0; while (low < 3 && tileSize(low) < air.v * 0.8) low++;
   const next = new Set(), was = shown;
@@ -425,7 +426,7 @@ function groundDetail(mat, textured) {
     sh.uniforms.uFalls = fallsU; sh.uniforms.uShade = shadeU;
     sh.uniforms.uSeason = seasonU;
     sh.uniforms.uFreshSnow = wxU.fresh; sh.uniforms.uWoods = groundU.woods;
-    sh.uniforms.uFieldAt = groundU.flowers; sh.uniforms.uGrass = groundU.grass; sh.uniforms.uFieldOut = groundU.bloom;
+    sh.uniforms.uFieldAt = groundU.flowers; sh.uniforms.uHigh = groundU.high; sh.uniforms.uGrass = groundU.grass; sh.uniforms.uFieldOut = groundU.bloom;
     if (textured) {
       Object.assign(sh.uniforms, {
         tLush: { value: kit.tex.grass_lush }, tFlowers: { value: kit.tex.grass_flowers }, tFine: { value: kit.tex.grass_fine },
@@ -443,7 +444,7 @@ function groundDetail(mat, textured) {
       vLook = look;
       vGrove = grove.x; vSheer = grove.y; vWoods = grove.z;
       ${textured ? 'vSplat = splat;' : ''}`);
-    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0;\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
+    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uHigh; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec2 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0;\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { vec3 a = fract(vec3(mod(p, 1024.0).xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); } // (not by sin(): in places its numbers fall into rows, and a field of flowers from the air was a weave)
       #define gPick gHash
@@ -615,7 +616,9 @@ function groundDetail(mat, textured) {
         // (and the heath's own ground is straw, not a tinted green: where the grass is thin (Low) or beyond its reach the ground is
         // all there is to see, and a green ground under gold grass read as the meadow again; docs/beauty-and-discovery.md "Fill the world")
         { float gl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); // (the ground's own light and dark kept, so it is turf and not sand)
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.63, 0.34) * (1.0 + shade * 1.5) * clamp(gl / 0.42, 0.72, 1.22), smoothstep(0.25, 0.75, dryNow) * 0.7); }` : ''}
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.63, 0.34) * (1.0 + shade * 1.5) * clamp(gl / 0.42, 0.72, 1.22), smoothstep(0.25, 0.75, dryNow) * 0.7);
+          // (from the air the gold is gone: that is the light in the blades about you. Between dry tufts there is shade and earth)
+          if (uHigh > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * vec3(0.75, 0.74, 0.44), smoothstep(0.1, 0.6, dryNow) * 0.75 * uHigh); }` : ''}
         // a field of flowers (core/fields.js): from afar its colour lies over the grass, at every graphics level; where they are drawn one by one (out to uFieldAt)
         // there is only a breath of it between them
         if (vField.a > 0.004) {
@@ -628,7 +631,7 @@ function groundDetail(mat, textured) {
             clamp(vField.a * 1.3 - (1.0 - swathe) * 0.6, 0.0, 1.0), smoothstep(30.0, 100.0, d)); // (toward its rim only the thickest of it: the rim follows the swathes, not the ground's own squares, which from the air were wedges of flat red)
           // (across a field you see flower behind flower; from above, the grass between them too: in dabs, the larger the further off, or a field of poppies was a pool of red paint)
           strewn *= 1.0 - 0.9 * smoothstep(0.1, 0.45, (uCam.y - vGround.y) / max(d, 1.0)) * smoothstep(20.0, 70.0, d) * (1.0 - smoothstep(0.38, 0.6, mix(mix(bits, tufts, smoothstep(180.0, 420.0, d)), wide, smoothstep(900.0, 1700.0, d))));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vField.rgb / vField.a * (0.62 + 0.9 * fl) * (0.8 + 0.36 * bits), uFieldOut * strewn * mix(0.1, 0.94, far) * (1.0 - rockK)); // (near you only a breath of it: lilac over green is grey)
+          diffuseColor.rgb = mix(diffuseColor.rgb, vField.rgb / vField.a * (0.62 + 0.9 * fl) * (0.8 + 0.36 * bits), uFieldOut * strewn * mix(0.1, 0.94, far) * (1.0 - 0.7 * uHigh) * (1.0 - rockK)); // (near you only a breath of it: lilac over green is grey. And from the air a tint: most of a field is its leaves)
         }
         // the biomes' grounds (core/biome.js): desert sand in wind ripples, dark peaty swamp, the
         // enchanted wood's blue-green moss (glowing faintly here and there at night), black volcanic rock

@@ -30,7 +30,7 @@ graphics card, `MEADOW_URL` names another server. All of them together take long
 
 - **A day lasts 20 minutes, and there are 80.** The planet goes round its sun once in that time, so a game holds one whole year.
 - **You need** food, water, warmth and sleep, and air on high peaks. Going without costs time, never the game: you faint and wake six hours later.
-- **What lies where follows from the land,** as on Earth: iron in the old middles of continents, copper and titanium in young mountains, glass
+- **What lies where follows from the land,** as on Earth: iron in the old middle of every continent, copper and titanium in young mountains, glass
   sand in deserts, rubber in the rainforest, clean ice at the poles. The globe on the map (M) and the observatory near home show the way.
 - **Gather, build, make** (E, N): stone tools first, then a workbench, a furnace, a machine shop, a laboratory, windmills.
 - **Travel** by skates, bicycle, sailing boat, balloon, buggy, seaplane, jet, and at last faster than sound.

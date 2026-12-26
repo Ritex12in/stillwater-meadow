@@ -106,12 +106,12 @@ function chooseWorld() {
 /**
  * How the land is made, numbered: it goes up when the same seed would give different land (2: the
  * climate by latitude; 3: continents and islands; 4: the hearts of the blossom groves; 5: a heart's stream, broader, winding, stepped, with a pond at its end; 6: the ranges' rain shadow, rivers as wide as their rain, the rare valleys and the lookout towers, docs/beauty-and-discovery.md step 6; 7: the mountains'
- * crests rounded, so what lies along them moved a little; 8: a ball 80 km round in place of the endless plane, docs/around-the-world.md). A world last visited under an older number has changed beyond the ground
+ * crests rounded, so what lies along them moved a little; 8: a ball 80 km round in place of the endless plane, docs/around-the-world.md; 9: seas between the plates, so several lands, and home where the journey can be made from). A world last visited under an older number has changed beyond the ground
  * round home, so what pointed at its land is cleared once: where you stood, the places found, the
  * explored map, the waystones woken, what was tracked, what was built or dug or left somewhere, the camp and the lanterns (which go back in
  * the backpack: features/camp.js). What you carry, your journals, pets and settings are kept.
  */
-export const WORLD_GEN = 8;
+export const WORLD_GEN = 9;
 /** Was this world's land changed under you since your last visit? (For a line to say so.) */
 export let landChanged = false;
 function checkLand() {

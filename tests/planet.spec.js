@@ -1,14 +1,14 @@
-// The planet of a seed and the way its ball is laid flat (core/planet.js, core/globe.js, core/fold.js, core/lie.js,
-// core/goods.js). These need no page: the rules are plain sums, run here as they are.
+// The planet of a seed and the way its ball is laid flat (core/planet.js, core/globe.js, core/seedcheck.js, core/fold.js,
+// core/lie.js, core/goods.js). These need no page: the rules are plain sums, run here as they are.
 import { test, expect } from './harness.js';
 
 const load = async (seed) => {
-  const planet = await import('../src/core/planet.js'), P = planet.makePlanet(seed); planet.setPlanet(P);
+  const planet = await import('../src/core/planet.js'), { makePlanet } = await import('../src/core/seedcheck.js'), P = makePlanet(seed); planet.setPlanet(P);
   return { P, planet, fold: await import('../src/core/fold.js'), lie: await import('../src/core/lie.js') };
 };
 
 test('the planet of a seed: the same every time, land and sea, home in mild country, no wall in its mountains', async () => {
-  const { makePlanet, LW, LH } = await import('../src/core/planet.js'), a = makePlanet(3), b = makePlanet(3), c = makePlanet(4);
+  const { LW, LH } = await import('../src/core/planet.js'), { makePlanet } = await import('../src/core/seedcheck.js'), a = makePlanet(3), b = makePlanet(3), c = makePlanet(4);
   expect(Array.from(a.elev.filter((_, k) => k % 97 === 0)), 'a seed gives one land').toEqual(Array.from(b.elev.filter((_, k) => k % 97 === 0)));
   expect(a.home, 'and one home').toEqual(b.home);
   expect(a.elev[20000], 'another seed another').not.toBe(c.elev[20000]);
@@ -21,6 +21,18 @@ test('the planet of a seed: the same every time, land and sea, home in mild coun
     for (let j = 14; j < LH - 14; j++) for (let i = 0; i < LW; i++) if (inland(i, j)) { if (inland(i + 1, j)) steps.push(Math.abs(at(i, j) - at(i + 1, j))); if (inland(i, j + 1)) steps.push(Math.abs(at(i, j) - at(i, j + 1))); }
     steps.sort((x, y) => y - x); expect(steps[Math.floor(steps.length * 0.001)], `inland, 999 steps of 1,000 to the next cell are below 1,700 m (world ${P.seed})`).toBeLessThan(1700);
   }
+});
+
+test('the lands of a planet: as many as come of its seed, sea between them, each of the larger ones with iron in its own old middle, and its name in the midst of it', async () => {
+  const { planetOf, LW, LH, CW, CH } = await import('../src/core/planet.js'), { rowLat, colLon } = await import('../src/core/globe.js'), { cellGoods, RICH } = await import('../src/core/goods.js'), many = [];
+  const cell = (lat, lon) => Math.min(LH - 1, Math.floor((90 - lat) / 180 * LH)) * LW + (Math.floor((lon + 180) / 360 * LW) + LW) % LW;
+  for (const seed of [1, 2, 5, 8]) {
+    const P = planetOf(seed), large = P.lands.filter((L) => L.area > 0.01), iron = large.map(() => 0); many.push(large.length);
+    expect(Math.abs(P.lands.reduce((a, L) => a + L.area, 0) - P.share), `as much land as the seed asks for (world ${seed})`).toBeLessThan(0.04); expect(P.lands.length - large.length, 'and islands').toBeGreaterThan(10);
+    for (let n = 0; n < CW * CH; n++) { const g = cellGoods(P, n), j = Math.floor(n / CW), k = P.landOf[cell(rowLat(j, CH), colLon(n - j * CW, CW))]; if (g && g.iron >= RICH && k < large.length) iron[k]++; }
+    large.forEach((L, k) => { const at = cell(L.lat, L.lon); expect(P.landOf[at], 'its middle lies on it').toBe(k); expect(P.elev[at]).toBeGreaterThan(0); if (Math.abs(L.lat) < 50) expect(iron[k], `iron on a land of ${(L.area * 100).toFixed(1)} % of the globe (world ${seed})`).toBeGreaterThan(0); });
+  }
+  expect(new Set(many).size, `no set number of continents: ${many}`).toBeGreaterThan(2);
 });
 
 test('the ball laid flat: no step where its faces meet, the same land once round, and straight on comes back to the start', async () => {
@@ -45,7 +57,7 @@ test('the ball laid flat: no step where its faces meet, the same land once round
 });
 
 test('what lies where: every world has each thing the rocket needs, each in a country of its own, and the land under your feet holds what the globe says', async () => {
-  const { P, planet, fold } = await load(3), { cellGoods, goodsAt, countryOf, goodSpots, GOODS, RICH } = await import('../src/core/goods.js'), { goodsOf } = await import('../src/core/lodes.js'), keys = Object.keys(GOODS), { CW, CH, makePlanet } = planet;
+  const { P, planet, fold } = await load(3), { cellGoods, goodsAt, countryOf, goodSpots, GOODS, RICH } = await import('../src/core/goods.js'), { goodsOf } = await import('../src/core/lodes.js'), keys = Object.keys(GOODS), { CW, CH } = planet, { makePlanet } = await import('../src/core/seedcheck.js');
   expect(keys.length).toBe(17);
   for (const Q of [P, makePlanet(2)]) {
     const sum = {}; let land = 0;
@@ -74,13 +86,14 @@ test('what lies where: every world has each thing the rocket needs, each in a co
 });
 
 test('the check of a new world: one picked by chance has all that the journey takes, and is always the same one; one asked for by its name is kept, and what it lacks is said', async () => {
-  const { check, planetFor, PLACES, FIRST, DAYS } = await import('../src/core/seedcheck.js'), { GOODS } = await import('../src/core/goods.js'), { GOOD_SEEDS } = await import('../src/core/goodseeds.js');
-  const kept = planetFor(2); expect(kept.seed).toBe(2); expect(kept.lacks.join('; '), 'world 2: ice near home, and the first coal a long way over land').toMatch(/^polar ice \d\.\d km from home; coal \d+\.\d km from home, by land$/);
-  expect(GOOD_SEEDS.length, 'there are many to pick from').toBeGreaterThan(30); expect(GOOD_SEEDS.includes(2) || GOOD_SEEDS.includes(3), 'worlds 2 and 3 are none of them: the first coal, the first iron lie too far').toBe(false);
-  const picked = planetFor(2, true), good = check(picked); expect(picked.seed, 'picked by chance, world 2 is passed over for one known to pass, by its seed').toBe(GOOD_SEEDS[3 % GOOD_SEEDS.length]); expect(picked.lacks, 'it has all').toEqual([]); expect(good.lacks).toEqual([]);
-  expect(planetFor(4, true).seed, 'one that passes is kept').toBe(4);
+  const { check, planetFor, PLACES, FIRST, FAR, OVERSEA, DAYS } = await import('../src/core/seedcheck.js'), { GOODS } = await import('../src/core/goods.js'), { GOOD_SEEDS } = await import('../src/core/goodseeds.js');
+  const kept = planetFor(3); expect(kept.seed).toBe(3); expect(kept.lacks.join('; '), 'world 3: all that the rocket takes lies on the land you wake in').toMatch(/^nothing to cross the sea for$/);
+  expect(GOOD_SEEDS.length, 'there are many to pick from').toBeGreaterThan(150); expect(GOOD_SEEDS.includes(3), 'world 3 is none of them').toBe(false);
+  const picked = planetFor(3, true), good = check(picked); expect(picked.seed, 'picked by chance, world 3 is passed over for one known to pass, by its seed').toBe(GOOD_SEEDS[(3 + 1) % GOOD_SEEDS.length]); expect(picked.lacks, 'it has all').toEqual([]); expect(good.lacks).toEqual([]);
+  expect(planetFor(6, true).seed, 'one that passes is kept').toBe(6);
   expect(good.day, 'there is time for the rocket, and none to waste').toBeGreaterThanOrEqual(DAYS[0]); expect(good.day).toBeLessThanOrEqual(DAYS[1]);
   for (const k in FIRST) expect(good.first[k], `${k}, before you have a boat`).toBeLessThanOrEqual(FIRST[k]);
   for (const k in GOODS) expect(good.counts[k], `places with ${k}`).toBeGreaterThanOrEqual(PLACES);
   expect(good.away.sand, 'desert is a journey away').toBeGreaterThan(2); expect(good.away.rubber).toBeGreaterThan(5);
+  expect(good.over.length, 'some of what the rocket takes lies only over the sea').toBeGreaterThanOrEqual(OVERSEA); for (const k of good.over) expect(FAR).toContain(k); expect(good.way, 'and the workshops\' part of it can be fetched by boat').toBeLessThan(500);
 });

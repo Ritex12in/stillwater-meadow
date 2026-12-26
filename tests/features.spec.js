@@ -279,7 +279,7 @@ test('stargazing: lie down at night and see a shooting star', async ({ page }) =
 });
 
 test('winter: a snowman, and the skating dance on the ice with her', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&season=winter&seed=3', '#16'); // (world 1's home has a mild winter: no snow to build with)
+  const errors = await open(page, 'weather=clear&season=winter&seed=15', '#16'); // (world 1's home has a mild winter: no snow to build with)
   await step(page, 0.5);
   const m = (fn) => page.evaluate(fn);
   expect(await m(() => window.__meadow.snowman().visible)).toBe(true);
@@ -287,8 +287,7 @@ test('winter: a snowman, and the skating dance on the ice with her', async ({ pa
   await m(() => { const w = window.__meadow, f = w.friendSt; w.player.x = f.x + 1; w.player.z = f.z; });
   await press(page, 'KeyX', 1);
   const ice = await m(() => window.__meadow.geo.lakePoint(1.9, 0.5)); // (well out on the home lake)
-  await teleport(page, ice.x, ice.z);
-  await page.evaluate((p) => { const w = window.__meadow, f = w.friendSt; f.x = p.x - 0.6; f.z = p.z; w.player.rot = 2.5; }, ice);
+  await page.evaluate((p) => { const w = window.__meadow, f = w.friendSt, me = w.player; me.x = p.x; me.z = p.z; me.slide = null; me.rot = 2.5; f.x = p.x - 0.6; f.z = p.z; }, ice); // (both at once: left more than 45 m behind for a frame, she lets go of your hand)
   await step(page, 1.5);
   expect(await m(() => window.__meadow.geo.walkable(window.__meadow.friendSt.x, window.__meadow.friendSt.z))).toBe(true);
   await press(page, 'KeyK', 0.5);

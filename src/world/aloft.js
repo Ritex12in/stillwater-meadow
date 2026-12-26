@@ -4,10 +4,10 @@
 //   aloft()  high or fast: nothing small. Grass, flowers, lanterns, butterflies.
 //   swift()  so fast that what stands on the land (its trees one by one, its bridges) cannot be worked out before it is behind you. The woods are then
 //            drawn from how thickly they stand, not tree by tree (world/skywoods.js).
-import { damp } from '../core/math.js';
+import { damp, smooth } from '../core/math.js';
 
-/** `over`: metres over the land; `v`: how fast (m/s), `fx, fz`: which way; `since`: seconds since it last was swift. */
-export const air = { over: 0, v: 0, vx: 0, vz: 0, fx: 0, fz: 1, since: 1e9 };
+/** `over`: metres over the land; `high`: how much of it is a view from the air, 0 to 25 m, 1 from 260 m on (not at once: over hills it would come and go); `v`: how fast (m/s), `fx, fz`: which way; `since`: seconds since it last was swift. */
+export const air = { over: 0, high: 0, v: 0, vx: 0, vz: 0, fx: 0, fz: 1, since: 1e9 };
 let up = false, quick = false, lastX = NaN, lastZ = NaN, lastT = 0, calm = 0, odd = 0;
 /**
  * How high the picture is taken from this frame (`y`, and how high the land lies there), and what it looks at (x, z): you, or your machine. By that the speed
@@ -20,7 +20,7 @@ export function noteAir(x, y, z, land) {
   odd = real && d > 4 + (air.v + 60) * dt ? odd + 1 : 0; // (nor is a leap of a frame or two, however short: the picture cut to something near by. It is passed over)
   if (real && dt > 0.001 && (!odd || odd > 2)) { air.vx = damp(air.vx, (x - lastX) / dt, 4, dt); air.vz = damp(air.vz, (z - lastZ) / dt, 4, dt); } else if (!real) air.vx = air.vz = 0;
   lastX = x; lastZ = z; air.v = Math.hypot(air.vx, air.vz); if (air.v > 1) { air.fx = air.vx / air.v; air.fz = air.vz / air.v; }
-  air.over = Math.max(0, y - Math.max(0, land));
+  air.over = Math.max(0, y - Math.max(0, land)); const high = smooth(25, 260, air.over); air.high = real ? damp(air.high, high, 1.2, dt) : high;
   quick = quick ? air.v > 34 : air.v > 44; air.since = quick ? 0 : air.since + dt;
   up = quick || (up ? air.over > 38 : air.over > 55);
 }
@@ -29,7 +29,7 @@ export function setDown() { lastX = NaN; air.vx = air.vz = air.v = 0; quick = fa
 /** The picture comes down to you out of the sky (features/arrival.js), and swings about as it does: for so many seconds that is no speed either. */
 export const noSpeed = (secs) => { calm = performance.now() + secs * 1000; setDown(); };
 /** The picture stands still for something else, or looks from elsewhere: no height, no speed. */
-export function noAir() { air.over = air.v = 0; up = quick = false; }
+export function noAir() { air.over = air.high = air.v = 0; up = quick = false; }
 /** So high, or so fast, that nothing small is to be seen? */
 export const aloft = () => up;
 /** So fast that no single tree can be grown before you are past it? */

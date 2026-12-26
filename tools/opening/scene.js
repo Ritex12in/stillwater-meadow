@@ -1,5 +1,5 @@
 // The page of scene.html: runs the opening's picture (src/opening/scene.js) on the page itself.
-import { openScene, SHOTS } from '/src/opening/scene.js'; import { makePlanet } from '/src/core/planet.js'; import { numbersPicture, namesPicture } from '/src/opening/letters.js';
+import { openScene, SHOTS } from '/src/opening/scene.js'; import { makePlanet } from '/src/core/seedcheck.js'; import { numbersPicture, namesPicture } from '/src/opening/letters.js';
 const q = new URLSearchParams(location.search), c = document.getElementById('c'), said = []; window.__said = said; const scene = openScene(c, (m) => said.push(m)); window.__scene = scene; window.__shots = SHOTS;
 const size = () => scene.tell({ size: [innerWidth, innerHeight, Math.min(2, devicePixelRatio)] }); addEventListener('resize', size); size();
 document.fonts.load('italic 500 47px "Bodoni Moda"').then(() => { const face = '"Bodoni Moda", Georgia, serif'; numbersPicture(face).then((b) => scene.tell({ numbers: b })); namesPicture(face).then((b) => scene.tell({ names: b })); });

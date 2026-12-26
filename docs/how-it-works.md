@@ -20,6 +20,7 @@ faces are squares of 20,160 m, and the plane is an endless board of such squares
   tiles), or let the land's worker do it (`world/landahead.js`, `core/beside.worker.js`).
 
 - **The planet decides first** what each spot is: `core/globe.js` (plates), `core/climate.js` (sun, winds, rain), `core/planet.js`. Then `core/lie.js` and `core/shape.js` say how high the land lies there and what country it is.
+  Each land has a name (`landName` in `core/shape.js`), told only where a player asks for it: on the map's globe, and with the far goods on the keeper's list.
 
 ## 2. Time
 
@@ -85,8 +86,8 @@ The backpack (`systems/pack.js`) has 32 places: 24 for goods, and 8 on your belt
 
 Nothing is fetched from another host: the letters of the interface are kept with the game too (`src/letters.css`, `public/assets/letters`).
 
-`src/boot.js` comes first: the opening's picture is drawn in a worker of its own while another works out the planet (about 4 s); only then the game itself is loaded. A seed that lacks something, or whose shortest game is too long, is passed over for the
-next (`core/seedcheck.js`); `core/goodseeds.js` holds some that are known to be good. `SEED=7 node tools/planet/pace.mjs` (from Git Bash) plays a whole game by numbers: when each machine and the rocket can stand.
+`src/boot.js` comes first: the opening's picture is drawn in a worker of its own while another works out the planet (about 4 s); only then the game itself is loaded. The planet comes first (`planetOf` in `core/planet.js`), and of its mild northern places home is the first from which the journey can be made (`makePlanet` in
+`core/seedcheck.js`: what you need first by land, some of the rest over the sea). A seed that lacks something, or whose shortest game is too long, is passed over for the next; `core/goodseeds.js` holds some that are known to be good. `SEED=7 node tools/planet/pace.mjs` (from Git Bash) plays a whole game by numbers: when each machine and the rocket can stand.
 
 **Beside the page** (`core/beside.js`, `core/beside.worker.js`): while the opening plays, helpers work on the other cores. `boot.js` starts one for the figures at once (`characters/figures.js`, `cast.js`: it builds each by the page's own code and sends what its sculptures came to, `core/noted.js`) and one for the land, which begins as soon as there is a planet: it finds where you begin by the same steps as the page (`world/begin.js`) and makes the first ground from the nearest tile outward. The page waits only for the finest tiles, since what stands on the ground reads its height off them, and takes the rest at the end (`buildGround`, `groundComes` in `world/terrain.js`). Later the land's helper makes the tiles ahead of you (`world/landahead.js`), and another sculpts your warm clothes once they are ordered (`features/clothes.js`). All of it is what the page would have made, bit for bit; with four threads or fewer one helper does both; without any (`?landhere`), or if one fails, the page does it all itself.
 

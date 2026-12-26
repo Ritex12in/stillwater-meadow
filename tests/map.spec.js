@@ -28,7 +28,7 @@ test('the map shows only the land you have explored, fills in as you walk, marks
   // only places you have found are marked: the home lake is, the other lakes about are not
   const s0 = await state(page), lakes = await page.evaluate(() => window.__meadow.lakes(1500).map((L) => 'lake:' + L.id)), found = await page.evaluate(() => window.__meadow.found().map((f) => f.id));
   expect(s0.marks.map((k) => k.id)).toContain('lake:home');
-  expect(s0.marks.filter((k) => k.kind !== 'waystone').every((k) => found.includes(k.id)), 'nothing unfound is marked, but the waystones').toBe(true);
+  expect(s0.marks.filter((k) => !['waystone', 'observatory'].includes(k.kind) && !found.includes(k.id)), 'nothing unfound is marked, but the waystones and the old dome you are told of').toEqual([]);
   expect(lakes.filter((id) => !found.includes(id)).length, 'there are lakes about not yet found').toBeGreaterThan(2);
 
   // walking on fills the map in
@@ -240,6 +240,7 @@ test('the globe: drawn out past its widest the map curls up into the whole plane
   expect(Math.hypot(out.lat - near.lat, out.lon - near.lon), 'about you still').toBeLessThan(0.2);
   const home = out.marks.find((k) => k.id === 'home');
   expect(home && home.label, 'home is on it by its name').toBe(true);
+  expect(out.marks.filter((k) => k.kind === 'land' && k.label).length, 'and the lands are, by theirs').toBeGreaterThan(0); expect(near.marks.some((k) => k.kind === 'land'), 'which close to the land they are not').toBe(false);
   expect(Math.hypot(home.x - cx, home.y - cy), 'by the middle').toBeLessThan(12);
   await expect(page.locator('#mapGlobe')).toHaveAttribute('aria-pressed', 'true');
 

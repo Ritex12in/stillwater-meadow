@@ -13,6 +13,7 @@ const { height, rawHeight, lakeT, lakesNear, sitesNear, trailDist, walkable, sea
 const r1 = (v) => Math.round(v * 10) / 10, steep = (x, z, f = height, d = 3) => Math.hypot(f(x + d, z) - f(x - d, z), f(x, z + d) - f(x, z - d)) / (2 * d);
 const snowAt = (x, z) => { const h = height(x, z); return snowOf(snowCold(coldAt(x, z, h), moistAt(x, z))); };
 /** Spots outward from (x, z), `gap` metres apart, as far as `reach`. */
+const offSquare = (x, z) => Math.max(Math.abs(x), Math.abs(z)) > 9700; // (home's square of the plane: beyond its edge the plane is laid anew, and what a spot looks at would lie elsewhere)
 function* rings(x, z, gap, reach, from = 0) { if (!from) yield [x, z, 0]; for (let r = from || gap; r <= reach; r += gap) { const n = Math.max(6, Math.round(6.283 * r / gap)); for (let i = 0; i < n; i++) { const a = i / n * 6.283; yield [x + Math.cos(a) * r, z + Math.sin(a) * r, r]; } } }
 /** Open, gentle ground to stand on: away from water, from places and from trails. */
 const open = (x, z, slope = 0.3) => walkable(x, z) && lakeT(x, z) > 1.8 && steep(x, z) < slope && !sitesNear(x, z, 60).length && trailDist(x, z) > 14;
@@ -61,14 +62,14 @@ const FIND = {
   coast: () => middle('coast', 'coast', 0.5, () => true, 0.5),
   // a wood of the white stag's country, open enough to see it: where to stand, and which way to look
   stag: () => { for (const [x, z] of rings(A.x, A.z, 150, 6000, 450)) { if (seaAt(x, z) > 0.01 || stagCountry(x, z) < 0.9 || woodAt(x, z) < 0.45 || !open(x, z, 0.2) || snowAt(x, z) > 0.1) continue; return [x, z, x - 50, z]; } return null; },
-  // deep under pines on gentle ground (the trees themselves are counted: woodAt() is the pattern of the woods, and part of it lies above the treeline, where nothing stands)
-  pines: () => { for (const [x, z] of rings(A.x, A.z, 110, 6000, 220)) { if (seaAt(x, z) > 0.01 || woodAt(x, z) < 0.8 || !open(x, z, 0.25)) continue; const l = treesBy(x, z, 34); if (l.length < 30 || l.filter((t) => t.type === 'pine').length < l.length * 0.85) continue; return [x, z]; } return null; },
+  // four places deep under pines on gentle ground (the trees themselves are counted: woodAt() is the pattern of the woods, and part of it lies above the treeline, where nothing stands)
+  pines: () => { const got = []; for (const [x, z] of rings(A.x, A.z, 110, 6000, 220)) { if (seaAt(x, z) > 0.01 || woodAt(x, z) < 0.8 || !open(x, z, 0.25) || got.some((p) => Math.hypot(p[0] - x, p[1] - z) < 300)) continue; const l = treesBy(x, z, 34); if (l.length < 30 || l.filter((t) => t.type === 'pine').length < l.length * 0.85) continue; got.push([x, z]); if (got.length === 4) break; } return got.length ? got : null; },
   // a trail in lush or mild country with fences on it
   fences: () => { const c = nearestCountries(A.x, A.z, 'lush')[0]; for (const [x, z] of rings(c.x, c.z, 160, 3200)) { if (seaAt(x, z) > 0.01 || rawHeight(x, z) < 1 || trailDist(x, z) > 60 || S.lushOf(rainAt(x, z)) < 0.5) continue; const f = fenceSpots(x, z, 60); if (f.length < 9) continue; const p = f[f.length >> 1]; if (walkable(p.x + 4, p.z + 4)) return [p.x + 4, p.z + 4]; } return null; },
   // woods a good way from home (for what is left behind on a journey)
   far: () => { for (const [x, z] of rings(A.x, A.z, 200, 6000, 1900)) { if (seaAt(x, z) > 0.01 || woodAt(x, z) < 0.6 || !open(x, z)) continue; return [x, z]; } return null; },
   // high, green, open ground looking out over lower land
-  high: () => { for (const [x, z] of rings(A.x, A.z, 130, 6000, 300)) { if (seaAt(x, z) > 0.01) continue; const h = rawHeight(x, z); if (h < 30 || h > 62 || !open(x, z, 0.28) || snowAt(x, z) > 0.02 || woodAt(x, z) > 0.35 || moodsAtSpot(x, z).meadow + moodsAtSpot(x, z).plains < 0.7) continue; for (let k = 0; k < 8; k++) { const a = k * 0.7854, X = x + Math.cos(a) * 70, Z = z + Math.sin(a) * 70; if (h - rawHeight(X, Z) > 7 && h - rawHeight(X, Z) < 22) return [x, z, X, Z]; } } return null; },
+  high: () => { for (const [x, z] of rings(A.x, A.z, 130, 14000, 300)) { if (offSquare(x, z) || seaAt(x, z) > 0.01) continue; const h = rawHeight(x, z); if (h < 30 || h > 62 || !open(x, z, 0.28) || snowAt(x, z) > 0.02 || woodAt(x, z) > 0.35 || moodsAtSpot(x, z).meadow + moodsAtSpot(x, z).plains < 0.7) continue; for (let k = 0; k < 8; k++) { const a = k * 0.7854, X = x + Math.cos(a) * 70, Z = z + Math.sin(a) * 70; if (h - rawHeight(X, Z) > 7 && h - rawHeight(X, Z) < 22) return [x, z, X, Z]; } } return null; },
   // out on the ice of a frozen lake, with snow round it
   ice: () => {
     const all = []; for (let f = 0; f < 6; f++) { const m = spotOf({ face: f, a: 0, b: 0 }); for (const L of lakesNear(m.x, m.z, 14200)) if (L.frozen && !L.isle && L.R0 > 14) all.push([wayFrom(A.x, A.z, L.x, L.z).far, L]); }
@@ -77,8 +78,23 @@ const FIND = {
   },
   // on a green slope at the snow line: white land and green land both in sight
   snowline: () => { const [cx, cz] = FIND.ice(); for (const [x, z] of rings(cx, cz, 240, 9000)) { if (seaAt(x, z) > 0.01 || snowAt(x, z) > 0.02 || !walkable(x, z) || steep(x, z) > 0.7) continue; let white = 0, bare = 0, sea = 0; for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const X = x + i * 240, Z = z + j * 240; if (seaAt(X, Z) > 0.05) { sea++; continue; } const s = snowOf(snowCold(coldAt(X, Z, rawHeight(X, Z)), rainAt(X, Z))); if (s > 0.6) white++; else if (s < 0.01) bare++; } if (white > 16 && bare > 16 && sea < 12) { const g = [height(x + 4, z) - height(x - 4, z), height(x, z + 4) - height(x, z - 4)]; return facing(x, z, x + g[0], z + g[1], 30); } } return null; },
-  // below a hill of bare rock in dry country, looking up at it
-  rock: () => { for (const [x, z] of rings(A.x, A.z, 170, 9000, 500)) { if (seaAt(x, z) > 0.01 || S.dryOf(rainAt(x, z)) < 0.5 || coldAt(x, z, rawHeight(x, z)) > 0.4) continue; const h = rawHeight(x, z); let top = null, crags = 0; for (let k = 0; k < 16; k++) { const a = k * 0.3927; for (const d of [50, 75, 100]) { const X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d, H = rawHeight(X, Z); if (H - h > 26 && H - h < 90 && steep(X, Z, rawHeight, 1.5) > 1.3 && (!top || H > top[2])) top = [X, Z, H]; } } if (!top || !walkable(x, z) || steep(x, z) > 0.35 || lakeT(x, z) < 1.3) continue; for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) if (steep(top[0] + i * 6, top[1] + j * 6, rawHeight, 1.5) > 1.3) crags++; if (crags < 45) continue; let clear = true; for (let s = 6; s < 44; s += 4) { const t = s / Math.hypot(top[0] - x, top[1] - z); if (rawHeight(x + (top[0] - x) * t, z + (top[1] - z) * t) > h + (top[2] - h) * t + 2) clear = false; } if (clear) return [x, z, top[0], top[1]]; } return null; },
+  // below a hill of bare rock in dry country, looking up at it, with a good deal of the rock in sight (as the test sees it, from behind your shoulder)
+  rock: () => {
+    const crag = (x, z) => steep(x, z, height, 1.5) > 1.3, inSight = (x, z, X, Z) => {
+      const far = Math.hypot(X - x, Z - z), ux = (X - x) / far, uz = (Z - z) / far, ox = x - ux * 9, oz = z - uz * 9, oy = height(x, z) + 2.6; let n = 0;
+      for (let a = X - 150; a < X + 150; a += 6) for (let b = Z - 150; b < Z + 150; b += 6) {
+        const D = Math.hypot(a - ox, b - oz); if (((a - ox) * ux + (b - oz) * uz) / D < 0.8 || !crag(a, b)) continue; const h = height(a, b); let clear = true;
+        for (let s = 6; s < D - 8 && clear; s += 4) if (height(ox + (a - ox) * s / D, oz + (b - oz) * s / D) + 1 > oy + (h - oy) * s / D) clear = false; if (clear) n++;
+      }
+      return n;
+    };
+    for (const [x, z] of rings(A.x, A.z, 170, 14000, 500)) {
+      if (offSquare(x, z) || seaAt(x, z) > 0.01 || S.dryOf(rainAt(x, z)) < 0.35 || coldAt(x, z, rawHeight(x, z)) > 0.4) continue; const h = rawHeight(x, z); let top = null;
+      for (let k = 0; k < 16; k++) { const a = k * 0.3927; for (const d of [50, 75, 100]) { const X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d, H = rawHeight(X, Z); if (H - h > 26 && H - h < 90 && steep(X, Z, rawHeight, 1.5) > 1.3 && (!top || H > top[2])) top = [X, Z, H]; } }
+      if (top && walkable(x, z) && steep(x, z) < 0.35 && lakeT(x, z) > 1.3 && inSight(x, z, top[0], top[1]) > 60) return [x, z, top[0], top[1]];
+    }
+    return null;
+  },
   // beaches: one on a coast that glows by night and has whales, one on a coast that stays dark
   beach: () => beach((x, z) => glowCoast(x, z) > 0.95 && whaleCoast(x, z) > 0.9), darkBeach: () => beach((x, z) => glowCoast(x, z) < 0.01),
   // ten crests that run more or less north, each followed 60 m from where it begins (the tests take what is long and sharp enough)

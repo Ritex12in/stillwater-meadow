@@ -1,7 +1,7 @@
 // Maps of planets and their climates, by the game's own model (src/core/planet.js): node tools/planet/map.mjs <out.png> seed [seed ...]
 // or, the rules put to the test on Earth itself: node tools/planet/map.mjs <out.png> earth <land.geojson> (coastlines: Natural Earth's ne_110m_land)
 import { writeFileSync, readFileSync } from 'node:fs'; import { deflateSync, crc32 } from 'node:zlib';
-import { climate, koppen, LAPSE } from '../../src/core/climate.js'; import { makePlanet, LW, LH, CW, CH } from '../../src/core/planet.js'; import { rowLat, colLon } from '../../src/core/globe.js';
+import { climate, koppen, LAPSE } from '../../src/core/climate.js'; import { LW, LH, CW, CH } from '../../src/core/planet.js'; import { makePlanet } from '../../src/core/seedcheck.js'; import { rowLat, colLon } from '../../src/core/globe.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), RAD = Math.PI / 180;
 export const COLOR = { Af: [18, 92, 46], Am: [30, 116, 58], Aw: [160, 176, 72], BWh: [232, 190, 112], BWk: [214, 190, 148], BSh: [212, 178, 84], BSk: [196, 186, 110], Cs: [142, 160, 66], Cw: [104, 160, 70], Cf: [84, 156, 72], Da: [92, 140, 80], Dc: [52, 104, 84], ET: [168, 172, 156], EF: [244, 248, 252] };
 export const group = (k) => (k[0] === 'C' ? k.slice(0, 2) : k[0] === 'D' ? (k[2] === 'c' ? 'Dc' : 'Da') : k);

@@ -88,7 +88,7 @@ test('your own camp and lanterns: pitch the tent, set lanterns down and pick the
 });
 
 test('skating: on a frozen lake you gather speed and glide on after you let go', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&season=winter&seed=3', '#12'); // (world 1's lake at home never freezes)
+  const errors = await open(page, 'weather=clear&season=winter&seed=15', '#12'); // (world 1's lake at home never freezes)
   await step(page, 1);
   const ice = await page.evaluate(() => window.__meadow.geo.lakePoint(1.9, 0.4));
   await teleport(page, ice.x, ice.z, 1, 0);
@@ -227,7 +227,7 @@ test('kinds of country: the goto command lists every biome with the nearest one,
   const list = (await cmd('goto')).split('\n');
   expect(list.length, 'every kind is listed, and two lines of the other things to go to').toBe(18);
   expect(list.find((l) => l.startsWith('desert'))).toMatch(/Golden desert · [\d.]+ (m|km)/);
-  expect(list.find((l) => l.startsWith('savanna')), 'the hot dry grassland is no heath').toMatch(/Acacia savanna · [\d.]+ km/);
+  expect(list.find((l) => l.startsWith('savanna')), 'the hot dry grassland is no heath').toMatch(/Acacia savanna · [\d.]+ k?m/);
   expect(list.find((l) => l.startsWith('meadow'))).toContain('here');
   expect(await cmd('goto desert')).toBe('Golden desert.');
   const at = await page.evaluate(() => { const m = window.__meadow; return { desert: m.biomes(m.player.x, m.player.z).desert, dry: m.geo.walkable(m.player.x, m.player.z) }; });
@@ -254,8 +254,9 @@ test('rivers: springs in the hills run down to a lake or the sea, never near hom
     let rising = 0, nearHome = 1e9, falls = 0; const ends = new Set();
     for (const v of list) {
       ends.add(v.end.split(':')[0]);
-      for (let i = 0; i < v.n; i++) { if (i && v.lv[i] > v.lv[i - 1] + 1e-4) rising++; nearHome = Math.min(nearHome, Math.hypot(v.x[i] - H.x, v.z[i] - H.z)); falls += v.fall[i]; }
+      for (let i = 0; i < v.n; i++) { if (i && v.lv[i] > v.lv[i - 1] + 1e-4) rising++; nearHome = Math.min(nearHome, Math.hypot(v.x[i] - H.x, v.z[i] - H.z)); }
     }
+    for (const v of SH.riversNear(H.x, H.z, 4000)) for (const f of v.fall) falls += f; // (home lies low: the nearest falls are three kilometres off)
     // a calm river near home, for wading: across it, from bank to bank, every step can be stood on, and its bed is under the water
     const calm = list.filter((v) => !v.fall.some((f) => f)).sort((a, b) => Math.hypot(a.x[0] - H.x, a.z[0] - H.z) - Math.hypot(b.x[0] - H.x, b.z[0] - H.z))[0];
     const i = Math.floor(calm.n / 2), tx = calm.x[i + 1] - calm.x[i], tz = calm.z[i + 1] - calm.z[i], tl = Math.hypot(tx, tz), nx = -tz / tl, nz = tx / tl;

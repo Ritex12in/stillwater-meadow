@@ -8,8 +8,8 @@
 // their coasts plain, as you saw them from space; the grid (ui/mapgrid.js); and here the marks, the pointer and the panel.
 // Closed, it does nothing but mark the land you walk through as explored.
 import { clamp, smooth } from '../core/math.js';
-import { SIDE, BALL, placeOf, spotOf, wayFrom, bearingOf, onRefold } from '../core/fold.js';
-import { sitesNear, WAYSTONE_CELL, HOME, seasonName, coldBase, rawHeight } from '../core/shape.js';
+import { SIDE, BALL, PLANET, placeOf, spotOf, wayFrom, bearingOf, onRefold } from '../core/fold.js';
+import { sitesNear, WAYSTONE_CELL, HOME, seasonName, coldBase, rawHeight, landName } from '../core/shape.js';
 import { DEGREES } from '../core/lie.js';
 import { likeAt } from '../core/lodes.js';
 import { GOODS, RICH, goodsAt, kindOf } from '../core/goods.js';
@@ -149,6 +149,9 @@ function findStones(ms) {
   return true;
 }
 const at = (m) => (m.face !== undefined ? m : Object.assign({}, m, placeOf(m.x, m.z)));
+let landsNamed = null;
+/** The names of the lands, each in the midst of its own (the islands go without): on the globe only. */
+const landNames = () => (landsNamed ||= PLANET.lands.filter((L) => L.area > 0.01).map((L) => ({ id: 'land:' + L.id, kind: 'land', name: landName(L), size: Math.round(15 + 14 * Math.sqrt(L.area)), far: true, ...placeUnder(outAt(L.lat, L.lon - PLANET.home.lon)) })));
 /** Everything to be marked, each with its place on the ball: the places you have found (your camp where it stands now), the waystones, awake or in view, whatever others mark (markOnMap), and what you track, whatever it is. */
 function places() {
   const out = [], byId = new Set(), put = (m) => { if (!byId.has(m.id)) { byId.add(m.id); out.push(m); } }, T = tracked();
@@ -161,6 +164,7 @@ function places() {
   if (store.camp) put(at({ id: 'camp', kind: 'camp', name: 'Your camp', x: store.camp.x, z: store.camp.z, far: true }));
   for (const list of lists) try { for (const m of list() || []) put(at(m)); } catch (e) { if (!failed.has(list)) { failed.add(list); console.warn('A list of marks for the map:', e); } } // (one that fails does not take the map with it)
   for (const m of [chosen, T]) if (m) put(at(Object.assign({ kind: 'spot' }, m)));
+  if (V.curl > 0.5) landNames().forEach(put);
   return out;
 }
 const farText = (m) => (m < 60 ? 'here' : m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
@@ -191,12 +195,12 @@ function say2(text, x, y, ink, font = '700 11px Manrope, system-ui, sans-serif',
 function drawMarks() {
   const T = tracked(), globe = V.curl > 0.5, named = [], picked = (f) => !!chosen && f.id === chosen.id, on = (f) => picked(f) || (!!T && T.id === f.id);
   const list = []; for (const f of places()) { const p = V.at(f, outTo(f)); if (p && Math.abs(p.x) < W / 2 + 40 && Math.abs(p.y) < H / 2 + 40) list.push({ f, x: p.x, y: p.y, near: clamp(p.z / 0.22, 0, 1) }); }
-  // (the chosen place first, then those nearest the middle: where names would run together, the later ones go without)
-  list.sort((p, q) => picked(q.f) - picked(p.f) || on(q.f) - on(p.f) || Math.hypot(p.x, p.y) - Math.hypot(q.x, q.y));
+  // (the chosen place first, then those nearest the middle: where names would run together, the later ones go without; the lands last: their names step aside)
+  list.sort((p, q) => (p.f.kind === 'land') - (q.f.kind === 'land') || picked(q.f) - picked(p.f) || on(q.f) - on(p.f) || Math.hypot(p.x, p.y) - Math.hypot(q.x, q.y));
   marks = [];
   for (let k = list.length - 1; k >= 0; k--) list[k].big = !globe || on(list[k].f) || !!list[k].f.far; // (on the globe the many are dots)
   for (const m of [...list].sort((p, q) => p.big - q.big)) {
-    const { f, x, y } = m, lake = f.kind === 'lake', G = glyph(f.icon || f.kind), stone = f.kind === 'waystone', sleeps = stone && !f.awake, lit = on(f), ink = f.ink || (stone ? (sleeps ? 'rgba(247, 244, 236, 0.5)' : '#9fe9ff') : '#f7f4ec'); m.ink = lit ? '#ffd27a' : ink;
+    const { f, x, y } = m, lake = f.kind === 'lake' || f.kind === 'land', G = glyph(f.icon || f.kind), stone = f.kind === 'waystone', sleeps = stone && !f.awake, lit = on(f), ink = f.ink || (stone ? (sleeps ? 'rgba(247, 244, 236, 0.5)' : '#9fe9ff') : '#f7f4ec'); m.ink = lit ? '#ffd27a' : ink;
     ctx.globalAlpha = sleeps ? m.near * (1 - V.curl) : m.near;
     if (!m.big) { ctx.beginPath(); ctx.arc(x, y, lake ? 2.2 : 3, 0, 7); ctx.fillStyle = lake ? '#a9d6ff' : ink; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.fill(); continue; }
     if (lake) continue;
@@ -212,11 +216,13 @@ function drawMarks() {
   }
   // the names: under the lake's water, or under the place's mark (a sleeping stone's shows only when you choose it)
   for (const { f, x, y, big, near, ink } of list) {
-    const lake = f.kind === 'lake', asleep = f.kind === 'waystone' && !f.awake; let label = false;
+    const lake = f.kind === 'lake', land = f.kind === 'land', asleep = f.kind === 'waystone' && !f.awake; let label = false;
     if ((big && V.scale >= wide * 1.4 && !asleep) || (big && globe && near > 0.4) || on(f)) {
-      ctx.globalAlpha = near; ctx.font = lake && big && !globe ? 'italic 600 16px "Cormorant Garamond", Georgia, serif' : '600 11px Manrope, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-      const tw = ctx.measureText(f.name).width / 2 + 5, ty = lake ? y + Math.max(16, 46 * V.scale + 14) : y + 23, b = { x0: x - tw, x1: x + tw, y0: ty - 14, y1: ty + 5 };
-      if (picked(f) || !named.some((q) => b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0)) { named.push(b); label = true; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(f.name, x, ty); ctx.fillStyle = ink; ctx.fillText(f.name, x, ty); }
+      ctx.globalAlpha = near; ctx.font = land ? `italic 600 ${f.size}px "Cormorant Garamond", Georgia, serif` : lake && big && !globe ? 'italic 600 16px "Cormorant Garamond", Georgia, serif' : '600 11px Manrope, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+      const tw = ctx.measureText(f.name).width / 2 + 5, b = { x0: x - tw, x1: x + tw, y1: land ? y + 10 : (lake ? y + Math.max(16, 46 * V.scale + 14) : y + 23) + 5 }; b.y0 = b.y1 - 19;
+      const free = () => !named.some((q) => b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0) && !(land && list.some((q) => q.big && q.f.kind !== 'land' && q.x > b.x0 - 12 && q.x < b.x1 + 12 && q.y > b.y0 - 12 && q.y < b.y1 + 12));
+      if (land) for (const d of [-22, 44, -66, 88]) if (!free()) { b.y0 += d; b.y1 += d; } // (a land has room beside: a line up, down, two up, two down)
+      if (picked(f) || free()) { const ty = b.y1 - 5; named.push(b); label = true; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(f.name, x, ty); ctx.fillStyle = land ? '#fff1d0' : ink; ctx.fillText(f.name, x, ty); }
     }
     marks.push({ tracked: !!T && T.id === f.id, id: f.id, name: f.name, kind: f.kind, x: Math.round(x + W / 2), y: Math.round(y + H / 2), label, awake: f.kind === 'waystone' ? !!f.awake : undefined, f });
   }
@@ -281,7 +287,7 @@ function say() {
 }
 /** What was clicked: the mark nearest, if one is close, or the bare spot; what was chosen already is let go of. */
 function choose(x, y) {
-  let best = null, bd = V.curl > 0.5 ? 15 : 24; for (const m of marks) { const d = Math.hypot(m.x - W / 2 - x, m.y - H / 2 - y); if (d < bd) { bd = d; best = m.f; } }
+  let best = null, bd = V.curl > 0.5 ? 15 : 24; for (const m of marks) { const d = Math.hypot(m.x - W / 2 - x, m.y - H / 2 - y); if (d < bd && m.kind !== 'land') { bd = d; best = m.f; } }
   if (best && chosen && best.id === chosen.id) chosen = null; else if (best) { const { id, kind, name, face, a, b, what } = best; chosen = keep({ id, kind, name, what, face, a, b }); } else { const u = V.under(x, y); if (u) { const s = spotOf(u); chosen = keep({ id: 'spot:' + [u.face, Math.round(u.a), Math.round(u.b)].join(','), kind: 'spot', name: whereText(s.x, s.z), face: u.face, a: u.a, b: u.b }); } else chosen = null; }
   say(); dirty = true;
 }
@@ -290,7 +296,7 @@ function choose(x, y) {
 let tip = null, tipAt = null, tipIn = 0;
 function showTip() {
   const u = tipAt && !grab ? V.under(tipAt.x, tipAt.y) : null; if (!u) { tip.classList.remove('on'); return; }
-  const m = marks.find((q) => Math.hypot(q.x - W / 2 - tipAt.x, q.y - H / 2 - tipAt.y) < 11), t = tellOf(u), b = document.createElement('b'), rich = document.createElement('i'), lines = [b, `${t.where}`, document.createElement('br'), `${t.hour} · ${t.season}`]; b.textContent = m ? m.name : t.kind;
+  const m = marks.find((q) => q.kind !== 'land' && Math.hypot(q.x - W / 2 - tipAt.x, q.y - H / 2 - tipAt.y) < 11), t = tellOf(u), b = document.createElement('b'), rich = document.createElement('i'), lines = [b, `${t.where}`, document.createElement('br'), `${t.hour} · ${t.season}`]; b.textContent = m ? m.name : t.kind;
   if (t.rich.length) { rich.textContent = t.rich.join(', '); lines.push(rich); } tip.replaceChildren(...lines);
   const w = tip.offsetWidth, h = tip.offsetHeight, x = tipAt.x + W / 2, y = tipAt.y + H / 2; tip.style.transform = `translate(${Math.round(x + 18 + w > W - 6 ? x - 14 - w : x + 18)}px, ${Math.round(clamp(y + 14, 6, H - h - 6))}px)`; tip.classList.add('on');
 }

@@ -7,7 +7,7 @@ const moves = (page) => page.evaluate(() => { const m = window.__meadow, v = m.m
 /** A steep face near home: a spot at its foot you can stand on, and the way up it. */
 const findFace = (page) => page.evaluate(() => {
   const m = window.__meadow, G = m.geo, H = m.home;
-  for (let r = 300; r < 3000; r += 40) for (let a = 0; a < 6.28; a += 0.15) {
+  for (let r = 300; r < 4000; r += 40) for (let a = 0; a < 6.28; a += 0.15) {
     const x = H.x + Math.cos(a) * r, z = H.z + Math.sin(a) * r;
     if (!G.walkable(x, z) || G.height(x, z) < 2) continue;
     for (let q = 0; q < 6.28; q += 0.5) { const dx = Math.cos(q), dz = Math.sin(q); let ok = G.height(x + dx * 14, z + dz * 14) > G.height(x, z) + 14; for (let d = 1.5; ok && d < 14; d += 1.5) if (G.walkable(x + dx * d, z + dz * d)) ok = false; if (ok && G.walkable(x - dx * 2, z - dz * 2)) return { x, z, dx, dz }; }
@@ -74,7 +74,7 @@ test('climbing, sliding and gliding: push into a steep face to take hold and cli
   await still(page);
   await step(page, 1);
   const f = await findFace(page);
-  expect(f, 'a steep face within 3 km of home').toBeTruthy();
+  expect(f, 'a steep face within 4 km of home').toBeTruthy();
   // at its foot, the camera looking up it: W pushes into it, and after a moment you take hold
   await page.evaluate((f) => { const m = window.__meadow; m.travelTo(f.x, f.z, f.x + f.dx * 5, f.z + f.dz * 5); }, f);
   await step(page, 0.5);

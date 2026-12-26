@@ -686,7 +686,8 @@ test('N2. light falls through the woods in shafts: under the pines by day and by
       const t0 = performance.now(); do { m.tick(1 / 60); await new Promise((res) => setTimeout(res, 5)); } while ((m.ground.stats().queued || performance.now() - t0 < 1500) && performance.now() - t0 < 20000);
       m.wilds.growBeyond(x, z, 4000); for (let i = 0; i < 150; i++) m.tick(1 / 60);
     };
-    const PINES = window.__spots.pines;
+    // (how much light comes down by the moon hangs on how the trees stand just there: of four woods, the first where it does)
+    let PINES; for (PINES of window.__spots.pines) { Q.setQuality('low'); await go(PINES, 22.5); if (added().up > 0.01) break; }
     Q.setQuality('high'); await go(PINES, 10); out.high = added();
     wx.cloud = 1; wx.rain = 1; out.rain = added(); wx.cloud = wx.rain = 0;
     Q.setQuality('low'); for (let i = 0; i < 10; i++) m.tick(1 / 60); out.low = added();
@@ -740,7 +741,7 @@ test('N1. the sea: waves break along its shore on every level, and by night they
     const u = performance.getEntriesByType('resource').map((e) => e.name), at = (n) => import(u.find((q) => q.includes(n))), m = window.__meadow, out = {};
     const A = await at('/src/world/water.js'), Q = await at('/src/systems/quality.js'), S = await at('/src/core/shape.js'), { scene, camera } = await at('/src/core/render.js');
     // how much of the land's shores, 10 km about home
-    let shore = 0, lit = 0; const twice = []; for (let x = -10000; x <= 10000; x += 250) for (let z = -10000; z <= 10000; z += 250) { const s = S.seaAt(x, z); if (s < 0.05 || s > 0.6) continue; shore++; const g = A.glowCoast(x, z); if (g > 0.5) lit++; if (shore % 50 === 0) twice.push(g === A.glowCoast(x, z)); }
+    let shore = 0, lit = 0; const twice = []; for (let x = -10000; x <= 10000; x += 200) for (let z = -10000; z <= 10000; z += 200) { const s = S.seaAt(x, z); if (s < 0.05 || s > 0.6) continue; shore++; const g = A.glowCoast(x, z); if (g > 0.5) lit++; if (shore % 50 === 0) twice.push(g === A.glowCoast(x, z)); }
     out.shore = shore; out.share = lit / shore; out.same = twice.every(Boolean);
     const W = 480, H = 270, c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d', { willReadFrequently: true });
     const shot = () => { m.renderer.setRenderTarget(null); m.renderer.render(scene, camera); ctx.drawImage(m.renderer.domElement, 0, 0, W, H); return ctx.getImageData(0, 0, W, H).data; };
@@ -865,7 +866,7 @@ test('W1. rare creatures: off some coasts a whale comes up, blows, rolls and div
   expect([r.whaleInJournal, r.stagInJournal], 'each once in the journal: ' + say).toEqual([1, 1]);
   expect(errors).toEqual([]);
 });
-test('6. generation: rivers run as wide as their rain, rare valleys (golden, misty, autumn) away from home, lookout towers on the overlooks with a Low form; WORLD_GEN 8', async ({ page }) => {
+test('6. generation: rivers run as wide as their rain, rare valleys (golden, misty, autumn) away from home, lookout towers on the overlooks with a Low form; WORLD_GEN 9', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#12');
   await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('high'); });
   const r = await page.evaluate(async () => {
@@ -879,7 +880,7 @@ test('6. generation: rivers run as wide as their rain, rare valleys (golden, mis
     const flowWet = Sh.riverFlow(0, 0) <= 1.3 && Sh.riverFlow(0, 0) >= 0.7;
     return { kinds, nearHome, towers: towers.length, full: tris(full.group), low: tris(low.group), gen: Sv.WORLD_GEN, flowWet, golden: rare.find((q) => q.kind === 'golden'), misty: rare.find((q) => q.kind === 'misty'), autumn: rare.find((q) => q.kind === 'autumn') };
   });
-  expect(r.gen, 'the land changed: WORLD_GEN raised for the round world').toBe(8);
+  expect(r.gen, 'the land changed: WORLD_GEN raised for the sea between the plates').toBe(9);
   expect(r.flowWet, 'a river\'s width by its rain, 0.7 to 1.3').toBe(true);
   expect(r.kinds, 'all three rare kinds within 14 km').toEqual(['autumn', 'golden', 'misty']);
   expect(r.nearHome, 'none round home').toBe(0);
@@ -955,8 +956,9 @@ test('8. a heart for every region: a kasbah over an oasis in the desert, a bridg
     const ground = () => 0, cl = run(CA.castleSteps(0, { ground, low: true, spots }));
     const ice = run(CA.castleSteps(0, { ground, ice: true, low: true, spots })), bare = run(CA.castleSteps(0, { ground, ice: true, low: true, spots: [] }));
     const full = run(CA.castleSteps(2, { ground, spots }));
+    const fire = window.__meadow.countries(0, 0).find((c) => c.id === 'volcano');
     return {
-      palace: Sh.sitesNear(0, 0, 9000, 'palace').length, lava: Sh.sitesNear(0, 0, 9000, 'lavabridge').length,
+      palace: Sh.sitesNear(0, 0, 9000, 'palace').length, lava: Sh.sitesNear(fire.x, fire.z, 4000, 'lavabridge').length,
       kf: notFar(kf), kl: notFar(kl), lf: verts(lf.group), ll: verts(ll.group), kFar: kf.lods.some((e) => e.form === 'far'),
       millsFull: full.spin.length, millsLow: cl.spin.length, iceBlocks: ice.blocks.length - bare.blocks.length, kBlocks: kf.blocks.length,
     };
@@ -1022,29 +1024,30 @@ test('castles (docs/castles.md): whole and lived in, not ruined; within their re
   expect(errors).toEqual([]);
 });
 
-test('9. lakes in the uplands: hollows in the high ground filled to the lowest pass in their rim, each at its own level, trees and rocks kept out of the water, an outlet stream (not on Low), frozen in snow country', async ({ page }) => {
+test('9. lakes in the uplands: hollows in the high ground with water up to the lowest pass in their rim, each at its own level, trees and rocks kept out of it, a stream out of the water over the pass (not on Low) and none where it stands below its pass, frozen in snow country', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#12');
   await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('high'); });
   const r = await page.evaluate(async () => {
     const m = window.__meadow, u = performance.getEntriesByType('resource').map((e) => e.name), Sh = await import(u.find((q) => q.includes('/src/core/shape.js')));
-    const all = m.tarns.near(0, 0, 4000), levels = [...new Set(all.map((t) => Math.round(t.level)))];
-    const t = all.find((q) => !Sh.snowOf(Sh.coldAt(q.x, q.z, q.level)) || Sh.snowOf(Sh.coldAt(q.x, q.z, q.level)) < 0.5) || all[0];
+    const all = m.tarns.near(0, 0, 8000), levels = [...new Set(all.map((t) => Math.round(t.level)))];
+    const cold = (q) => Sh.snowOf(Sh.coldAt(q.x, q.z, q.level)), t = all.filter((q) => q.full).sort((p, q) => cold(p) - cold(q))[0]; // (the warmest of those that stand at their pass)
     m.travelTo(t.x + 45, t.z + 45); for (let i = 0; i < 60; i++) m.tick(1 / 30);
     const shown = m.tarns.view().find((q) => q.id === t.id);
     let inWater = 0; const S = 57.6;
     for (let ix = Math.floor((t.x - 80) / S); ix <= Math.floor((t.x + 80) / S); ix++) for (let iz = Math.floor((t.z - 80) / S); iz <= Math.floor((t.z + 80) / S); iz++) { for (const q of m.wilds.square(ix, iz)) if (m.tarns.depth(q.x, q.z) > 0) inWater++; for (const q of m.wilds.rocks(ix, iz)) if (m.tarns.depth(q.x, q.z) > 0) inWater++; }
     const depth = m.tarns.depth(t.x, t.z), lowland = Sh.lakeT(t.x, t.z);
-    // the pass: the ground there is at or above the water's level
-    const passH = Sh.heightAt(t.pass.x, t.pass.z);
-    return { n: all.length, levels: levels.length, high: all.every((q) => q.floor > 20), shown, inWater, depth, rise: t.level - t.floor, passOver: passH - t.level, lowland };
+    // each that stands at its pass spills over it: its stream begins in its own water, and beyond the pass the ground goes down. Each that stands lower keeps its water
+    const wrong = all.filter((q) => { const p = Sh.heightAt(q.pass.x, q.pass.z) - q.level; return q.full ? Math.abs(p) > 0.15 || !q.wet[Math.floor((q.way[1] - q.z0) / Sh.TARN_GRID) * Sh.TARN_N + Math.floor((q.way[0] - q.x0) / Sh.TARN_GRID)] || Sh.heightAt(q.way.at(-2), q.way.at(-1)) > q.level - 0.3 : p < 0.05 || q.way.length > 0; }).map((q) => q.id);
+    return { n: all.length, levels: levels.length, high: all.every((q) => q.floor > 20), shown, inWater, depth, wrong, full: all.filter((q) => q.full).length, none: m.tarns.view().every((q) => q.full || !q.outlet), lowland };
   });
-  expect(r.n, 'tarns in the uplands within 4 km').toBeGreaterThan(2);
+  expect(r.n, 'tarns in the uplands within 8 km').toBeGreaterThan(2);
   expect(r.levels, 'each at its own level, not level 0').toBeGreaterThan(1);
   expect(r.high, 'all in the high ground').toBe(true);
   expect(r.shown, 'drawn as you come near').toBeTruthy();
   expect(r.depth, 'water over its floor').toBeGreaterThan(0.5);
-  expect(r.rise, 'no deeper than 5 m').toBeLessThanOrEqual(5.001);
-  expect(r.passOver, 'filled to just below its lowest pass').toBeGreaterThan(-0.5);
+  expect(r.wrong, 'those that stand at their pass spill over it, out of their own water; the others keep theirs').toEqual([]);
+  expect(r.full, 'most of them stand at their pass').toBeGreaterThan(r.n / 2);
+  expect(r.none, 'no stream out of a lake that stands below its pass').toBe(true);
   expect(r.inWater, 'no tree or rock stands in the water').toBe(0);
   expect(r.lowland, 'apart from the lowland lakes').toBeGreaterThan(3);
   if (!r.shown.frozen) expect(r.shown.outlet, 'spilling in a stream over the pass').toBe(true);

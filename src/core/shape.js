@@ -338,13 +338,13 @@ function terrace(h) {
 // Where it is sea comes from the planet (core/lie.js seaAt: 0 on land .. 1 out at sea). The land sinks
 // under it, its level the lakes' own (0): low country goes under first, hills stand out as headlands.
 export const SEA_DEPTH = 26;
-const LAND_A = ['Raven', 'Silver', 'Ember', 'Willow', 'Frost', 'Amber', 'Heron', 'Thistle', 'Dawn', 'Moss', 'Star', 'Lark', 'Mist', 'Golden', 'Hollow', 'Wind'], LAND_B = ['moor', 'reach', 'mark', 'holm', 'wold', 'shore', 'vale', 'fell', 'land', 'haven'];
+const LAND_A = ['Raven', 'Silver', 'Willow', 'Amber', 'Heron', 'Thistle', 'Alder', 'Hollow', 'Linden', 'Marlow', 'Bramble', 'Fallow', 'Harrow', 'Sorrel', 'Larken', 'Hazel'], LAND_B = ['moor', 'reach', 'mark', 'vale', 'fell', 'land', 'down', 'heath', 'garth', 'march'];
+/** The name of a land (one of PLANET.lands), an island's too. The game says it only where somebody asks: on the map's globe (ui/map.js), and with the far goods on the keeper's list (ui/telescope.js). */
+export const landName = (L) => { const sd = WORLD.seed % 100003; return LAND_A[(L.id * 7 + sd) % 16] + LAND_B[(L.id * 3 + (sd >> 4)) % 10] + (L.area > 0.01 ? '' : ' Isle'); }; // (no two of the first eighty alike)
 /** The land a spot is on or lies off: `{ id, name, continent (not an island), area (its share of the globe), lat, lon (of its middle, as the planet counts them) }`. */
 export function continentAt(x, z) {
   const L = landAt(x, z); if (!L || L.name) return L;
-  const sd = WORLD.seed % 100003; L.continent = L.area > 0.01;
-  L.name = LAND_A[(L.id * 7 + sd) % 16] + LAND_B[(L.id * 3 + (sd >> 4)) % 10] + (L.continent ? '' : ' Isle'); // (no two of the first eighty alike)
-  return L;
+  L.continent = L.area > 0.01; L.name = landName(L); return L;
 }
 
 let shaped = false; // (did the last rawHeight() land on a lake's own shaped ground: its bowl, shore and path?)
@@ -2050,17 +2050,14 @@ export function rarePlacesNear(x, z, reach) {
   return out.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
 }
 // ── Lakes in the uplands (docs/beauty-and-discovery.md step 9) ──
-// Tarns: hollows in the high ground filled to the lowest pass in their rim (world/tarns.js draws them). Each at its own
+// Tarns: hollows in the high ground, with water up to the lowest pass in their rim (world/tarns.js draws them). Each at its own
 // level, apart from the lowland lakes (which all lie at level 0): nothing that reads those lakes changes.
 export const TARN_GRID = 2.5, TARN_R = 70, TARN_N = Math.round((2 * TARN_R) / TARN_GRID);
 const TARN_CELL = 420, TARN_UPLAND = 22, tarnCells = cellCache(420, 4000, 4000);
 /**
  * The tarn in a cell of TARN_CELL metres, or null. About half the tarnCells are looked at: of 7 x 7 points over the cell's
  * middle, the one lying deepest below every point 30 m round it (2 m or more), in the uplands (above TARN_UPLAND), clear of
- * the lowland lakes, the sea, rivers, trails and buildings. Its level: the lowest of the highest points along sixteen
- * lines out from it (the lowest pass in its rim), a little below, no more than 5 m over its floor. Its water: the
- * ground below that level reached from its floor on a 2.5 m grid; if that reaches the grid's edge the hollow leaks,
- * and there is no tarn.
+ * the lowland lakes, the sea, rivers, trails and buildings.
  */
 function tarnOfCell(cx, cz) {
   const known = tarnCells.get(cx, cz); if (known !== undefined) return known;
@@ -2079,33 +2076,30 @@ function tarnOfCell(cx, cz) {
   }
   return tarnCells.set(cx, cz, t);
 }
+/** Would water here cover a trail, a building's ground, a river, or home? */
+const drowns = (x, z) => { if (trailDist(x, z) < 4 || siteAt(x, z, -1) || Math.hypot(x - HOME.x, z - HOME.z) < 320) return true; const r = riverNear(x, z); return !!r && r.d < r.w / 2 + 3; };
+/**
+ * The water in a hollow, on a grid of TARN_GRID metres about its floor. As on Earth it rises to the lowest pass there is, and that is where it runs out (`full`, and `way`: from
+ * the last of the water over the pass and on down, x, z, x, z ...). Where the pass lies beyond the grid, or the water up there would cover what must stay dry, it stands
+ * lower, 5 m over the floor at the most, and nothing runs out of it.
+ */
 function fillTarn(c, b) {
-  // the lowest pass in the rim, and which way it lies
-  let pass = Infinity, pa = 0, pr = 0;
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * TAU + c.ang, ca = Math.cos(a), sa = Math.sin(a);
-    let top = -Infinity, at = 0;
-    for (let r = 4; r <= TARN_R - 4; r += 3) { const h = height(b.x + ca * r, b.z + sa * r); if (h > top) { top = h; at = r; } }
-    if (top < pass) { pass = top; pa = a; pr = at; }
+  const G = TARN_GRID, N = TARN_N, x0 = b.x - TARN_R, z0 = b.z - TARN_R, X = (o) => x0 + ((o % N) + 0.5) * G, Z = (o) => z0 + (Math.floor(o / N) + 0.5) * G, H = new Float32Array(N * N);
+  for (let o = 0; o < N * N; o++) H[o] = even(height(X(o), Z(o)));
+  // the lowest way out: the ground is taken in the order of its height, from the floor on, till the grid's edge is reached. The highest spot on that way is the pass, and what was taken before it lies under water
+  const m = N / 2, start = [m * N + m, m * N + m - 1, m * N - N + m, m * N - N + m - 1].sort((p, q) => H[p] - H[q])[0], from = new Int16Array(N * N).fill(-1), heap = [], taken = [];
+  let pass = -Infinity, sill = start, before = 0, out = -1; from[start] = start; heapPush(heap, H[start], start);
+  while (out < 0) {
+    const o = heapPop(heap)[1], i = o % N; if (H[o] >= pass) { pass = H[o]; sill = o; before = taken.length; } // (as high as the last one, and only now its turn: a hollow lay behind that one, and it is full)
+    taken.push(o); if (i === 0 || i === N - 1 || o < N || o >= N * N - N) { out = o; break; }
+    for (const p of [o - 1, o + 1, o - N, o + N]) if (from[p] < 0) { from[p] = o; heapPush(heap, H[p], p); }
   }
-  const level = Math.min(pass - 0.12, b.h + 5);
-  if (level - b.h < 0.6) return null;
-  // flood the ground below the level from the floor
-  const x0 = b.x - TARN_R, z0 = b.z - TARN_R, H = new Float32Array(TARN_N * TARN_N), wet = new Uint8Array(TARN_N * TARN_N);
-  for (let j = 0; j < TARN_N; j++) for (let i = 0; i < TARN_N; i++) H[j * TARN_N + i] = height(x0 + (i + 0.5) * TARN_GRID, z0 + (j + 0.5) * TARN_GRID);
-  const c0 = Math.floor(TARN_N / 2), q = [c0 * TARN_N + c0];
-  wet[q[0]] = 1;
-  let n = 0;
-  while (q.length) {
-    const o = q.pop(), i = o % TARN_N, j = (o - i) / TARN_N; n++;
-    if (i === 0 || j === 0 || i === TARN_N - 1 || j === TARN_N - 1) return null; // (it leaks)
-    for (const p of [o - 1, o + 1, o - TARN_N, o + TARN_N]) if (!wet[p] && H[p] < level) { wet[p] = 1; q.push(p); }
-  }
-  if (n * TARN_GRID * TARN_GRID < 60) return null;
-  // (none whose water would lie over a trail, a building's ground or a river: looked at over all of it, not its floor alone)
-  for (let o = 0; o < TARN_N * TARN_N; o += 2) if (wet[o]) { const x = x0 + ((o % TARN_N) + 0.5) * TARN_GRID, z = z0 + (Math.floor(o / TARN_N) + 0.5) * TARN_GRID; if (trailDist(x, z) < 4 || siteAt(x, z, -1)) return null; const rv = riverNear(x, z); if (rv && rv.d < rv.w / 2 + 3) return null; }
-  let sx = 0, sz = 0; for (let o = 0; o < TARN_N * TARN_N; o++) if (wet[o]) { sx += o % TARN_N; sz += Math.floor(o / TARN_N); }
-  return { id: `tarn:${c.id}`, key: '', x: b.x, z: b.z, floor: b.h, level, x0, z0, wet, H, area: n * TARN_GRID * TARN_GRID, mid: { x: x0 + (sx / n + 0.5) * TARN_GRID, z: z0 + (sz / n + 0.5) * TARN_GRID }, pass: { x: b.x + Math.cos(pa) * pr, z: b.z + Math.sin(pa) * pr, a: pa } };
+  let pool = taken.slice(0, before), level = pass + 0.03; const dry = (list) => list.length * G * G >= 60 && !list.some((o, k) => k % 2 === 0 && drowns(X(o), Z(o))), full = H[out] < pass - 0.4 && dry(pool); // (beyond a true pass the ground goes down)
+  if (!full) { level = Math.min(pass - 0.12, b.h + 5); const end = taken.findIndex((o) => H[o] >= level); pool = taken.slice(0, end); if (!dry(pool)) return null; }
+  const wet = new Uint8Array(N * N); let sx = 0, sz = 0, floor = Infinity; for (const o of pool) { wet[o] = 1; sx += X(o); sz += Z(o); floor = Math.min(floor, H[o]); }
+  if (level - floor < 0.6) return null;
+  const way = []; if (full) { for (let o = out; ; o = from[o]) { way.unshift(X(o), Z(o)); if (wet[o]) break; } }
+  return { id: `tarn:${c.id}`, key: '', x: b.x, z: b.z, floor, level, x0, z0, wet, H, area: pool.length * G * G, mid: { x: sx / pool.length, z: sz / pool.length }, full, pass: { x: X(sill), z: Z(sill) }, way };
 }
 /** The tarns within `r` of a spot, nearest first. */
 export function tarnsNear(x, z, r) {
@@ -2118,7 +2112,7 @@ export function tarnsNear(x, z, r) {
 }
 /** Is a spot under a tarn's water (and how deep)? 0 if not. */
 export function tarnDepth(x, z) {
-  for (const t of tarnsNear(x, z, TARN_R + 10)) {
+  for (const t of tarnsNear(x, z, TARN_R * 1.42)) { // (as far as its grid's corners)
     const i = Math.floor((x - t.x0) / TARN_GRID), j = Math.floor((z - t.z0) / TARN_GRID);
     if (i >= 0 && j >= 0 && i < TARN_N && j < TARN_N && t.wet[j * TARN_N + i]) return Math.max(0, t.level - heightAt(x, z));
   }
@@ -2255,6 +2249,11 @@ function traceRiver(cx, cz) {
     if (g - lvl > RIVER_CUT && i < n - 3) return rfail('cut');
     lv[i] = lvl; gr[i] = g; S[i] = along; w[i] = riverWidth(along) * flow;
   }
+  // Its mouth: the sea, or the lake, stands in its lowest stretch, and it comes in nearly level, in a bed it has cut through the beach. (It came down the last twelve metres like a slide, three metres high.)
+  // Over a cliff it still falls. In the last metres it widens, as the sand gives way on both sides.
+  for (let i = n - 1; i >= 0 && along - S[i] < 90; i--) { const d = along - S[i], most = 0.02 * d + 0.0009 * d * d; if (lv[i] <= most) continue; if (gr[i] - most > 5) break; lv[i] = most; }
+  { const wide = (i) => w[i] + (0.7 * w[i] + 5) * (end === 'sea' ? 1 : 0.5) * Math.max(0, 1 - (along - S[i]) / 36) ** 2.5; let from = n, free = true; while (from > 1 && along - S[from - 1] < 36) from--;
+    for (let i = from; i < n; i++) free = free && !riverBarred(X[i], Z[i], wide(i) / 2); if (free) for (let i = from; i < n; i++) w[i] = wide(i); }
   // (a spring on a brink: the river begins below the drop, not pouring off the top into the air)
   let s0 = 0;
   while (s0 < n - 25 && lv[s0] - lv[s0 + 1] > 6) s0++; // (only a drop taller than any fall: a cascade below the spring is kept)

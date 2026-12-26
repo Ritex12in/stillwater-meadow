@@ -5,8 +5,8 @@
 import './telescope.css';
 import * as THREE from 'three';
 import { TAU, mulberry32, smooth, damp, angDiff, clamp } from '../core/math.js';
-import { HOME } from '../core/shape.js';
-import { placeOf, latLon } from '../core/fold.js';
+import { HOME, continentAt, landName } from '../core/shape.js';
+import { PLANET, placeOf, latLon } from '../core/fold.js';
 import { BALL } from '../core/measures.js';
 import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
@@ -57,12 +57,12 @@ function drawField() {
 }
 
 // ── The keeper's globe ─────────────────────────────────────────
-/** What a rocket is made of that is not found at home, the nearest first, and where. */
-function wanted() { return Object.keys(FAR).map((key) => ({ key, L: landOf(key, HOME.x, HOME.z) })).filter((q) => q.L && q.L.far > 1500).sort((a, b) => a.L.far - b.L.far).map(({ key, L }) => ({ key, name: ITEM[key].name, from: FAR[key], far: L.far, lat: L.lat, lon: L.lon, h: outAt(L.lat, L.lon) })); }
+/** What a rocket is made of that is not found at home, the nearest first, and where: on what other land, by its name. */
+function wanted() { const own = continentAt(HOME.x, HOME.z); return Object.keys(FAR).map((key) => ({ key, L: landOf(key, HOME.x, HOME.z) })).filter((q) => q.L && q.L.far > 1500).sort((a, b) => a.L.far - b.L.far).map(({ key, L }) => ({ key, name: ITEM[key].name, from: FAR[key] + (own && L.land === own.id ? '' : ' on ' + landName(PLANET.lands[L.land])), far: L.far, lat: L.lat, lon: L.lon, h: outAt(L.lat, L.lon) })); }
 const underSun = () => outAt(-TILT * Math.cos(TAU * yearSeen()), latLon(player.x, player.z).lon + (NOON - timeCtl.hour) * 15);
 function makeGlobe() {
   chart = globeChart(quality.opts.grass < 0.65 ? 512 : 1024); eye = mapEye(); lands = wanted(); D.globe.prepend(chart.canvas); aim = -1; aimT = 0; hand = false; const p = latLon(HOME.x, HOME.z); lat = p.lat; lon = p.lon;
-  D.list.replaceChildren(...lands.map((q, i) => { const li = el('li'), b = el('button'); b.type = 'button'; b.innerHTML = iconOf(q.key); const text = el('span'); text.append(el('b', '', q.name), el('i', '', `${q.from}, ${(q.far / 1000).toFixed(q.far < 9500 ? 1 : 0)} km`)); b.append(text); b.classList.toggle('got', everHad(q.key)); b.addEventListener('click', () => { aim = i; aimT = 0; hand = true; }); li.append(b); return li; }));
+  D.list.replaceChildren(...lands.map((q, i) => { const li = el('li'), b = el('button'); b.type = 'button'; b.innerHTML = iconOf(q.key); const text = el('span'); text.append(el('b', '', q.name), el('i', '', `${q.from}, ${(q.far / 1000).toFixed(q.far < 9500 ? 1 : 0)}\u00a0km`)); b.append(text); b.classList.toggle('got', everHad(q.key)); b.addEventListener('click', () => { aim = i; aimT = 0; hand = true; }); li.append(b); return li; }));
   D.pins.replaceChildren(...lands.map((q) => { const e = el('div', 'tele-pin'); e.innerHTML = iconOf(q.key); return e; }), el('div', 'tele-pin home'));
 }
 function drawGlobe(dt) {

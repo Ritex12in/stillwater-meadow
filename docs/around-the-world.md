@@ -40,7 +40,8 @@ one 2 km off 157 m, so high mountains still show from there. From a pole to the 
 
 How it works and how it was tested is in [earth-study.md](earth-study.md). In short:
 
-1. **Plates make the land.** Where they meet, mountains and volcanoes; in their middles, plains. Continents: as many as come.
+1. **Plates make the land.** Where they meet, mountains and volcanoes; in their middles, plains; between two that part, the sea.
+   So there are as many continents as come of it: one great one, or nine.
 2. **The sun makes the warmth.** Hot at the equator, cold at the poles and on heights; the middle of a continent swings between both.
 3. **Warmth makes the wind.** Trade winds, westerlies and polar winds, in belts.
 4. **Wind and mountains share out the rain,** and rain and warmth together decide what grows: rainforest, savanna, desert, plains,
@@ -64,7 +65,7 @@ It begins in late spring, when the snow is gone and the blossom is out.
 
 ### What is on it
 
-- **Land for a quarter to two fifths of the globe,** in a few great continents and many islands. A continent may be 20 km across.
+- **Land for a quarter to two fifths of the globe,** in one to nine continents, by the seed (mostly two to five), and many islands. A continent may be 20 km across, or 5.
 - **Climates in Earth's proportions,** more or less: about a third dry, a fifth tropical, the rest mild, cold or ice.
 - **Every place has its own hour.** The sun lights one side of the ball. Fly west at 67 m/s along the equator and the sun stands
   still; faster, and it goes backwards. The 80 days are counted by one calendar for the whole world.
@@ -124,7 +125,7 @@ on the map once found.
 | Where, as on Earth | What it gives |
 |---|---|
 | Anywhere with woods or rock | wood, stone, clay |
-| Old, flat middles of continents | iron |
+| The old, flat middle of every continent | iron |
 | Lowlands that were once swamp | coal, oil |
 | Young mountains and volcanoes | copper, titanium, sulphur, black glass |
 | Desert | glass sand |
@@ -145,7 +146,9 @@ on the map once found.
 | 8. Fuel | ice, oil, much electricity | windmills or water wheels, and days of running |
 
 Each section stands on the pad as you finish it, so the rocket is seen growing. Home lies in a mild northern land, a long way from rainforest, desert and ice,
-and **every new world is checked before you get it**: each resource must lie in at least two places that can be reached. A seed that fails is passed over.
+and **every new world is checked before you get it**: each resource must lie in at least two places that can be reached; what the first tools, the bicycle and
+the first boat take must lie on home's own land; and at least three of the ten things that only the rocket and its workshops take must lie nowhere on it, so that you
+have to cross the sea. A seed that fails is passed over.
 
 ## 5. Getting faster
 

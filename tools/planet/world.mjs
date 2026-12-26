@@ -8,5 +8,5 @@ export const SEED = +(process.env.SEED || 1);
 Object.assign(globalThis, { matchMedia: () => ({ matches: false, addEventListener: none }), location: { search: '?seed=' + SEED, hash: '', href: 'http://x/?seed=' + SEED }, addEventListener: none, innerWidth: 1600, innerHeight: 900, devicePixelRatio: 1, requestAnimationFrame: none }); globalThis.window = globalThis;
 globalThis.document = { createElement: el, addEventListener: none, getElementById: el, querySelector: el, querySelectorAll: () => [], body: el(), documentElement: el(), head: el(), hidden: false };
 globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }, removeItem: none };
-const { makePlanet, setPlanet } = await import('../../src/core/planet.js');
+const { setPlanet } = await import('../../src/core/planet.js'), { makePlanet } = await import('../../src/core/seedcheck.js');
 export const PLANET = setPlanet(makePlanet(SEED));

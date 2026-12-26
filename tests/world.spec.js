@@ -143,7 +143,7 @@ test('travelling far and back, again and again, leaves the scene holding exactly
   const trip = () => page.evaluate(() => {
     const m = window.__meadow;
     const go = (x, z) => { m.player.x = x; m.player.z = z; m.player.slide = null; m.ground.settle(x, z); for (let i = 0; i < 200; i++) m.ground.update(x, z); m.wilds.settle(x, z); for (let i = 0; i < 10; i++) m.tick(1 / 30); };
-    go(m.home.x - 2000, m.home.z); // (thick woods; the other way lies the sea)
+    go(m.home.x, m.home.z - 2000); // (thick woods; to the west lies the sea)
     const out = m.wilds.stats();
     go(m.spawn.x, m.spawn.z);
     return { out, back: m.wilds.stats(), objects: m.counts().objects, trees: m.trees().length }; // (without the buildings and marks near you: they are set out and put away one after another, as time allows)
@@ -221,8 +221,8 @@ test('kinds of country: heath, lush woods and blossom groves about home, cold wo
     }
     // north of home: woods as far as their summer is warm enough for trees, then the tundra; and round the ice, land that is white all year
     const low = (ix, iz) => { const x = (ix + 0.5) * S, z = (iz + 0.5) * S, h = m.geo.height(x, z); return h > 1 && h < 60 ? m.climate(x, z) : null; };
-    for (let iz = -130; iz <= -95; iz += 3) for (let ix = -42; ix <= 42; ix += 6) { const c = low(ix, iz); if (c && c.snow < 0.1 && c.cold > 0.17) add(c.cold < 0.26 ? 'cold' : c.cold > 0.3 ? 'tundra' : 'between', w.square(ix, iz)); }
-    for (let iz = Math.floor(ez / S) - 12; iz * S < ez + 700; iz += 3) for (let ix = Math.floor(ex / S) - 12; ix * S < ex + 700; ix += 3) { const c = low(ix, iz); if (c && c.snow > 0.8) add('snow', w.square(ix, iz)); }
+    for (let iz = -130; iz <= -45; iz += 3) for (let ix = -42; ix <= 42; ix += 6) { const c = low(ix, iz); if (c && c.snow < 0.1 && c.cold > 0.22) add(c.cold < 0.26 ? 'cold' : c.cold > 0.3 ? 'tundra' : 'between', w.square(ix, iz)); }
+    for (let iz = Math.floor(ez / S) - 20; iz * S < ez + 1150; iz += 2) for (let ix = Math.floor(ex / S) - 20; ix * S < ex + 1150; ix += 2) { const c = low(ix, iz); if (c && c.snow > 0.8) add('snow', w.square(ix, iz)); }
     return { kinds, home: m.climate(m.spawn.x, m.spawn.z) };
   });
   const k = land.kinds;
@@ -286,7 +286,7 @@ test('flowers to pick grow wherever the land allows: far from home too, each rem
   // none under snow
   const snow = await page.evaluate(() => {
     const m = window.__meadow, S = 57.6, [ex, ez] = window.__spots.ice;
-    for (let iz = Math.floor(ez / S) - 12; iz * S < ez + 700; iz += 3) for (let ix = Math.floor(ex / S) - 12; ix * S < ex + 700; ix += 3) {
+    for (let iz = Math.floor(ez / S) - 20; iz * S < ez + 1150; iz += 2) for (let ix = Math.floor(ex / S) - 20; ix * S < ex + 1150; ix += 2) {
       const x = (ix + 0.5) * S, z = (iz + 0.5) * S, h = m.geo.height(x, z);
       if (h > 1 && h < 60 && m.climate(x, z).snow > 0.8) return { n: m.wilds.picks(ix, iz).length };
     }
@@ -448,7 +448,7 @@ test('weather moves over the land: the same for everyone at a moment of the game
 });
 
 test('biomes: desert, swamp, enchanted wood and volcanic rock lie beyond home, each grows its own things, and none crowds its slots', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&season=summer', '#12');
+  const errors = await open(page, 'weather=clear&season=summer&seed=3', '#12'); // (a world with all four near its home)
   const r = await page.evaluate(() => {
     const m = window.__meadow, h = m.home, near = {}, heart = {};
     for (let z = -4000; z <= 4000; z += 150) for (let x = -4000; x <= 4000; x += 150) { const w = m.biomes(h.x + x, h.z + z); for (const k in w) { if (w[k] > 0.6 && (!near[k] || Math.hypot(x, z) < near[k].d)) near[k] = { d: Math.hypot(x, z), x: h.x + x, z: h.z + z }; if (w[k] > 0.6 && (k !== 'desert' || z > 0) && (!heart[k] || w[k] > heart[k].w) && m.geo.height(h.x + x, h.z + z) > 2 && m.geo.height(h.x + x, h.z + z) < 60) heart[k] = { w: w[k], x: h.x + x, z: h.z + z }; } }

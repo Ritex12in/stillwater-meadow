@@ -236,6 +236,8 @@ export function wildCherry(n = 0) {
   Object.values(t).forEach((g) => { g.scale(k, k, k); g.translate(0, -0.15, 0); g.computeBoundingBox(); g.computeBoundingSphere(); });
   return t;
 }
+/** The picture and the young bark, if they were painted elsewhere (world/alltrees.js). */
+export const takeBlossom = (tex) => { picture = tex.cherry_leaves; (barks ||= {}).young = tex.cherry_bark; };
 /** The wild cherries in the kit's shape (core/assets.js): { models, tex }. */
 export function blossomTrees() {
   const models = {};

@@ -6,10 +6,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { query } from './env.js';
-import { procTrees } from '../world/proctrees.js';
-import { blossomTrees } from '../world/blossomtrees.js';
-import { newTrees, GROWN } from '../world/newtrees.js';
-import { procPines } from '../world/procpines.js';
+import { early } from './beside.js';
+import { growAll, unpacked } from '../world/alltrees.js';
 
 const ROOT = (import.meta.env && import.meta.env.BASE_URL ? import.meta.env.BASE_URL : '/') + 'assets/';
 const BASE = ROOT + 'nature/', PROPS_BASE = ROOT + 'props/';
@@ -95,6 +93,15 @@ export function fit(parts, height, sink = 0) {
   return parts;
 }
 
+let beside = false;
+/** For tests: were the trees grown beside the page? */
+export const treesBeside = () => beside;
+/** The trees grown from code: by the helper that has been at them since the page began (boot.js), or here. */
+async function trees() {
+  const h = early.trees; if (!h) return growAll();
+  const got = await new Promise((done) => { h.hear('trees', (m) => done(m.trees)); h.whenGone(() => done(null)); }); h.end(); early.trees = null;
+  beside = !!got; return got ? unpacked(got) : growAll();
+}
 let coming = null, share = 0, tell = null;
 /** Load everything, once: begun by boot.js, waited for by main.js. `onProgress(fraction)` is called as each file arrives. */
 export function loadKit(onProgress) { if (onProgress) { tell = onProgress; tell(share); } return (coming ||= load()); }
@@ -102,7 +109,7 @@ async function load() {
   if (query.get('assets') === '0') return null;
   const loader = new GLTFLoader();
   const tex = new THREE.TextureLoader();
-  const total = MODELS.length + PROPS.length + MEADOW.length + TEXTURES.length + PROP_TEXTURES.length + MEADOW_TEXTURES.length + GROUND.length + 1;
+  const total = MODELS.length + PROPS.length + MEADOW.length + TEXTURES.length + PROP_TEXTURES.length + MEADOW_TEXTURES.length + GROUND.length + 2;
   let got = 0;
   const track = (p) => p.then((v) => { share = ++got / total; if (tell) tell(share); return v; });
   try {
@@ -119,16 +126,8 @@ async function load() {
     const ground = await Promise.all(GROUND.map((t) => track(tex.loadAsync(ROOT + 'ground/' + t + '.jpg')).then((x) => [t, x])));
     ground.push(['leaves_litter', await track(tex.loadAsync(ROOT + 'ground/leaves.png'))]); // painted by tools/paint_leaves.py
     ground.forEach(([name, t]) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; out.tex[name] = t; });
-    // trees grown from code (world/proctrees.js), under the same names the loaded ones had
-    const gen = procTrees();
-    Object.assign(out.models, gen.models); Object.assign(out.tex, gen.tex);
-    const cherries = blossomTrees(); // (the wild cherries: world/blossomtrees.js)
-    Object.assign(out.models, cherries.models); Object.assign(out.tex, cherries.tex);
-    // (and the kinds grown from code since: world/newtrees.js GROWN)
-    const more = newTrees(Object.values(GROWN));
-    Object.assign(out.models, more.models); Object.assign(out.tex, more.tex);
-    const pines = procPines(); // (the pines too: world/procpines.js)
-    Object.assign(out.models, pines.models); Object.assign(out.tex, pines.tex);
+    const { models: grown, tex: painted } = await track(trees()); // (all the trees are grown from code: world/alltrees.js)
+    Object.assign(out.models, grown); Object.assign(out.tex, painted);
     kit = out;
   } catch (e) {
     console.warn('Nature models could not be loaded; using the hand-built shapes.', e);

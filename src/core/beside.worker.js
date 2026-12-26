@@ -1,4 +1,4 @@
-// What is worked out beside the page (beside.js): the land (world/landahead.js asks for it, and takes in what comes) and the figures (characters/figures.js).
+// What is worked out beside the page (beside.js): the land (world/landahead.js asks for it, and takes in what comes), the figures (characters/figures.js) and the trees (core/assets.js).
 //
 // The land: this holds a planet and the land's rules of its own, the same as the page's, so whatever it finds is what the page would have found: the ground tile by tile
 // (world/tilefill.js), and with each tile all that had to be found out about that land to make it: its places, rivers and trails (core/shape.js landFound). On land nobody has
@@ -7,6 +7,8 @@
 //
 // The figures: built here by the page's own code, for what their sculptures come to (noted.js).
 //
+// The trees: grown and painted here, all of them (world/alltrees.js), and handed over as they are.
+//
 // All of it is done by the page's own modules, and when they load they look for a few things a page has. They are put here first; nothing of them is used.
 const g = globalThis, none = () => {}, paper = new Proxy({}, { get: (o, k) => (k in o ? o[k] : () => paper), set: (o, k, v) => { o[k] = v; return true; } }); // (a sheet whoever likes may draw on)
 Object.assign(g, { window: g, innerWidth: 1, innerHeight: 1, matchMedia: () => ({ matches: false, addEventListener: none, addListener: none }) });
@@ -14,17 +16,18 @@ g.document = { addEventListener: none, hidden: false, visibilityState: 'visible'
 
 let F = null, SH = null, T = null; // (the land's modules, once there is a planet)
 // What there is to do. First what the page says about the land, in the order it says it; then the first ground; then the figures.
-const land = [], first = [], figures = [], made = new Set(); let textured = true, busy = false; // (made: figures the page has built meanwhile)
+const land = [], first = [], figures = [], made = new Set(); let textured = true, busy = false, wood = false; // (made: figures the page has built meanwhile)
 onmessage = ({ data: m }) => {
   if (m.figures) figures.push(...m.figures);
   else if (m.made) made.add(m.made);
+  else if (m.trees) wood = true;
   else if (m.mine) { const i = first.findIndex((q) => q.key === m.mine); if (i >= 0) first.splice(i, 1); }
   else land.push(m);
   if (!busy) go();
 };
 async function go() {
   busy = true;
-  try { while (land.length || first.length || figures.length) { await (land.length ? work(land.shift()) : first.length ? lay(first.shift()) : sculpted(figures.shift())); await breath(); } } catch (err) { postMessage({ failed: String((err && err.stack) || err) }); }
+  try { while (land.length || first.length || wood || figures.length) { await (land.length ? work(land.shift()) : first.length ? lay(first.shift()) : wood ? grown() : sculpted(figures.shift())); await breath(); } } catch (err) { postMessage({ failed: String((err && err.stack) || err) }); }
   busy = false;
 }
 /** Hear what has been said meanwhile. */
@@ -62,6 +65,12 @@ function work(m) {
 function lay(q) {
   const t0 = performance.now(), part = T.tileArrays(textured), end = fill(part, q);
   postMessage({ laid: { key: q.key, part, ...end, ms: performance.now() - t0 }, ...learnt() }, buffers(part));
+}
+
+// ───────────── the trees ─────────────
+async function grown() {
+  wood = false; g.document.createElement = () => new OffscreenCanvas(1, 1); // (these are really painted on)
+  const { growAll, packed } = await import('../world/alltrees.js'), { sent, goes } = packed(growAll()); postMessage({ trees: sent }, goes);
 }
 
 // ───────────── the figures ─────────────

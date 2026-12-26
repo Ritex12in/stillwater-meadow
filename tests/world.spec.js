@@ -492,3 +492,25 @@ test('T1. every tree is grown from code: five of each kind, leaves on all but th
   for (const [fam, r, g, b] of spring) expect(g > r && g > b, `a ${fam} is green in spring, not pink or white (${[r, g, b].map((v) => v.toFixed(2))})`).toBe(true);
   noErrors(errors);
 });
+
+test('T2. the trees are grown beside the page while the opening plays, and are the very trees the page would have grown', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#12');
+  const r = await page.evaluate(async () => {
+    const names = performance.getEntriesByType('resource').map((e) => e.name), mod = (file) => import(names.find((n) => n.includes('/src/' + file)));
+    const { kit, treesBeside } = await mod('core/assets.js'), { HANDS } = await mod('core/beside.js'), { growAll } = await mod('world/alltrees.js'), { blossomSpray } = await mod('world/blossomtrees.js'), here = growAll(), bad = []; let shapes = 0, pictures = 0;
+    const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    for (const [tree, parts] of Object.entries(here.models)) for (const [part, g] of Object.entries(parts)) {
+      const k = kit.models[tree] && kit.models[tree][part]; shapes++; if (!k) { bad.push(tree + ' ' + part + ' is not there'); continue; }
+      // (the page sets some of them on their feet anew: world/kitplants.js fit; so what must be alike is what that leaves alone)
+      if (!same([...g.index.array], [...k.index.array])) bad.push(tree + ' ' + part + ': other triangles'); for (const a of ['uv', 'color']) if (!same([...g.attributes[a].array], [...k.attributes[a].array])) bad.push(tree + ' ' + part + ': other ' + a);
+    }
+    for (const [name, t] of Object.entries(here.tex)) {
+      const k = kit.tex[name]; pictures++; if (!k || k.image.width !== t.image.width || k.image.height !== t.image.height || k.wrapS !== t.wrapS || k.minFilter !== t.minFilter) { bad.push(name + ': another picture'); continue; }
+      let d = 0; for (let i = 0; i < t.image.data.length; i += 41) d += Math.abs(t.image.data[i] - k.image.data[i]); if (d / (t.image.data.length / 41) > 1.5) bad.push(name + ': painted differently'); }
+    return { beside: treesBeside(), hands: HANDS, shapes, pictures, bad, once: blossomSpray() === kit.tex.cherry_leaves };
+  });
+  expect(r.beside, 'beside the page, where there are cores enough').toBe(r.hands > 1);
+  expect(r.bad.slice(0, 6), 'the same shapes and pictures').toEqual([]);
+  expect([r.shapes > 170, r.pictures > 30, r.once], `all of them (${r.shapes} shapes, ${r.pictures} pictures), and the blossom is painted once`).toEqual([true, true, true]);
+  noErrors(errors);
+});

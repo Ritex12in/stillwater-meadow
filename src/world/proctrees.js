@@ -218,6 +218,13 @@ export function openCrown(r, P, sites) {
 }
 
 // ───────────── painted textures ─────────────
+/** A picture of `w` by `h` painted points, four numbers each (`again`: it goes on beyond its edges). */
+export function pixels(data, w, h, again = false) {
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; if (again) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4; t.flipY = false; t.needsUpdate = true;
+  return t;
+}
 /** A canvas painted by `draw`, turned into a texture whose empty texels carry leaf grey (no dark mip fringes). */
 export function leafAtlas(size, draw, bleed = [196, 196, 196], toGrey = false) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size;
@@ -226,17 +233,13 @@ export function leafAtlas(size, draw, bleed = [196, 196, 196], toGrey = false) {
   const img = x.getImageData(0, 0, size, size), d = img.data;
   if (toGrey) for (let i = 0; i < d.length; i += 4) { const l = Math.min(255, 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2] + 40); d[i] = d[i + 1] = d[i + 2] = l; }
   for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 10) { d[i] = bleed[0]; d[i + 1] = bleed[1]; d[i + 2] = bleed[2]; d[i + 3] = 0; }
-  const t = new THREE.DataTexture(new Uint8Array(d.buffer.slice(0)), size, size, THREE.RGBAFormat);
-  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-  t.anisotropy = 4; t.flipY = false; t.needsUpdate = true;
-  return t;
+  return pixels(new Uint8Array(d.buffer), size, size);
 }
+/** Bark, painted by `draw`. */
 export function barkTexture(w, h, draw) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  draw(cv.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.flipY = false;
-  return t;
+  const x = cv.getContext('2d', { willReadFrequently: true }); draw(x, w, h);
+  return pixels(new Uint8Array(x.getImageData(0, 0, w, h).data.buffer), w, h, true);
 }
 const grey = (v) => { const k = clamp(Math.round(v), 0, 255); return `rgb(${k},${k},${k})`; };
 

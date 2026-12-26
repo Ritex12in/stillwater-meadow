@@ -2,7 +2,7 @@
 // world's seed (core/planet.worker.js); then the game itself is loaded, which needs the planet from its first line on
 // (core/fold.js). The game tells how far it is through ui/loading.js.
 //
-// What can be done beside the page is begun here, too (core/beside.js): the figures at once, the ground where you begin as soon as there is
+// What can be done beside the page is begun here, too (core/beside.js): the figures and the trees at once, the ground where you begin as soon as there is
 // a planet. And the models, which need no planet, are fetched while it is made (core/assets.js).
 import { worldSeed, worldSeedText, WORLD_GEN, seedOpen, settleSeed, played, lastSpot, store } from './systems/save.js';
 import { query } from './core/env.js';
@@ -28,7 +28,7 @@ if (navigator.webdriver && !query.has('opening')) document.getElementById('openi
 else { opening = (await import('./opening/opening.js')).startOpening(); useOpening(opening); window.__opening = opening; }
 const alone = query.has('landhere') || query.has('settlements'), figures = ['boy', 'puppy', 'piebald', 'golden', 'calico', 'grey', 'black', 'ginger', 'girl']; // (in the order the page builds them: main.js)
 if (store.needs && store.needs.clothes) figures.push('boyWinter', 'girlWinter');
-let land = null; if (HANDS > 1 && !alone) { askFigures(figures); land = helper(); }
+let land = null; if (HANDS > 1 && !alone) { askFigures(figures); land = helper(); if (query.get('assets') !== '0' && (early.trees = helper())) early.trees.say({ trees: true }); }
 const models = import('./core/assets.js').then((m) => m.loadKit()); models.catch(() => {}); // (main.js waits for them, and sees what went wrong)
 const planet = setPlanet(await planetOf(worldSeed, opening ? opening.port : null, seedOpen)); settleSeed(planet.seed);
 if (!alone && (land ||= helper())) {

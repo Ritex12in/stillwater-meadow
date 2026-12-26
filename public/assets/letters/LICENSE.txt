@@ -1,8 +1,7 @@
-The letters of the interface. Three typefaces, each under the SIL Open Font License 1.1 (below), as web font files (Latin and Latin Extended)
+The letters of the interface. Two typefaces, each under the SIL Open Font License 1.1 (below), as web font files (Latin and Latin Extended)
 of Google Fonts:
 
 - Bodoni Moda (bodoni-moda*.woff2). Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni)
-- Cormorant Garamond (cormorant-garamond*.woff2). Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
 - Manrope (manrope*.woff2). Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

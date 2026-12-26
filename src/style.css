@@ -11,7 +11,6 @@
   --chip-ink: #1d2b2f;
   --sun: #ffcf7a;
   --live: #3faa6e;
-  --font-display: "Cormorant Garamond", "Iowan Old Style", Georgia, serif;
   --font-story: "Bodoni Moda", Didot, "Bodoni 72", Georgia, serif; /* (the opening's: src/opening/opening.css) */
   --font-ui: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
   --top: calc(16px + env(safe-area-inset-top, 0px));
@@ -116,7 +115,7 @@ body:has(.panel:not([hidden])) :is(.pad, .zoom) { visibility: hidden; }
 @media (max-width: 860px), (max-height: 520px) { body:has(.panel:not([hidden])) :is(.brand, .toolbar) { visibility: hidden; } } /* (half of the day, and of a button, looked out from under the page) */
 .panel header { display: flex; align-items: baseline; gap: 12px; }
 .panel header { margin-bottom: 12px; }
-.panel h2 { margin: 0; font: italic 600 26px/1.1 var(--font-display); }
+.panel h2 { margin: 0; font: italic 500 28px/1.1 var(--font-story); }
 .panel .sum { color: var(--ink-soft); font: 700 11px var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; }
 .close { margin-left: auto; appearance: none; border: 0; background: transparent; color: var(--ink-soft); font-size: 24px; line-height: 1; cursor: pointer; padding: 0 4px; }
 .close:hover { color: var(--ink); }
@@ -162,7 +161,7 @@ body:has(#workPanel:not([hidden])) .toast { left: calc((100vw - var(--right) - m
 
 .dialog { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8, 12, 14, 0.35); }
 .dialog form { width: min(340px, calc(100vw - 32px)); padding: 20px; border-radius: 16px; background: rgba(14, 20, 24, 0.92); border: 1px solid var(--line); display: grid; gap: 14px; }
-.dialog h2 { margin: 0; font: italic 600 26px/1.1 var(--font-display); }
+.dialog h2 { margin: 0; font: italic 500 26px/1.1 var(--font-story); }
 .dialog input { font: 600 16px var(--font-ui); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.08); color: var(--ink); }
 .dialog .row { justify-content: flex-end; }
 @media (max-height: 500px) { .dialog { place-items: start center; padding-top: 12px; } }
@@ -177,7 +176,7 @@ body:has(.dialog:not([hidden])) .toast { top: auto; bottom: max(12px, env(safe-a
 /* ── photo mode ── */
 .photo-bar { position: fixed; left: 50%; bottom: var(--bottom); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 8px 10px 8px 16px; border-radius: 999px; max-width: calc(100vw - 32px); width: max-content; background: var(--glass-strong); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .photo-bar .pm { font: 700 10.5px var(--font-ui); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ink-soft); }
-.photo-bar .pf { font: italic 600 18px var(--font-display); min-width: 70px; }
+.photo-bar .pf { font: italic 500 17px var(--font-story); min-width: 70px; }
 .photo-bar .btn[aria-pressed="true"] { background: var(--chip); color: var(--chip-ink); }
 .photo-bar .btn[aria-pressed="true"] kbd { background: rgba(0, 0, 0, 0.12); color: var(--chip-ink); }
 .photo-bar .btn.primary kbd { background: rgba(0, 0, 0, 0.12); color: var(--chip-ink); }
@@ -276,7 +275,7 @@ body:has(.panel:not([hidden])) .lock-tip, body.first-keys .lock-tip { display: n
 .postcards img { display: block; width: 100%; border-radius: 2px; }
 /* the album (docs/beauty-and-discovery.md step 5): a page for each kind; the kinds not yet photographed stand empty */
 .postcards figure.empty { background: rgba(244, 236, 220, 0.35); box-shadow: none; }
-.postcards .blank { aspect-ratio: 16 / 9; display: grid; place-items: center; border: 1.5px dashed rgba(74, 60, 44, 0.45); border-radius: 2px; font: 700 26px var(--font-display); color: rgba(74, 60, 44, 0.5); }
+.postcards .blank { aspect-ratio: 16 / 9; display: grid; place-items: center; border: 1.5px dashed rgba(74, 60, 44, 0.45); border-radius: 2px; font: 700 24px var(--font-story); color: rgba(74, 60, 44, 0.5); }
 .postcards figure.rare:not(.empty) { box-shadow: 0 0 0 2px #d9b24a, 0 2px 8px rgba(0, 0, 0, 0.35); }
 .places-found li.rare .st { color: #d9b24a; } .places-found li.uncommon .st { color: #8fc7e8; }
 .catches.heard li { font-style: italic; }
@@ -288,12 +287,12 @@ body:has(.panel:not([hidden])) .lock-tip, body.first-keys .lock-tip { display: n
 @media (max-width: 600px) { .brand { top: calc(var(--top) + 52px); } .compass { top: calc(var(--top) + 172px); } .toast { top: calc(var(--top) + 246px); } .region-card { top: calc(var(--top) + 256px); } } /* (a phone held upright: one thing below the other) */
 @media (max-height: 500px) and (min-width: 601px) { .toast { top: calc(var(--top) + 48px); padding: 7px 14px; max-width: min(520px, calc(100vw - 220px)); } body:has(.toast.show) :is(.compass, .goal) { opacity: 0; } body:has(.needs.any) .toast { left: calc(50% + 80px); max-width: min(520px, calc(100vw - 376px)); } } /* (held sideways: in the place of the compass, over what you look at and not before it) */
 @media (max-width: 600px) { .toast.show ~ .region-card { top: calc(var(--top) + 336px); } } /* (the name of the day stood on the message: only its lower half was seen) */
-.region-card .rc-name { font: 700 clamp(28px, 4.2vw, 52px)/1.1 var(--font-display); color: #fffaf0; letter-spacing: 0.04em; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); }
-.region-card .rc-sub { font: italic 600 clamp(13px, 1.3vw, 17px)/1.3 var(--font-display); color: #f4ecdc; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); }
+.region-card .rc-name { font: italic 500 clamp(28px, 4.2vw, 52px)/1.1 var(--font-story); color: #fffaf0; letter-spacing: -0.008em; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45); }
+.region-card .rc-sub { font: italic 500 clamp(14px, 1.3vw, 18px)/1.3 var(--font-story); color: #f4ecdc; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); }
 .region-card.rare .rc-name { color: #ffe3a0; }
 .region-card.day .rc-name { font: italic 500 clamp(44px, 6.4vw, 92px)/1 var(--font-story); letter-spacing: -0.012em; }
 .region-card.day .rc-sub { font: italic 500 clamp(18px, 1.9vw, 28px)/1.3 var(--font-story); color: #ffd9a8; }
-.postcards figcaption { font: italic 600 12px var(--font-display); color: #4a3c2c; padding-top: 4px; }
+.postcards figcaption { font: italic 500 12px var(--font-story); color: #4a3c2c; padding-top: 4px; }
 .catches.pets li { grid-template-columns: 18px minmax(0, 1fr); row-gap: 2px; }
 .catches.pets .sw { width: auto; height: auto; border: 0; border-radius: 0; font-size: 14px; line-height: 1; }
 .catches.pets .st { grid-column: 2; text-align: left; }
@@ -305,7 +304,7 @@ body:has(.panel:not([hidden])) .lock-tip, body.first-keys .lock-tip { display: n
 .ld-card { display: grid; justify-items: center; gap: 10px; max-width: 320px; }
 #rotate p { margin: 0; color: var(--ink-soft); font-size: 14px; min-height: 1.4em; }
 #rotate { z-index: 101; }
-#rotate h2 { margin: 6px 0 0; font: italic 600 26px/1.1 var(--font-display); }
+#rotate h2 { margin: 6px 0 0; font: italic 500 26px/1.1 var(--font-story); }
 .rot-icon { width: 72px; height: 72px; color: var(--sun); animation: rot-tip 2.6s ease-in-out infinite; transform-origin: 50% 50%; }
 @keyframes rot-tip { 0%, 25% { transform: rotate(0); } 55%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
 #rotate .btn { margin-top: 10px; }
@@ -355,7 +354,7 @@ body:has(.panel:not([hidden])) .lock-tip, body.first-keys .lock-tip { display: n
 .travel-rose { width: 92px; height: 92px; color: #ffd27a; margin-bottom: 14px; animation: travel-turn 2.6s ease-in-out infinite alternate; }
 @keyframes travel-turn { from { transform: rotate(-28deg); } to { transform: rotate(28deg); } }
 .travel-how { margin: 0; font: 700 11px var(--font-ui); letter-spacing: 0.22em; text-transform: uppercase; color: rgba(247, 244, 236, 0.65); }
-.travel h2 { margin: 0; font: italic 600 clamp(30px, 5vw, 46px)/1.1 var(--font-display); }
+.travel h2 { margin: 0; font: italic 500 clamp(30px, 5vw, 46px)/1.1 var(--font-story); }
 .travel-sub { margin: 0; min-height: 1.3em; font: 500 14px var(--font-ui); color: rgba(247, 244, 236, 0.75); }
 .travel-bar { width: min(260px, 60vw); height: 3px; margin-top: 18px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
 .travel-bar i { display: block; height: 100%; width: 0; background: #ffd27a; border-radius: 2px; transition: width 0.25s ease; }

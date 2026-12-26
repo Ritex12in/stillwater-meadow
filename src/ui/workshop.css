@@ -52,7 +52,7 @@
 .wk-what:empty { display: none; }
 .wk-what > .pic { width: 78px; height: 78px; }
 .wk-what.small > .pic { width: 58px; height: 58px; margin: 4px 10px; }
-.wk-what h3 { margin: 0; font: italic 600 23px/1.1 var(--font-display); color: var(--ink); }
+.wk-what h3 { margin: 0; font: italic 500 22px/1.1 var(--font-story); color: var(--ink); }
 .wk-what p { margin: 3px 0 0; line-height: 1.38; }
 .wk-what .how { margin-top: 5px; font: 700 10.5px/1.4 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft); }
 .wk-what > .wide { grid-column: 1 / -1; }
@@ -118,7 +118,7 @@
 .wk-place { position: fixed; left: 50%; bottom: calc(var(--bottom) + 100px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); padding: 8px 16px 8px 10px; border-radius: 16px; background: var(--glass-strong); font: 600 13px var(--font-ui); }
 .wk-place .pic { flex: none; width: 46px; height: 46px; }
 .wk-place .pic svg, .wk-place .pic img { display: block; width: 100%; height: 100%; object-fit: contain; }
-.wk-place b { display: block; font: italic 600 19px/1.1 var(--font-display); }
+.wk-place b { display: block; font: italic 500 18px/1.1 var(--font-story); }
 .wk-place .why { color: #ffb9ab; }
 .wk-place .keys-row { display: flex; gap: 12px; color: var(--ink-soft); font-size: 12px; white-space: nowrap; }
 .wk-place .keys-row span { display: inline-flex; align-items: center; gap: 5px; }

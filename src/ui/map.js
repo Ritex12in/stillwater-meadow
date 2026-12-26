@@ -218,7 +218,7 @@ function drawMarks() {
   for (const { f, x, y, big, near, ink } of list) {
     const lake = f.kind === 'lake', land = f.kind === 'land', unread = f.kind === 'waystone' && !f.read; let label = false;
     if ((big && V.scale >= wide * 1.4 && !unread) || (big && globe && near > 0.4) || on(f)) {
-      ctx.globalAlpha = near; ctx.font = land ? `italic 600 ${f.size}px "Cormorant Garamond", Georgia, serif` : lake && big && !globe ? 'italic 600 16px "Cormorant Garamond", Georgia, serif' : '600 11px Manrope, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+      ctx.globalAlpha = near; ctx.font = land ? `italic 500 ${f.size}px "Bodoni Moda", Georgia, serif` : lake && big && !globe ? 'italic 500 15px "Bodoni Moda", Georgia, serif' : '600 11px Manrope, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
       const tw = ctx.measureText(f.name).width / 2 + 5, tx = Math.abs(x) < W / 2 - 4 ? clamp(x, tw - W / 2, W / 2 - tw) : x /* (whole, by the map's edge as well) */, b = { x0: tx - tw, x1: tx + tw, y1: land ? y + 10 : (lake ? y + Math.max(16, 46 * V.scale + 14) : y + 23) + 5 }; b.y0 = b.y1 - 19;
       const free = () => !named.some((q) => b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0) && !(land && list.some((q) => q.big && q.f.kind !== 'land' && q.x > b.x0 - 12 && q.x < b.x1 + 12 && q.y > b.y0 - 12 && q.y < b.y1 + 12));
       if (land) for (const d of [-22, 44, -66, 88]) if (!free()) { b.y0 += d; b.y1 += d; } // (a land has room beside: a line up, down, two up, two down)

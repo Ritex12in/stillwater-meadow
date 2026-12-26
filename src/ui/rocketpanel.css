@@ -23,7 +23,7 @@
 @keyframes rk-chalk { to { stroke-dashoffset: -0.62; } }
 
 .rk-what { grid-area: what; min-height: 0; overflow: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 12px; padding: 2px 4px 2px 0; font-size: 13.5px; color: var(--ink-soft); }
-.rk-what h3 { margin: 0; font: italic 600 30px/1.05 var(--font-display); color: var(--ink); }
+.rk-what h3 { margin: 0; font: italic 500 28px/1.05 var(--font-story); color: var(--ink); }
 .rk-what p { margin: 4px 0 0; line-height: 1.42; }
 .rk-what .how { font: 700 10.5px/1.4 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; }
 .rk-what .how b { color: #8fe39a; font-weight: 700; }

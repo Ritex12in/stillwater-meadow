@@ -10,6 +10,7 @@
 // there are none; when the program is done its true uniforms are put in their place, and the materials that asked for it are made to look again.)
 import { query } from './env.js';
 import { scene } from './render.js';
+import { remember } from './gl2.js';
 
 let R = null, gl = null, ext = null, Uniforms = null, tell = null;
 let world = null, lights = null, hollow = false, dry = false, made = 0, missed = 0, slowest = 0, rest = null, round = 0;
@@ -26,7 +27,7 @@ export function buildAhead(renderer) {
     if (world && (!readyFor(material, object, sc) || dry)) { missed++; return; }
     draw(cam, sc, geometry, material, object, group);
   };
-  scene.onBeforeRender = (r, s, cam) => { before(r, s, cam); world = cam; lights = null; tend(2); if (rest) askNext(3); };
+  scene.onBeforeRender = (r, s, cam) => { before(r, s, cam); world = cam; lights = null; tend(2); if (rest) askNext(3); if (fresh.length && calm(cam)) jot(1000); };
   scene.onAfterRender = (...a) => { world = null; after(...a); };
 }
 
@@ -63,16 +64,28 @@ function ask(m, o, sc) {
   return p;
 }
 
+// Kept for the next visit. Chrome forgets what it made beside the page when it is closed, and each visit waited for the same shaders again, some ten seconds. But it can be made to write them down
+// (core/gl2.js remember), which takes it some 15 ms for each, once. That is done while the opening lies over everything, and what is left then one by one in calm moments: nothing being built,
+// the eye all but still, no key or button pressed just now. What was there almost at once had been written down on an earlier visit, and is let be.
+const fresh = [], eye = [0, 0, 0, 0, 0, 0]; let start = [], jotted = 0, looked = 0, stirred = 0; // (those to be written down; those of the start, until we know whether they are; when one last was; when we last looked where the eye is; when anything last stirred)
+for (const kind of ['keydown', 'pointerdown', 'wheel']) window.addEventListener(kind, () => { stirred = performance.now(); }, { passive: true, capture: true });
+function jot(ms) { const t = performance.now(); if (t - jotted < ms) return; jotted = t; const p = fresh.shift(); if (p.program !== undefined) { R.state.useProgram(null); remember(gl, p.program); } }
+function calm(cam) {
+  const t = performance.now(), s = (t - looked) / 1000;
+  if (s > 0.2) { const e = cam.matrixWorld.elements; looked = t; for (let k = 0; k < 6; k++) { const v = e[k < 3 ? 12 + k : 5 + k]; if (Math.abs(v - eye[k]) > s * (k < 3 ? 2 : 0.5)) stirred = t; eye[k] = v; } } // (faster than two metres a second, or turning)
+  return !building.size && t - stirred > 800;
+}
+
 /** See which programs are done, for up to `ms` milliseconds. */
 function tend(ms) {
   const until = performance.now() + ms; let left = building.size;
   for (const [p, b] of building) {
     if (left-- === 0) return; // (each once)
-    if (p.program !== undefined && !tell(p.program, ext.COMPLETION_STATUS_KHR)) { building.delete(p); building.set(p, b); if (performance.now() > until) return; continue; } // (to the end of the line)
+    if (p.program !== undefined && !tell(p.program, ext.COMPLETION_STATUS_KHR)) { if (performance.now() - b.since > (start ? 1000 : 250)) b.late = true; building.delete(p); building.set(p, b); if (performance.now() > until) return; continue; } // (to the end of the line)
     building.delete(p); p.waits = false;
     if (p.program === undefined) continue; // (let go of before it was done)
     slowest = Math.max(slowest, performance.now() - b.since);
-    if (!tell(p.program, gl.LINK_STATUS)) console.error('Shader not built (' + p.name + '):', gl.getProgramInfoLog(p.program), ...(gl.getAttachedShaders(p.program) || []).map((s) => gl.getShaderInfoLog(s)));
+    if (tell(p.program, gl.LINK_STATUS)) { if (b.late) fresh.push(p); else if (start) start.push(p); } else console.error('Shader not built (' + p.name + '):', gl.getProgramInfoLog(p.program), ...(gl.getAttachedShaders(p.program) || []).map((s) => gl.getShaderInfoLog(s)));
     if (!Uniforms) Uniforms = p.getUniforms().constructor;
     let u = null; p.getUniforms = () => { if (!u) { const h = hollow; hollow = false; u = new Uniforms(gl, p.program); hollow = h; } return u; }; // (never while we tell it that there are none: another material may ask for this same program, and what wears it would be drawn with no place and no colour. The balloon was without its envelope)
     for (const [m, next] of b.wait) { const P = R.properties.get(m); if (next && P.programs === next.programs) Object.assign(P, next); if (P.currentProgram === p) { P.currentProgram = undefined; P.__version = -1; } } // (three looks the program up again, and takes the uniforms that are in it)
@@ -108,11 +121,12 @@ function askNext(ms) {
   if (!rest.length) rest = null;
 }
 /** While nothing is drawn (the opening lies over it all): go on with what is being built, and what is to be asked for. */
-export function tendShaders(camera) { if (!ext || (!building.size && !rest)) return; world = camera; lights = null; tend(2); if (rest) askNext(6); world = null; }
+export function tendShaders(camera) { if (!ext) return; if (fresh.length) jot(150); if (!building.size && !rest) return; world = camera; lights = null; tend(2); if (rest) askNext(6); world = null; }
 /** Wait until every shader asked for is ready. */
 export async function shadersReady(most = 60) {
   const end = performance.now() + most * 1000;
   while (ext && building.size && performance.now() < end) { tend(12); if (building.size) await new Promise((done) => setTimeout(done, 8)); }
+  if (start) { if (fresh.length) fresh.push(...start); start = null; }
 }
 /** For tests and the debug panel: how many were built beside the page, how many are being built, how often something was left out for want of one, and how long the slowest took (ms). */
-export const shadersView = () => ({ beside: !!ext, made, building: building.size, toAsk: rest ? rest.length : 0, missed, slowest: Math.round(slowest) });
+export const shadersView = () => ({ beside: !!ext, made, building: building.size, toAsk: rest ? rest.length : 0, missed, slowest: Math.round(slowest), toKeep: fresh.length });

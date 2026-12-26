@@ -13,6 +13,26 @@ export function program(gl, vert, frag, name = 'shader') {
 }
 /** Wait (without stopping anything) until some programs are ready. */
 export async function whenDone(...list) { while (list.some((S) => !S.done())) await new Promise((r) => setTimeout(r, 8)); }
+/**
+ * Have the browser keep shaders for the next visit, once they are done. What Chrome makes beside the page it has only until it is closed, and then makes all over again; it writes a shader down
+ * only when it had to make some part of it while the page waited. So each draws nothing, once, in a way it was not made for: from whole numbers, for which its small first half is made again
+ * (some 15 ms, on the first visit alone), or, if it takes no numbers, into no picture. No shader is left in use; all else is as it was found. (It is so on Windows, where Chrome draws by way of Direct3D; elsewhere this would only cost time.)
+ */
+export function remember(gl, ...programs) {
+  if (!/Windows/.test(navigator.userAgent) || !gl.getExtension('KHR_parallel_shader_compile')) return;
+  const was = ['VERTEX_ARRAY_BINDING', 'ARRAY_BUFFER_BINDING', 'RENDERBUFFER_BINDING', 'DRAW_FRAMEBUFFER_BINDING'].map((k) => gl.getParameter(gl[k])), vao = gl.createVertexArray(), b = gl.createBuffer(), rb = gl.createRenderbuffer(), fb = gl.createFramebuffer();
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, 16, gl.STATIC_DRAW); gl.enable(gl.RASTERIZER_DISCARD); // (a picture of its own, one dot large: the one on the screen stays)
+  gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, 1, 1); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb); gl.framebufferRenderbuffer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+  for (const p of programs) {
+    const all = (what, get) => Array.from({ length: gl.getProgramParameter(p, what) }, (v, k) => get.call(gl, p, k)), at = all(gl.ACTIVE_ATTRIBUTES, gl.getActiveAttrib).map((a) => gl.getAttribLocation(p, a.name)).find((k) => k >= 0);
+    const deep = all(gl.ACTIVE_UNIFORMS, gl.getActiveUniform).filter((u) => u.type === gl.SAMPLER_CUBE || u.type === gl.SAMPLER_3D).map((u) => { const place = gl.getUniformLocation(p, u.name); return { place, to: u.type === gl.SAMPLER_3D ? 14 : 15, from: gl.getUniform(p, place) }; }); // (pictures of two kinds cannot be read from the same place, where all are at first)
+    gl.useProgram(p); deep.forEach((u) => gl.uniform1i(u.place, u.to));
+    if (at >= 0) { gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.BYTE, false, 0, 0); } gl.drawBuffers([at >= 0 ? gl.COLOR_ATTACHMENT0 : gl.NONE]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); if (at >= 0) gl.disableVertexAttribArray(at); deep.forEach((u) => gl.uniform1i(u.place, u.from));
+  }
+  gl.disable(gl.RASTERIZER_DISCARD); gl.useProgram(null); gl.bindVertexArray(was[0]); gl.bindBuffer(gl.ARRAY_BUFFER, was[1]); gl.bindRenderbuffer(gl.RENDERBUFFER, was[2]); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, was[3]);
+  gl.deleteVertexArray(vao); gl.deleteBuffer(b); gl.deleteRenderbuffer(rb); gl.deleteFramebuffer(fb);
+}
 /** An empty texture of a kind (TEXTURE_2D or TEXTURE_CUBE_MAP), `size` wide and high, eight bits a channel, with room for its smaller copies. */
 export function blank(gl, kind, size, mips = true) {
   const t = gl.createTexture(); gl.bindTexture(kind, t); gl.texStorage2D(kind, mips ? Math.floor(Math.log2(size)) + 1 : 1, gl.RGBA8, size, size);

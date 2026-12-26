@@ -11,7 +11,7 @@
 import { setPlanet, outAt, CW, CH } from '../core/planet.js';
 import { goodSpots } from '../core/goods.js';
 import { YEAR_FROM } from '../core/measures.js';
-import { program, whenDone, blank, table, mesh, WHOLE } from '../core/gl2.js';
+import { program, whenDone, remember, blank, table, mesh, WHOLE } from '../core/gl2.js';
 import { GLOBE, NOISE3, CLOUDS } from '../world/globelook.js';
 import { paintProgram, paintGlobe, NEAR_SPAN } from '../world/globepaint.js';
 import { rockMesh, ROCK_VERT, ROCK_FRAG } from './rock.js';
@@ -152,7 +152,7 @@ export function openScene(canvas, say = () => {}) {
 
   /** The planet has come (core/planet.js): its rules are loaded, and it is painted, a piece at a time so that nothing stops for long. */
   async function take(p) {
-    setPlanet(p); const fold = await import('../core/fold.js'), lie = await import('../core/lie.js'), { HOME_AXES } = fold; await whenDone(P.paint, P.space); if (!alive) return;
+    setPlanet(p); const fold = await import('../core/fold.js'), lie = await import('../core/lie.js'), { HOME_AXES } = fold; await whenDone(P.paint, P.space); if (!alive) return; remember(gl, P.space.p); // (the large one now, while there is nothing to be seen yet; the painter sees to its own, and the others follow at the end)
     const toHome = (d) => HOME_AXES.map((A) => dot(A, d)), size = Math.min(software ? 256 : 1024, gl.getParameter(gl.MAX_CUBE_MAP_TEXTURE_SIZE)); pole = toHome([0, 1, 0]); homeLat = p.home.lat;
     paint = Object.assign(paintGlobe(gl, P.paint, fold, lie, size), { span: NEAR_SPAN });
     // the marks: home, and one good place for each thing the rocket needs
@@ -171,6 +171,7 @@ export function openScene(canvas, say = () => {}) {
     }
     gl.bindTexture(cube, c); gl.generateMipmap(cube); clouds = c; gl.deleteTexture(T);
     say({ clouded: true });
+    for (const S of Object.values(P)) { if (S === P.paint || S === P.space) continue; await whenDone(S); await new Promise((r) => setTimeout(r, 250)); if (!alive) return; remember(gl, S.p); } // (for the next visit; one at a time, so that the picture goes on)
   }
   function show(name) { if (!SHOTS[name]) return; if (!planet && name !== 'dark') { waiting = name; return; } if (shot !== name) { since = time; shot = name; if (still) { for (const k in now) if (k !== 'light' && k !== 'count') { const v = SHOTS[name][k] === null ? homeLat : SHOTS[name][k], g = k === 'r' || k === 'rs' ? Math.log(v) : v; Object.assign(now[k], glide(g)); } Object.assign(now.light, glide(0)); } } } // (for whoever wants less movement: no gliding, the new picture comes up out of the dark)
 

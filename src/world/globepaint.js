@@ -8,7 +8,7 @@
 // worked out in the sheet's own metres, where the noise of the land lives.
 import { SIDE, BALL, COAST_BY, FOOT_BY, WARM_BY, WET_BY, DEEP, RANGE_FROM, RANGE_FULL } from '../core/measures.js';
 import { LW, LH, CW, CH } from '../core/planet.js';
-import { program, blank, table, mesh } from '../core/gl2.js';
+import { program, remember, blank, table, mesh } from '../core/gl2.js';
 import { GRAIN3 } from './globelook.js';
 
 const HALF = SIDE / 2, n1 = (v) => v.toFixed(1), n5 = (v) => v.toFixed(5);
@@ -22,10 +22,11 @@ layout(location=0) in vec2 aAt; layout(location=1) in vec2 aSheet; layout(locati
 uniform float uZoom; out vec2 vSheet; out vec3 vOut, vSx, vSz;
 void main() { vSheet = aSheet; vOut = aOut; vSx = aSx; vSz = aSz; gl_Position = vec4(aAt * uZoom, 0.0, 1.0); }`;
 
-const FRAG = `#version 300 es
+// (one shader for each of the two pictures it makes. A single one that fills both at once has less to draw; but the browser makes it anew when it is first used, whatever was made of it beside the page before, and everything waits for that: five seconds)
+const frag = (last) => `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 in vec2 vSheet; in vec3 vOut, vSx, vSz;
-layout(location=0) out vec4 oColour; layout(location=1) out vec4 oData;
+out vec4 oOut;
 uniform sampler2D uLand, uAir; uniform bool uHome; uniform mat3 uAxes; uniform ivec3 uM;
 // noise1 and noise4 of core/fold.js: the same sums in whole numbers, so it is the same land
 struct Field { ivec4 n; vec4 f; ivec4 s; };
@@ -58,11 +59,12 @@ void main() {
   if (corner < 4200.0) s = min(s, ${n5(DEEP * 1.5)} + 0.4 * smoothstep(1700.0, 3000.0, corner + foot * 2400.0) + rag * smoothstep(1200.0, 2600.0, corner));
   float range = smoothstep(${n1(RANGE_FROM)}, ${n1(RANGE_FULL)}, land.y + foot * ${n1(FOOT_BY)}) * smoothstep(300.0, 1000.0, d) * smoothstep(-0.02, 0.06, s);
   float mild = smoothstep(140.0, 500.0, d), t = air.x + (noise4(uWarm, p) - 0.5) * ${n1(WARM_BY)}, cold = clamp((18.0 - t) / 30.0, -0.6, 1.6) * (0.3 + 0.7 * mild), wet = 0.52 + (air.z + (noise4(uWetter, p) - 0.5) * ${n5(WET_BY)} - 0.52) * mild;
-  // how high it stands, and which way it falls (for the light)
-  const float e = 24.0; vec3 ex = o + vSx * (e / ${n1(BALL)}), ez = o + vSz * (e / ${n1(BALL)}); float crest = ridges(o), hill = hills(o); vec2 fall = (range * 250.0 * (vec2(ridges(ex), ridges(ez)) - crest) + 34.0 * (vec2(hills(ex), hills(ez)) - hill)) / e;
-  // what grows on it
+  float crest = ridges(o), broad = 0.5 + 0.55 * (grain3(o * 40.0 + 3.0) * 0.62 + grain3(o * 83.0) * 0.38), fine = 0.5 + 0.6 * grain3(o * 210.0), dryLand = smoothstep(-0.005, 0.005, s);
+${last}
+}`;
+const COLOURS = frag(`  // what grows on it
   float dry = smoothstep(0.45, 0.37, wet), desert = smoothstep(0.31, 0.21, wet), lush = smoothstep(0.55, 0.66, wet), hot = smoothstep(-0.18, -0.36, cold), taiga = smoothstep(0.05, 0.2, cold), tundra = smoothstep(0.24, 0.3, cold);
-  float broad = 0.5 + 0.55 * (grain3(o * 40.0 + 3.0) * 0.62 + grain3(o * 83.0) * 0.38), fine = 0.5 + 0.6 * grain3(o * 210.0), wood = smoothstep(0.42, 0.6, broad + (fine - 0.5) * 0.14);
+  float wood = smoothstep(0.42, 0.6, broad + (fine - 0.5) * 0.14);
   vec3 c = mix(rgb(112.0, 132.0, 76.0), rgb(58.0, 88.0, 48.0), wood * 0.85); c = mix(c, rgb(42.0, 82.0, 46.0), lush * (0.55 + 0.45 * wood)); c = mix(c, mix(rgb(156.0, 142.0, 100.0), rgb(116.0, 114.0, 74.0), wood), dry);
   c = mix(c, mix(rgb(204.0, 172.0, 126.0), rgb(180.0, 134.0, 94.0), smoothstep(0.35, 0.65, broad)), desert * (0.45 + 0.55 * max(hot, 0.25))); c = mix(c, mix(rgb(38.0, 78.0, 40.0), rgb(22.0, 58.0, 34.0), wood), lush * hot);
   c = mix(c, mix(rgb(84.0, 100.0, 76.0), rgb(40.0, 66.0, 54.0), wood), taiga * (1.0 - desert)); c = mix(c, mix(rgb(142.0, 138.0, 110.0), rgb(116.0, 122.0, 102.0), broad), tundra);
@@ -71,12 +73,12 @@ void main() {
   // the sea: turquoise over the shallows, then blue, darker the deeper it is
   float shallow = smoothstep(${n5(DEEP * 1.25)}, 0.0, s), deep = smoothstep(-400.0, -4300.0, land.z), warmSea = smoothstep(8.0, 24.0, t);
   vec3 w = mix(rgb(16.0, 54.0, 96.0), rgb(7.0, 30.0, 68.0), deep * (0.7 + 0.3 * broad)); w = mix(w, rgb(18.0, 58.0, 86.0), 0.45 * (1.0 - warmSea)); w = mix(w, mix(rgb(38.0, 86.0, 104.0), rgb(46.0, 124.0, 138.0), warmSea), shallow * shallow * shallow);
-  float dryLand = smoothstep(-0.005, 0.005, s); oColour = vec4(mix(w, c, dryLand), dryLand);
-  // for the snow, which comes and goes with the year (world/globelook.js): how warm its warmest month is and its coldest, up on its heights; and the way it falls, along two ways of its own at every spot
+  oOut = vec4(mix(w, c, dryLand), dryLand);`);
+const LIE = frag(`  // which way it falls, for the light, along two ways of its own at every spot; and for the snow, which comes and goes with the year (world/globelook.js), how warm its warmest month is and its coldest, up on its heights
+  const float e = 24.0; vec3 ex = o + vSx * (e / ${n1(BALL)}), ez = o + vSz * (e / ${n1(BALL)}); vec2 fall = (range * 250.0 * (vec2(ridges(ex), ridges(ez)) - crest) + 34.0 * (vec2(hills(ex), hills(ez)) - hills(o))) / e;
   float up = range * (0.35 + 0.65 * crest) * 15.0 + (fine - 0.5) * 1.6 + (broad - 0.5) * 4.0; vec3 g = (normalize(vSx) * fall.x + normalize(vSz) * fall.y) * dryLand * uAxes;
   float a = 1.0 / (1.0 + max(h.z, -0.9999)), b = -h.x * h.y * a; vec2 k = vec2(dot(g, vec3(1.0 - h.x * h.x * a, b, -h.x)), dot(g, vec3(b, 1.0 - h.y * h.y * a, -h.y)));
-  oData = vec4(clamp((vec2(t, air.y) - up + 60.0) / 100.0, 0.0, 1.0), 0.5 + 0.5 * clamp(k, -1.0, 1.0));
-}`;
+  oOut = vec4(clamp((vec2(t, air.y) - up + 60.0) / 100.0, 0.0, 1.0), 0.5 + 0.5 * clamp(k, -1.0, 1.0));`);
 
 /** One face of the sheet as a mesh over a face of the cube: where each point lies on the cube's face, on the sheet, on the ball, and which ways the sheet runs there. (All told by the face itself: what the plane shows there just now does not come into it.) */
 function faceMesh(gl, q, { outIn, HOME_AXES }, cells) {
@@ -91,35 +93,36 @@ function faceMesh(gl, q, { outIn, HOME_AXES }, cells) {
   return { side, mesh: mesh(gl, [2, 2, 3, 3, 3], data, index) };
 }
 
-/** The shader that paints, which takes a moment to be made and needs no planet: ask for it early. */
-export const paintProgram = (gl) => program(gl, VERT, FRAG, 'globe');
+/** The shaders that paint (`each`), which take a moment to be made and need no planet: ask for them early. */
+export const paintProgram = (gl) => { const each = [COLOURS, LIE].map((f) => program(gl, VERT, f, 'globe')); return { each, done: () => each.every((S) => S.done()) }; };
 /**
- * Paint this visit's planet with a WebGL2 context, with the shader (above) and the planet's own rules (core/fold.js and core/lie.js, which can only be loaded once there is one). Gives its textures: `colour` (rgb as you would see it in summer; a: 1 land, 0 sea) and `data`
+ * Paint this visit's planet with a WebGL2 context, with the shaders (above) and the planet's own rules (core/fold.js and core/lie.js, which can only be loaded once there is one). Gives its textures: `colour` (rgb as you would see it in summer; a: 1 land, 0 sea) and `data`
  * (r and g: the warmest and the coldest month, (degrees C + 60) / 100; b and a: which way the ground falls), cube maps `size` wide;
  * and `near` and `nearData`, the same of the country round home alone (NEAR_SPAN), `size` wide.
  */
 export function paintGlobe(gl, S, fold, lie, size = 1024) { const work = paintSteps(gl, S, fold, lie, size); for (;;) { const r = work.next(); if (r.done) return r.value; } }
-/** The same a step at a time, for a page that is busy with other things: call `next()` till it is `done` (with `parts` over 1 other things may be drawn with this context in between). `cells`: how finely the bend of the ball is followed; `parts`: each face in so many squares by so many, a step each, for where the graphics card has a game to draw as well; the shader is kept if it has `keep` set; `close`: with the picture of home's own country, or that of another spot: `{ side, x, y, span }`, the side of the cube, the spot on it (-1..1 each way) and how far the picture reaches there. */
+/** The same a step at a time, for a page that is busy with other things: call `next()` till it is `done` (with `parts` over 1 other things may be drawn with this context in between). `cells`: how finely the bend of the ball is followed; `parts`: each face in so many squares by so many, a step each, for where the graphics card has a game to draw as well; the shaders are kept if `S.keep` is set; `close`: with the picture of home's own country, or that of another spot: `{ side, x, y, span }`, the side of the cube, the spot on it (-1..1 each way) and how far the picture reaches there. */
 export function* paintSteps(gl, S, fold, lie, size = 1024, cells = 72, close = true, parts = 1) {
   const land = new Float32Array(LW * LH * 4), air = new Float32Array(CW * CH * 4), P = fold.PLANET;
   for (let n = 0; n < LW * LH; n++) { land[n * 4] = P.shore[n]; land[n * 4 + 1] = P.high[n]; land[n * 4 + 2] = P.elev[n]; land[n * 4 + 3] = P.ember[n]; }
   for (let n = 0; n < CW * CH; n++) { air[n * 4] = P.warm[n]; air[n * 4 + 1] = P.cold[n]; air[n * 4 + 2] = P.wet[n]; }
   const cube = gl.TEXTURE_CUBE_MAP, flat = gl.TEXTURE_2D, tables = [table(gl, LW, LH, land), table(gl, CW, CH, air)];
   const colour = blank(gl, cube, size), data = blank(gl, cube, size), near = close ? blank(gl, flat, size) : null, nearData = close ? blank(gl, flat, size) : null, fb = gl.createFramebuffer();
-  const begin = () => { S.use(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, size, size); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); tables.forEach((t, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(flat, t); }); };
-  begin(); gl.uniform1i(S.u('uLand'), 0); gl.uniform1i(S.u('uAir'), 1); gl.uniformMatrix3fv(S.u('uAxes'), false, fold.HOME_AXES.flat());
-  for (const [name, F] of Object.entries({ uCoast: lie.COAST, uFoot: lie.FOOT, uWarm: lie.WARM, uWetter: lie.WETTER })) { gl.uniform4iv(S.u(name + '.n'), F.n); gl.uniform4fv(S.u(name + '.f'), F.f); gl.uniform4iv(S.u(name + '.s'), F.s); }
+  const tell = (f) => S.each.forEach((s) => { s.use(); f((name) => s.u(name)); }), begin = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, size, size); gl.disable(gl.CULL_FACE); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); tables.forEach((t, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(flat, t); }); };
+  tell((u) => {
+    gl.uniform1i(u('uLand'), 0); gl.uniform1i(u('uAir'), 1); gl.uniformMatrix3fv(u('uAxes'), false, fold.HOME_AXES.flat());
+    for (const [name, F] of Object.entries({ uCoast: lie.COAST, uFoot: lie.FOOT, uWarm: lie.WARM, uWetter: lie.WETTER })) { gl.uniform4iv(u(name + '.n'), F.n); gl.uniform4fv(u(name + '.f'), F.f); gl.uniform4iv(u(name + '.s'), F.s); }
+  });
   const rest = () => gl.bindFramebuffer(gl.FRAMEBUFFER, null); // (whoever draws between two steps draws on the page, not into the painting)
-  const aim = (kind, a, b, zoom) => { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, kind, a, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, kind, b, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); gl.uniform1f(S.u('uZoom'), zoom); };
+  const paint = (m, kind, a, b, zoom) => [a, b].forEach((t, k) => { const s = S.each[k]; s.use(); gl.uniform1f(s.u('uZoom'), zoom); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, kind, t, 0); m.draw(); });
   for (const q of fold.faceSquares()) {
-    const f = faceMesh(gl, q, fold, cells), home = q.face === 0; begin(); gl.uniform3i(S.u('uM'), q.mx, q.mz, q.mn); gl.uniform1i(S.u('uHome'), home ? 1 : 0);
-    aim(gl.TEXTURE_CUBE_MAP_POSITIVE_X + f.side, colour, data, 1);
-    if (parts > 1) for (let k = 0, w = Math.ceil(size / parts); k < parts * parts; k++) { if (k) { rest(); yield; begin(); } gl.enable(gl.SCISSOR_TEST); gl.scissor((k % parts) * w, Math.floor(k / parts) * w, w, w); f.mesh.draw(); gl.disable(gl.SCISSOR_TEST); } else f.mesh.draw();
-    if (home && close === true) { aim(flat, near, nearData, 1 / NEAR_SPAN); f.mesh.draw(); }
-    if (close.span && f.side === close.side) { const V = size / close.span, at = (v) => Math.round((size - V) / 2 - v * V / 2); aim(flat, near, nearData, 1); gl.viewport(at(close.x), at(close.y), V, V); f.mesh.draw(); gl.viewport(0, 0, size, size); }
+    const f = faceMesh(gl, q, fold, cells), home = q.face === 0, side = gl.TEXTURE_CUBE_MAP_POSITIVE_X + f.side; begin(); tell((u) => { gl.uniform3i(u('uM'), q.mx, q.mz, q.mn); gl.uniform1i(u('uHome'), home ? 1 : 0); });
+    if (parts > 1) for (let k = 0, w = Math.ceil(size / parts); k < parts * parts; k++) { if (k) { rest(); yield; begin(); } gl.enable(gl.SCISSOR_TEST); gl.scissor((k % parts) * w, Math.floor(k / parts) * w, w, w); paint(f.mesh, side, colour, data, 1); gl.disable(gl.SCISSOR_TEST); } else paint(f.mesh, side, colour, data, 1);
+    if (home && close === true) paint(f.mesh, flat, near, nearData, 1 / NEAR_SPAN);
+    if (close.span && f.side === close.side) { const V = size / close.span, at = (v) => Math.round((size - V) / 2 - v * V / 2); gl.viewport(at(close.x), at(close.y), V, V); paint(f.mesh, flat, near, nearData, 1); gl.viewport(0, 0, size, size); }
     f.mesh.free(); rest(); yield;
   }
-  gl.deleteFramebuffer(fb); if (!S.keep) gl.deleteProgram(S.p); tables.forEach((t) => gl.deleteTexture(t)); gl.bindVertexArray(null);
+  gl.deleteFramebuffer(fb); if (!S.keep) { remember(gl, ...S.each.map((s) => s.p)); S.each.forEach((s) => gl.deleteProgram(s.p)); } tables.forEach((t) => gl.deleteTexture(t)); gl.bindVertexArray(null);
   for (const [kind, t] of [[cube, colour], [cube, data], [flat, near], [flat, nearData]]) if (t) { gl.bindTexture(kind, t); gl.generateMipmap(kind); }
   return { colour, data, near, nearData, size };
 }

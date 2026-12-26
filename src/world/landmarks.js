@@ -11,7 +11,7 @@ import { hooks, obstacles, tide } from '../core/state.js';
 import { cur } from '../systems/time.js';
 import * as THREE from 'three';
 import { lookoutTower, lavaBridge, heartPlace, waystone, pagoda, stiltHut, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
-import { siteBuilding, FAR_AT } from './ruins.js';
+import { siteBuilding, gridded, FAR_AT } from './ruins.js';
 import { castleSteps, millSteps, kasbahSteps, NEAR_AT } from './castles.js';
 import { observatorySteps } from './observatory.js';
 import { quality, onQualityChange } from '../systems/quality.js';
@@ -189,8 +189,9 @@ export const landmarkForms = () => Object.entries(made).filter(([kind]) => KINDS
 /** For tests: the buildings standing just now. */
 export const landmarksView = () => Object.entries(made).flatMap(([kind, vs]) => vs.filter(Boolean).flatMap((v) => v.copies.filter((c) => c.site).map((c) => ({ kind, id: c.site.id, name: placeName(c.site), x: c.site.x, z: c.site.z }))));
 
-/** The ground under a point of a site's model (its own coordinates, as place() turns it), from the model's foot. */
-const siteGround = (s) => { const cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05; return (lx, lz) => groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0; };
+/** The ground under a point of a site's model (its own coordinates, as place() turns it), from the model's foot: worked out at every metre once (it is
+ * drawn from points 1.2 metres apart) and read between. A castle asks for it under every corner of every stone: up to a seventh of a second in one step. */
+const siteGround = (s) => { const cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05; return gridded((lx, lz) => groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0, 1); };
 /**
  * Models made over frames (docs/ruins.md step 6): each a generator that stops after each small piece of the work. Every
  * frame runs them for up to BUDGET ms, the first in the queue first; a slice is never cut short, so the longest slice is

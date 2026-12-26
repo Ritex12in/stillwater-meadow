@@ -678,14 +678,13 @@ export function ruinFor(variant, sandy = false, { kind = null, ground = null, ch
 }
 export const RUIN_KINDS = Object.keys(MAKERS);
 
-/** The ground under a building looked up once on a grid (every 0.5 m, out to `reach`) and read between: a stone asks
- * for it many times. */
-function gridded(ground, reach) {
-  const S = 0.5, n = Math.ceil((2 * reach) / S) + 1, v = new Float32Array(n * n);
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) v[i * n + j] = ground(-reach + i * S, -reach + j * S);
+/** The ground under a building looked up on a grid (every `S` metres), each corner of it once, when it is first asked for, and read between: a stone
+ * asks for it many times. */
+export function gridded(ground, S = 0.5) {
+  const known = new Map(), at = (i, j) => { const k = i * 8192 + j; let h = known.get(k); if (h === undefined) known.set(k, h = ground(i * S, j * S)); return h; };
   return (x, z) => {
-    const fx = Math.min(n - 1.001, Math.max(0, (x + reach) / S)), fz = Math.min(n - 1.001, Math.max(0, (z + reach) / S)), i = Math.floor(fx), j = Math.floor(fz), a = fx - i, b = fz - j;
-    return (v[i * n + j] * (1 - a) + v[(i + 1) * n + j] * a) * (1 - b) + (v[i * n + j + 1] * (1 - a) + v[(i + 1) * n + j + 1] * a) * b;
+    const i = Math.floor(x / S), j = Math.floor(z / S), a = x / S - i, b = z / S - j;
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
   };
 }
 
@@ -835,7 +834,7 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
   // (a castle stands whole but is old: no decay, its weathering its own; docs/castles.md)
   const wAge = wearAge === null ? age : wearAge;
   const ruin = yield* decaySteps(plan, stones, age), keep = ruin.keep, sink = ruin.bury; yield;
-  const T1 = performance.now(), M = new Mason(plan.seed ^ 0x51ed, sandy, ground && gridded(ground, REACH + 1.5)); M.exact = true; M.check = check; M.trueGround = ground; const T2 = performance.now();
+  const T1 = performance.now(), M = new Mason(plan.seed ^ 0x51ed, sandy, ground && gridded(ground)); M.exact = true; M.check = check; M.trueGround = ground; const T2 = performance.now();
   if (palette) { M.base = palette; M.tone2 = palette.map((v, i) => v * [0.92, 0.86, 0.8][i]); } // (a stone of its own: the ice castle's pale one)
   M.snow = snow; yield; // (what floats is judged on the ground itself, not the grid)
   // (weathering, step 4: north is -z in the world; the building is turned `turn` about the upright where it stands)

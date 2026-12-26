@@ -7,15 +7,18 @@
 //
 // What the graphics card knows of the land is a picture of it, SIZE x SIZE numbers wide round you, read row by row from the tiles that are made: a few rows
 // each frame, over and over, so that a tile that has come since, or a finer one, is in it within a second. The picture wraps round (a spot has the same place
-// in it wherever you are), so nothing has to be moved when you do.
+// in it wherever you are), so nothing has to be moved when you do. It is read for the first time before the woods are wanted, while you still sit on the ground
+// in what will take you up: all at once, as you left the ground, the picture stood still for a fifth of a second.
 import * as THREE from 'three';
 import { renderer, camera } from '../core/render.js';
+import { askSoon } from '../core/ahead.js';
 import { damp } from '../core/math.js';
 import { weatherize, softEdges, camU, wxU, neonU } from '../core/materials.js';
 import { hooks, seasonState as st } from '../core/state.js';
 import { seasonMix, snowFrom } from '../core/year.js';
 import { TURNED } from '../core/fields.js';
 import { quality, onQualityChange } from '../systems/quality.js';
+import { ride } from '../systems/ride.js';
 import { layOut, takeUp } from './grassfield.js';
 import { landRow, landReach, groundU, farHaze } from './terrain.js';
 import { farWoodsStats } from './farwoods.js';
@@ -105,27 +108,40 @@ function material(band, set) {
   };
   mat.customProgramCacheKey = () => 'skywoods'; return softEdges(weatherize(mat, 'lam'));
 }
+const tierNow = () => (quality.level === 'low' ? 0 : quality.opts.grass < 1 ? 1 : quality.opts.view >= 2 ? 3 : 2);
 function build() {
-  const t = quality.level === 'low' ? 0 : quality.opts.grass < 1 ? 1 : quality.opts.view >= 2 ? 3 : 2, set = cardPictures(); if (t === tier || !set) return; tier = t; takeUp(meshes); const T = TIERS[t]; // (without the nature models there are no pictures: then the ground's own colour is all there is of a wood)
+  const t = tierNow(), set = cardPictures(); if (t === tier || !set) return; tier = t; takeUp(meshes); const T = TIERS[t]; // (without the nature models there are no pictures: then the ground's own colour is all there is of a wood)
   if (!tex) {
     tex = skyU.map.value = new THREE.DataTexture(new Float32Array(SIZE * SIZE * 4), SIZE, SIZE, THREE.RGBAFormat, THREE.FloatType); tex.magFilter = tex.minFilter = THREE.NearestFilter;
     strip = new THREE.DataTexture(new Float32Array(SIZE * ROWS * 4), SIZE, ROWS, THREE.RGBAFormat, THREE.FloatType); strip.magFilter = strip.minFilter = THREE.NearestFilter;
   }
   skyU.at.value.set(SIZE, T.step); let r0 = -100;
   T.bands.forEach(([reach, cell], i) => { const inner = Math.max(0, r0); meshes.push(...layOut(quad(), material({ reach: new THREE.Vector2(r0, reach), cell }, set), { spacing: cell, inner, reach, grow: 14, lean: 0, rings: i ? [0, Infinity] : [0, 60, Infinity] })); r0 = reach - cell * 5; });
-  for (const m of meshes) { m.layers.set(0); m.receiveShadow = true; m.visible = on; } // (the clouds' shade comes with the sun's shadows, world/cloudshade.js: without it they stood bright among the darkened trees that are grown one by one)
+  if (!on) askSoon(meshes); for (const m of meshes) { m.layers.set(0); m.receiveShadow = true; m.visible = on; } // (the clouds' shade comes with the sun's shadows, world/cloudshade.js: without it they stood bright among the darkened trees that are grown one by one)
+}
+let had = 0; const from = new THREE.Vector2(); // (how many rows of the land were read beforehand, and from where)
+/** Before they are wanted: the cards, their shader, and `n` times a few rows of the land. True once all is there. (Taxied away from where it was read, on the ground: read anew.) */
+function ready(n) {
+  if (tier < 0) { build(); if (tier < 0) return false; }
+  const { x, z } = camera.position, { step } = TIERS[tier];
+  if (had >= SIZE && !aloft() && Math.hypot(x - from.x, z - from.y) > step * 8) had = 0;
+  if (!had) from.set(x, z);
+  for (; n > 0 && had < SIZE; n--, had += ROWS) readRows(x, z, step);
+  return had >= SIZE;
 }
 /** Once a frame: from how far off these woods stand, and the land under them. */
 function update(dt) {
   // (the trees grown one by one reach so far; at speed these come in to your feet, and go back out once the real ones are there again)
   const real = (woodsU.value || WILD.load) * 0.86, back = !swift() && air.since < 12 && (air.since < 2.5 || farWoodsStats().waiting > 0), want = swift() || back ? 0 : real, was = on;
   if (!on) near = aloft() ? real : 1e5; else near = want < near ? damp(near, want, 2.2, dt) : Math.min(want, near + dt * Math.max(60, real * 0.35));
-  on = aloft() || back || (on && near < real - 1);
-  if (on !== was) { if (on) { near = Math.min(near, real); build(); } meshes.forEach((m) => { m.visible = on; }); groundU.woods.value.set(woodsU.value || WILD.load, woodsU.value ? 0.5 : 1); }
+  const up = aloft() || back || (on && near < real - 1);
+  // (nobody saw it coming, as when you glide off a cliff: then they come half a second later)
+  if (on) on = up; else if (up) on = ready(4); else if (ride.on && ride.kind.flies) ready(1); else had = 0;
+  if (on !== was) { if (on) near = Math.min(near, real); else had = 0; meshes.forEach((m) => { m.visible = on; }); groundU.woods.value.set(woodsU.value || WILD.load, woodsU.value ? 0.5 : 1); }
   if (!on) return; skyU.from.value = near; { const k = 1 - near / real; groundU.woods.value.set(woodsU.value || WILD.load, (woodsU.value ? 0.5 : 1) + (woodsU.value ? 0.4 : 0) * k); }
-  const n = was ? 1 + Math.min(2, Math.floor(air.v / 90)) : SIZE / ROWS; for (let i = 0; i < n; i++) readRows(camera.position.x, camera.position.z, TIERS[tier].step);
+  const n = 1 + Math.min(2, Math.floor(air.v / 90)); for (let i = 0; i < n; i++) readRows(camera.position.x, camera.position.z, TIERS[tier].step);
 }
 let begun = false;
-export function initSkyWoods() { if (begun) return; begun = true; hooks.frame.push((dt) => update(dt)); onQualityChange(() => { if (on) build(); else tier = -1; }); }
+export function initSkyWoods() { if (begun) return; begun = true; hooks.frame.push((dt) => update(dt)); onQualityChange(() => { if (tierNow() !== tier) { on = false; tier = -1; had = 0; for (const m of meshes) m.visible = false; } }); }
 /** For tests: are they drawn, from how far off, and how many places a tree could stand in are looked at. */
 export const skyWoodsView = () => ({ on, near: Math.round(near), tier, copies: meshes.reduce((n, m) => n + m.userData.copies, 0), drawn: meshes.reduce((n, m) => n + m.geometry.instanceCount, 0), landReach: landReach() });

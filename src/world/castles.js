@@ -133,9 +133,9 @@ function headAt(o, u, ch) {
  * The walls of a plan as slabs (the mid form; the render of a rendered castle near; the far form, plain). `colour` the
  * wall's, `inset` how far its faces stand behind the stones' (a render set back from its dressings), `merlons` whether
  * to draw the battlements' last course (near, the stones are), `far` the plain far form (coarse, no openings but the
- * gate, no texture), `snow` white on what faces the sky.
+ * gate, no texture), `snow` white on what faces the sky. A generator: it stops after each wall.
  */
-function slabForm(bag, mat, plan, { ground, colour, inset = 0, merlons = true, far = false, snow = false, texU = 3, texV = null, R = Math.random, parapet = true }) {
+function* slabForm(bag, mat, plan, { ground, colour, inset = 0, merlons = true, far = false, snow = false, texU = 3, texV = null, R = Math.random, parapet = true }) {
   const ch = plan.style.courseH, tv = texV || 4 * ch;
   for (const r of plan.runs) {
     const g = geometry(r), t = r.t, P = parapet ? r.parapet : null, L = r.len, shade = 0.94 + 0.1 * R(), base = mul(colour, shade);
@@ -210,6 +210,7 @@ function slabForm(bag, mat, plan, { ground, colour, inset = 0, merlons = true, f
         if (top > yB0 + 0.01) piece(ua, ub, n0, n1, yB0, top, top, [true, true]);
       });
     }
+    yield;
   }
 }
 
@@ -289,14 +290,15 @@ function openingsInto(bag, plan, low) {
 /**
  * The castle's roofs and furnishings (shown near and mid): pointed roofs on the corner towers (or none, battlements),
  * the keep's roof inside its parapet and its flag, the hall's gabled roof, the gate's leaves standing open, glass and
- * doors. `far`: the roofs only, plain.
+ * doors. `far`: the roofs only, plain. A generator, as slabForm.
  */
-function castlePartsInto(bag, plan, { low, far, roof, banner, snow, R }) {
+function* castlePartsInto(bag, plan, { low, far, roof, banner, snow, R }) {
   const C = plan.castle, m = mats(), rm = far ? m.far : m.roof, seg = far ? 6 : low ? 10 : 18, rows = far ? 0 : low ? 6 : 12;
   if (C.coned) for (const tw of C.towers) {
     const h = tw.outer * (2.1 + 0.6 * R()), geo = coneRoof(tw.outer + 0.35, h, tw.round ? seg : 4, roof, snow, Math.max(1, rows), !tw.round).translate(tw.cx, tw.top, tw.cz);
     bag.geo(rm, geo);
     if (!far) { bag.geo(buildingMats().gold, new THREE.SphereGeometry(0.16, 8, 6).translate(tw.cx, tw.top + h + 0.1, tw.cz)); bag.geo(m.plain, new THREE.ConeGeometry(0.05, 1.0, 5).translate(tw.cx, tw.top + h + 0.7, tw.cz), IRON); }
+    yield;
   }
   const K = C.keep, kt = K.t, iw = K.x1 - K.x0 - kt, id = K.z1 - K.z0 - kt, kx = (K.x0 + K.x1) / 2, kz = (K.z0 + K.z1) / 2;
   let flagY = K.top + 0.05;
@@ -321,7 +323,7 @@ function castlePartsInto(bag, plan, { low, far, roof, banner, snow, R }) {
     bag.geo(m.plain, lg, WOOD);
     if (!low) for (const f of [0.2, 0.55, 0.85]) bag.geo(m.plain, new THREE.BoxGeometry(lw * 0.96, 0.09, 0.03).translate(-s * lw / 2, lh * f, 0.16).rotateY(a).translate(hx, -0.05, gz), IRON);
   }
-  openingsInto(bag, plan, low);
+  yield; openingsInto(bag, plan, low);
 }
 
 // ───────────── the castle ─────────────
@@ -349,22 +351,22 @@ export function* castleSteps(variant, { ground, turn = 0, low = false, ice = fal
     if (b.outline) b.outline.geometry.dispose();
     const near = b.group;
     yield;
-    if (render) { const bag = new Bag(); slabForm(bag, m.render, plan, { ground, colour: wallCol, inset: 0.045, merlons: false, snow: ice, texU: 4, texV: 4, R: mulberry32(plan.seed) }); near.add(bag.build()); }
+    if (render) { const bag = new Bag(); yield* slabForm(bag, m.render, plan, { ground, colour: wallCol, inset: 0.045, merlons: false, snow: ice, texU: 4, texV: 4, R: mulberry32(plan.seed) }); near.add(bag.build()); }
     body.add(near); lods.push({ obj: near, form: 'near', x: 0, z: 0 });
   }
   yield;
   // mid: slabs (Low: always, but far)
   const midBag = new Bag();
-  slabForm(midBag, render ? m.render : m.stone, plan, render ? { ground, colour: wallCol, snow: ice, texU: 4, texV: 4, R: mulberry32(plan.seed) } : { ground, colour: mul(stoneCol, 0.92), snow: ice, R: mulberry32(plan.seed) });
+  yield* slabForm(midBag, render ? m.render : m.stone, plan, render ? { ground, colour: wallCol, snow: ice, texU: 4, texV: 4, R: mulberry32(plan.seed) } : { ground, colour: mul(stoneCol, 0.92), snow: ice, R: mulberry32(plan.seed) });
   const mid = midBag.build(); body.add(mid); lods.push({ obj: mid, form: 'mid', x: 0, z: 0, hasNear: !low });
   if (!low) lods[0].hasNear = true;
   yield;
   // the parts, near and mid
-  const pb = new Bag(); castlePartsInto(pb, plan, { low, far: false, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
+  const pb = new Bag(); yield* castlePartsInto(pb, plan, { low, far: false, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
   const parts = pb.build(); body.add(parts); lods.push({ obj: parts, form: 'notfar', x: 0, z: 0 });
   yield;
   // far: plain
-  const fb = new Bag(); slabForm(fb, m.far, plan, { ground, colour: render ? mul(wallCol, 0.88) : mul(stoneCol, 0.9), far: true, snow: ice, R: mulberry32(plan.seed) }); castlePartsInto(fb, plan, { low: true, far: true, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
+  const fb = new Bag(); yield* slabForm(fb, m.far, plan, { ground, colour: render ? mul(wallCol, 0.88) : mul(stoneCol, 0.9), far: true, snow: ice, R: mulberry32(plan.seed) }); yield; yield* castlePartsInto(fb, plan, { low: true, far: true, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
   const far = fb.build(); far.visible = false; body.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
   yield;
   // what stands round it: windmills and a ruined arch round a meadow castle, cottages below a snow fortress

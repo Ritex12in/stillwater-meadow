@@ -126,6 +126,8 @@ export function askRest() {
   if (!ext) return;
   rest = []; scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) rest.push([m, o]); });
 }
+/** Ask in the same way for the shaders of what will be shown before long (its meshes). */
+export function askSoon(meshes) { if (ext) rest = (rest || []).concat(meshes.map((o) => [o.material, o])); } // (the last in the list is asked for first)
 /** (While few are being built, and for up to `ms` milliseconds: to put a shader's text together takes the page a few.) */
 function askNext(ms) {
   const until = performance.now() + ms;

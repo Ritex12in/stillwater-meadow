@@ -119,6 +119,27 @@ export function turnedAt(x, z) {
 }
 
 const got = { amount: 0, kind: 0 };
+/**
+ * And what stands in drifts over the open meadows, field or no field: the plant, how wide its drifts are (m), the noise's cut (how much of the land they take), its strays beyond them, how it takes to dry
+ * country, and its four colours from afar. Near you the very same drifts are drawn plant by plant (world/grassfield.js); farther off the ground carries them.
+ */
+export const DRIFTING = {
+  daisy: { patch: 15, cut: 0.45, stray: 0.06, dry: -0.1, hues: [[0.93, 0.92, 0.87], [0.95, 0.55, 0.75], [0.98, 0.66, 0.18], [0.45, 0.53, 0.93]] },
+  buttercup: { patch: 11, cut: 0.49, stray: 0.04, dry: 0.15, hues: [[0.97, 0.81, 0.18], [0.9, 0.26, 0.17], [0.97, 0.85, 0.9], [0.62, 0.45, 0.86]] },
+  spike: { patch: 24, cut: 0.6, stray: 0.006, dry: -0.2, hues: [[0.68, 0.44, 0.78], [0.97, 0.72, 0.83], [0.4, 0.52, 0.9], [0.98, 0.62, 0.2]] },
+};
+/** The two layers of noise a drift is made of, and those of its colours, with the share of the first (each number in `salt` its own noise: world/grassfield.js reads the same). */
+export const driftNoise = (patch, salt) => [field(1 / patch, salt), field(1 / (patch * 0.37), salt + 1), 0.75], hueNoise = (salt) => [field(1 / 74, salt), field(1 / 31, salt + 1), 0.7];
+const drifting = Object.values(DRIFTING).map((D, k) => ({ ...D, noise: driftNoise(D.patch, 128 + k * 2), hue: hueNoise(136 + k * 2) }));
+const laid = ([a, b, w], x, z) => noise1(a, x, z) * w + noise1(b, x, z) * (1 - w), most = { amount: 0, hue: null };
+/** The drift that stands thickest at a spot: how thick (`amount` 0..1) and its colour from afar. (The same object each time.) */
+export function driftedAt(x, z, dry) {
+  let own = null; most.amount = 0;
+  for (const D of drifting) { const a = smooth(D.cut - 0.02, D.cut + 0.1, laid(D.noise, x, z) + (dry - 0.35) * D.dry); if (a > most.amount) { most.amount = a; own = D; } }
+  if (own) most.hue = own.hues[Math.min(7, Math.max(0, Math.floor((laid(own.hue, x, z) - 0.26) / 0.48 * 4))) & 3];
+  return most;
+}
+
 /** How much a spot lies in a field of flowers (`amount` 0..1), and which (`kind`, a number in FIELDS): a wandering edge, a lane of grass to the next, none in the woods. (The same object each time.) */
 export function fieldAt(x, z) {
   const gx = Math.floor(x / FIELD), gz = Math.floor(z / FIELD); let own = null, d0 = Infinity;

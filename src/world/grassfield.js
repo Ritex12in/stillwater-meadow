@@ -9,7 +9,7 @@ import { scene, camera } from '../core/render.js';
 import { smooth } from '../core/math.js';
 import { SEASON_GLSL, seasonU, yearHereU } from '../core/year.js';
 import { biomesAt } from '../core/biome.js';
-import { countryTint, fieldAt, FIELDS } from '../core/fields.js';
+import { countryTint, fieldAt, FIELDS, DRIFTING } from '../core/fields.js';
 import { field as noiseField, noise1 } from '../core/fold.js';
 import { cliffsAt, lushOf, groveAt, heightAt, slopeAt, lakeAt, trailAt, riverBank, isleQ, nearReserved, onDock, BENCH_SPOT, coldBase, coldAt, dryOf, slopeLook, feltHeight, ASPECT, moistAt, snowCold, snowOf, tundraOf } from '../core/shape.js';
 import { weatherize, bothSides, timeU, windU, camU, gustU, wxU, windWayU, windowU } from '../core/materials.js';
@@ -536,11 +536,11 @@ const KINDS = {
   // (`fields`: the flower's colours, three shades each, one set to a field some 60 to 100 m across: white daisies here, pink
   // cosmos over the rise, then orange, then blue. The owner, 2026-12-12: "more different kind of flower", for show only, not
   // to pick. The same three shapes and the same cost: only the colour changes. docs/beauty-and-discovery.md F3)
-  daisy: { spacing: 0.75, patch: 15, cut: 0.45, stray: 0.06, size: [1.15, 1.7], flower: true, dry: -0.1, lift: 1.15,
+  daisy: { ...DRIFTING.daisy, spacing: 0.75, size: [1.15, 1.7], flower: true, lift: 1.15,
     fields: [['#ffffff', '#fff7e6', '#f3f7ff'], ['#ff8fc7', '#ffb6dc', '#f06aa8'], ['#ffb030', '#ff8c2a', '#ffd23c'], ['#6f8cff', '#8fa8ff', '#5a6fe0']] }, // daisies, cosmos, marigolds, cornflowers
-  buttercup: { spacing: 0.8, patch: 11, cut: 0.49, stray: 0.04, size: [1.1, 1.6], flower: true, dry: 0.15, lift: 1.15,
+  buttercup: { ...DRIFTING.buttercup, spacing: 0.8, size: [1.1, 1.6], flower: true, lift: 1.15,
     fields: [['#ffd91f', '#ffc81a', '#ffe45c'], ['#f0402a', '#ff5a36', '#d92b2b'], ['#fff0f5', '#ffd0e0', '#ffffff'], ['#9a6be0', '#b48af0', '#7c4fd0']] }, // buttercups, poppies, anemones, violets
-  spike: { spacing: 1.2, patch: 24, cut: 0.6, stray: 0.006, size: [1.05, 1.6], flower: true, dry: -0.2,
+  spike: { ...DRIFTING.spike, spacing: 1.2, size: [1.05, 1.6], flower: true,
     fields: [['#7b5bd6', '#c46fd0', '#e58fc9'], ['#ff8fb8', '#ffc0d8', '#fff4f8'], ['#4a66e0', '#6f8cf0', '#8fb0ff'], ['#ffc428', '#ff9a2e', '#ff6a3a']] }, // lupins, foxgloves, delphiniums, red-hot pokers
   rosette: { spacing: 1.5, patch: 5, cut: 0.5, stray: 0.08, size: [1.3, 2.0], flower: false, dry: -0.05 },
   seedgrass: { spacing: 0.95, patch: 14, cut: 0.6, stray: 0.02, size: [0.85, 1.2], flower: false, dry: 0.1, stand: true },

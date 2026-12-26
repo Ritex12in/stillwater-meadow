@@ -6,7 +6,7 @@ import { Color } from 'three';
 import { smooth, clamp } from '../core/math.js';
 import { field, noise4 } from '../core/fold.js';
 import { biomesAt } from '../core/biome.js';
-import { countryTint, fieldAt, FIELDS, turnedAt, TURNED } from '../core/fields.js';
+import { countryTint, fieldAt, FIELDS, driftedAt, turnedAt, TURNED } from '../core/fields.js';
 import { speciesAt, FAM_KEYS, ALL_KINDS } from './species.js';
 import { withoutTrails, peakRiseAt, height, lakeAt, trailAt, riverNear, riverBank, isleQ, coldBase, slopeLook, feltHeight, ASPECT, TREELINE, moistAt, snowCold, coldAt, dryOf, lushOf, snowOf, tundraOf, highGround, yearAt, seaAt, groveAt, heartAt, woodAt, woodedOf, aboveTrees, cliffsAt } from '../core/shape.js';
 
@@ -31,6 +31,7 @@ const col = (hex) => new Color(hex);
 const g1 = col('#5c9040'), g2 = col('#86b44e'), g3 = col('#3d7034'), sand = col('#dcc895'), bed = col('#7a7856');
 const dirt = col('#c4ab7c'), moss = col('#5c7444'), rock = col('#8d8b7d'), heath = col('#b9a35c'), snowy = col('#eef2f8');
 const grad = [0, 0], green = [1, 1, 1];
+const NONE = { amount: 0, hue: null }, DRIFT = 0.4; // (how thick the meadows' own flowers stand, beside a field of one kind)
 const MOSS_TINT = new Color(0.8, 0.85, 0.7), TUNDRA_TINT = new Color(1.02, 0.86, 0.66), c = new Color();
 const tundra = col('#8c8458');
 const hs = new Float32Array(W * W);                    // scratch: a tile's heights, one cell wider all round
@@ -59,7 +60,11 @@ export function* fillTile(part, lv, ix, iz, trackless = false) {
     if (j % 5 === 4) { if (trackless) withoutTrails(false); yield; if (trackless) withoutTrails(true); }
   }
   let lo = Infinity, hi = -Infinity;
+  // (the meadows' own flowers, looked up at every second corner where the corners stand close: a drift is ten metres wide and more)
+  const each = cs < 3 ? 2 : 1, above = new Array(V); let left = null;
+  const strewn = (i, j, x, z, dry) => { if (j % each) return above[i - i % each] || NONE; if (i % each) return left || NONE; const w = driftedAt(x, z, dry); return (above[i] = left = { amount: w.amount, hue: w.hue }); };
   for (let j = 0; j < V; j++) {
+    left = null; if (j % each === 0) above.fill(null);
     for (let i = 0; i < V; i++) {
       const k = j * V + i, o = (j + 1) * W + i + 1, h = hs[o], x = x0 + i * cs, z = z0 + j * cs;
       const dx = hs[o + 1] - hs[o - 1], dz = hs[o + W] - hs[o - W], slope = Math.hypot(dx, dz) / (2 * cs);
@@ -114,8 +119,9 @@ export function* fillTile(part, lv, ix, iz, trackless = false) {
       look[k * 4] = Math.max(bw.desert * (1 - smooth(170, 280, h)) /* (it stopped at 55 to 110 m: a desert higher up was drawn as a green meadow, 2026-12-06) */ * (1 - smooth(4, 25, peakRiseAt(x, z))), bw.beach) * (1 - wDirt); // (a path shows through the sand: the harbours' paths cross the beach, and the sand was laid over them) // (and none on a heart's peak: a pocket of desert lay at the foot of seed 7's) // (sand lies in the low country, not up a mountain's faces: in seed 7 a heart's peak stood at a desert's edge and its sand was drawn 200 m up the peak, under the snow)
       look[k * 4 + 1] = bw.swamp; look[k * 4 + 2] = bw.enchanted; look[k * 4 + 3] = bw.volcanic; // (hidden behind the comments above from e3a9dbb to 2026-12-04: the swamp's peat, the enchanted wood's loam and the volcano's black rock were not drawn on the ground)
       countryTint(green, lushOf(rain) * (1 - bw.enchanted), bw.plains, cliffsAt(x, z), bw.swamp); // (each country its own green)
-      { const f = fieldAt(x, z), fallen = turned * 0.48 > f.amount, much = pond ? 0 : fallen ? turned * 0.48 : f.amount; // (or the fallen leaves of a stand of turned trees, whose crowns' colour this is too, from afar)
-        const a = much <= 0 ? 0 : 255 * much * (1 - smooth(0.1, 0.4, wRock)) * (1 - Math.max(wDirt, wSand, wBed)) * (1 - lies) * (1 - grove), hue = fallen ? TURNED[tn.kind][2] : FIELDS[f.kind][3];
+      { const f = fieldAt(x, z), fallen = turned * 0.8 > f.amount; let much = pond ? 0 : fallen ? turned * 0.8 : f.amount, own = null; // (or the fallen leaves of a stand of turned trees, whose crowns' colour this is too, from afar)
+        if (cs < 6 && !pond && much < 0.3) { const w = strewn(i, j, x, z, dry), thick = w.amount * DRIFT * (1 - Math.max(bw.desert, bw.beach, bw.swamp, bw.volcanic)); if (thick > much) { much = thick; own = w.hue; } } // (the meadows' own flowers, in drifts: farther off they are not seen)
+        const a = much <= 0 ? 0 : 255 * much * (1 - smooth(0.1, 0.4, wRock)) * (1 - Math.max(wDirt, wSand, wBed)) * (1 - lies) * (1 - grove), hue = own || (fallen ? TURNED[tn.kind][2] : FIELDS[f.kind][3]);
         fld[k * 4] = a * hue[0]; fld[k * 4 + 1] = a * hue[1]; fld[k * 4 + 2] = a * hue[2]; fld[k * 4 + 3] = a; }
       if (textured) {
         // the grass patches become a tint around 1 (the texture brings the colour); weights go apart

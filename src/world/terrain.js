@@ -458,6 +458,17 @@ function groundDetail(mat, textured) {
         return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
       }
       vec2 gRot(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+      // dots strewn about, one at most to a square (p: in squares, much: how many of the squares have one, r: how large they are, w: how much of a square a point of the screen covers)
+      float gDots(vec2 p, float much, float r, float w) {
+        vec2 i = floor(p); float h = gHash(i), s = r * (0.8 + 0.4 * fract(h * 57.3));
+        float one = step(h, much) * (1.0 - smoothstep(s - w, s + w, length(p - i - 0.5 - max(0.5 - s, 0.0) * (2.0 * vec2(fract(h * 311.7), fract(h * 971.3)) - 1.0))));
+        return mix(one, min(much * 3.3 * r * r, 1.0), smoothstep(0.3, 0.75, w)); // (too small to be seen one by one: what they come to)
+      }
+      // flowers from farther off: plants (s metres from one to the next), and on each its blossoms. Across a field you see flower behind flower (k: 1), from above the grass between them (0)
+      float gFlowers(vec2 q, float s, float much, float k, float w) {
+        float plant = gDots(q / s, much, mix(0.34, 0.39, k), w / s); if (plant <= 0.0) return 0.0;
+        return plant * gDots(gRot(q, 1.1) / (s * 0.27), mix(0.75, 0.92, k), mix(0.4, 0.46, k), w / (s * 0.27));
+      }
       // a picture with its slope on the screen given; and one laid on the ground (q), turned, \`size\` metres wide
       #if __VERSION__ >= 300
       #define SLOPED(t, p, px, py) textureGrad(t, p, px, py)
@@ -623,15 +634,19 @@ function groundDetail(mat, textured) {
         // there is only a breath of it between them
         if (vField.a > 0.004) {
           float far = smoothstep(uFieldAt * 0.4, uFieldAt + 4.0, d), fl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-          // (from farther off in swathes: its clean colour where it stands thick, and grass between. Laid evenly at two thirds, red over green was the brown of clay)
-          float bits = mix(gNoise(mat2(0.8, 0.6, -0.6, 0.8) * q * 0.9 + 7.0) * 0.6 + gNoise(mat2(0.6, -0.8, 0.8, 0.6) * q * 0.37 + 2.0) * 0.4, 0.5, smoothstep(220.0, 560.0, d)); // (their edges ragged, their colour in dabs: smooth ones were spilt paint; each layer turned its own way)
-          float wide = gNoise(mat2(0.92, -0.39, 0.39, 0.92) * q * 0.05 + 3.7), tufts = gNoise(mat2(0.34, 0.94, -0.94, 0.34) * q * 0.19 + 9.1);
-          float swathe = smoothstep(0.38, 0.6, wide * 0.52 + mix(tufts, 0.5, smoothstep(400.0, 1100.0, d)) * 0.48 + (bits - 0.5) * 0.4);
-          float strewn = mix(vField.a * smoothstep(0.36, 0.6, gNoise(mat2(0.8, 0.6, -0.6, 0.8) * q * 1.9) * 0.55 + gNoise(mat2(0.92, -0.39, 0.39, 0.92) * q * 0.7 + 4.0) * 0.45) /* (each turned its own way: straight, they lay in rows) */,
-            clamp(vField.a * 1.3 - (1.0 - swathe) * 0.6, 0.0, 1.0), smoothstep(30.0, 100.0, d)); // (toward its rim only the thickest of it: the rim follows the swathes, not the ground's own squares, which from the air were wedges of flat red)
-          // (across a field you see flower behind flower; from above, the grass between them too: in dabs, the larger the further off, or a field of poppies was a pool of red paint)
-          strewn *= 1.0 - 0.9 * smoothstep(0.1, 0.45, (uCam.y - vGround.y) / max(d, 1.0)) * smoothstep(20.0, 70.0, d) * (1.0 - smoothstep(0.38, 0.6, mix(mix(bits, tufts, smoothstep(180.0, 420.0, d)), wide, smoothstep(900.0, 1700.0, d))));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vField.rgb / vField.a * (0.62 + 0.9 * fl) * (0.8 + 0.36 * bits), uFieldOut * strewn * mix(0.1, 0.94, far) * (1.0 - 0.7 * uHigh) * (1.0 - rockK)); // (near you only a breath of it: lilac over green is grey. And from the air a tint: most of a field is its leaves)
+          // (thick and thin in swathes. The small drifts of a meadow (world/tilefill.js: they are thinner than a field) are lost by a third of a kilometre, or from high up the land was a carnival;
+          // a field stays, its rim drawn in to where it stands thick: the rim follows the swathes, not the ground's own squares, which from the air were wedges of flat red)
+          float wide = gNoise(mat2(0.92, -0.39, 0.39, 0.92) * q * 0.05 + 3.7), tufts = gNoise(mat2(0.34, 0.94, -0.94, 0.34) * q * 0.19 + 9.1), lost = 0.46 * smoothstep(60.0, 330.0, d);
+          float swathe = smoothstep(0.34, 0.64, wide * 0.55 + mix(tufts, 0.5, smoothstep(400.0, 1100.0, d)) * 0.45), much = clamp(max(vField.a - lost, 0.0) / (1.0 - lost) * 2.1 - (1.0 - swathe) * 0.75 * smoothstep(30.0, 100.0, d), 0.0, 1.0) * 0.9;
+          // a dot to every blossom, as they stand near you; farther off to every handful, so that a plant is never smaller than a few points of the screen: laid on even, red over green was the brown of clay,
+          // and in patches it was spilt paint
+          float across = 1.0 - smoothstep(0.06, 0.42, (uCam.y - vGround.y) / max(d, 1.0)), lx = length(qx), ly = length(qy), lv = max(log2(sqrt(max(lx * ly, 1e-8)) * 7.0 / 0.66), 0.0), s0 = 0.66 * exp2(floor(lv)), k = smoothstep(0.25, 0.75, fract(lv)), w = 0.5 * max(lx, ly), strewn = 0.0;
+          vec2 qa = mat2(0.8, 0.6, -0.6, 0.8) * q, qb = mat2(0.92, -0.39, 0.39, 0.92) * q + 31.7;
+          if (much > 0.0) {
+            if (k < 1.0) strewn = (1.0 - (1.0 - gFlowers(qa, s0, much, across, w)) * (1.0 - gFlowers(qb, s0 * 1.31, much, across, w))) * (1.0 - k);
+            if (k > 0.0) strewn += (1.0 - (1.0 - gFlowers(qa, s0 * 2.0, much, across, w)) * (1.0 - gFlowers(qb, s0 * 2.62, much, across, w))) * k;
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, vField.rgb / vField.a * (0.62 + 0.9 * fl), uFieldOut * strewn * mix(0.1, 0.94, far) * (1.0 - 0.25 * uHigh) * (1.0 - rockK)); // (near you only a breath of it: lilac over green is grey)
         }
         // the biomes' grounds (core/biome.js): desert sand in wind ripples, dark peaty swamp, the
         // enchanted wood's blue-green moss (glowing faintly here and there at night), black volcanic rock
@@ -732,7 +747,7 @@ function groundDetail(mat, textured) {
           float tops = n11 * 0.55 + gNoise(q * 0.3 + 7.0) * 0.45, soft = 0.07 + 0.25 * smoothstep(300.0, 1200.0, d), least = 0.9 - 0.75 * vWoods;
           vec3 crown = mix(vec3(0.24, 0.38, 0.13), vec3(0.17, 0.3, 0.18), smoothstep(0.1, 0.5, vClime.x)); // (pines where it is cold)
           ${textured ? 'crown = mix(crown, vec3(0.72, 0.4, 0.14), uAutumn * 0.7 * (1.0 - smoothstep(0.1, 0.5, vClime.x)));' : ''}
-          if (vField.a > 0.02) crown = mix(crown, vField.rgb / vField.a, smoothstep(0.1, 0.45, vField.a)); // (a stand of turned trees)
+          if (vField.a > 0.45) crown = mix(crown, vField.rgb / vField.a, smoothstep(0.45, 0.7, vField.a)); // (a stand of turned trees; the drifts of a meadow are thinner: world/tilefill.js)
           crown = mix(crown, vec3(0.9, 0.56, 0.68), smoothstep(0.3, 0.8, vGrove)) * (0.62 + 0.76 * tops);
           float stand = smoothstep(least - soft, least + soft, tops) * seen * 0.9;
           diffuseColor.rgb = mix(diffuseColor.rgb, crown, stand);

@@ -32,6 +32,7 @@ import { duckMusic } from './music.js';
 import { rocketHere, inWorld, flight, lostDay, seeVapour, landAt, UNTRIED } from './rocket.js';
 import { account, petsCome, friendComes, leaveBehind, list, some, cap } from './crew.js';
 import { roar, hiss, clang, bell, chord, bang } from './rocketsound.js';
+import { roundTold } from './around.js';
 import { openFlight, toHome, FLIGHT, STRIKES } from './launchscene.js';
 
 /** How long each part takes (s), and at how many seconds before zero things begin. */
@@ -164,10 +165,11 @@ async function way(R) {
 const hush = (yes) => { if (!playing()) return; for (const b of ['ambience', 'animals']) audio.buses[b].gain.setTargetAtTime(yes ? 0 : audio.volumes[b], audio.ctx.currentTime, 0.35); };
 
 // ───────────── the last page ─────────────
-const round = (km) => { const n = km / 80; return n < 0.3 ? '' : n < 0.62 ? ', about half way round' : n < 0.9 ? ', most of the way round' : n < 1.2 ? ', once round the world' : `, ${n < 9.5 ? String(Math.round(n * 2) / 2).replace('.5', '½').replace(/^0½/, '½') : Math.round(n)} times round the world`; };
+const round = (km) => { const n = km / 80; return n < 0.4 ? '' : n < 0.62 ? ', as far as half way round the world' : n < 1.2 ? ', as far as once round the world' : `, as far as ${n < 9.5 ? String(Math.round(n * 2) / 2).replace('.5', '½').replace(/^0½/, '½') : Math.round(n)} times round the world`; };
 function tale(R) {
   const A = R.tale, left = R.left, days = Math.floor(left), head = left === Infinity ? `You left on day ${A.day}.` : R.hit ? 'You left at the very last.' : `You left on day ${A.day}, with ${some(days, 'day')} to spare.`, rows = [];
   rows.push(['How far you went', `${A.km < 10 ? A.km.toFixed(1) : Math.round(A.km).toLocaleString('en')} km${round(A.km)}`]);
+  if (roundTold()) rows.push(['Round the world', roundTold()]);
   const them = [...(A.friend ? ['your friend'] : []), ...A.pets.map((p) => p.name || `the ${p.kind}`)]; rows.push(['With you', them.length ? cap(list(them)) : 'Nobody. It is a quiet ship']); if (A.stay.length) rows.push(['Stayed behind', cap(list(A.stay))]); const n = others(R).length; if (n) rows.push(['From other shores', `${cap(COUNT_OF[n] || String(n))} more ${n > 1 ? 'ships' : 'ship'} went up that day`]);
   const seeds = [...(A.seeds ? [some(A.seeds, 'seed')] : []), ...(A.food >= 1 ? [`food for ${some(A.food, 'day')}`] : [])]; rows.push(['For the new land', seeds.length ? cap(list(seeds)) : 'Only what you wear']);
   const books = [...(A.fish ? [some(A.fish, 'kind of fish', 'kinds of fish')] : []), ...(A.flowers ? [some(A.flowers, 'flower')] : []), ...(A.finds ? [some(A.finds, 'small find')] : [])]; rows.push(['In your journal', books.length ? cap(list(books)) : 'Many empty pages']);

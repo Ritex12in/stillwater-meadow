@@ -88,6 +88,7 @@ import { initMap, mapView } from './ui/map.js';
 import { initWaypoints, waypointsView, travelToPoint, travelling, track } from './features/waypoints.js';
 import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, skipJourney, journeyMoment } from './features/journey.js';
 import { initMachines } from './machines/index.js';
+import { withLights, lightsView } from './machines/lights.js';
 import { setDown, aloft } from './world/aloft.js';
 import { rideView, machinesView, boardAgain, landFrom } from './systems/ride.js';
 import { initLamp, withLamp, lampView } from './features/lamp.js';
@@ -104,6 +105,7 @@ import { initObservatory } from './world/observatory.js';
 import { initGoals, goalsView } from './features/goals.js';
 import { initOmens } from './features/omens.js';
 import { initWayTalk, wayTalkView } from './features/waytalk.js';
+import { initAround, aroundView } from './features/around.js';
 import { initOthers, othersView } from './features/others.js';
 import { initComeUpon, comeUponView } from './features/comeupon.js';
 import { initEnding } from './features/ending.js';
@@ -315,7 +317,7 @@ askAll(camera); // (the shaders of all that is there by now: the browser builds 
 
 await figuresReady('girl');
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initDiscovery, initArrival, initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initWorkshop, initGather: () => initGather((x, z) => travelTo(x, z)), initMachines, initJourney: () => initJourney(bringCompanions), initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initLamp, initMeals, initSleep: () => initSleep((x, z) => travelTo(x, z)), initClothes, initNeeds, initAsteroid: () => initAsteroid(renderer), initMeteors, initObservatory: () => initObservatory(renderer), initGoals, initOmens, initWayTalk, initComeUpon, initOthers, initEnding, initRocket, initIceDance, initDanceCam, initDanceMusic, initFoley };
+const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initDiscovery, initArrival, initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initWorkshop, initGather: () => initGather((x, z) => travelTo(x, z)), initMachines, initJourney: () => initJourney(bringCompanions), initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initLamp, initMeals, initSleep: () => initSleep((x, z) => travelTo(x, z)), initClothes, initNeeds, initAsteroid: () => initAsteroid(renderer), initMeteors, initObservatory: () => initObservatory(renderer), initGoals, initOmens, initWayTalk, initAround, initComeUpon, initOthers, initEnding, initRocket, initIceDance, initDanceCam, initDanceMusic, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();
@@ -510,7 +512,8 @@ function applySky() {
   waterU.fogNear.value = cur.fogNear; waterU.fogFar.value = cur.fogFar;
   waterU.deep.value.copy(cur.deep); waterU.shallow.value.copy(cur.shallow);
   waterU.sunDir.value.copy(lightDir);
-  waterU.sunColor.value.copy(waterLight.copy(cur.light).multiplyScalar(clamp(cur.lightI * 1.3, 0.45, 1.3)));
+  // (the glints on the water are the sun's or the moon's own: none where clouds or fog hide it, as the sky does, world/skyclouds.js, and none on a night without a moon)
+  waterU.sunColor.value.copy(waterLight.copy(cur.light).multiplyScalar(clamp(cur.lightI * 1.3, 0.45, 1.3) * solar.disc * (1 - smooth(0.35, 0.75, wx.cloud)) * Math.exp(-1.2 * wx.fog * wx.fog / Math.max(lightDir.y, 0.04))));
   waterU.uIceLight.value = (0.3 + 0.7 * Math.max(cur.day, 0.08)) * (1 - wx.cloud * 0.25);
   waterU.uLight.value = 0.3 + 0.7 * Math.max(cur.day, 0.1);
   sun.color.copy(cur.light); sun.intensity = cur.lightI;
@@ -593,7 +596,7 @@ export function tick(dt) {
   placeSun(sunAim, lightDir);
   safe('detail', () => updateDetail(camera, camTarget));
   safe('grass', () => { updateGrassMap(camera.position.x, camera.position.z); updateShoreline(); });
-  updateAtmosphere(camera, sunDir, cur.glow, 1, withLamp(lampSpots), cur.eve);
+  updateAtmosphere(camera, sunDir, cur.glow, 1, withLights(withLamp(lampSpots), waterU.lampW.value), cur.eve);
   aimShadows(cur.day);
   // haze pooling in the low ground (step 4): by country (most on the heath, over the swamp and by the sea, little in the
   // clear snow), thicker in the low sun of morning and evening and in fog; its base 8 m below where you stand, so the
@@ -658,7 +661,7 @@ function frame(now) {
   tickQuality(clamp(real, 0, 0.5));
   // the ground: choose the tiles round the camera, and spend a few milliseconds making new ones
   const far = Math.max([1900, 3200, 3600][quality.opts.view === undefined ? 1 : quality.opts.view], Math.ceil(landReach() * 1.15 / 100) * 100); if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } // (the view distance setting; from high up, as far as there is land to be seen)
-  updateGround(camera.position.x, camera.position.z);
+  updateGround(camera.position.x, camera.position.z, camTarget);
   pumpGround(3);
   updateWilds(camera.position.x, camera.position.z);
   updateFarWoods(camera.position.x, camera.position.z, quality.fast || travelling() ? 12 : groundStats().queued ? 1 : 3); // (more while a screen hides it: the start's, or a journey's)
@@ -714,9 +717,9 @@ window.__meadow = {
   command: runCommand,
   get moves() { return movesView(); }, get glider() { return gliderView(); }, jump: pressJump, dropFrom, MOVES,
   /** The machine you are on, and those that stand about the world (systems/ride.js). */
-  get ride() { return rideView(); }, machines: machinesView,
+  get ride() { return rideView(); }, machines: machinesView, lights: lightsView,
   /** What you need, what you gather and build, what is coming, what to do now, how the rocket stands. */
-  get needs() { return needsView(); }, get gather() { return gatherView(); }, get comeUpon() { return comeUponView(); }, get wayTalk() { return wayTalkView(); }, get others() { return othersView(); }, built, doom, rock: rockSeen, meteors: meteorView, get goals() { return goalsView(); }, get rocket() { return rocketView(); }, lamp: lampView,
+  get needs() { return needsView(); }, get gather() { return gatherView(); }, get comeUpon() { return comeUponView(); }, get wayTalk() { return wayTalkView(); }, get around() { return aroundView(); }, get others() { return othersView(); }, built, doom, rock: rockSeen, meteors: meteorView, get goals() { return goalsView(); }, get rocket() { return rocketView(); }, lamp: lampView,
   /** The year: hold it at a phase (0 midwinter .. 0.5 midsummer; null lets it run), and how it is now. */
   year: { hold: holdPhase, get state() { return Object.assign({}, seasonState, { mapWeather: undefined }); } },
   /** The home lake's middle, and where you first arrive beside it. */

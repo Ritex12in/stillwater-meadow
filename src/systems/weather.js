@@ -93,7 +93,7 @@ export function weatherModify(cur) {
   cur.hemiI *= 1 + oc * 0.25;
   cur.fogNear = lerp(cur.fogNear, 4, wx.fog) * (1 - wx.rain * 0.4);
   cur.fogFar = lerp(cur.fogFar, 55, wx.fog) * (1 - wx.rain * 0.35 - wx.snow * 0.3);
-  cur.stars *= (1 - oc) * (1 - smooth(0.35, 0.75, oc)); // (none through rain clouds; a breaking sky in snow still shows them)
+  cur.stars *= (1 - oc) * (1 - smooth(0.35, 0.75, oc)) * Math.exp(-2.5 * wx.fog * wx.fog); // (none through rain clouds or thick fog; a breaking sky in snow still shows them)
   if (wx.flash > 0.001) {
     flashC.setRGB(0.55, 0.6, 0.75).multiplyScalar(wx.flash);
     cur.top.add(flashC); cur.horizon.add(flashC); cur.cloud.add(flashC);

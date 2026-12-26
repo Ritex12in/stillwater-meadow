@@ -80,7 +80,7 @@ export function seedOf(v) {
 export const randomSeed = () => 2 + Math.floor(Math.random() * (MAX_SEED - 1));
 /** What belongs to one world rather than to you. */
 const WORLD_KEYS = ['gen', 'begun', 'days', 'where', 'places', 'anchor', 'benchBouquet', 'boatBouquet', 'camp', 'lanterns', 'found', 'explored', 'waypoints', 'track', 'findsGot',
-  'pack', 'packUid', 'hand', 'campKit', 'glider', 'needs', 'veins', 'built', 'machines', 'goals', 'doom', 'rocket', 'lamp', 'lakeFire', 'crew'];
+  'pack', 'packUid', 'hand', 'campKit', 'glider', 'needs', 'veins', 'built', 'machines', 'goals', 'doom', 'rocket', 'lamp', 'lakeFire', 'crew', 'round'];
 /**
  * The world this visit is in. The address wins; then the world last played; a save from before
  * worlds had numbers was world 1; someone new gets a world of their own, at random (never 1).

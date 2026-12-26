@@ -8,13 +8,17 @@ import { damp } from '../core/math.js';
 
 /** `over`: metres over the land; `v`: how fast (m/s), `fx, fz`: which way; `since`: seconds since it last was swift. */
 export const air = { over: 0, v: 0, vx: 0, vz: 0, fx: 0, fz: 1, since: 1e9 };
-let up = false, quick = false, lastX = NaN, lastZ = NaN, lastT = 0, calm = 0;
-/** Where the picture is taken from this frame, and how high the land lies under it. */
+let up = false, quick = false, lastX = NaN, lastZ = NaN, lastT = 0, calm = 0, odd = 0;
+/**
+ * How high the picture is taken from this frame (`y`, and how high the land lies there), and what it looks at (x, z): you, or your machine. By that the speed
+ * goes, not by where the camera is: turned round you quickly from twenty metres off, it makes a hundred metres a second, and the grass would go out as if you flew.
+ */
 export function noteAir(x, y, z, land) {
   const now = performance.now(), dt = Math.min(0.5, (now - lastT) / 1000), d = Math.hypot(x - lastX, z - lastZ); lastT = now;
   // (set down elsewhere all at once, or the picture cut to another place, is no speed: nothing here goes faster than 480 metres a second)
   const real = now > calm && d < 12 + 480 * dt;
-  if (real && dt > 0.001) { air.vx = damp(air.vx, (x - lastX) / dt, 4, dt); air.vz = damp(air.vz, (z - lastZ) / dt, 4, dt); } else if (!real) air.vx = air.vz = 0;
+  odd = real && d > 4 + (air.v + 60) * dt ? odd + 1 : 0; // (nor is a leap of a frame or two, however short: the picture cut to something near by. It is passed over)
+  if (real && dt > 0.001 && (!odd || odd > 2)) { air.vx = damp(air.vx, (x - lastX) / dt, 4, dt); air.vz = damp(air.vz, (z - lastZ) / dt, 4, dt); } else if (!real) air.vx = air.vz = 0;
   lastX = x; lastZ = z; air.v = Math.hypot(air.vx, air.vz); if (air.v > 1) { air.fx = air.vx / air.v; air.fz = air.vz / air.v; }
   air.over = Math.max(0, y - Math.max(0, land));
   quick = quick ? air.v > 34 : air.v > 44; air.since = quick ? 0 : air.since + dt;

@@ -68,7 +68,7 @@ machineKind({
 const BEST = 10, DEAD = 0.55;
 /** How well it goes at an angle off the wind (0: straight into it, π: straight before it). */
 export const sailing = (off) => (off < DEAD ? 0 : off < 1.65 ? smooth(DEAD - 0.12, 1.65, off) ** 0.75 : lerp(1, 0.68, smooth(1.9, Math.PI, off)));
-const wind = { x: 0, z: 0, speed: 0 };
+const wind = { x: 0, z: 0, speed: 0 }, byNight = { x: 0, z: 0, speed: 0 };
 let foam = null, arms = null;
 /** The wake: foam behind, two lines spreading from the bow. `w` how wide the hull is. */
 export function wake(s, dt, { stern = 2.6, w = 0.75, full = 8, y = player.y }) {
@@ -108,6 +108,8 @@ machineKind({
     player.y = (s.level || 0) + sea.y - sailboat.sink; s.vy = 0; s.note = s.sail > 0.9 && off < DEAD && s.v < 2.5 ? 'You point into the wind: turn away from it, or paddle.' : W.speed < 2.6 && s.sail > 0.9 ? 'There is hardly any wind here.' : '';
     wake(s, dt, { y: s.level || 0 }); if (s.v > 5.5 && Math.random() < dt * 14) { const q = Math.random() < 0.5 ? 1 : -1; puff(player.x + fx * 2.7 + fz * q * 0.35, player.y + 0.25, player.z + fz * 2.7 - fx * q * 0.35, fz * q * 1.6 + fx * 2, 1.3 + Math.random(), -fx * q * 1.6 + fz * 2, { life: 0.6, from: 0.25, to: 0.8, colour: '#ffffff', a: 0.55, drop: 6 }); }
   },
+  /** How fast it goes on by itself, the tiller held straight, by the wind at a place and an hour (m/s): the night under sail, features/sleep.js. */
+  onBy(x, z, rot, t) { const W = windAt(x, z, byNight, t), fx = Math.sin(rot), fz = Math.cos(rot); return BEST * Math.min(1.3, W.speed / 7) * sailing(Math.PI - Math.abs(Math.atan2(W.x * fz - W.z * fx, W.x * fx + W.z * fz))); },
   canLeave: (s) => (Math.abs(s.v) > 3.2 ? say('Lower the sail first (S)', 'Lower the sail first') : shoreNear(s) ? true : 'No land within reach'), becalmed: (s) => s.v < 1.2, stop: wakeOff,
 });
 
@@ -122,7 +124,7 @@ export function windUp(x, z, alt, out) {
 const up = { x: 0, z: 0, speed: 0 };
 machineKind({
   id: 'balloon', name: 'Balloon', the: 'the balloon', says: 'Twenty lengths of cloth, a basket and a fire. It goes where the wind goes; you choose the height, and each height has its own wind.', verb: 'Climb into', off: 'Climb out', blocks: [[0, 0, 1]], show: 1500, flies: true,
-  tank: 24, burns: { coal: 4, wood: 1 }, burnt: 'coal', range: 30000, cruise: 12, top: 26, wind: true, view: { dist: 17, up: 3.4, pitch: 0.12, lead: 0 }, seats: balloon.seats, make: balloon.make, move: balloon.move, rest: { burn: 0, blow: [0, 0], tied: true }, wide: 7, free: true,
+  tank: 24, burns: { coal: 4, wood: 1 }, burnt: 'coal', range: 30000, cruise: 12, top: 26, wind: true, view: { dist: 17, up: 3.4, pitch: 0.12, lead: 0 }, seats: balloon.seats, make: balloon.make, move: balloon.move, wall: balloon.wall, rest: { burn: 0, blow: [0, 0], tied: true }, wide: 7, free: true,
   keys: say('W burns: you rise. S', 'Stick up burns: you rise. Down') + ' lets the hot air out: you sink. Higher up the wind is stronger, and blows another way. It burns coal or wood.',
   start(s) { Object.assign(s, { burn: 0, blow: [0, 0], tied: true, look: 0, blows: { x: 0, z: 1, speed: 3 }, vx: 0, vz: 0, beat: 0 }); },
   step(s, c, dt) {

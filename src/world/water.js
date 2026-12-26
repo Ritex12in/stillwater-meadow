@@ -279,10 +279,10 @@ export function buildWater() {
         if (lampAmt > 0.01) {
           vec3 rs = normalize(vec3(r.x, r.y * 0.35, r.z)); // squashed: the streaks run toward you
           for (int i = 0; i < 12; i++) {
-            vec3 L = lampW[i] - vWP;
+            vec3 L = lampW[i] - vWP; float off = dot(L, L); if (off > 48400.0) continue; // (none from more than 220 m away: home's twelve, a kilometre off behind the hills, laid a broad golden path on every sea)
             vec3 Ls = normalize(vec3(L.x, L.y * 0.35, L.z));
             float k = pow(max(dot(rs, Ls), 0.0), 3000.0);
-            lampGlint += vec3(1.0, 0.66, 0.32) * k * 1.3 * lampAmt;
+            lampGlint += vec3(1.0, 0.66, 0.32) * k * 1.3 * lampAmt * (1.0 - smoothstep(8100.0, 48400.0, off));
           }
         }
         c += lampGlint * (1.0 - uIce);

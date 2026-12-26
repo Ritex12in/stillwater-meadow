@@ -1,6 +1,7 @@
 /* What you read off a machine while you ride it (machines/dial.js): how fast, how high, how much fuel; the wind, where it is the wind that carries you. */
 .dial { position: fixed; right: var(--right); bottom: var(--bottom); display: flex; align-items: flex-end; gap: 16px; padding: 10px 15px 11px; border-radius: 16px; pointer-events: none; color: var(--ink); font-variant-numeric: tabular-nums; animation: dial-in 0.5s ease; }
 @keyframes dial-in { from { opacity: 0; transform: translateY(10px); } }
+body.under-sail :is(.lock-tip, .dial) { display: none; } /* (asleep aboard, while it sails on: features/sleep.js) */
 .dial div { display: grid; justify-items: end; gap: 1px; }
 .dial b { font: 700 25px/1 var(--font-ui); letter-spacing: -0.01em; }
 .dial small { font: 700 9.5px/1.2 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); }

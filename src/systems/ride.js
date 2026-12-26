@@ -19,7 +19,7 @@ import { mv } from '../characters/moves.js';
 import { activity } from './activity.js';
 import { registerAction } from './actions.js';
 import { camState, keys, joy } from './input.js';
-import { rideCam, endRideView } from './camera.js';
+import { rideCam, endRideView, cameraWalls } from './camera.js';
 import { store, saveSoon, onSave } from './save.js';
 import { keep } from './kept.js';
 import { have, takeOf, costText } from './items.js';
@@ -44,7 +44,7 @@ const kinds = new Map();
  *     hold: slots, tank: how much it holds of what it burns, burns: { item id: how much one gives }, range: how many metres a full tank carries it at `cruise`, cruise, top: speeds (m/s),
  *     seats: [{ x, y, z (its top, from the machine's foot), stand, pose(k, s, dt, m, hero) }, … the friend's],
  *     view: { dist, up, pitch, lead } (systems/camera.js), closed: its cockpit keeps wind, cold and thin air out,
- *     make() -> { g: THREE.Group, …its moving parts }, rest: what `move` is told while it stands,
+ *     make() -> { g: THREE.Group, …its moving parts }, rest: what `move` is told while it stands, wall(x, y, z): is a spot, from its foot, in what the view must keep out of,
  *     start(s), step(s, c, dt): moves the player and `s` by what you press (`c`), move(m, s, dt): turns its parts,
  *     wind, engine: what moves it without a tank and without your legs (true), canLeave(s) -> true, or why not, keys: what does what (said once), hum: its sound (machines/sound.js),
  *     paces: slow, cruise and fast are chosen with buttons on a touch screen, tap: { say, icon, secs, first }: what the held key does there (the hand brake, the bell) }
@@ -57,7 +57,9 @@ export const kindList = () => [...kinds.values()];
 
 // ── How the one you are on stands ──────────────────────────────
 /** v: speed ahead (m/s), vy: up, pitch and roll: how it leans (radians; nose up is minus, leaning right is plus), steer: how far its wheel is turned (right is plus), power: how hard its engine works (0..1), air: off the ground, wet: on water, alt: metres above the land or water under it. head: the way it goes (player.rot, but for what you wear: on the board you stand across it, and in a spin you face every way). */
-export const ride = { on: false, kind: null, it: null, m: null, friend: false, head: 0, face: 0, leaving: false, v: 0, vy: 0, pitch: 0, roll: 0, steer: 0, power: 0, air: false, wet: false, alt: 0, fuel: 0, t: 0, safe: null, said: 0 };
+export const ride = { on: false, kind: null, it: null, m: null, friend: false, watch: false, doze: 0, head: 0, face: 0, leaving: false, v: 0, vy: 0, pitch: 0, roll: 0, steer: 0, power: 0, air: false, wet: false, alt: 0, fuel: 0, t: 0, safe: null, said: 0 };
+/** The seat you are in (0) or your friend is in (1): the other way round while she has the watch (`ride.watch`: the night under sail, features/sleep.js). */
+const seatOf = (i) => { const S = ride.kind.seats; return S[ride.watch && S[1] ? 1 - i : i]; };
 let hold = false; // (Space, held: input.js has no name for it)
 window.addEventListener('keydown', (e) => { if (e.code === 'Space') hold = true; });
 window.addEventListener('keyup', (e) => { if (e.code === 'Space') hold = false; });
@@ -123,7 +125,7 @@ function step(dt) {
   hop.k = Math.max(0, hop.k - dt * 1.9); const e = hop.k * hop.k * (3 - 2 * hop.k); rideCam.ox = hop.x * e; rideCam.oy = hop.y * e; rideCam.oz = hop.z * e;
   if (s.m) { s.m.g.position.set(player.x, player.y, player.z); s.m.g.rotation.set(s.pitch, player.rot, s.roll); K.move(s.m, s, dt); if (s.m.rim) s.m.rim(s.wet ? s.level || 0 : null); s.m.g.updateMatrixWorld(true); }
   // you, in its seat (and on the way there from where you stood)
-  const seat = K.seats[0];
+  const seat = seatOf(0);
   if (seat && !K.own) {
     player.sitAmt = damp(player.sitAmt, seat.stand ? 0 : 1, 8, dt); player.seatTop = seat.y; player.turn = 0;
     seated(seat, s); mv.ox = at.x + hop.x * e; mv.oy = at.y + hop.y * e + 0.5 * Math.sin(Math.PI * hop.k); mv.oz = at.z + hop.z * e;
@@ -152,14 +154,14 @@ export function boardAgain() {
 }
 /** Set the figure where it will be this frame, so that its hands and feet can be put on things (poses are laid before the figure is moved: characters/player.js). */
 function placeRoot(k, x, y, z) { k.root.position.set(x, y, z); k.root.rotation.y = player.rot; k.root.updateMatrixWorld(true); }
-hooks.pose.push((dt) => { const seat = ride.on && ride.kind.seats[0]; if (!seat || !seat.pose || ride.kind.own) return; placeRoot(hero, player.x + mv.ox, player.y + mv.oy, player.z + mv.oz); if (hop.k < 0.5) seat.pose(hero, ride, dt, ride.m, hero); });
+hooks.pose.push((dt) => { const seat = ride.on && seatOf(0); if (!seat || !seat.pose || ride.kind.own) return; placeRoot(hero, player.x + mv.ox, player.y + mv.oy, player.z + mv.oz); if (hop.k < 0.5) seat.pose(hero, ride, dt, ride.m, hero); });
 
 // ── Your friend beside you ─────────────────────────────────────
 // (features/friend.js leaves the figure alone while `dancing` is set, as when you dance together)
 let mate = null;
 function takeFriend(K) { const f = friend; mate = null; if (!K.seats[1] || !f || !f.st.together || Math.hypot(f.st.x - player.x, f.st.z - player.z) > 14) return false; mate = f; f.st.dancing = true; return true; }
 function poseMate(dt) {
-  if (!mate || !ride.on) return; const f = mate, seat = ride.kind.seats[1], k = f.k, s = ride; f.st.dancing = true;
+  if (!mate || !ride.on) return; const f = mate, seat = seatOf(1), k = f.k, s = ride; f.st.dancing = true;
   seated(seat, s); const x = player.x + at.x, y = player.y + at.y, z = player.z + at.z; Object.assign(f.st, { x, z, y, rot: player.rot, move: 0, sitAmt: damp(f.st.sitAmt, seat.stand ? 0 : 1, 6, dt), seatTop: seat.y, t: s.t, idleT: 0 });
   matePose(k, f.st, dt); k.root.rotation.order = 'YXZ'; k.root.rotation.x = s.pitch; k.root.rotation.z = s.roll; placeRoot(k, x, y, z); if (seat.pose) seat.pose(k, s, dt, s.m, hero); k.root.visible = true; k.root.updateMatrixWorld(true);
 }
@@ -174,7 +176,7 @@ const told = new Set();
 function begin(kind, it, m) {
   if (!activity.enter('ride')) return false;
   const from = { x: player.x, y: player.y, z: player.z }; if (it && kind.home !== 'worn') { player.x = it.x; player.z = it.z; player.rot = it.rot || 0; player.y = m ? m.g.position.y : player.y; }
-  Object.assign(ride, { on: true, kind, it, m, v: 0, vy: 0, pitch: 0, roll: 0, steer: 0, power: 0, air: false, wet: kind.home === 'water', alt: 0, t: 0, gone: 0, idle: false, stuck: 0, safe: null, said: 0, leaving: false, head: player.rot, face: player.rot, fuel: it ? it.fuel || 0 : 0 });
+  Object.assign(ride, { on: true, kind, it, m, v: 0, vy: 0, pitch: 0, roll: 0, steer: 0, power: 0, air: false, wet: kind.home === 'water', alt: 0, t: 0, gone: 0, idle: false, stuck: 0, safe: null, said: 0, leaving: false, watch: false, doze: 0, head: player.rot, face: player.rot, fuel: it ? it.fuel || 0 : 0 });
   Object.assign(hop, { x: from.x - player.x, y: from.y - player.y, z: from.z - player.z, k: kind.bare || kind.home === 'worn' ? 0 : 1 });
   player.ride = step; player.riding = true; player.carried = !!(kind.tank || kind.wind || kind.engine); player.slide = null; player.petting = null; ride.friend = takeFriend(kind);
   Object.assign(rideCam, { on: true, dist: 9, up: 1.4, pitch: 0.3, lead: 0, top: kind.top, turned: 0, rot: player.rot, v: 0, vy: 0, ox: 0, oy: 0, oz: 0, jolt: 0 }, kind.view);
@@ -227,6 +229,8 @@ player.putDown = () => {
 // ── What stands in the world ───────────────────────────────────
 const list = () => (Array.isArray(store.machines) ? store.machines : (store.machines = []));
 const shown = new Map(); // id -> { it, K, m, ob: [obstacles], y }
+/** Those of them that are drawn just now, the one you are on among them: `{ it, K, m: its model }`. */
+export const inSight = () => shown.values();
 /** All your machines, as they are (read only). */
 export const machines = () => list();
 export const owns = (kind) => list().find((it) => it.kind === kind) || null;
@@ -310,12 +314,17 @@ export function comeDown() {
   if (drifts || !ride.on) return; const wet = waterAt(player.x, player.z) !== null, far = wet ? farOut(player.x, player.z) || 9000 : 0; drifts = true; waits = 0;
   passHours(wet ? clamp(far / 900, 3, 24) : 1, { riding: true, text: wet ? 'It comes down on the water, and drifts. In the end there is land.' : 'It comes down hard, where it can. You are whole, and so is it.' }).then(() => { drifts = false; });
 }
+/** (The picture is closed.) You are somewhere else now on the water, with the boat that you are in, heading `rot`; what lies about there is made ready. */
+export function boatTo(x, z, rot = player.rot) {
+  const far = Math.hypot(x - player.x, z - player.z); player.x = x; player.z = z; player.rot = rot; travel(x, z); Object.assign(ride, { v: 0, vy: 0, lookedAt: -9, head: rot, face: rot }); player.y = waterAt(x, z) || 0;
+  if (far > 60) for (const fn of hooks.landed) fn(player.x, player.z);
+}
 /** (The picture is closed.) A boat lies at the shore now, and you are in it still; anything else stands on land, and you are off it. */
 function setAshore() {
   if (!drifts) return; drifts = false; if (!ride.on) return; const { x, z } = player;
   if (ride.kind.home === 'water' && !ride.air) {
-    const p = coastNear(x, z); if (!p) return; player.x = p.x; player.z = p.z; if (p.rot !== undefined) player.rot = p.rot; travel(p.x, p.z); Object.assign(ride, { v: 0, vy: 0, lookedAt: -9, head: player.rot, face: player.rot }); player.y = waterAt(player.x, player.z) || 0;
-  } else player.putDown();
+    const p = coastNear(x, z); if (p) boatTo(p.x, p.z, p.rot); return;
+  } player.putDown();
   if (Math.hypot(player.x - x, player.z - z) > 60) for (const fn of hooks.landed) fn(player.x, player.z);
 }
 onClosed(setAshore);
@@ -502,7 +511,7 @@ export function initRide() {
     registerAction({ id: 'ride-tap', key: 'ride-tap', keyLabel: '', score: () => (ride.kind.tap.first ? 2000 : 900), available: () => on() && ride.kind.tap, label: () => ride.kind.tap.say, icon: () => ride.kind.tap.icon, run: () => { thumb.held = ride.kind.tap.secs; } });
   }
   registerAction({ id: 'ride-on', icon: () => ICON.on, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && beside(), label: () => { const b = beside(); return b ? (b.K.verb || 'Get on') + ' ' + b.K.the : ''; }, score: () => { const b = beside(); return b ? 1.5 - Math.max(0, b.d) * 0.5 : -9; }, run: () => { const b = beside(); if (b) getOn(b.it); } });
-  registerAction({ id: 'ride-off', icon: () => ICON.off, key: 'KeyE', keyLabel: 'E', available: () => activity.is('ride') && ride.on && canLeave() === true, label: () => ride.kind.off || 'Get off', score: () => 1000, run: () => getOff() });
+  registerAction({ id: 'ride-off', icon: () => ICON.off, key: 'KeyE', keyLabel: 'E', available: () => activity.is('ride') && ride.on && !ride.doze && canLeave() === true, label: () => ride.kind.off || 'Get off', score: () => 1000, run: () => getOff() });
   window.addEventListener('keydown', (e) => { if (e.code !== 'KeyE' || e.repeat || !activity.is('ride') || !ride.on || ride.t < 0.5 || (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return; const ok = canLeave(); if (ok !== true) toast(`${ok}.`, 2.4); }); // (no button for what cannot be done: asked for all the same, it says why)
   registerAction({ id: 'ride-worn', icon: () => ICON.worn, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && wearable(), label: () => { const it = wearable(), K = it && kinds.get(it.kind); return K ? `${K.verb || 'Put on'} ${K.the}` : ''; }, score: () => -40, run: () => { const it = wearable(); if (it) getOn(it); } });
   registerAction({ id: 'ride-fill', icon: () => ICON.fill, key: 'KeyF', keyLabel: 'F', available: () => { const t = tankHere(); return t && t.fuel < t.K.tank * 0.97 && filling(t.it, t.K, t.fuel).length; }, label: () => { const t = tankHere(); return t ? `Fill it up (${costText(Object.fromEntries(filling(t.it, t.K, t.fuel)))})` : ''; }, score: () => -5, run: fillUp });
@@ -510,6 +519,7 @@ export function initRide() {
   registerAction({ id: 'ride-drift', icon: () => ICON.drift, key: 'KeyG', keyLabel: 'G', available: adrift, label: () => 'Let it drift ashore (hours go by)', score: () => 50, run: driftAshore });
   hooks.frame.push((dt, t) => { parked(dt, t); wading(dt); lookOut(dt); if (ride.on) { poseMate(dt); dial(ride); } hum(null, dt); });
   onCross(() => { for (const e of shown.values()) lay(e); });
+  cameraWalls.push((x, y, z) => { for (const e of shown.values()) if (e.K.wall && !(ride.on && e.m === ride.m)) { const p = e.m.g.position; if (e.K.wall(x - p.x, y - p.y, z - p.z)) return true; } return false; });
   addHolds((x, z, r = HAND) => list().filter((it) => holding(it) && Math.hypot(where(it).x - x, where(it).z - z) <= r).map(boxOf));
   addShelter((x, z) => (ride.on && ride.kind.closed && Math.abs(x - player.x) + Math.abs(z - player.z) < 4 ? { wind: 1, warm: 14, bed: false, air: true } : null));
   onSave((s) => { if (ride.on && ride.safe) s.where = beginAt(ride.safe); });
@@ -517,7 +527,7 @@ export function initRide() {
     if (a[0] === 'off') return flyOff() ? 'Down.' : 'You are not flying.';
     const v = +a[0] || 200, alt = +a[1] || 200; return fly(clamp(v, 5, 470), clamp(alt, 5, 4000)) ? `Flying at ${v} m/s, ${alt} m over the land. "fly off" sets you down.` : 'Get off first.';
   });
-  registerCommand('ride', 'ride <kind>: a machine, its tank full, and you on it (' + kindList().filter((k) => !k.bare).map((k) => k.id).join(', ') + ')', (a) => rideNow((a[0] || '').toLowerCase()));
+  registerCommand('ride', 'ride <kind> | ride off: a machine, its tank full, and you on it (' + kindList().filter((k) => !k.bare).map((k) => k.id).join(', ') + ')', (a) => (a[0] === 'off' ? (getOff(true) ? 'You are off it.' : 'You are on nothing.') : rideNow((a[0] || '').toLowerCase())));
   registerCommand('fuel', 'fuel full | fuel empty: of the machine you are on, or stand by', (a) => { const t = ride.on ? { it: ride.it, K: ride.kind } : beside(); if (!t || !t.it || !t.K.tank) return 'Nothing here burns fuel.'; const f = a[0] === 'empty' ? 0 : t.K.tank; if (ride.on) ride.fuel = f; replaceRide(t.it, f); return `${t.K.name}: ${f} of ${t.K.tank}.`; });
 }
 /** What you wear and could put on here: on a trail, or on level ground (the board: anywhere). Offered when you have been going for a while, not at every stand. */

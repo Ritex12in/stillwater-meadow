@@ -27,7 +27,7 @@ import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
 import { store, saveSoon, onSave } from '../systems/save.js';
 import { has } from '../systems/pack.js';
-import { cur } from '../systems/time.js';
+import { cur, solar, timeCtl } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
 import { spawnHeart } from '../world/effects.js';
 import { fenceAhead } from '../world/pathside.js';
@@ -42,6 +42,9 @@ export const friendPose = [], friendLines = [];
 const moods = new Map();
 /** With what face she says some lines ('worried', 'think', 'sad', 'calm', 'yawn': characters/kid.js): all others go with whatever she is doing, mostly a laugh. (She spoke of the end of the world waving, her eyes shut with joy.) */
 export const saidWith = (mood, lines) => { for (const l of [].concat(lines)) moods.set(l, mood); };
+const FOG = 'There you are! I could hardly see you in this fog.'; saidWith('happy', FOG);
+/** By the sun, for the stars may be hidden: is it night, and is it evening, not dawn (the sun still in the west, `cur.eve` only says that it is low)? */
+const dark = () => solar.sunElev < -10, evening = () => cur.eve > 0.5 && !dark() && timeCtl.hour > 12;
 /** For tests: where she is and what she is doing. */
 export const friendView = () => friend && { x: friend.st.x, z: friend.st.z, state: friend.st.state, mode: friend.st.mode, wave: friend.st.wave, together: friend.st.together,
   hold: friend.st.hold, sit: friend.st.sitAmt, ground: friend.st.ground, lie: friend.st.lie, gest: friend.st.gest, flower: !!store.friend.flower, said: friend.bubbleText() };
@@ -88,7 +91,7 @@ export function initFriend() {
   const say = (text, secs = 4.5, mood = null) => { bubbleText = text; bubble.textContent = text; bubbleLeft = secs; st.mood = mood || moods.get(text) || null; };
   const tamed = () => animals.filter((a) => a.tamed);
   const species = () => Object.keys(store.journal || {}).length;
-  const hello = () => (wx.rain > 0.3 ? 'Hi! You\'re getting soaked out here!' : cur.stars > 0.5 ? 'Hi! Couldn\'t sleep either?' : cur.eve > 0.5 ? 'Hi! Isn\'t the evening light lovely?' : seasonState.name === 'Winter' ? 'Hi! Brr. Mind the ice.' : 'Hi! Lovely day for the meadow.');
+  const hello = () => (wx.rain > 0.3 ? 'Hi! You\'re getting soaked out here!' : wx.fog > 0.6 ? FOG : dark() ? 'Hi! Couldn\'t sleep either?' : evening() ? 'Hi! Isn\'t the evening light lovely?' : seasonState.name === 'Winter' ? 'Hi! Brr. Mind the ice.' : 'Hi! Lovely day for the meadow.');
   /** Something to say, picked from what's true right now; each call moves on to the next. */
   const chat = () => {
     for (const fn of friendLines) { const l = fn(); if (l) return l; }
@@ -103,7 +106,7 @@ export function initFriend() {
     else L.push('The meadow is full of flowers this time of year. I\'d love a bouquet!');
     if (lit) L.push('The fire is so warm. Come and sit.'); else L.push('If you light a fire, I\'ll come and sit by it.');
     if (cur.stars > 0.5) L.push('Lie down and look up. You might catch a shooting star.');
-    else if (cur.eve > 0.5) L.push('Stay a while. The fireflies come out soon.');
+    else if (evening()) L.push('Stay a while. The fireflies come out soon.');
     if (wx.rain > 0.3) L.push('I like the rain. The lake goes all silver.');
     if (seasonState.name === 'Spring') L.push('Have you seen the great cherry tree by the shrine? It\'s all in bloom.');
     if (seasonState.name === 'Autumn') L.push('The maples have turned. Everything is gold and red.');

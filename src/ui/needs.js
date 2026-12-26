@@ -12,6 +12,7 @@ import { player, hero } from '../characters/player.js';
 import { shiverPose, yawnPose } from '../characters/needpose.js';
 import { activity } from '../systems/activity.js';
 import { needs, NEEDS, COSY, here, raised, beat, busy, calm, setCalm, lowest, startNeeds, veil } from '../systems/needs.js';
+import { ride } from '../systems/ride.js';
 import { store } from '../systems/save.js';
 import { burst } from '../systems/audio.js';
 import { wx } from '../systems/weather.js';
@@ -49,8 +50,11 @@ const mending = (k) => k === 'warmth' && here.felt >= COSY;
 /** Fresh water within some forty metres? (She asked for a stream with the lake behind her.) */
 const TO_WATER = ['I am thirsty. Let us go down to the water.', 'My mouth is like sand. Quick, down to the water!'];
 const waterAbout = () => [8, 17, 28, 40].some((r) => { for (let i = 0; i < 12; i++) { const a = i * 0.5236 + r, w = waterNear(player.x + Math.sin(a) * r, player.z + Math.cos(a) * r); if (w && w.kind !== 'sea') return true; } return false; });
-const wordOf = (k, low) => (AT_HAND[k] && (!low || k === 'water') && atHand(k) ? AT_HAND[k] : (k === 'water' && waterAbout() ? TO_WATER : WORDS[k])[low ? 1 : 0]);
-saidWith('think', [WORDS.food[0], WORDS.water[0], TO_WATER[0], AT_HAND.water]); saidWith('worried', [WORDS.food[1], WORDS.water[1], TO_WATER[1], WORDS.warmth[0], WORDS.warmth[1], AT_HAND.warmth, WORDS.air[0], WORDS.air[1]]); saidWith('yawn', [WORDS.sleep[0], WORDS.sleep[1], AT_HAND.sleep]);
+/** Tired on a boat with a sail: it goes on while you sleep (features/sleep.js), and she can steer. */
+const ABOARD = ['You are yawning so much. Sleep a little, I can steer.', 'Your eyes are shut already. Give me the tiller!', 'You are getting tired. With the sail up the boat goes on while you sleep.'];
+const sailing = (k) => k === 'sleep' && ride.on && !!ride.kind.onBy;
+const wordOf = (k, low) => (sailing(k) ? ABOARD[low ? 1 : 0] : AT_HAND[k] && (!low || k === 'water') && atHand(k) ? AT_HAND[k] : (k === 'water' && waterAbout() ? TO_WATER : WORDS[k])[low ? 1 : 0]);
+saidWith('think', [WORDS.food[0], WORDS.water[0], TO_WATER[0], AT_HAND.water]); saidWith('worried', [WORDS.food[1], WORDS.water[1], TO_WATER[1], WORDS.warmth[0], WORDS.warmth[1], AT_HAND.warmth, WORDS.air[0], WORDS.air[1]]); saidWith('yawn', [WORDS.sleep[0], WORDS.sleep[1], AT_HAND.sleep]); saidWith('happy', [ABOARD[0]]); saidWith('worried', [ABOARD[1]]);
 const C = 2 * Math.PI * 15;
 let breath = 0; // (how much of it is to be seen just now: for tests)
 
@@ -120,7 +124,7 @@ export function initNeeds() {
     const deg = `${Math.round(here.air) < 0 ? '−' : ''}${Math.abs(Math.round(here.air))}°`, minds = here.air < 1 || here.air > 31 || needs.warmth < 0.6, text = off ? '' : [any && needs[k] < 0.36 ? LOOK[k].name : '', minds ? deg : ''].filter(Boolean).join(' · '); if (word.textContent !== text) word.textContent = text;
     row.classList.toggle('any', any > 0 || !!text);
     // a word from her as something gets low; the first time in a world a note says what to do, if she is not by you
-    if (note && beat.t > note.at) { const q = note.of; note = null; if (!off && !busy() && needs[q] < 0.5 && !mending(q)) toast(WORDS[q][2], 6); }
+    if (note && beat.t > note.at) { const q = note.of; note = null; if (!off && !busy() && needs[q] < 0.5 && !mending(q)) toast((sailing(q) ? ABOARD : WORDS[q])[2], 6); }
     if (off || busy()) return; const told = needs.told || (needs.told = {});
     for (const q of NEEDS) {
       const lv = needs[q] < 0.22 ? 2 : needs[q] < 0.45 ? 1 : 0; if (needs[q] > 0.55) wasLow[q] = 0; if (lv <= (wasLow[q] || 0) || mending(q)) continue; if (beat.t - saidAt < 9) break; wasLow[q] = lv; saidAt = beat.t;

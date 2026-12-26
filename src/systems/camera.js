@@ -96,14 +96,14 @@ let rail = 0; // (by how much it does)
  */
 export const rideCam = { on: false, dist: 9, up: 1.4, pitch: 0.3, lead: 0, top: 10, rot: 0, v: 0, vy: 0, air: false, turned: 0, ox: 0, oy: 0, oz: 0, jolt: 0 };
 const FOV = camera.fov, NEAR = camera.near, from = new THREE.Vector3(), foot = new THREE.Vector3();
-let riding = false, rT = 0, rDist = 9, rLag = 0, rTilt = 0, rY = 0, rFov = 0, rDip = 0, clockR = 0, touched = -9;
+let riding = false, rT = 0, rDist = 9, rLag = 0, rTilt = 0, rY = 0, rFov = 0, rDip = 0, rWall = 1, clockR = 0, touched = -9; // (rWall: the share of its distance that is free)
 const touch = (e) => { if (rideCam.on && (document.pointerLockElement === canvas || (e.buttons && e.pointerId !== joy.id))) touched = clockR; }; // (a finger on the stick steers: it does not turn the view)
 window.addEventListener('pointermove', touch, { passive: true }); document.addEventListener('mousemove', touch, { passive: true });
 /** The ride is over: back to the view on foot, from where the camera is. */
 export function endRideView() { rideCam.on = false; riding = false; if (rFov || camera.near !== NEAR) { rFov = 0; camera.fov = FOV; camera.near = NEAR; camera.updateProjectionMatrix(); } }
 function rideView(dt, you) {
   const R = rideCam, fast = Math.min(1, Math.abs(R.v) / Math.max(1, R.top)), focus = foot.set(you.x + R.ox, you.y + R.oy, you.z + R.oz);
-  if (!riding) { riding = true; rT = 0; from.copy(camera.position); from.x -= focus.x; from.y -= focus.y; from.z -= focus.z; if (from.lengthSq() > 6400) rT = 1; /* (from somewhere else altogether it is there at once) */ rDist = R.dist; rLag = 0; rTilt = 0; rY = 0; rDip = 0; R.lastY = focus.y; touched = -9; clockR = 0; }
+  if (!riding) { riding = true; rT = 0; from.copy(camera.position); from.x -= focus.x; from.y -= focus.y; from.z -= focus.z; if (from.lengthSq() > 6400) rT = 1; /* (from somewhere else altogether it is there at once) */ rDist = R.dist; rLag = 0; rTilt = 0; rY = 0; rDip = 0; rWall = 1; R.lastY = focus.y; touched = -9; clockR = 0; }
   clockR += dt; rT = Math.min(1, rT + dt / 1.1);
   // left alone, it comes back behind the machine
   const alone = clockR - touched;
@@ -116,8 +116,10 @@ function rideView(dt, you) {
   // the higher you are the lower the horizon lies, on a ball as small as this one: 10 degrees under your eyes from 200 m up, 34 from where the fastest one flies. The whole view is tipped down by that,
   // or there would be nothing but sky in it
   rDip = damp(rDip, R.air ? 0.9 * Math.max(0, Math.asin(dipFrom(camera.position.y)) - 0.03) : 0, 1.5, dt);
-  const yaw = camState.yaw + rLag, pitch = Math.max(-0.3, Math.min(1.45, camState.pitch + rTilt + rDip)), cp = Math.cos(pitch), y0 = focus.y + rY + R.up;
-  want.set(Math.sin(yaw) * cp * rDist, y0 - focus.y + Math.sin(pitch) * rDist, Math.cos(yaw) * cp * rDist);
+  const yaw = camState.yaw + rLag, pitch = Math.max(-0.3, Math.min(1.45, camState.pitch + rTilt + rDip)), cp = Math.cos(pitch), y0 = focus.y + rY + R.up, sx = Math.sin(yaw) * cp, sy = Math.sin(pitch), sz = Math.cos(yaw) * cp;
+  // slowly on the ground it keeps out of what stands there, as on foot: it comes up nearer
+  let room = 1; if (!R.air && R.v < 14) for (let i = 3; i < 11 && room === 1; i++) { const d = rDist * i / 10; if (cameraWalls.some((w) => w(focus.x + sx * d, y0 + sy * d, focus.z + sz * d, camTarget))) room = Math.max(0.3, (i - 1) / 10); }
+  rWall = damp(rWall, room, room < rWall ? 9 : 1.2, dt); const D = rDist * rWall; want.set(sx * D, y0 - focus.y + sy * D, sz * D);
   if (rT < 1) { const e = 1 - (1 - rT) ** 3; want.lerpVectors(from, want, e); }
   camera.position.set(focus.x + want.x, focus.y + want.y, focus.z + want.z);
   // (from the air by the tiles that are made: to ask the land itself, with its rivers and trails, takes a tenth of a second and more where nobody has been)

@@ -163,7 +163,7 @@ function readHere(x, z) {
   if (rare.kind === 'autumn') { const k = smooth(0.2, 0.8, rare.k); mix.autumn += (mix.spring + mix.summer) * k; mix.spring *= 1 - k; mix.summer *= 1 - k; if (rare.k > 0.5 && st.leavesHere !== 'winter') st.leavesHere = 'autumn'; }
   mixHere();
   st.autumnHere = mix.autumn;
-  const sea = atSea(x, z);
+  const sea = atSea(x, z); here.bugs *= 1 - sea; // (no fireflies and no crickets out there)
   st.groveHere = groveAt(x, z) * (1 - sea);
   st.enchantedHere = biomesAt(x, z, h, base).enchanted * (1 - sea);
   // the moods of the country here (each 0..1, summing to 1 with the grove's own air): main.js airOfPlace. Under the snow of its winter any country has the snow's air: its light, its hush, its white hares

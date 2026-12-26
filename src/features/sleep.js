@@ -5,19 +5,20 @@
 import * as THREE from 'three';
 import { smooth, angDiff, turnTo } from '../core/math.js';
 import { camera } from '../core/render.js';
-import { heightAt, slopeAt, walkable, onIce, onDock, nearReserved, landNear, riverNear, tarnDepth } from '../core/shape.js';
+import { heightAt, slopeAt, walkable, onIce, onDock, nearReserved, landNear, riverNear, seaAt, tarnDepth } from '../core/shape.js';
 import { hooks, obstacles, seasonState } from '../core/state.js';
-import { wayFrom } from '../core/fold.js';
+import { drift, wayFrom } from '../core/fold.js';
 import { player, hero, standUp } from '../characters/player.js';
 import { resetMoves } from '../characters/moves.js';
 import { yawnPose } from '../characters/needpose.js';
 import { activity } from '../systems/activity.js';
 import { registerAction, moving } from '../systems/actions.js';
+import { DAY, dayNow, daysGone } from '../systems/clock.js';
 import { comeClose, goBack, inTheWay } from '../systems/closeup.js';
 import { camState } from '../systems/input.js';
 import { needs, NEEDS, WAKE_AT, COSY, play, busy, advance, here, lookAbout, newWeather, veil, setFaint, faint, fainted, havensNear, setCalm, hurry } from '../systems/needs.js';
 import { hoursToSpare } from '../systems/doom.js';
-import { ride } from '../systems/ride.js';
+import { boatTo, ride } from '../systems/ride.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep } from '../systems/kept.js';
 import { timeCtl, wrap24, solar } from '../systems/time.js';
@@ -27,7 +28,7 @@ import { registerCommand } from '../ui/console.js';
 import { toast } from '../ui/hud.js';
 import { addFire, burns, fireNear, hoursLeft, layOn, setFire } from './campfire.js';
 import { tentNear, bedSpot, campSpot, campFire, inTent } from './camp.js';
-import { friend, friendNear } from './friend.js';
+import { friend, friendNear, saidWith } from './friend.js';
 import { leaveFire, byTheFire } from './meals.js';
 import { dropJourney } from './journey.js';
 import { stopDance } from './icedance.js';
@@ -81,6 +82,8 @@ export const addBed = (fn) => { beds.push(fn); };
 const bedHere = () => { for (const fn of beds) { const b = fn(player.x, player.z); if (b) return b; } return null; };
 const wayOfSleep = () => { if (tentNear(3.3)) return 'tent'; return bedHere() ? 'bed' : fireNear(player.x, player.z, 4.2) ? 'fire' : null; };
 let nap = null; // (while you sleep: { hours, gone, why })
+/** What woke you before the morning. */
+const WOKE = { cold: 'You wake shivering.', thirst: 'You wake with a dry mouth: you need water.', rock: 'You wake. It is as light as day.', warm: 'You are warm and dry again.' };
 /** For tests. */
 export const sleepView = () => ({ sleeping: !!nap, gone: nap ? nap.gone : 0, hours: nap ? nap.hours : 0, stray: !!store.needs.stray, shot: !!shot });
 const mornings = [];
@@ -117,7 +120,7 @@ export async function sleep({ where = wayOfSleep(), warm = where === 'tent' && c
   ]);
   wx.rate = rate; shot = null; inTent.on = false; if (B) B.tucked(false, false); if (friend) friend.st.nap = null; player.asleep = false; nap = null; stretch = 0; veil.set(0, ''); lookAbout(); saveSoon();
   const h = Math.round(N.gone), rested = needs.sleep > 0.75; if (rested || N.gone > 4) markGoal('sleep');
-  toast(N.why === 'cold' ? (f ? 'You wake shivering: the fire is out, and the cold has crept in.' : 'You wake shivering.') : N.why === 'thirst' ? 'You wake with a dry mouth: you need water.' : N.why === 'rock' ? 'You wake. It is as light as day.' : N.why === 'warm' ? 'You are warm and dry again.' : was.dawn && N.gone > hours - 0.6 ? (rested ? 'Morning. You slept well.' : 'Morning.') : `You slept for ${h} ${h === 1 ? 'hour' : 'hours'}.`, 4);
+  toast(N.why === 'cold' && f ? 'You wake shivering: the fire is out, and the cold has crept in.' : WOKE[N.why] ? WOKE[N.why] : was.dawn && N.gone > hours - 0.6 ? (rested ? 'Morning. You slept well.' : 'Morning.') : `You slept for ${h} ${h === 1 ? 'hour' : 'hours'}.`, 4);
   if (!N.why && was.dawn) for (const fn of mornings) fn(bed);
   if (with2 && !N.why && was.dawn) friend.say(seasonState.nameHere === 'Winter' ? 'Good morning! Is there still some fire?' : 'Good morning! I dreamt we were flying.', 4);
   return N.gone;
@@ -133,6 +136,56 @@ async function sleepAboard(hours = howLong()) {
     { secs: 1.2, each: (k) => veil.set(1 - k, ''), done: () => { veil.set(0, ''); lookAbout(); saveSoon(); } },
   ]);
   if (gone > 4) markGoal('sleep'); return gone;
+}
+
+// ── A night under sail ─────────────────────────────────────────
+// With the sail up you need not lie still for the night. Your friend takes the tiller (alone, you tie it fast), and the boat goes straight on by the wind of each hour, as fast as it would with you at the helm
+// (`onBy`, machines/slow.js). Where a coast comes near, the sail goes down and you sleep on: in the morning there is land before the bow. (A wide sea took a third of every day for lying still.) Awake you can let some
+// hours go by like that at the helm, till there is land to be seen: as many hours by the clock, and not all of them on yours.
+const OFF = 320, HOUR = DAY / 24; // (how far off a coast the sail goes down, m; an hour, in seconds of play)
+/** Is it open sea for `far` metres straight on from a spot? */
+const openSea = (x, z, rot, far) => { const n = Math.sin(rot), c = Math.cos(rot); for (let d = 40; d <= far; d += 40) if (seaAt(x + n * d, z + c * d) < 0.95) return false; return true; };
+/** From `P` ({ x, z, rot, far, land }) go on for `h` hours by the wind there is just then. */
+function sailedBy(P, h) {
+  for (let left = h; left > 1e-6 && !P.land; left -= 0.1) {
+    const d = ride.kind.onBy(P.x, P.z, P.rot, daysGone() * DAY) * Math.min(0.1, left) * HOUR; if (!(d > 0)) continue; if (!openSea(P.x, P.z, P.rot, OFF + d)) { P.land = true; return; }
+    const dx = Math.sin(P.rot) * d, dz = Math.cos(P.rot) * d; P.rot -= drift(P.x, P.z, dx, dz); P.x += dx; P.z += dz; P.far += d; // (straight on is a great circle: core/fold.js)
+  }
+}
+let abroad = null; // (the view of the boat meanwhile: { t, side, turn })
+hooks.camera.unshift((dt, camTarget) => {
+  if (!abroad || !ride.on) return false; const q = abroad, y = ride.level || 0, a = ride.head + q.side * (q.turn + q.t * 0.02); q.t += dt; camTarget.set(player.x, player.y + 1.3, player.z);
+  camera.position.set(player.x + Math.sin(a) * 8.8, y + 0.95 + q.t * 0.05, player.z + Math.cos(a) * 8.8); camera.lookAt(V.set(player.x, y + 2.9 + q.t * 0.08, player.z)); return true;
+});
+const kmText = (m) => (m < 950 ? Math.round(m / 50) * 50 + ' metres' : (m / 1000).toFixed(1) + ' kilometres');
+/** What she says in the morning, with her hand on the tiller. */
+const WATCH = [['I held it straight all night. The stars went round, and we went on.', 'calm'], ['Good morning! Something breathed beside us in the dark. I breathed back.', 'happy'], ['Water on every side. I counted twice.', 'think']], WATCH_DAY = ['You missed nothing. Water, and then more water.', 'happy'], LAND = ['Land! I took the sail down, and let you sleep.', 'wow'], SIGHTED = ['Land! There, do you see it?', 'wow'];
+for (const [says, face] of [...WATCH, WATCH_DAY, LAND, SIGHTED]) saidWith(face, [says]);
+let clear = null; // (is there room ahead for it? asked again when the boat has gone on or turned)
+const roomAhead = () => { const { x, z, rot } = player; if (!clear || Math.hypot(clear.x - x, clear.z - z) > 30 || Math.abs(angDiff(clear.rot, rot)) > 0.06) clear = { x, z, rot, ok: openSea(x, z, rot, 2 * OFF) }; return clear.ok; };
+/** Hours go by while the boat sails on: you sleep, or (asleep false) you sit at the helm and look, till a coast comes near. Resolves with the hours gone. */
+async function sailOn(asleep, hours = asleep ? howLong() : REST) {
+  if (busy()) return 0; const dark = asleep && night(), two = ride.friend, rate = wx.rate, P = { x: 0, z: 0, rot: 0, far: 0, land: false }, N = nap = { hours, gone: 0, why: null }; let k0 = 0;
+  const nod = () => { if (asleep) hero.face.flash('sleepy', 0.4); }, wake = (why) => { N.why = why || null; N.up = true; hurry(); }; if (two) friend.say('', 0.01);
+  await play([
+    { secs: 1.2, each: (k) => { nod(); ride.doze = asleep ? k : 0; veil.set(smooth(0.3, 1, k), ''); }, done: () => { ride.watch = asleep && two; abroad = { t: 0, side: ride.side > 0 ? -1 : 1, turn: Math.min(1.4, Math.max(0.95, ride.boom + 0.55)) }; document.body.classList.add('under-sail'); P.x = player.x; P.z = player.z; P.rot = player.rot; } }, // (from windward, or the sail would hide you; and not along the sail, or there would be nothing of it)
+    { secs: 0.8, each: (k) => { nod(); veil.set(1 - smooth(0, 1, k), ''); } },
+    { secs: 4.2 + Math.min(4.2, hours * 0.36), each: (k) => {
+      nod(); if (N.up) return; const s = smooth(0, 1, k), dh = Math.min((s - k0) * hours, hours - N.gone); k0 = s; wx.rate = 2.5; wx.nextChange = Math.min(wx.nextChange, 0.05);
+      if (dh > 0) { advance(dh, { asleep, least: 0.04 }); N.gone += dh; sailedBy(P, dh); }
+      if (N.gone > 1 && needs.warmth < 0.14 && here.felt < 8) wake('cold'); else if (N.gone > 1 && needs.water < 0.05) wake('thirst'); else if (hoursToSpare() <= 0) wake('rock'); else if (moving() && k > 0.15) wake(); else if (!asleep && (P.land || NEEDS.some((n) => needs[n] < 0.14))) wake(); // (awake you see the land yourself, and you do not sit there till you drop)
+    } },
+    { secs: 0.6, each: (k) => { nod(); veil.set(smooth(0, 1, k), ''); }, done: () => {
+      wx.rate = rate; abroad = null; document.body.classList.remove('under-sail'); ride.watch = false; if (!ride.on) return; boatTo(P.x, P.z, P.rot); if (P.land && asleep) ride.up = ride.sail = 0; else ride.v = ride.kind.onBy(P.x, P.z, P.rot, daysGone() * DAY);
+      camState.yaw = P.rot + Math.PI; camState.pitch = ride.kind.view.pitch || 0.24; newWeather();
+    } },
+    { secs: 1.6, each: (k) => { if (asleep) { ride.doze = 1 - smooth(0, 0.6, k); hero.face.flash(k < 0.5 ? 'sleepy' : 'happy', 0.4); } veil.set(1 - smooth(0, 0.8, k), ''); } },
+  ], { riding: true });
+  wx.rate = rate; abroad = null; clear = null; nap = null; document.body.classList.remove('under-sail'); ride.watch = false; ride.doze = 0; veil.set(0, ''); lookAbout(); saveSoon(); if (asleep && N.gone > 4) markGoal('sleep');
+  const h = Math.round(N.gone), slept = !asleep ? `${h || 'Not an'} ${h === 1 || !h ? 'hour' : 'hours'} later.` : dark && N.gone > hours - 0.6 ? 'Morning.' : `You slept for ${h} ${h === 1 ? 'hour' : 'hours'}.`;
+  toast(`${WOKE[N.why] || slept} ${P.far < 40 ? 'There was no wind to sail by.' : `${two || !asleep ? 'The boat has come' : 'With the tiller tied the boat has come'} ${kmText(P.far)}${P.land ? ', and there is land ahead' : ''}.`}`, 6);
+  if (two && !N.why && (P.land || (asleep && N.gone > 2))) { const [says, face] = P.land ? (asleep ? LAND : SIGHTED) : dark ? WATCH[Math.floor(dayNow()) % WATCH.length] : WATCH_DAY; friend.say(says, 5, face); }
+  return N.gone;
 }
 
 // ── Fainting ───────────────────────────────────────────────────
@@ -195,6 +248,7 @@ export function initSleep(go) {
   registerAction({ id: 'sleep', key: 'KeyZ', keyLabel: 'Z', score: () => 6, available: () => can(true) && (wish() ? !!wayOfSleep() : tent(3.3)), label: () => (wish() ? words() : 'Warm up in the tent'), run: () => { sleep(); } });
   registerAction({ id: 'sleep-tent', key: 'KeyE', keyLabel: 'E', score: () => 3, available: () => can() && (wish() ? tentNear(2.6) : tent(2.6)), label: () => (!wish() ? 'Warm up in the tent' : night() ? 'Sleep in the tent' : 'Rest in the tent for six hours'), run: () => { sleep({ where: 'tent' }); } });
   registerAction({ id: 'sleep-aboard', key: 'KeyZ', keyLabel: 'Z', score: () => 6, available: () => ride.on && activity.is('ride') && !busy() && ride.v < 1 && !ride.air && (ride.kind.home === 'water' || ride.kind.closed) && wish(), label: words, run: () => { sleepAboard(); } });
+  registerAction({ id: 'sleep-sailing', key: 'KeyZ', keyLabel: 'Z', score: () => 6, available: () => ride.on && activity.is('ride') && !busy() && !!ride.kind.onBy && ride.up > 0 && ride.v >= 1 && roomAhead(), label: () => (wish() ? `${words()}, sailing on` : 'Sail on for six hours'), run: () => { sailOn(wish()); } });
   hooks.pose.push(() => { if (stretch > 0) yawnPose(hero, Math.sin(Math.PI * Math.min(1, stretch * 1.15)) * 0.9); });
   // a stray fire that has long gone out is cleared away once you are far from it
   let tidy = 5; hooks.frame.push((dt) => { if ((tidy -= dt) > 0) return; tidy = 5; const s = store.needs.stray; if (s && !busy() && !burns(strayFire) && Math.hypot(s.x - player.x, s.z - player.z) > 200) { store.needs.stray = null; saveSoon(); } });

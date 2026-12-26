@@ -76,7 +76,7 @@ export let sky = null;
 export const DUSK_GLSL = `
 vec3 duskBands(vec3 c, vec3 d, vec3 sunDir, float dusk) {
   vec2 sh = normalize(sunDir.xz + vec2(1e-4)), dh = normalize(d.xz + vec2(1e-4));
-  float above = smoothstep(-0.035, -0.012, d.y), toward = 0.5 + 0.5 * dot(sh, dh), hb = max(d.y, 0.0);
+  float above = smoothstep(-0.035, -0.012, d.y), toward = clamp(0.5 + 0.5 * dot(sh, dh), 0.0, 1.0), hb = max(d.y, 0.0); // (just across from the sun it was a hair below nothing, and its power no number: black specks down the sky and the sea, in a line)
   float side = pow(toward, 2.2), away = pow(1.0 - toward, 2.0);
   vec3 band = mix(vec3(1.0, 0.36, 0.16), vec3(1.0, 0.66, 0.3), smoothstep(0.0, 0.06, hb));
   band = mix(band, vec3(0.96, 0.5, 0.62), smoothstep(0.06, 0.2, hb));

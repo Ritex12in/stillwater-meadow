@@ -35,6 +35,7 @@ import { duckMusic } from './music.js';
 import { leavePhoto } from './photo.js';
 import { rocketState, PARTS } from './rocket.js';
 import { chord, bell } from './rocketsound.js';
+import { roundTold } from './around.js';
 
 const $ = (id) => document.getElementById(id), N = (n) => 440 * 2 ** (n / 12);
 /** From this near (over the ball, m) you see it come down; farther off, only what it does to the sky. */
@@ -144,7 +145,7 @@ function step(dt) {
 
 // ── The last page ──────────────────────────────────────────────
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const round = (km) => { const n = km / 80; return n < 0.3 ? '' : n < 0.62 ? ', about half way round' : n < 0.9 ? ', most of the way round' : n < 1.2 ? ', once round the world' : `, ${Math.round(n)} times round the world`; };
+const round = (km) => { const n = km / 80; return n < 0.4 ? '' : n < 0.62 ? ', as far as half way round the world' : n < 1.2 ? ', as far as once round the world' : `, as far as ${Math.round(n)} times round the world`; };
 /** What has been made and stands somewhere, each kind once, in the order it was made. */
 function made() {
   const out = [], put = (name) => { if (name && !out.includes(name)) out.push(name); };
@@ -156,6 +157,7 @@ function tale() {
   const A = account(), r = rocketState(), rows = [], things = made(), short = Object.keys(FAR).filter((id) => ITEM[id] && !everHad(id)).map((id) => ITEM[id].name.toLowerCase());
   const head = r.ready ? 'The rocket stood ready, and you stayed.' : r.done.length > 4 ? 'So near. A few days more, and you would have flown.' : r.done.length ? 'You had begun. It was not enough, this time.' : 'Eighty days are soon gone.';
   rows.push(['How far you went', `${A.km < 10 ? A.km.toFixed(1) : Math.round(A.km).toLocaleString('en')} km${round(A.km)}`]);
+  if (roundTold()) rows.push(['Round the world', roundTold()]);
   if (A.places) rows.push(['Places you found', String(A.places)]);
   rows.push(['What you made', things.length ? cap(few(things, 5)) : 'A fire, now and then']);
   rows.push(['Of the rocket', r.done.length ? `${r.done.length} of its ${PARTS.length} parts: ${few(PARTS.filter((p) => r.done.includes(p.id)).map((p) => p.name.toLowerCase()), 4)}` : 'Not a part of it stood yet']);

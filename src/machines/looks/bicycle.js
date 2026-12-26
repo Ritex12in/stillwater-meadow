@@ -49,8 +49,9 @@ export function make() {
   for (const x of [-1, 0, 1]) for (const z of [z0, (z0 + z1) / 2, z1]) if (x || z !== (z0 + z1) / 2) f.rod([x * 0.115, B0 - 0.01, z], [x * 0.137, B1, z + (z === z0 ? -0.01 : z === z1 ? 0.01 : 0)], 0.007, C.oak, { sides: 4 });
   f.box([0.24, 0.012, 0.27], [0, B0 - 0.004, 0.53], C.oak); f.rod([0, B0 - 0.01, 0.5], [0, 0.6, 0.46], 0.01, C.steel, { kind: 'metal' });
   lampAt(f, [0, 0.655, 0.575], 0.045); f.into(null, { of: fork });
+  const lamp = spot(fork.g, [0, 0.655, 0.6], fork); lamp.rotation.x = 0.32; // (the fork leans back; the lamp shines level)
   const front = wheel(R, { tyre: 0.026, rim: 0.012, spokes: 14, wide: 0.09 }), at = spot(fork.g, FRONT, fork); at.rotation.x = 0.32; at.add(front);
-  return { g, back, front, crank: crank.g, pedals, feet, fork: fork.g, grips: [spot(fork.g, [-0.235, 0.955, 0.11], fork), spot(fork.g, [0.235, 0.955, 0.11], fork)], rack: [spot(g, [-0.14, 0.24, -0.45]), spot(g, [0.14, 0.24, -0.45])] };
+  return { g, back, front, crank: crank.g, pedals, feet, fork: fork.g, grips: [spot(fork.g, [-0.235, 0.955, 0.11], fork), spot(fork.g, [0.235, 0.955, 0.11], fork)], rack: [spot(g, [-0.14, 0.24, -0.45]), spot(g, [0.14, 0.24, -0.45])], lamps: [lamp] };
 }
 /** Its wheels, crank and bar, by how far it has rolled (`s.roll`ed metres) and how it is steered. */
 export function move(m, s) { m.back.rotation.x = m.front.rotation.x = s.gone / R; m.crank.rotation.x = s.crank; m.pedals.forEach((p) => { p.rotation.x = -s.crank; }); m.fork.rotation.y = -s.bar; }

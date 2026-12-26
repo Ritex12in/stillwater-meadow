@@ -9,6 +9,7 @@ import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
 import { dayNow } from '../systems/clock.js';
 import { doom, onDoom, noRock } from '../systems/doom.js';
+import { busy } from '../systems/needs.js';
 import { store, saveSoon } from '../systems/save.js';
 import { cur } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
@@ -56,7 +57,7 @@ const waiting = []; let still = 0;
 /** Say it in so many seconds, or as soon after that as nothing else is going on and the last has been heard. */
 export const soon = (secs, fn) => { waiting.push({ in: secs, fn }); };
 /** Is nothing else going on: no window, no sleep, no falling rock? */
-export const quiet = () => doom.fall === 0 && !anyPanelOpen() && !player.asleep && !activity.is('dialog') && !activity.is('rest') && !document.body.classList.contains('arriving');
+export const quiet = () => doom.fall === 0 && !anyPanelOpen() && !busy() && !player.asleep && !activity.is('dialog') && !activity.is('rest') && !document.body.classList.contains('arriving');
 
 const dome = { key: 'dome', name: 'The old dome', x: 0, z: 0, kind: 'dome' };
 export function initOmens() {

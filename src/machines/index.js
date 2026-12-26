@@ -6,6 +6,7 @@ import { initSkyWoods } from '../world/skywoods.js';
 import { poseKid } from '../characters/kidpose.js';
 import { hooks } from '../core/state.js';
 import { initWake } from './wake.js';
+import { initLights } from './lights.js';
 import './recipes.js';
 import { initMachineMarks } from './marks.js';
 import { initHighSky } from './highsky.js';
@@ -13,6 +14,6 @@ import { dial } from './dial.js';
 import { hum } from './sound.js';
 
 export function initMachines() {
-  rideParts({ hum, dial, pose: poseKid }); matePoseIs(poseKid); initSkyWoods(); initWake(); initHighSky(); initRide(); initMachineMarks();
+  rideParts({ hum, dial, pose: poseKid }); matePoseIs(poseKid); initSkyWoods(); initWake(); initHighSky(); initRide(); initLights(); initMachineMarks();
   hooks.frame.push((dt) => friendBeside(dt));
 }

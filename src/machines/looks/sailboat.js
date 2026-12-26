@@ -75,9 +75,11 @@ export function move(m, s, dt) {
   m.rudder.rotation.y = s.steer * 0.55; m.flag.rotation.y = s.wind + Math.sin((s.t || 0) * 5) * 0.12;
   m.sheet.between(m.sheetFrom, m.hand);
 }
-function helm(k, s, dt, m) {
-  trunk(k, { lean: 0.02, chest: 0.05, turn: 0.18, side: s.roll * 0.5, look: -s.steer * 0.4 + 0.1 });
+/** How far whoever sits here has nodded off: only you ever do (`s.doze`). */
+const dozing = (k, s, you) => (k === you ? s.doze || 0 : 0);
+function helm(k, s, dt, m, you) {
+  const z = dozing(k, s, you); trunk(k, { lean: 0.02 + 0.05 * z, chest: 0.05 + 0.14 * z, turn: 0.18, side: s.roll * 0.5, look: -s.steer * 0.4 + 0.1, nod: z * (0.42 + 0.04 * Math.sin((s.t || 0) * 1.3)) });
   legTo(k, 0, m.feet[0], 1); legTo(k, 1, m.feet[1], 1); handTo(k, 1, m.tiller, 1); handTo(k, 0, m.hand, 0);
 }
-function crew(k, s, dt, m) { trunk(k, { chest: 0.05, side: s.roll * 0.5, look: 0.5 * Math.sin((s.t || 0) * 0.23) }); legTo(k, 0, m.feet2[0], 1); legTo(k, 1, m.feet2[1], 1); }
+function crew(k, s, dt, m, you) { const z = dozing(k, s, you); trunk(k, { lean: 0.05 * z, chest: 0.05 + 0.14 * z, side: s.roll * 0.5, look: (1 - z) * 0.5 * Math.sin((s.t || 0) * 0.23) + 0.25 * z, nod: z * (0.42 + 0.04 * Math.sin((s.t || 0) * 1.3)) }); legTo(k, 0, m.feet2[0], 1); legTo(k, 1, m.feet2[1], 1); }
 export const seats = [{ x: -0.3, y: 0.465, z: -1.82, pose: helm }, { x: 0.25, y: 0.445, z: -0.5, pose: crew }];

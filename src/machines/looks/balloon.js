@@ -44,6 +44,8 @@ export function make() {
   const tied = new THREE.Group(), t = new Build(33); for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { t.rod([x * W, RIM - 0.08, z * W], [x * 2.5, 0.06, z * 2.5], 0.012, C.rope, { sides: 4 }); t.rod([x * 2.46, 0.2, z * 2.46], [x * 2.56, -0.25, z * 2.56], 0.03, C.oak, { sides: 5, r2: 0.012 }); } t.into(tied); g.add(tied);
   return { g, body: body.g, fire, tied, hang: spot(g, [0.16, 1.53, 0.14]), rims: [[-0.42, RIM + 0.05, W - 0.02], [0.42, RIM + 0.05, W - 0.02]].map((p) => spot(g, p)), rims2: [[-0.42, RIM + 0.05, W - 0.02], [-W + 0.02, RIM + 0.05, 0.2]].map((p) => spot(g, p)), swing: [0, 0], lamps: [spot(g, [0, 2.6, 0])] };
 }
+/** Is a spot, seen from its foot, in the envelope? (The view keeps out of it: systems/ride.js.) */
+export const wall = (x, y, z) => y > 3.9 && y < 14.1 && Math.hypot(x, z) < (y > 10.6 ? 4.8 * Math.sqrt(1 - ((y - 10.6) / 3.5) ** 2) : 1 + (y - 3.9) * 0.57);
 export const look = { air: true, alt: 7, burn: 1, blow: [0.5, 0.3] };
 /** `s.burn` how high the flame is, `s.blow` how hard the wind drags the envelope ahead of the basket (x and z in its own frame), `s.tied` it stands. */
 export function move(m, s, dt) {

@@ -96,6 +96,7 @@ const SO = [
   ['equator', () => Math.abs(deg()) < 1.5 && !ride.air, 'Is this the middle? I thought there would be a line.', 'think'],
   ['south', () => deg() < -24 && cur.day > 0.8 && !ride.air, 'The sun has gone over to the other side. At noon our shadows point south here.', 'think'],
   ['far-side', () => far() > 35000, 'If we dug straight down from here, we would come out at home.', 'think'],
+  ['half-way', () => far() > 38600, 'It is as far from home here as it can be. Every way leads back.', 'calm'],
   ['other-land', () => { const c = continentAt(player.x, player.z), h = continentAt(HOME.x, HOME.z); return !!c && !!h && c.id !== h.id && !ride.on && seaAt(player.x, player.z) < 0.5; }, 'Another land. Nobody here knows us yet. Good day, everybody!', 'happy'],
   ['height', () => player.y > 170 && !ride.on, 'Everything we have ever done fits under my thumb from here.', 'wow'],
   ['day10', () => dayNow() >= 10 && dayNow() < 20 && !noRock(), 'Ten days already. I have got used to waking up under the sky.', 'calm'],
@@ -105,7 +106,8 @@ const SO = [
 for (const list of [AT, IN]) for (const k in list) saidWith(list[k][1], [list[k][0]]);
 
 const told = () => { const F = store.friend; return F.told && typeof F.told === 'object' ? F.told : (F.told = {}); };
-const once = (k) => { const T = told(); if (T[k]) return false; T[k] = 1; saveSoon(); return true; };
+/** Is this the first time she says it? (Then it counts as said.) */
+export const once = (k) => { const T = told(); if (T[k]) return false; T[k] = 1; saveSoon(); return true; };
 /** One about what you are at, when you talk to her. */
 const ofTheWay = () => { const g = goalNow(), l = g && AT[g.id]; return l && once('at:' + g.id) ? l[0] : null; };
 

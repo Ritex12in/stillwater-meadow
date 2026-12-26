@@ -112,11 +112,11 @@ onRefold((changed) => {
 });
 /**
  * Now and then (call every tick): if you have come to another lake and left the old one out of
- * sight, the creatures are there. With `now`, at once (on arriving by the Places list, and at load).
+ * sight, the creatures are there. With `now`, at once (on arriving by the Places list, and at load). Not at an aeroplane's speed: the lakes go by every few seconds there.
  */
 export function updateLifeLake(dt, x, z, now = false) {
   since += dt; now = come(x, z) && now;
-  if (!now && since < 0.5) return;
+  if (!now && (since < 0.5 || swift())) return;
   since = 0;
   const here = lakesNear(x, z, 260)[0];
   if (!here || here === lifeLake) return;

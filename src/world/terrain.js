@@ -185,7 +185,7 @@ function release(t) {
 onRefold((changed) => tiles.forEach((t) => { const s = tileSize(t.lv); if (touchedBox(changed, t.ix * s, t.iz * s, (t.ix + 1) * s, (t.iz + 1) * s, 100)) { if ((job && job.of === t) || out.has(t)) t.old = true; else if (!t.queued) release(t); } }));
 
 /** How far the land is drawn (the view distance setting, systems/quality.js): 0 near (the second-largest tiles, 3 x 3), 1 (the largest, 3 x 3), 2 far (the largest, 5 x 5). */
-/** Once a frame: choose which tiles are on show round (x, z), and queue the ones still to be made. */
+/** Once a frame: choose which tiles are on show round (x, z), and queue the ones still to be made. `seen`: what the picture looks at; how fast that goes is how fast you go (world/aloft.js). */
 // Where a heart's falls leave its lip (the nearest heart's, within 600 m): the ground's shader wets the rock by them.
 const fallsU = { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] };
 const shadeU = { value: new THREE.Vector3() }; // (where the nearest heart's old cherry stands: the ground is in its shade, whatever the hour)
@@ -199,10 +199,13 @@ function fallsNear(x, z) {
 }
 /** How high the land lies about you, the sea as 0: the ground on show, by its area, the nearer the more. (Where the sky's horizon is depends on it: core/bend.js.) */
 function landAbout(now) { let a = 0, s = 0; shown.forEach((t) => { const w = tileSize(t.lv) ** 2 / (1 + (away(t) / 700) ** 2); a += w; s += w * t.mean; }); if (a) setLand(s / a, now); }
-export function updateGround(x, z) {
+export function updateGround(x, z, seen = null) {
   fallsNear(x, z);
   frameNo++; camX = x; camZ = z;
-  if (Math.hypot(camera.position.x - x, camera.position.z - z) < 1) noteAir(x, camera.position.y, z, landUnder(x, z)); else noAir();
+  if (Math.hypot(camera.position.x - x, camera.position.z - z) < 1) {
+    // (how high: over the land under the picture, or under what it looks at, whichever is higher. On the brink of a cliff the camera hangs over the drop, and you stand in the grass)
+    const by = seen || camera.position; noteAir(by.x, camera.position.y, by.z, Math.max(landUnder(x, z), landUnder(by.x, by.z)));
+  } else noAir();
   // (on foot, and in anything slow and low, this changes nothing: as fine as ever, by how far off it is)
   far = Math.max(0, air.over - 14); quick = air.v > 14 ? Math.min(1400, air.v * 2.6) : 0; wayX = air.fx; wayZ = air.fz; low = 0; while (low < 3 && tileSize(low) < air.v * 0.8) low++;
   const next = new Set(), was = shown;

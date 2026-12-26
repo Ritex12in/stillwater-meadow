@@ -41,7 +41,7 @@ export const cur = {};
 COLOR_KEYS.forEach((k) => { cur[k] = new THREE.Color(); });
 
 export const sunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), lightDir = new THREE.Vector3();
-export const solar = { sunElev: 30, moonElev: -20, moonPhase: moonNow(), moonLight: 1, sunrise: 6, sunset: 19, held: 0 };
+export const solar = { sunElev: 30, moonElev: -20, moonPhase: moonNow(), moonLight: 1, disc: 1, sunrise: 6, sunset: 19, held: 0 }; // (disc: how far the light comes from something you can see, the sun or the moon, and not from the whole sky)
 
 export const wrap24 = (h) => ((h % 24) + 24) % 24;
 const circDiff = (a, b) => { let d = (b - a) % 24; if (d > 12) d -= 24; if (d < -12) d += 24; return d; };
@@ -160,7 +160,7 @@ export function advanceTime(dt, x = 0, z = 0) {
   lay(high, [up[0] * (1 + 1.2 * up[1] * up[1]), up[1] * (1 + 1.2 * up[1] * up[1]) - 1.2 * up[1], up[2] * (1 + 1.2 * up[1] * up[1])]);
   lightDir.copy(high); swing(lightDir, moonDir, byMoon); swing(lightDir, sunDir, smooth(-9, 2, e));
   if (lightDir.y < 0.06) lightDir.y = 0.06;
-  lightDir.normalize();
+  lightDir.normalize(); solar.disc = 1 - (1 - byMoon) * (1 - smooth(-12, -5, e));
   // a new moon gives darker nights than a full one, but more stars
   solar.moonLight = 0.4 + 0.6 * risen * full;
   cur.lightI *= lerp(1, solar.moonLight, 1 - smooth(-6, 2, e));

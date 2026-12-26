@@ -49,6 +49,7 @@ const AT = {
   lab: ['If it turns blue, we run. Yes?', 'worried'],
   windmill: ['All this time the wind has been working for nobody.', 'think'],
   splitter: ['So water is two kinds of air, holding hands.', 'wow'],
+  gas: ['Ice from the end of the world, and a windmill, and with that we fly. Nobody will believe us.', 'wow'],
   fast: ['How fast is fast? Faster than a swallow?', 'happy'],
   site: ['Stand here a moment. This is the last place on it where we will have stood.', 'calm'],
   tanks: ['Knock on it. It sounds like something that wants to go.', 'happy'],

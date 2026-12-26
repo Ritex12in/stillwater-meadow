@@ -76,6 +76,24 @@ test('rocket: sections go up in their order, the launch site can be moved till t
   noErrors(errors);
 });
 
+test('rocket: its page tells how long all of it still takes, above all the gas for the tanks; and while the pad or a station is at work the next goal takes its place', async ({ page }) => {
+  const errors = await start(page); await cmd(page, 'build windmill now'); await page.evaluate(() => { window.__meadow.player.rot += 1.6; }); await cmd(page, 'build splitter now'); await cmd(page, 'rocket 6'); await give(page, { glass: 12, cloth: 16, seal: 8, ration: 10, fuel: 40 }); await step(page, 0.5);
+  const now = () => page.evaluate(() => (window.__meadow.goals.now || {}).id), foot = () => page.locator('#goalsPanel .g-next li').allInnerTexts(), said = (q) => page.locator(q).innerText();
+  // the engine's try waits while the pad is at work, and the next thing to do steps forward
+  await cmd(page, 'goal engine'); await step(page, 0.7); expect(await now()).toBe('test');
+  await page.evaluate(async () => (await window.__mod('ui/rocketpanel.js'))[0].openRocketPanel()); await step(page, 0.3); expect(await said('#rocket .togo'), 'sixty hours of splitting, and the filling').toMatch(/2\.7 days of work left at least/i);
+  await page.click('#rocket .tag[data-id="fuel"]'); await expect(page.locator('#rocket .rk-what h3'), 'its name can be clicked').toHaveText('Cold fuel');
+  expect(await said('#rocket .rk-from')).toMatch(/60 hydrogen and 30 oxygen missing: 60 clean ice, and 60 h at the splitter \(a second one halves that\)/); expect(await said('#rocket .rk-costs'), 'and how much there is, not only that it is enough').toMatch(/40 \/ 20/);
+  await page.click('#rocket .rk-way'); await step(page, 0.3); await expect(page.locator('#rocket')).toBeHidden(); expect(await page.evaluate(() => window.__meadow.store.track.id), 'the way to the ice').toBe('land:ice');
+  await page.evaluate(() => { window.__meadow.player.rot += 1.6; }); await cmd(page, 'build splitter now'); await page.evaluate(async () => (await window.__mod('ui/rocketpanel.js'))[0].openRocketPanel()); await step(page, 0.3); expect(await said('#rocket .togo'), 'with two of them').toMatch(/1\.4 days/i); await page.click('#rocket .tag[data-id="fuel"]'); expect(await said('#rocket .rk-from')).toContain('30 h with your two');
+  await page.click('#rocket .tag[data-id="cabin"]'); await press(page, 'Enter', 0.7); expect((await rocket(page)).job).toBe('cabin'); await press(page, 'Escape', 0.4);
+  expect(await now(), 'the engine cannot be tried now').toBe('fuel'); await press(page, 'KeyO', 0.5); expect((await foot()).join(' | ')).toMatch(/Try out the engine\s+There is work on the pad: 8 h to go/); await press(page, 'KeyO', 0.3);
+  // the gas is a goal of its own, as soon as there is a splitter; once all of it is in the making it lets the others by
+  await cmd(page, 'goal none'); await cmd(page, 'goal splitter'); await step(page, 0.7); expect(await now()).toBe('gas'); await press(page, 'KeyN', 0.6); expect(await said('#workPanel .wk-next'), 'all the ice it wants').toMatch(/0\/60/); await press(page, 'KeyN', 0.3);
+  await give(page, { ice: 60 }); expect(await page.evaluate(async () => (await window.__mod('features/workshop.js'))[0].order('split', 30))).toBeNull(); await step(page, 0.7); expect(await now(), 'it goes on by itself').not.toBe('gas');
+  noErrors(errors);
+});
+
 test('rocket: an engine that fails costs a day and what mends it, and once it has burned well the launch is safe', async ({ page }) => {
   const errors = await start(page);
   await cmd(page, 'rocket 4'); expect(await ask(page, 'tryEngine'), 'not without fuel').toContain('You need'); await give(page, { fuel: 12, copperbar: 2, titaniumbar: 1 });

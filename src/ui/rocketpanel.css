@@ -16,8 +16,11 @@
 .rk-ship .part:not(.done) .fine { opacity: 0; }
 .rk-ship .fine { pointer-events: none; }
 .rk-ship .grid { stroke: rgba(255, 255, 255, 0.045); stroke-width: 0.04; }
-.rk-ship .name { fill: var(--ink-soft); font: 600 0.72px var(--font-ui); letter-spacing: 0.01em; pointer-events: none; }
-.rk-ship .name.on { fill: var(--sun); }
+.rk-ship .tag { cursor: pointer; }
+.rk-ship .tag rect { fill: transparent; }
+.rk-ship .name { fill: var(--ink-soft); font: 600 0.72px var(--font-ui); letter-spacing: 0.01em; }
+.rk-ship .tag:hover .name { fill: var(--ink); }
+.rk-ship .tag.on .name { fill: var(--sun); }
 .rk-ship .lead { stroke: rgba(255, 255, 255, 0.22); stroke-width: 0.05; fill: none; pointer-events: none; }
 .rk-ship .tick { fill: none; stroke: #7fd68a; stroke-width: 0.16; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 @keyframes rk-chalk { to { stroke-dashoffset: -0.62; } }
@@ -40,7 +43,10 @@
 .rk-cost.all .bar i { background: #7fd68a; }
 .rk-from { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; line-height: 1.4; }
 .rk-from b { color: var(--ink); font-weight: 700; }
-.rk-from em { font-style: normal; color: var(--sun); }
+.rk-way { appearance: none; border: 0; padding: 0; background: none; color: var(--sun); font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(255, 207, 122, 0.4); text-underline-offset: 3px; }
+.rk-way:hover { text-decoration-color: currentColor; }
+.rocket .togo::before { content: "· "; }
+.rocket .togo.late { color: #ffb9ab; }
 .rk-do { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 .rk-do .btn { padding: 9px 18px; }
 .rk-do .btn:disabled { opacity: 0.42; cursor: default; }
@@ -71,7 +77,7 @@
 .rk-chip.chosen { border-color: var(--sun); background: rgba(255, 207, 122, 0.14); color: var(--sun); }
 @media (max-width: 620px), (max-height: 500px) {
   .rk-chips { grid-area: chips; display: grid; gap: 5px; min-height: 0; }
-  .rk-ship :is(.name, .lead, .tick) { display: none; } .rk-ship svg { max-height: none; }
+  .rk-ship .tag { display: none; } .rk-ship svg { max-height: none; }
   .rk-what { gap: 10px; padding-bottom: 0; font-size: 13px; } .rk-what h3 { font-size: 25px; }
   .rk-go { order: -1; }
   .rk-what > .rk-do { position: sticky; bottom: 0; z-index: 1; margin: 0 -4px; padding: 14px 4px 5px; background: linear-gradient(rgba(16, 24, 28, 0), rgb(16, 24, 28) 28%); }

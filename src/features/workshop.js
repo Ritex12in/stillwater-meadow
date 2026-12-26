@@ -11,7 +11,7 @@ import { LOOKS, beginPuffs, endPuffs } from '../world/stations.js';
 import { fenceSpots } from '../world/pathside.js';
 import { player } from '../characters/player.js';
 import { store } from '../systems/save.js';
-import { daysGone, DAY } from '../systems/clock.js';
+import { daysGone, DAY, hoursText } from '../systems/clock.js';
 import { cur } from '../systems/time.js';
 import { windAt } from '../systems/weatherfield.js';
 import { activity } from '../systems/activity.js';
@@ -19,7 +19,7 @@ import { registerAction } from '../systems/actions.js';
 import { burst } from '../systems/audio.js';
 import { ITEM, TOOL, nameOf, costText } from '../systems/items.js';
 import { recipeOf, recipes, costOf } from '../systems/recipes.js';
-import { HAND, SLOTS, initBuild, roundShow, placeRule, buildKind, builtKind, buildKinds, built, builtNear, stationRules, startPlacing, setDown, takeDown, canStand, changed, atHand, shortOf, payHere, giveHere, roomHere, knocks } from '../systems/build.js';
+import { HAND, SLOTS, initBuild, roundShow, placeRule, buildKind, builtKind, buildKinds, built, builtOf, builtNear, stationRules, startPlacing, setDown, takeDown, canStand, changed, atHand, shortOf, payHere, giveHere, roomHere, knocks } from '../systems/build.js';
 import { registerCommand } from '../ui/console.js';
 import { toast } from '../ui/hud.js';
 import { initWorkshopPanel } from '../ui/workshop.js';
@@ -28,6 +28,7 @@ import * as goals from './goals.js';
 import { wayFrom } from '../core/fold.js';
 import { world } from '../core/state.js';
 import { markOnMap } from '../ui/map.js';
+import { nextMachine } from './ways.js';
 
 /** How many jobs a station has room for, how many makings go into one, and how far power reaches (m). */
 export const JOBS = 5, MOST = 60, POWER_REACH = 60;
@@ -109,6 +110,12 @@ const around = (r, at) => (at && r.sort === 'rocket' ? at : player);
 export function costHere(r, n = 1, at = null) { const s = around(r, at), c = costOf(r, n, atHand('wood', s.x, s.z)); return r.burns && shortOf(c, s.x, s.z).coal ? costOf(r, n) : c; }
 /** How many makings all that is at hand is enough for. */
 export function mostOf(r, cap = MOST) { let n = 0; while (n < cap && !Object.keys(shortOf(costHere(r, n + 1))).length) n++; return n; }
+/** How long making what is missing takes at the stations you have, with the words how to have it sooner: "60 h at the splitter; a second one halves that". `q`: one of makersOf's (systems/recipes.js). */
+export function longAt(q) {
+  if (!q.hours) return q.r.at === 'hand' ? 'by hand' : `at the ${stationName(q.r.at)}`; const n = builtOf(q.r.at).length, where = q.r.at === 'hand' ? 'by hand' : `at the ${stationName(q.r.at)}`;
+  return `${hoursText(q.hours)} ${where}${n > 1 ? `, ${hoursText(q.hours / Math.min(n, q.n))} with your ${NUMBER[n] || n}` : q.hours >= 12 && q.r.at !== 'hand' ? ` (${n ? 'a second one halves that' : 'you have none yet'})` : ''}`;
+}
+const NUMBER = { 2: 'two', 3: 'three', 4: 'four', 5: 'five' };
 /** Why something cannot be made here and now, or null. */
 export function whyNot(r, n = 1, at = null) {
   const why = r.blocked(); if (why) return why;
@@ -123,6 +130,9 @@ export function whereLies(id) {
   const was = lies.get(id), now = performance.now(); if (was && now < was.till) return was.text;
   const text = goals.wayText(goals.landSpot(id)); lies.set(id, { text, till: now + (text ? 2000 : 300) }); return text; // (while the land about you is still being looked over there is no answer yet)
 }
+let quick = { id: null, till: 0 };
+/** The machine worth building next: the one that makes the way to where your goal leads much shorter (features/ways.js), or null. */
+const quicker = () => { const t = performance.now(); if (t > quick.till) quick = { id: nextMachine(goals.goalSpot ? goals.goalSpot() : null), till: t + 1500 }; return quick.id; };
 /** What a station is called. */
 export const stationName = (kind) => (kind === 'fire' ? 'fire' : (builtKind(kind) || { name: kind }).name.toLowerCase());
 const sum = (a, b) => { for (const id in b) a[id] = (a[id] || 0) + b[id]; return a; };
@@ -187,7 +197,7 @@ export function fetchFrom(it) {
 /** The work on a fire that stands there anyway is gone when nothing is on it. */
 const tidy = (it) => { if (it.bare && !it.jobs.length && !doneAt(it)) takeDown(it, { force: true, free: true, quiet: true }); };
 /** Hours as you would say them: "20 min", "2.5 h", "14 h". */
-export const hoursText = (h) => (h < 0.95 ? `${Math.max(5, Math.round(h * 12) * 5)} min` : `${h < 9.75 ? Math.round(h * 2) / 2 : Math.round(h)} h`);
+export { hoursText };
 /** How a station stands: `{ job (its recipe), n, k (0..1 of this making), hours (of all its work, at the speed it has now; Infinity while it stands still), speed, done }`. */
 export function stateOf(it) {
   const j = it.jobs && it.jobs[0], r = j ? recipeOf(j.r) : null, speed = r ? speedOf(it, r) : 0;
@@ -296,7 +306,7 @@ let begun = false;
 export function initWorkshop() {
   if (begun) return; begun = true;
   roundShow((camera) => { beginPuffs(camera); eye = camera.position; mouth = null; }, () => { endPuffs(); glowing = mouth; }); fires.addGlow(() => glowing); initBuild(); // (the smoke and the sparks of all stations are laid anew each frame, round their showing)
-  panel = initWorkshopPanel({ JOBS, MOST, order, cancelJob, fetchFrom, stateOf, hoursOf, hoursText, madeText, costHere, mostOf, whyNot, canAt, stationsFor, stationName, powerAt, gustAt, whereLies, wayTo: (p) => (goals.wayText ? goals.wayText(p) : '') });
+  panel = initWorkshopPanel({ quicker, showSea: () => !!goals.showSea && goals.showSea(), showLand: (id) => !!goals.showLand && goals.showLand(id), makings: () => (goals.makings ? goals.makings() : 1), JOBS, MOST, order, cancelJob, fetchFrom, stateOf, hoursOf, hoursText, madeText, costHere, mostOf, whyNot, canAt, stationsFor, stationName, powerAt, gustAt, whereLies, wayTo: (p) => (goals.wayText ? goals.wayText(p) : '') });
   initMarks();
   // what is done on a fire is fetched there
   const readyHere = () => builtNear(player.x, player.z, 2.6, (it) => it.bare && doneAt(it))[0] || null;

@@ -53,9 +53,15 @@ export function costOf(r, n = 1, wood = Infinity) {
 }
 /** The recipe an item comes from, or null for what the land gives. */
 export const madeBy = (id) => [...list.values()].find((r) => r.gives && r.gives[id]) || null;
-/** What a cost comes to in goods from the land alone: `{ raw: { id: how many }, hours }` (whole makings only, as they are made; the hours if one station of each kind did it all, one thing after another). */
+/** What is missing, maker by maker: `{ by: [{ r (the recipe), ids (what of it), n (how many makings), cost, hours (at one station) }], raw: [ids the land gives] }`. */
+export function makersOf(short) {
+  const by = new Map(), raw = [];
+  for (const id in short) { const r = madeBy(id); if (!r) { raw.push(id); continue; } const q = by.get(r) || { r, ids: [], n: 0 }; q.ids.push(id); q.n = Math.max(q.n, Math.ceil(short[id] / r.gives[id])); by.set(r, q); }
+  return { by: [...by.values()].map((q) => ({ ...q, cost: costOf(q.r, q.n), hours: q.n * q.r.hours })), raw };
+}
+/** What a cost comes to in goods from the land alone: `{ raw: { id: how many }, hours, at: { station: its share of the hours } }` (whole makings only, as they are made; the hours if one station of each kind did it all, one thing after another). */
 export function rawOf(cost) {
-  const need = Object.assign({}, cost), raw = {}, spare = {}; let hours = 0;
+  const need = Object.assign({}, cost), raw = {}, spare = {}, at = {}; let hours = 0;
   for (let guard = 0; guard < 500; guard++) {
     // (what other things still wanted are made from is reckoned last, so that its makings are counted together)
     const ids = Object.keys(need).filter((id) => need[id] > 0); if (!ids.length) break;
@@ -63,9 +69,9 @@ export function rawOf(cost) {
     const id = ids.find((q) => !ids.some((o) => o !== q && uses(o, q))) || ids[0], r = madeBy(id), n = need[id]; delete need[id];
     if (!r) { raw[id] = (raw[id] || 0) + n; continue; }
     const from = Math.min(n, spare[id] || 0); spare[id] = (spare[id] || 0) - from; if (n === from) continue;
-    const times = Math.ceil((n - from) / r.gives[id]); hours += times * r.hours;
+    const times = Math.ceil((n - from) / r.gives[id]); hours += times * r.hours; at[r.at] = (at[r.at] || 0) + times * r.hours;
     for (const q in r.gives) spare[q] = (spare[q] || 0) + r.gives[q] * times - (q === id ? n - from : 0);
     const c = costOf(r, times); for (const q in c) { const take = Math.min(c[q], spare[q] || 0); if (take) spare[q] -= take; if (c[q] > take) need[q] = (need[q] || 0) + c[q] - take; }
   }
-  return { raw, hours };
+  return { raw, hours, at };
 }

@@ -1,5 +1,5 @@
 /* The workshop's panels (ui/workshop.js): beside the view, not over it, as nothing stands still while they are open. */
-.panel.work { left: auto; right: var(--right); top: calc(var(--top) + 54px); bottom: auto; transform: none; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - var(--top) - var(--bottom) - 62px); overflow: hidden; display: grid; grid-template: "head" auto "next" auto "tabs" auto "list" minmax(96px, 1fr) "what" auto "jobs" auto / minmax(0, 1fr); gap: 10px; padding: 16px 18px 16px; }
+.panel.work { left: auto; right: var(--right); top: calc(var(--top) + 54px); bottom: auto; transform: none; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - var(--top) - var(--bottom) - 62px); overflow: hidden; display: grid; grid-template: "head" auto "next" auto "tabs" auto "list" auto "what" minmax(0, 1fr) "jobs" auto / minmax(0, 1fr); gap: 10px; padding: 16px 18px 16px; }
 .panel.work header { grid-area: head; margin: 0; }
 .panel.work.one { bottom: auto; max-height: calc(100% - 100px); display: flex; flex-direction: column; } /* (one station: no taller than it needs) */
 .panel.work.one > * { flex: none; }
@@ -35,14 +35,16 @@
 .wk-tabs.keys-here button[aria-selected="true"] { box-shadow: 0 0 0 2px var(--sun); }
 .wk-tabs button i { display: inline-block; width: 6px; height: 6px; margin: 0 0 1px 6px; border-radius: 50%; background: var(--live); }
 
-.wk-list { grid-area: list; display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); align-content: start; gap: 6px; margin: 0 -4px 0 0; padding: 2px 4px 2px 2px; overflow: auto; scrollbar-width: thin; }
+.wk-list { grid-area: list; max-height: 218px; display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); align-content: start; gap: 6px; margin: 0 -4px 0 0; padding: 2px 4px 2px 2px; overflow: auto; scrollbar-width: thin; }
 .wk-tile { position: relative; display: grid; justify-items: center; align-content: start; gap: 5px; appearance: none; min-width: 0; padding: 9px 5px 7px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.035); color: var(--ink-soft); font: 600 11.5px/1.2 var(--font-ui); text-align: center; cursor: pointer; }
 .wk-tile .pic { width: 46px; height: 46px; opacity: 0.62; transition: opacity 0.2s; }
 .wk-tile.big .pic { width: 60px; height: 60px; }
-@media (min-height: 900px) { .wk-tile .pic { width: 54px; height: 54px; } .wk-tile.big .pic { width: 74px; height: 74px; } }
+@media (min-height: 900px) { .wk-tile .pic { width: 54px; height: 54px; } .wk-tile.big .pic { width: 74px; height: 74px; } .wk-list { max-height: 246px; } } /* (as high as two rows, whatever is chosen: when it shrank for a long text under it, the next click missed) */
 .wk-tile:hover { background: rgba(255, 255, 255, 0.09); }
 .wk-tile.ok { color: var(--ink); background: rgba(255, 255, 255, 0.085); }
-.wk-tile.ok .pic, .wk-tile.chosen .pic, .wk-tile:hover .pic { opacity: 1; }
+.wk-tile.ok .pic, .wk-tile.has .pic, .wk-tile.chosen .pic, .wk-tile:hover .pic { opacity: 1; }
+.wk-tile.has { color: var(--ink); }
+.wk-tile.has .n { color: #7fd68a; }
 .wk-tile.ok::before { content: ""; position: absolute; left: 8px; top: 8px; width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 2px rgba(14, 20, 24, 0.7); }
 .wk-tile.chosen { border-color: var(--sun); background: rgba(255, 207, 122, 0.13); color: var(--ink); }
 .wk-tile .n { position: absolute; right: 7px; top: 5px; font: 700 11px var(--font-ui); color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -50,6 +52,8 @@
 
 .wk-what { grid-area: what; display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 4px 14px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); font-size: 13px; color: var(--ink-soft); }
 .wk-what:empty { display: none; }
+.panel.work:not(.one) .wk-what { min-height: 0; overflow: auto; align-content: start; scrollbar-width: thin; }
+.panel.work:not(.one) .wk-do { position: sticky; bottom: -12px; margin: 10px -12px -12px; padding: 8px 12px 12px; background: linear-gradient(rgba(27, 34, 38, 0), rgb(27, 34, 38) 22%); } /* (its button stays in view, however long the words) */
 .wk-what > .pic { width: 78px; height: 78px; }
 .wk-what.small > .pic { width: 58px; height: 58px; margin: 4px 10px; }
 .wk-what h3 { margin: 0; font: italic 500 22px/1.1 var(--font-story); color: var(--ink); }
@@ -75,7 +79,7 @@
 .wk-do .btn { padding: 8px 16px; }
 .wk-do .btn:disabled { opacity: 0.4; cursor: default; }
 .wk-do .btn kbd, .chest .foot .btn kbd { margin-left: 8px; background: rgba(0, 0, 0, 0.14); color: inherit; }
-.wk-do .why { color: #ffb9ab; font-weight: 700; }
+.wk-do .why { flex: 1 1 190px; color: #ffb9ab; font-weight: 700; line-height: 1.35; }
 .wk-do .push { margin-left: auto; }
 .btn.quiet { border-color: transparent; color: var(--ink-soft); font-size: 12px; }
 .btn.quiet:hover { color: var(--ink); border-color: var(--line); }
@@ -93,15 +97,17 @@
 .wk-job .x { appearance: none; border: 0; background: none; padding: 0; color: var(--ink-soft); font: 400 18px/1 var(--font-ui); cursor: pointer; }
 .wk-job .x:hover { color: #ffb9ab; }
 .wk-job .btn { padding: 6px 15px; }
-/* the stations near you, two to a row, at work or not */
-.wk-jobs.by { grid-template-columns: 1fr 1fr; }
-.wk-jobs.by .wk-job { position: relative; grid-template-columns: 26px minmax(0, 1fr) auto; min-height: 30px; padding: 5px 9px 6px 8px; overflow: hidden; cursor: pointer; }
-.wk-jobs.by .wk-job:hover { background: rgba(255, 255, 255, 0.1); }
-.wk-jobs.by .wk-job > span:not(.pic, .bar) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wk-jobs.by .wk-job small { display: flex; justify-content: space-between; gap: 8px; }
-.wk-jobs.by .wk-job .tm { font: 700 10px/1.2 var(--font-ui); letter-spacing: 0.02em; text-transform: none; }
-.wk-jobs.by .wk-job .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; }
-.wk-jobs.by .wk-job .btn { padding: 4px 12px; font-size: 12px; }
+/* the stations near you, side by side, at work or not */
+.wk-jobs.by { display: flex; gap: 4px; max-height: none; padding: 8px 4px 0; overflow: auto hidden; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.wk-at { position: relative; flex: 1 0 52px; max-width: 74px; display: grid; justify-items: center; gap: 3px; padding: 3px 0 4px; border-radius: 10px; cursor: pointer; }
+.wk-at:hover { background: rgba(255, 255, 255, 0.08); }
+.wk-dial { box-sizing: border-box; width: 42px; height: 42px; padding: 6px; border-radius: 50%; background: radial-gradient(closest-side, #1b2529 83%, transparent 85%), conic-gradient(var(--sun) var(--k, 0%), rgba(255, 255, 255, 0.13) 0); }
+.wk-at:not(.busy, .done) .wk-dial { opacity: 0.62; }
+.wk-at small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 10.5px/1.2 var(--font-ui); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.wk-at.busy small { color: var(--ink); }
+.wk-at.done .wk-dial { background: radial-gradient(closest-side, #1b2529 83%, transparent 85%), var(--live); }
+.wk-at.done small { padding: 0 7px; border-radius: 6px; background: var(--live); color: #fff; font-weight: 700; }
+.wk-at .x { position: absolute; right: 2px; top: -2px; appearance: none; border: 0; padding: 2px 5px; background: none; color: var(--ink-soft); font: 400 16px/1 var(--font-ui); cursor: pointer; }
 .wk-none { margin: 0; padding: 9px 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.03); color: var(--ink-soft); font: 600 12.5px/1.45 var(--font-ui); }
 
 /* a chest, and your backpack beside it */
@@ -142,7 +148,7 @@ body:has(.wk-place:not([hidden])) .pad { visibility: hidden; }
   .work .wk-costs { margin-top: 3px; }
   .work .wk-do { position: sticky; bottom: -9px; margin: 7px -12px -9px; padding: 7px 12px 9px; background: linear-gradient(rgba(27, 34, 38, 0), rgb(27, 34, 38) 26%); } /* (its button stays in view, however long the words) */
   .wk-tabs { gap: 4px; } .wk-tabs button { padding: 5px 9px; font-size: 12px; } .wk-tabs button i { margin-left: 4px; }
-  .work .wk-jobs { max-height: 88px; }
+  .work .wk-jobs:not(.by) { max-height: 88px; }
   .panel.chest { top: 10px; bottom: auto; width: min(1040px, var(--wide)); max-height: calc(100% - 20px); transform: translateX(-50%); padding: 10px 14px 12px; }
   .chest .pack-grid { gap: 4px; margin-top: 6px; }
   .chest .foot { position: sticky; bottom: -12px; z-index: 1; margin: 0 -14px -12px; padding: 10px 14px 12px; background: linear-gradient(rgba(16, 24, 28, 0), rgb(16, 24, 28) 24%); } /* (its buttons stay in view on the lowest of glasses) */

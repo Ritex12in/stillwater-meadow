@@ -20,6 +20,7 @@ faces are squares of 20,160 m, and the plane is an endless board of such squares
   tiles), or let the land's worker do it (`world/landahead.js`, `core/beside.worker.js`).
 
 - **The planet decides first** what each spot is: `core/globe.js` (plates), `core/climate.js` (sun, winds, rain), `core/planet.js`. Then `core/lie.js` and `core/shape.js` say how high the land lies there and what country it is.
+  Between the windy cliffs the valley floors lie 1 to 4 m over the sea (`terrace` in `core/shape.js`): at 0.00 m, as they had been, land is sea to whoever walks (you can stand from 0.22 m up).
   Each land has a name (`landName` in `core/shape.js`), told only where a player asks for it: on the map's globe, and with the far goods on the keeper's list.
 
 ## 2. Time
@@ -40,7 +41,8 @@ home, and every place has its own (15° east is an hour later). The 80 days are 
 | how a machine is put together | the parts in `machines/parts.js`. Tubes, rings and turned shapes are lit round, boxes and plates flat; a skin over ribs is round where its fields meet at under 41 degrees and shows an edge where they do not. Cloth the sun shines through is of the kind `sail`; fire out of an engine or a burner is `fire()` in `machines/flame.js` |
 | a kind of tree | its wood and leaves: `KINDS` in `world/newtrees.js`, `FAMILIES` in `world/proctrees.js`; conifers `world/procpines.js`, blossom trees `world/blossomtrees.js`, palms `world/palms.js`. Limbs, twigs on them, and on each twig a few whole sprays, painted in `world/leafsprays.js`: each a piece of its own with its foot at the lower edge of its picture, for so the winter (`core/bare.js`) and the wind find it. How it is drawn near and far: `world/kitplants.js`; as a flat card: `world/farforest.js`; where it grows: `world/species.js` |
 | where trees stand, how thick, how old, which kind | how much of a country is wood: `woodedOf` in `core/shape.js`; layers, sizes, gaps, edges, families, rows by the water: the tables at the top of `world/stands.js`; which kind suits a place: `world/species.js`. Then raise `WORLD_GEN` (`systems/save.js`) and look at it from above: `node tools/tree-map.mjs` |
-| a goal | `addGoal({ … })` in `features/goals.js` |
+| a goal | `addGoal({ … })` in `features/goals.js`. `ready` says when it can be taken up, `makes` what it wants made, `waits` why there is nothing to do for it just now (work on the pad, gas in the making): then the next goal takes its place |
+| how long a way or a piece of work takes | `features/ways.js` (`theWay`, `wayTells`): with the quickest of what you have, and which machine would make it much shorter; `tools/planet/pace.mjs` reckons by the same speeds. `makersOf` and `rawOf` in `systems/recipes.js`: every hour at every station down to the ore. `hoursText` in `systems/clock.js` says hours in words. What takes days is told before it is begun (the gas for the tanks: 60 hours at the splitter, and a second one halves that) |
 | something your friend says of the journey | a line in one of the tables of `features/waytalk.js`: by the goal at hand, by country, by machine, by where you are on the ball. Each is said once |
 | what counts as a voyage round the world | `features/around.js`: home again over every meridian, or straight across the far half. It tells of it, and keeps it in `store.round` for the travel log and the last page |
 | an answer of one of the small things of the wild | `LOOK` in `features/comeupon.js`: what E is for there, two lines, and what goes with them |

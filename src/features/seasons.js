@@ -151,7 +151,7 @@ function readHere(x, z) {
   st.winterHere = winterHere;
   st.coverFloor = COVER * snowFrom(snowCold(c, moistAt(x, z)), st.season, y); // (as the ground has it: cold country too dry for snow has none on its trees and stones either)
   st.flowerFrac = flowersOut(c, st.season, st.cooling, y) * (1 - Math.max(0, drought) * 0.97 * (1 - smooth(-0.4, 0.02, c))); // (and its flowers come with the rains: in the depth of the dry season a third are left)
-  st.leavesHere = leavesAt(c, st.season, st.cooling, y);
+  st.leavesHere = leavesAt(c, st.season, st.cooling, y); if (st.nameHere === 'Winter' && st.leavesHere === 'spring' && st.flowerFrac > 0.3) st.nameHere = 'Early spring'; // (where the winter is mild, it is over before the calendar says so)
   seasonMix(c, st.season, st.cooling, y, mix);
   // a rare place here (step 6): the golden valley holds the sun low (time.js), the misty one its mist (main.js), the autumn one its leaves turned
   const rare = rareAt(x, z);

@@ -11,10 +11,7 @@ const R = await import('../../src/systems/recipes.js'); for (const f of ['featur
 
 const SKILL = +(process.env.SKILL || 1), PLAN = process.env.PLAN || 'sea', DAY = 1200, UP = 16 / 24 /* of a day you are awake */, BUSY = 0.85 /* of that goes into the journey: the rest is meals, water, looking about */;
 /** How fast each really gets you along (m/s, hills and bends in it), what it goes over, its hold (slots), and what each stop costs besides (s: landing, mooring, walking the last of it). */
-const GO = {
-  foot: { land: 4.2, hold: 0, stop: 0 }, bicycle: { land: 8, hold: 0, stop: 5 }, sailboat: { sea: 6.5, hold: 24, stop: 40 }, buggy: { land: 16, hold: 36, stop: 10 },
-  seaplane: { air: 52, hold: 24, stop: 150 }, jet: { air: 170, hold: 24, stop: 200 }, supersonic: { air: 300, hold: 24, stop: 220 },
-};
+const HOLD = { sailboat: 24, buggy: 36, seaplane: 24, jet: 24, supersonic: 24 }, { GO: WAYS } = await import('../../src/features/ways.js'), GO = Object.fromEntries(Object.entries(WAYS).map(([id, g]) => [id, { hold: HOLD[id] || 0, ...g }])); // (the game itself tells you how long a way takes by the same)
 const SLOTS = 22 /* of the backpack's 24 are free for goods: gear hangs on the belt */, STACK = 20, VEIN = 60, LOOK = 70 /* s from one vein to the next, finding it */, STROKES = [0, 4, 8] /* units a second with stone, with steel */, FURNACES = 3;
 
 const N = LW * LH, out = Array.from({ length: N }, (_, n) => outAt(rowLat(Math.floor(n / LW), LH), colLon(n % LW, LW))), QUICK = SKILL ** 0.3;

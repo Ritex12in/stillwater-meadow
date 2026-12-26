@@ -45,7 +45,7 @@ function herWords() {
   if (noRock() || doom.stage < 0) return null; const by = (name, list) => { for (let k = 0; k < list.length; k++) if (once(`${name}${k}`)) return list[k]; return null; };
   if (doom.stage === 0 && !goalDone('scope') && !mine()['words0:0']) { if (starUp()) { once('words0:0'); return showsIt(); } if (once('heard')) return HEARD; }
   if (doom.left < 0.62) { const w = by('last', LAST); if (w) return w; }
-  return (goalDone('scope') ? by('known', KNOWN) : by('dome', DOME)) || by('words' + doom.stage + ':', doom.stage === 0 && !starUp() ? [] : WORDS[doom.stage]);
+  return (!goalDone('scope') ? by('dome', DOME) : doom.left > 55 ? by('known', KNOWN) : null) || by('words' + doom.stage + ':', doom.stage === 0 && !starUp() ? [] : WORDS[doom.stage]);
 }
 
 /** Is it to be seen just now, as the star it is in the first weeks? */

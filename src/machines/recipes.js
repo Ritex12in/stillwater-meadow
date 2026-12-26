@@ -2,7 +2,7 @@
 import { recipe } from '../systems/recipes.js';
 import { builtNear } from '../systems/build.js';
 import { player } from '../characters/player.js';
-import { addMachine, groundFor, berthFor, kindOf, say } from '../systems/ride.js';
+import { addMachine, groundFor, berthFor, seaShore, kindOf, say } from '../systems/ride.js';
 import { bearingOf, onCross } from '../core/fold.js';
 import { toast } from '../ui/hud.js';
 import './slow.js';
@@ -13,6 +13,8 @@ const SHORE = 150, WAYS = ['north', 'north-east', 'east', 'south-east', 'south',
 const seen = new Map(); // (is there water near a station: looked for once, and kept until a boat lies there, or the plane is laid out anew)
 onCross(() => seen.clear());
 const shoreBy = (kind, p) => { const k = `${kind}:${Math.round(p.x)}:${Math.round(p.z)}`; if (!seen.has(k)) seen.set(k, berthFor(kind, p.x, p.z, SHORE)); return seen.get(k); };
+/** ": the sea is 900 m to the west", from where you are; or ''. */
+const theSea = () => { const q = seaShore(player.x, player.z); return q ? `: the sea is ${q.d < 950 ? `${Math.max(1, Math.round(q.d / 50)) * 50} m` : `${(q.d / 1000).toFixed(1)} km`} to the ${WAYS[Math.round(bearingOf(player.x, player.z, q.x - player.x, q.z - player.z) / 45) % 8]}` : ''; };
 function put(kind, station) {
   const K = kindOf(kind), from = station || player; if (K.home === 'worn') { addMachine(kind, from.x, from.z); setTimeout(() => toast(K.made || `${K.name}: ${say('E puts them on', 'a tap at the lower right puts them on')}, once you are on your way.`, 6), 1200); return true; }
   const p = K.home === 'water' ? shoreBy(kind, from) : groundFor(kind, from.x, from.z, station ? 2.4 : 1.4, 60); if (!p) return false;
@@ -21,8 +23,8 @@ function put(kind, station) {
 }
 /** One machine to be made. */
 function machine(id, at, cost, hours) {
-  const K = kindOf(id); if (!K) return; recipe({ id, name: K.name, says: K.says, sort: 'machine', at, cost, hours, made: (station) => put(id, station),
-    blocked: K.home !== 'water' ? () => null : () => { const by = builtNear(player.x, player.z, 40, at)[0]; return !by || shoreBy(id, by) ? null : K.flies ? `It needs open water to take off from: none within ${SHORE} m` : `Set a workbench within ${SHORE} m of a flat shore of the sea`; } });
+  const K = kindOf(id); if (!K) return; recipe({ id, name: K.name, says: K.says, sort: 'machine', at, cost, hours, made: (station) => put(id, station), shore: K.home === 'water',
+    blocked: K.home !== 'water' ? () => null : () => { const by = builtNear(player.x, player.z, 40, at)[0]; return !by || shoreBy(id, by) ? null : `${K.flies ? `Its machine shop must stand by open water, within ${SHORE} m` : `Set a workbench within ${SHORE} m of a flat shore`}${theSea()}`; } });
 }
 // (in the list as soon as this file is loaded, as all recipes are: tools/planet/pace.mjs reckons the whole journey from it. The jet comes to some 90 hours at the stations and the
 // one faster than sound to some 120, with all their parts: what you use late must not cost as much as the rocket's own sections)

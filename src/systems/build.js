@@ -30,7 +30,7 @@ import { camForward } from './input.js';
 import { cameraWalls } from './camera.js';
 import { onQualityChange } from './quality.js';
 import { voice, noise } from './audio.js';
-import { recipe } from './recipes.js';
+import { recipe, recipeOf } from './recipes.js';
 import { TOOL, STACK, give, have, room, takeOf, costText } from './items.js';
 import { packSlots, freePlaces, SLOTS } from './pack.js';
 
@@ -64,7 +64,7 @@ export const stationRules = { use: null, label: null, can: null, tick: null, fre
  *   hidden(), blocked()   as in a recipe (systems/recipes.js)
  */
 export function buildKind(id, def) {
-  const r = def.r || 1, K = Object.assign({ id, name: id, says: '', cost: null, tall: 1.2, slope: 0.35, lean: 0, reach: 1.15 }, def, { r });
+  const r = def.r || 1, K = Object.assign({ id, name: id, says: '', cost: null, tall: 1.2, slope: 0.35, lean: 0, reach: 1.5 }, def, { r });
   if (K.station) for (const k in stationRules) if (!def[k]) K[k] = (...a) => (stationRules[k] ? stationRules[k](...a) : null);
   K.blocks = def.blocks || [[0, 0, r * 0.8]]; K.grass = def.grass || [[0, 0, r * 0.9]]; K.dist = def.dist || Math.max(1.9, r + 1.2);
   K.near = def.near || clamp(38 + K.tall * 9, 45, 130); K.hide = def.hide || clamp(K.tall * 110, 130, 900);
@@ -124,6 +124,21 @@ export function laidBy(cost) {
     const k = Object.keys(has).length; if (!k) continue; const { far } = wayFrom(player.x, player.z, it.x, it.z); if (!best || k > best.k || (k === best.k && far < best.far)) best = { it, has, far, k };
   }
   return best;
+}
+/** Is such a thing in the making at one of your stations, or done and waiting there? `{ at: the station, h: hours to go }`, or null. (With what it takes paid and gone, all of it stood in the workshop in red as missing, as if the order had not been heard.) */
+export function inHand(r) {
+  if (!r || !r.hours) return null; let best = null;
+  for (const it of store.built) {
+    if (!it.jobs) continue; if (it.out && (it.out['*' + r.id] || Object.keys(r.gives || {}).some((id) => it.out[id] > 0))) return { at: it, h: 0 };
+    let h = 0; for (const j of it.jobs) { const q = recipeOf(j.r); if (!q) continue; h += (j.n - 1) * q.hours + j.left; if (q === r) { if (!best || h < best.h) best = { at: it, h: Math.max(h, 0.05) }; break; } }
+  }
+  return best;
+}
+/** How much of an item lies done at your stations, how much more is in the making there, and in how many hours the last of that is done: `{ done, more, h }`. */
+export function coming(id) {
+  let done = 0, more = 0, h = 0;
+  for (const it of store.built) { if (!it.jobs) continue; done += (it.out && it.out[id]) || 0; let t = 0; for (const j of it.jobs) { const r = recipeOf(j.r); if (!r) continue; t += (j.n - 1) * r.hours + (j.left === undefined ? r.hours : j.left); if (r.gives && r.gives[id]) { more += j.n * r.gives[id]; h = Math.max(h, t); } } }
+  return { done, more, h };
 }
 /** Take a cost from the backpack first, then from the chests: all of it, or nothing (false). */
 export function payHere(cost, x = player.x, z = player.z) {

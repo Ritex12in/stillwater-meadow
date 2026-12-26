@@ -91,7 +91,8 @@ test('workshop: work goes on by the clock of the game, over a reload too, and wa
   expect(await page.locator('#workPanel .wk-tile[data-id="steel"]').boundingBox(), 'what you point at stays where it is').toEqual(at);
   expect((await standing(page))[0].jobs, 'three makings are one job').toEqual([['steel', 3]]);
   expect([await have(page, 'iron'), await have(page, 'coal')], 'paid when it is given').toEqual([0, 0]);
-  await press(page, 'Escape', 0.3); await press(page, 'KeyN', 0.4); await expect(page.locator('#workPanel .wk-next'), 'what the goal asks for is under way: it is not said to be missing').toContainText('In the making'); await press(page, 'Escape', 0.3);
+  await press(page, 'Escape', 0.3); await press(page, 'KeyN', 0.4); await expect(page.locator('#workPanel .wk-at.busy small'), 'the furnace is at it, in the strip of stations').toHaveText('3 h'); await expect(page.locator('#workPanel .wk-next'), 'what the goal asks for is under way: it is not said to be missing').not.toContainText('Steel'); await press(page, 'Escape', 0.3);
+  await press(page, 'KeyO', 0.7); await expect(page.locator('#goalsPanel .g-now h3'), 'and the next goal has taken its place').not.toHaveText(/steel/); await expect(page.locator('#goalsPanel .g-next')).toContainText('In the making: 3 h to go'); await press(page, 'KeyO', 0.3);
   await page.evaluate(() => { const m = window.__meadow, P = m.player, X = P.x, Z = P.z, ok = (x, z) => { for (let a = 0; a < 6.3; a += 0.5) for (const r of [0, 1.2, 2.4]) if (!m.geo.walkable(x + Math.sin(a) * r, z + Math.cos(a) * r) || m.blockedAt(x + Math.sin(a) * r, z + Math.cos(a) * r)) return false; return true; }; for (let r = 40; r < 200; r += 2) for (let a = 0; a < 6.28; a += 0.2) { const x = X + Math.sin(a) * r, z = Z + Math.cos(a) * r; if (ok(x, z)) { P.slide = null; P.x = x; P.z = z; return; } } }); await step(page, 1.2);
   expect(await page.evaluate(() => window.__meadow.compass().marks.map((k) => k.name)), 'from further off the compass shows where work goes on').toContain('Your furnace');
   await hours(page, 1.5);
@@ -130,6 +131,23 @@ test('workshop: what lies in a chest is at hand for what is made near it', async
   await expect(page.locator('#workPanel .wk-what'), 'what is missing says where it is made').toContainText('Build one');
   await press(page, 'Escape', 0.3); await page.evaluate(() => { const m = window.__meadow, P = m.player, X = P.x, Z = P.z, ok = (x, z) => { for (let a = 0; a < 6.3; a += 0.5) for (const r of [0, 1.2, 2.4]) if (!m.geo.walkable(x + Math.sin(a) * r, z + Math.cos(a) * r) || m.blockedAt(x + Math.sin(a) * r, z + Math.cos(a) * r)) return false; return true; }; for (let r = 46; r < 220; r += 2) for (let a = 0; a < 6.28; a += 0.2) { const x = X + Math.sin(a) * r, z = Z + Math.cos(a) * r; if (ok(x, z)) { P.slide = null; P.x = x; P.z = z; return; } } }); await step(page, 0.5);
   await press(page, 'KeyN', 0.4); await page.click('#workPanel [data-do="tab"][data-id="part"]'); await page.click('#workPanel .wk-tile[data-id="rope"]'); await expect(page.locator('#workPanel .wk-by'), 'too far off to be at hand: it says what lies there, and the way').toHaveText(/\d flax of it in your chest\. .*\d+ m\./);
+  noErrors(errors);
+});
+
+test('workshop: its list lies still, whatever is chosen or begun; it advises what makes the way shorter, keeps what you chose, and shows the way to the shore and to the ore', async ({ page }) => {
+  const errors = await start(page); for (const k of ['bench', 'machineshop', 'furnace', 'chest', 'still', 'lab', 'windmill', 'splitter']) { await page.evaluate(() => { window.__meadow.player.rot += 0.8; }); await cmd(page, `build ${k} now`); }
+  await cmd(page, 'goal fast'); await cmd(page, 'make buggy'); await step(page, 0.7); await page.evaluate(() => { const D = window.__meadow.store.goals.done; for (const g of window.__meadow.goals.all) if (g.id !== 'land-crystal') D[g.id] = 1; }); await step(page, 0.7); // (day 34 of a journey: a full yard, a buggy, and the crystal far off)
+  const tops = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#workPanel .wk-tile')].map((b) => [b.dataset.id, Math.round(b.getBoundingClientRect().top)]))), next = async () => (await page.locator('#workPanel .wk-next .nm').innerText()).replace(/\s+/g, ' '), mark = () => page.evaluate(() => (window.__meadow.store.track || {}).id);
+  await press(page, 'KeyN', 0.6); expect((await next()).toLowerCase(), 'not the lightest there is: it was skates').toBe('a faster way seaplane');
+  await page.click('#workPanel .wk-tabs [data-id="machine"]'); await step(page, 0.4); const was = await tops(), ids = Object.keys(was); expect(ids).toContain('supersonic');
+  for (const id of ids) { await page.click(`#workPanel .wk-tile[data-id="${id}"]`); await step(page, 0.15); expect(await tops(), 'after a click on ' + id).toEqual(was); }
+  // the seaplane: what is in its way is the place, and that can be shown
+  await page.click('#workPanel .wk-tile[data-id="seaplane"]'); await step(page, 0.3); expect((await next()).toLowerCase()).toBe('you chose seaplane'); expect(await page.locator('#workPanel .wk-do .why').innerText()).toMatch(/must stand by open water, within 150 m: the sea is [\d.]+ k?m to the (north|south|east|west)/);
+  await page.click('#workPanel [data-do="shore"]'); await step(page, 0.3); await expect(page.locator('#workPanel')).toBeHidden(); expect(await mark()).toBe('sea');
+  // the ore: where it lies is there to be clicked
+  await press(page, 'KeyN', 0.5); expect((await next()).toLowerCase(), 'it is kept').toBe('you chose seaplane'); await page.click('#workPanel .wk-tabs [data-id="part"]'); await step(page, 0.3); const parts = await tops(), cells = () => page.locator('#workPanel .wk-at').count(), all = await cells(); expect(all, 'every station has its place in the strip').toBe(6);
+  await page.click('#workPanel .wk-tile[data-id="brick"]'); await give(page, { clay: 8, wood: 8 }); await step(page, 0.4); await page.click('#workPanel [data-do="make"][data-n="1"]'); await step(page, 0.4); expect(await page.locator('#workPanel .wk-at.busy').count(), 'one is at work').toBe(1); expect(await cells()).toBe(all); expect((await tops()).plank, 'and nothing has moved').toBe(parts.plank);
+  await page.click('#workPanel .wk-tile[data-id="steel"]'); for (let i = 0; i < 20 && !(await page.locator('#workPanel .wk-from [data-do="way"]').count()); i++) await step(page, 1); await page.click('#workPanel .wk-from [data-do="way"]'); await step(page, 0.3); expect(await mark()).toMatch(/^land:(iron|coal)$/);
   noErrors(errors);
 });
 

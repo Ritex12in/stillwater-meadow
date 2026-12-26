@@ -23,16 +23,19 @@ import { camState } from '../systems/input.js';
 import { comeClose, goBack, inTheWay } from '../systems/closeup.js';
 import { onQualityChange } from '../systems/quality.js';
 import { onSailed } from '../systems/ride.js';
-import { recipe } from '../systems/recipes.js';
+import { recipe, rawOf, makersOf } from '../systems/recipes.js';
 import { costText } from '../systems/items.js';
+import { hoursText } from '../systems/clock.js';
 import { addMany } from '../systems/pack.js';
-import { buildKind, builtOf, setDown, takeDown, startPlacing, canStand, changed, spotOn, shortOf, payHere, onBuilt, dust, viewOf } from '../systems/build.js';
+import { buildKind, builtOf, setDown, takeDown, startPlacing, canStand, changed, spotOn, shortOf, coming, payHere, onBuilt, dust, viewOf } from '../systems/build.js';
 import { passHours, busy } from '../systems/needs.js';
+import { doom, noRock } from '../systems/doom.js';
 import { registerCommand } from '../ui/console.js';
 import { toast } from '../ui/hud.js';
 import { markOnMap } from '../ui/map.js';
 import { showCard } from './discovery.js';
-import { addGoal, comeBy } from './goals.js';
+import { addGoal, comeBy, landSpot } from './goals.js';
+import { longAt } from './workshop.js';
 import { SECTIONS, PLACES, girth, RocketModel, rocketU, rocketMat, chalkU, farGeo, balloonGeo, sectionModel, readyAhead } from '../world/rocketmodel.js';
 import { RocketFire } from '../world/rocketfire.js';
 import { Shape } from '../world/curioshapes.js';
@@ -48,9 +51,11 @@ export const PARTS = [
   { id: 'shield', name: 'Heat shield', says: 'Tiles of black glass: no fire can hurt them.', cost: { brick: 60, obsidian: 20 }, hours: 8, after: ['hull'] },
   { id: 'guidance', name: 'Guidance', says: 'The nose, with all that finds the way.', cost: { circuit: 8, wire: 10 }, hours: 6, after: ['hull'] },
   { id: 'cabin', name: 'Cabin and suits', says: 'Two seats behind a round window, two suits, and food for the way.', cost: { glass: 12, cloth: 16, seal: 8, ration: 10 }, hours: 8, after: ['hull'] },
-  { id: 'fuel', name: 'Fuel', says: 'So cold that frost grows on the plates. It goes in last.', cost: { hydrogen: 60, oxygen: 30, fuel: 20 }, hours: 4, after: ['tanks', 'engine', 'shield', 'guidance', 'cabin'] },
+  { id: 'fuel', name: 'Cold fuel', says: 'So cold that frost grows on the plates. It goes in last.', cost: { hydrogen: 60, oxygen: 30, fuel: 20 }, hours: 4, after: ['tanks', 'engine', 'shield', 'guidance', 'cabin'] },
 ];
 export const partOf = (id) => PARTS.find((p) => p.id === id);
+/** What of the last of them is split from ice, and takes the longest of all: sixty hours at one splitter. */
+const GAS = { hydrogen: partOf('fuel').cost.hydrogen, oxygen: partOf('fuel').cost.oxygen };
 /** How likely the engine fails at its first, second, third try and after; at a launch without a good try behind it; what a try takes, and what mending does. */
 export const FAILS = [0.5, 0.25, 0.1, 0], UNTRIED = 0.4, TRY = { fuel: 4 }, MEND = { copperbar: 2, titaniumbar: 1 };
 
@@ -66,11 +71,27 @@ export function rocketState() {
   const it = thePad(), r = mine(), j = jobNow();
   return { site: !!it, x: it ? it.x : 0, z: it ? it.z : 0, done: r.done.slice(), job: j && j.id, k: j ? j.k : 0, left: j ? j.left : 0, tries: r.tries, good: r.good, broken: r.broken, ready: !!it && r.done.length === SECTIONS.length && !r.broken };
 }
+/** In how many hours a section stands that is ordered at the pad, with all that comes before it (null: it is not); without a name, all that is ordered there. */
+function till(id) { const it = thePad(); let h = 0; for (const j of it ? it.jobs : []) { h += j.left; if (j.r === 'rocket-' + id) return h; } return id ? null : h; }
 /** Why a section cannot be begun, apart from what it costs; or null. */
 export function heldUp(id) {
   if (has(id)) return 'It stands already'; const it = thePad(); if (!it) return 'Set down a launch site first';
   if (it.jobs.some((j) => j.r === 'rocket-' + id)) return 'It is being built';
   const lacks = partOf(id).after.filter((q) => !has(q) && !it.jobs.some((j) => j.r === 'rocket-' + q)); return lacks.length ? `First: ${lacks.map((q) => partOf(q).name.toLowerCase()).join(', ')}` : null;
+}
+/**
+ * How long it takes at the very least until all stands (hours): the sections' own work, one after another on the pad, or what their parts still want at your stations, each kind of station by itself, whichever is longer. 0: it stands.
+ * (Whoever tried the engine out first and looked at the tanks on day 76 was lost, and nothing had said so: sixty hours at the splitter.)
+ */
+export function hoursToGo() {
+  const it = thePad(), x = it ? it.x : player.x, z = it ? it.z : player.z, need = {}; let pad = 0, last = 0, still = 0;
+  for (const p of PARTS) {
+    if (has(p.id)) continue; const j = it && it.jobs.find((q) => q.r === 'rocket-' + p.id); pad += j ? j.left : p.hours; if (p.id === 'fuel') last = p.hours;
+    if (!j) for (const id in p.cost) need[id] = (need[id] || 0) + p.cost[id];
+  }
+  for (const id in need) { const c = coming(id); still = Math.max(still, c.h); need[id] -= c.done + c.more; if (need[id] <= 0) delete need[id]; } // (what the stations are at already is counted by its own time)
+  const by = rawOf(shortOf(need, x, z)).at; for (const at in by) still = Math.max(still, by[at] / Math.max(1, builtOf(at).length));
+  return Math.max(pad, still ? still + last : 0);
 }
 /** A section stands. */
 function stand(id) {
@@ -78,7 +99,7 @@ function stand(id) {
   if (S.on) { showCard(partOf(id).name, r.done.length === SECTIONS.length ? 'The rocket is ready' : `${r.done.length} of ${SECTIONS.length} sections stand`, true); bell(r.done.length === SECTIONS.length ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [523.25, 659.25, 783.99], 0.13); }
   return true;
 }
-for (const p of PARTS) recipe({ id: 'rocket-' + p.id, name: p.name, says: p.says, sort: 'rocket', at: 'pad', cost: p.cost, hours: p.hours, blocked: () => heldUp(p.id), made: () => stand(p.id), picture: () => sectionModel(p.id) });
+for (const p of PARTS) recipe({ id: 'rocket-' + p.id, name: p.name, says: p.says, sort: 'rocket', at: 'pad', cost: p.cost, hours: p.hours, blocked: () => heldUp(p.id), stands: () => has(p.id), made: () => stand(p.id), picture: () => sectionModel(p.id) });
 
 // ───────────── the launch site ─────────────
 /** Stakes round a ring, a rope about them, and a cross in the middle: what you hold before you, and what lies there till the first stones come. */
@@ -97,7 +118,6 @@ buildKind('pad', {
   use: () => openRocketPanel(), label: () => { const j = jobNow(), r = rocketState(); return j ? `The rocket: ${partOf(j.id).name.toLowerCase()}, ${hoursText(j.left)}` : r.ready ? 'The rocket is ready' : mine().done.length ? `The rocket: ${mine().done.length} of 8` : 'Plan the rocket'; },
   keeps: (it) => (it.jobs.length ? 'It is at work: let it finish, or take the work off it' : mine().done.length > 1 ? 'The ship stands on it' : null),
 });
-const hoursText = (h) => (h < 0.95 ? `${Math.max(5, Math.round(h * 12) * 5)} min` : `${h < 9.75 ? Math.round(h * 2) / 2 : Math.round(h)} h`);
 /** The work goes on, by the game's clock. */
 function work(it, hours) {
   if (!it.jobs) it.jobs = [];
@@ -251,9 +271,18 @@ function frame(dt, t, camera) {
 // ───────────── what there is to do ─────────────
 function tellGoals() {
   const where = () => { const it = thePad(); return it ? { x: it.x, z: it.z, name: 'your rocket' } : null; }, lacks = (id) => { const p = partOf(id), it = thePad(), why = heldUp(id), s = shortOf(p.cost, it ? it.x : player.x, it ? it.z : player.z); return why && why !== 'It is being built' && !why.startsWith('First') ? `${why}.` : why ? `${why}.` : Object.keys(s).length ? `Still missing: ${costText(s)}. ${comeBy(s)}` : 'All it takes is at hand: begin at the pad.'; };
+  // the gas for the tanks, as soon as there is something to split ice with: it is the longest work of all, and goes on by itself
+  const gas = () => { const p = thePad() || player, short = shortOf(GAS, p.x, p.z), left = {}; let h = 0, done = 0; for (const id in short) { const c = coming(id), n = short[id] - c.done - c.more; if (n > 0) left[id] = n; h = Math.max(h, c.h); done += c.done; } return { short, left, h, done, q: makersOf(left).by[0] || null }; };
+  const splitter = () => { const it = builtOf('splitter')[0]; return it ? { x: it.x, z: it.z, name: 'Your splitter' } : null; }, noIce = (q) => !!q && Object.keys(shortOf(q.cost)).length > 0;
+  addGoal({
+    id: 'gas', order: 505, part: 'rocket', says: 'Split ice for the tanks', pic: { item: 'hydrogen' }, offers: ['make:split'], skip: () => has('fuel'), ready: () => builtOf('splitter').length > 0, done: () => !Object.keys(shortOf(GAS, (thePad() || player).x, (thePad() || player).z)).length,
+    of: () => { const s = gas().short, all = GAS.hydrogen + GAS.oxygen; return [all - Object.values(s).reduce((a, b) => a + b, 0), all]; }, waits: () => { const g = gas(); return !g.q && g.h > 1.5 ? `The splitter is at it: ${hoursText(g.h)} to go` : null; },
+    more: () => { const { q, left } = gas(); return !q ? 'It is done: take it from the splitter.' : `The rocket flies on ${GAS.hydrogen} hydrogen and ${GAS.oxygen} oxygen. ${left.hydrogen === GAS.hydrogen ? 'That' : 'What is left of it'} takes ${costText(q.cost)}, and ${longAt(q)}. It goes on while you are away or asleep, so begin early.`; }, makes: () => { const { q } = gas(); return q ? q.n : 1; },
+    where: () => (noIce(gas().q) ? landSpot('ice') : splitter()),
+  });
   addGoal({ id: 'site', order: 700, part: 'rocket', says: 'Choose the place your rocket will stand', more: 'Level ground, sixteen metres across. In the workshop (N), under Build: the launch site.', done: () => !!thePad() || mine().done.length > 0, where, pic: 'rocket' });
-  PARTS.forEach((p, i) => addGoal({ id: p.id, order: 710 + i * 5, part: 'rocket', says: p.id === 'fuel' ? 'Fill the tanks' : `Build the ${p.name.toLowerCase()}`, more: () => lacks(p.id), done: () => has(p.id), ready: () => p.after.every(has) && !!thePad(), of: () => { const c = p.cost, it = thePad(), s = shortOf(c, it ? it.x : player.x, it ? it.z : player.z), all = Object.values(c).reduce((a, b) => a + b, 0); return [all - Object.values(s).reduce((a, b) => a + b, 0), all]; }, where, pic: 'rocket' }));
-  addGoal({ id: 'test', order: 727, part: 'rocket', says: 'Try out the engine', more: () => `At the pad, with ${costText(TRY)}. The first tries often fail; that costs a day, never the rocket.`, done: () => mine().good > 0, ready: () => has('engine'), where, pic: 'rocket' });
+  PARTS.forEach((p, i) => addGoal({ id: p.id, order: 710 + i * 5, part: 'rocket', says: p.id === 'fuel' ? 'Fill the tanks' : `Build the ${p.name.toLowerCase()}`, more: () => lacks(p.id), done: () => has(p.id), ready: () => !!thePad() && p.after.every((q) => has(q) || till(q) !== null), waits: () => { const h = till(p.id); return h === null ? null : `In the making: ${hoursText(h)} to go`; }, of: () => { const c = p.cost, it = thePad(), s = shortOf(c, it ? it.x : player.x, it ? it.z : player.z), all = Object.values(c).reduce((a, b) => a + b, 0); return [all - Object.values(s).reduce((a, b) => a + b, 0), all]; }, where, pic: { make: 'rocket-' + p.id } }));
+  addGoal({ id: 'test', order: 727, part: 'rocket', says: 'Try out the engine', more: () => `At the pad, with ${costText(TRY)}. The first tries often fail; that costs a day, never the rocket.`, done: () => mine().good > 0, ready: () => has('engine'), waits: () => { const h = till(); return h ? `There is work on the pad: ${hoursText(h)} to go` : null; }, where, pic: { make: 'rocket-engine' } });
   addGoal({ id: 'launch', order: 760, part: 'rocket', says: 'Climb in, and leave', more: 'Take along whom and what you want to keep: your friend, your pets, seeds, food.', done: () => !!mine().left, ready: () => rocketState().ready, where, pic: 'launch' });
 }
 
@@ -279,7 +308,7 @@ export function initRocket() {
     if (has('hull') && !S.away && up < PLACES.top && d2 < Math.max(girth(up) + 0.35, 4.5 - 0.17 * up) ** 2) return true; // (with the fins it stands on)
     const t = spotOn(S, ...PLACES.tower); return up < PLACES.towerTop && (x - t.x) ** 2 + (z - t.z) ** 2 < 1.2;
   });
-  initRocketPanel({ PARTS, partOf, has, heldUp, thePad, rocketState, jobNow, hoursText, canMove, movePad, noTry, tryEngine, mendEngine, TRY, MEND, look: (id) => { if (S.look !== id) { S.look = id; wake(); } }, launch: () => startLaunch() });
+  initRocketPanel({ PARTS, partOf, has, heldUp, thePad, rocketState, jobNow, hoursText, hoursToGo, daysLeft: () => (noRock() ? Infinity : doom.left), canMove, movePad, noTry, tryEngine, mendEngine, TRY, MEND, look: (id) => { if (S.look !== id) { S.look = id; wake(); } }, launch: () => startLaunch() });
   if (store.brought && !store.begun) { // (you came here in the rocket: what you had with you is unpacked)
     const got = store.brought.map(([type, key, n]) => addMany(type, key, n)).reduce((a, b) => a + (+b || 0), 0); delete store.brought; saveSoon(); if (got) unpacked = 40;
   }

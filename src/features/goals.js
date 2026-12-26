@@ -15,7 +15,7 @@ import { HOME, continentAt, domeSite, seaAt } from '../core/shape.js';
 import { camera } from '../core/render.js';
 import { PLANET, spotOf, placeAt, wayFrom, latLon, folds } from '../core/fold.js';
 import { BALL } from '../core/measures.js';
-import { CW, CH, LW, LH, LAPSE, outAt } from '../core/planet.js';
+import { CW, CH, LAPSE, outAt } from '../core/planet.js';
 import { rowLat, colLon } from '../core/globe.js';
 import { cellGoods, countryOf, RICH } from '../core/goods.js';
 import { player } from '../characters/player.js';
@@ -23,11 +23,11 @@ import { bindKey, setAsked } from '../systems/actions.js';
 import { camState } from '../systems/input.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep } from '../systems/kept.js';
-import { dayNow, daysLeft } from '../systems/clock.js';
+import { dayNow, daysLeft, hoursText } from '../systems/clock.js';
 import { have, ITEM, iconOf, costText } from '../systems/items.js';
 import { recipeOf, recipes, madeBy, rawOf } from '../systems/recipes.js';
 import { packView } from '../systems/pack.js';
-import { builtOf, builtKind, builtNear, shortOf, atHand, laidBy } from '../systems/build.js';
+import { builtOf, builtKind, builtNear, shortOf, atHand, laidBy, inHand } from '../systems/build.js';
 import { taken, leftOf } from '../systems/taken.js';
 import { seaShore, berthFor, waterAt } from '../systems/ride.js';
 import { needs, raised, here, calm } from '../systems/needs.js';
@@ -38,16 +38,18 @@ import { VEINS, VEIN_CELL, veinOf, veinKnown } from '../world/veins.js';
 import { aloft, swift } from '../world/aloft.js';
 import { registerCommand } from '../ui/console.js';
 import { togglePanel, onPanel } from '../ui/hud.js';
+import { faceOf, hang } from '../ui/workshop.js';
 import { track, tracked, chime } from './waypoints.js';
 import { wayTo } from './discovery.js';
 import { picture } from './goalpics.js';
+import { landId, overSea, wayTells } from './ways.js';
 
 const $ = (id) => document.getElementById(id);
 /** The parts of the page, in their order. */
 export const PARTS = { days: 'The first days', dome: 'What is coming', work: 'A workshop', sea: 'Across the sea', lands: 'The far lands', rocket: 'The rocket' };
 /** Kept with the world: which goals are done, and on which day; and what you have ever held. */
 const mine = () => store.goals || (store.goals = { done: {}, had: {} });
-const list = [];
+const list = [], NEVER = () => null;
 const say = (v, ...a) => { const s = typeof v === 'function' ? v(...a) : v; return coarsePointer && typeof s === 'string' ? s.replace(/ \([A-Z]\)/g, '') : s; }; // (by finger there is no key to name)
 /**
  * Add a goal:
@@ -59,13 +61,15 @@ const say = (v, ...a) => { const s = typeof v === 'function' ? v(...a) : v; retu
  *   done    () => is it done? Asked twice a second; once it has been true it stays done. Without it, whoever knows calls markGoal(id)
  *   of      () => [how many there are, how many are wanted], for the ring beside the line
  *   ready   () => may it be shown yet (it can be done all the same)
+ *   waits   () => why there is nothing to do for it just now ('8 h to go'), or null: then the next one takes its place, until it goes on. (What it asks you to make, by `offers`, is looked for among the work of your stations anyway.)
  *   skip    () => leave it out altogether
  *   where   () => { x, z, name } or null: the page offers to show you the way
  *   offers  the offers at the foot of the screen that it asks for, which stand first there while it is the one to do ('drink', or 'gather:tree' for one sort: systems/actions.js)
- *   pic     a picture's name (features/goalpics.js), or { item: 'rubber' } for an item's
+ *   makes   () => how many makings it wants of the first thing it asks to be made, if more than one
+ *   pic     a picture's name (features/goalpics.js), { item: 'rubber' } for an item's, or { make: 'rocket-cabin' } for the thing itself that a recipe makes
  */
 export function addGoal(def) {
-  const at = list.findIndex((g) => g.id === def.id), g = Object.assign({ part: 'days', order: 999, more: '', ready: () => true, skip: () => false, where: () => null, pic: null }, def);
+  const at = list.findIndex((g) => g.id === def.id), g = Object.assign({ part: 'days', order: 999, more: '', ready: () => true, waits: NEVER, skip: () => false, where: () => null, pic: null }, def);
   if (at >= 0) list[at] = g; else list.push(g);
   list.sort((a, b) => a.order - b.order); return g;
 }
@@ -77,6 +81,8 @@ export const everHad = (id) => !!mine().had[id] || have(id) > 0;
 const open = (g) => !mine().done[g.id] && !g.skip();
 /** Is the day over? (Nobody is sent to bed in full sunshine.) */
 const evening = () => { const h = timeCtl.hour; return h > Math.min(20.5, solar.sunset) || h < 4.6; };
+/** How many makings the goal at hand wants of what it asks to be made. */
+export const makings = () => Math.max(1, (now && now.makes && now.makes()) || 1);
 /** The one to do now, or null. */
 export const goalNow = () => (now ? { id: now.id, says: say(now.says) } : null);
 /** For the tests: how the line stands, and every goal with whether it is done. */
@@ -101,7 +107,13 @@ function firstKeys(dt) {
 
 // ── The line ───────────────────────────────────────────────────
 let now = null, shown = null, line = null, begun = false, quietFor = 0, pollIn = 0, doneT = 0;
-const choose = () => list.find((g) => open(g) && g.ready()) || null;
+/** What a goal asks you to make, if a station of yours is at it or has it done: `{ at, h (hours to go) }`, or null. (The page went on saying what was missing for it.) */
+const made = (g) => { const id = g.waits === NEVER && (g.offers || []).find((q) => q.startsWith('make:')); return id ? inHand(recipeOf(id.slice(5))) : null; };
+/** Why there is nothing to do for a goal just now, in words, or null. */
+const waitsFor = (g) => { const why = g.waits(); if (why) return why; const m = made(g); return m && m.h > 1.5 ? `In the making: ${hoursText(m.h)} to go` : null; };
+const choose = () => { let first = null; for (const g of list) { if (!open(g) || !g.ready()) continue; if (!waitsFor(g)) return g; first = first || g; } return first; };
+/** What the page says of the goal at hand. */
+const moreOf = (g) => { const m = made(g), at = m && builtKind(m.at.kind).name.toLowerCase(), w = waitsFor(g); return w ? `${w}. It goes on by itself.` : m ? (m.h > 0 ? `In the making at the ${at}: ${hoursText(m.h)} to go.` : `It is done: take it from the ${at}.`) : say(g.more); };
 /** The one on the screen is done: its ring closes, and after a moment the next one is there. */
 function finish() { if (!line || shown !== now || !shown) return; line.classList.add('done'); doneT = 2.2; chime(523); }
 function put(g) {
@@ -122,8 +134,6 @@ function poll() {
 
 // ── Where things lie ───────────────────────────────────────────
 let lands = null;
-/** Which land a place is on, or lies nearest to (one of PLANET.lands). */
-const landId = (lat, lon) => PLANET.landOf[Math.min(LH - 1, Math.floor((90 - lat) / 180 * LH)) * LW + (Math.floor((lon + 180) / 360 * LW) % LW + LW) % LW];
 /** The places on the planet rich in each good, on the climate's grid: worked out once, the first time somebody asks. `thin`: how much farther off one counts that is only a corner of such a country (m): in the midst of it there are more veins. */
 function landsOf(key) {
   if (!lands) {
@@ -171,9 +181,9 @@ function hunt(dt) {
 }
 /** What a goal will ask of the land is looked for ahead of it, so that it is known when you ask. */
 function lookAhead(g) { const id = g && g.pic && g.pic.item; if (VEINS[id]) veinBy(id); else if (g && g.offers && g.offers[0].startsWith('make:')) forIt(g.offers[0].slice(5)); }
-const km = (m) => (m < 950 ? `${Math.max(1, Math.round(m / 50)) * 50} m` : `${(m / 1000).toFixed(m < 9500 ? 1 : 0)} km`);
+const km = (m) => (m < 95 ? `${Math.max(1, Math.round(m / 10)) * 10} m` : m < 950 ? `${Math.round(m / 50) * 50} m` : `${(m / 1000).toFixed(m < 9500 ? 1 : 0)} km`);
 /** "To the south-east, 14 km" from where you are, or ''. */
-export function wayText(t) { if (!t) return ''; const f = wayFrom(player.x, player.z, t.x, t.z).far; return f < 40 ? 'Here' : `To the ${wayTo(player.x, player.z, t.x, t.z)}, ${km(f)}`; }
+export function wayText(t) { if (!t) return ''; const f = wayFrom(player.x, player.z, t.x, t.z).far; return f < 14 ? 'Here' : `To the ${wayTo(player.x, player.z, t.x, t.z)}${overSea(t) ? ' over the sea' : ''}, ${km(f)}`; }
 /**
  * Where to go for a thing of the land: to the nearest vein of it, about you or among those you have come upon; else to the nearest country rich in it. `{ x, z, name, key, vein (its id) or land (the country, as a way out of the ball) }`;
  * null if there is none, or as long as the land about you is still being looked over: better nothing for a second or two than something that is not so.
@@ -188,8 +198,14 @@ export function landSpot(key) {
 }
 let led = null, after = 0, told = null; // (the goal's mark as it was last; how many looks more it is followed when you have come to it, which ends a mark: features/waypoints.js; and what it stands on: { id, w (as `where` gave it), far (how far that was) })
 const farTo = (p) => wayFrom(player.x, player.z, p.x, p.z).far;
+/** Mark the nearest shore of the sea where a boat can lie. False if there is none. */
+export function showSea() { const q = seaShore(player.x, player.z); if (q) track({ id: 'sea', name: 'The sea', x: q.x, z: q.z }); return !!q; }
+/** Mark where a thing of the land is to be had, as the page of goals does it. False if there is none. */
+export function showLand(key) { const w = landSpot(key); if (w) { const g = forLand(key); mark(g, w); led = tracked(); after = 30; } return !!w; }
+/** The mark of a thing of the land that no goal has asked for: it goes on from the country to the vein, and ends there. */
+const forLand = (key) => ({ mark: 'land:' + key, says: ITEM[key].name, where: () => landSpot(key) }), markOf = (g) => g.mark || 'goal:' + g.id;
 /** Set a goal's mark. */
-function mark(g, w) { const id = 'goal:' + g.id; track({ id, name: w.name || say(g.says), x: w.x, z: w.z }); told = { id, w, far: farTo(w) }; }
+function mark(g, w) { const id = markOf(g); track({ id, name: w.name || say(g.says), x: w.x, z: w.z }); told = { id, w, far: farTo(w) }; }
 /** Does the mark go from where it stands to another place? On to the next thing, or where a vein is used up or a country barren: yes. Else only to what is nearer to you, and never back to what lies behind you when you have walked a good way toward it. */
 function moves(w) {
   const was = told && told.id === led.id && told.w; if (!was || !was.key || was.key !== w.key) return true;
@@ -200,11 +216,14 @@ function moves(w) {
 /** The mark you follow goes with its goal: from the country to the vein, from the shore to the bench, also when you have come to it and the goal is not done yet; and it is gone when the goal is done. */
 function follow() {
   const T = tracked(); if (T) { led = T; after = 30; } else if (!led || !after-- || (after === 29 && farTo(led) > 14)) { led = null; return; } // (let go of far from it: you did not want it any more)
-  const g = led.id.startsWith('goal:') && list.find((q) => 'goal:' + q.id === led.id); if (!g || !open(g)) { if (g && T) track(null); led = null; return; }
+  const g = led.id.startsWith('land:') ? T && forLand(led.id.slice(5)) : led.id.startsWith('goal:') && list.find((q) => 'goal:' + q.id === led.id); if (!g || (!g.mark && !open(g))) { if (g && T) track(null); led = null; return; }
   const w = g.where(); if (w && wayFrom(led.x, led.z, w.x, w.z).far > 15 && moves(w)) mark(g, w);
 }
 /** Where a goal leads just now: where its mark stands, if you follow it. */
-const placeFor = (g) => { const T = tracked(); return T && told && T.id === 'goal:' + g.id && told.id === T.id ? { ...told.w, x: T.x, z: T.z } : g.where(); };
+const placeFor = (g) => { const T = tracked(); if (T && told && T.id === 'goal:' + g.id && told.id === T.id) return { ...told.w, x: T.x, z: T.z }; const m = made(g); return m && m.h < 1.5 ? at(m.at, `Your ${builtKind(m.at.kind).name.toLowerCase()}`) : g.where(); };
+
+/** The place the goal at hand leads to, or null (what the workshop advises to build goes by the way there: features/ways.js). */
+export const goalSpot = () => (now ? placeFor(now) : null);
 
 // ── The goals themselves ───────────────────────────────────────
 const tool = (name) => packView().some((it) => it && it.type === 'tool' && String(it.key).includes(name)), low = (s) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -289,24 +308,24 @@ function theGoals() {
   station('still', 501, 'Build a still', 'It cooks rubber with sulphur, for all that must be tight, and boils fuel out of oil.', { item: 'seal' }, ['copper']);
   station('lab', 502, 'Build a laboratory', 'Crystal and wire become things there that can count.', { item: 'circuit' }, ['copper', 'sand']);
   station('windmill', 503, 'Set up a windmill', 'To split ice takes power. Set it where the wind blows; or set a water wheel into a river.', 'mill', ['copper', 'sand', 'crystal'], { done: () => stands('windmill') || stands('waterwheel') });
-  station('splitter', 504, 'Build a splitter', 'It makes hydrogen and oxygen out of clean ice, and must stand within 60 m of the windmill.', { item: 'hydrogen' }, ['copper', 'sand', 'crystal'], { done: () => builtOf('splitter').some((s) => builtNear(s.x, s.z, 60, (q) => q.kind === 'windmill' || q.kind === 'waterwheel').length > 0), where: () => forIt('splitter') || theStation('windmill') || theStation('waterwheel') });
+  station('splitter', 504, 'Build a splitter', 'It makes hydrogen and oxygen out of clean ice, and must stand within 60 m of the windmill. To fill the tanks of the rocket it works 60 hours; two of them, 30.', { item: 'hydrogen' }, ['copper', 'sand', 'crystal'], { done: () => builtOf('splitter').some((s) => builtNear(s.x, s.z, 60, (q) => q.kind === 'windmill' || q.kind === 'waterwheel').length > 0), where: () => forIt('splitter') || theStation('windmill') || theStation('waterwheel') });
 }
 
 // ── The page ───────────────────────────────────────────────────
 let panelOpen = false, drawn = '';
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const picOf = (g) => { const box = el('div', 'g-pic'); box.innerHTML = g.pic && g.pic.item ? `<div class="g-item">${iconOf(g.pic.item)}</div>` : picture(g.pic); return box; };
+const picOf = (g) => { const box = el('div', 'g-pic'); box.innerHTML = g.pic && g.pic.item ? `<div class="g-item">${iconOf(g.pic.item)}</div>` : g.pic && g.pic.make ? `<div class="g-item">${faceOf(recipeOf(g.pic.make))}</div>` : picture(g.pic); hang(box); return box; };
 function drawPage() {
-  const S = mine(), body = $('goalsBody'), left = list.filter((g) => g !== now && open(g)), next = [...left.filter((g) => g.ready()), ...left.filter((g) => !g.ready())], W = now && placeFor(now), way = wayText(W), key = [now && now.id, now && say(now.more), way, Object.keys(S.done).length, next.slice(0, 3).map((g) => g.id + lies(g)), dayNow(), tracked() && tracked().id].join('|');
+  const S = mine(), body = $('goalsBody'), left = list.filter((g) => g !== now && open(g)), next = [...left.filter((g) => g.ready()), ...left.filter((g) => !g.ready())], W = now && placeFor(now), way = wayText(W), long = way && wayTells(W), more = now && moreOf(now), foot = (g) => waitsFor(g) || lies(g), key = [now && now.id, more, way, long, Object.keys(S.done).length, next.slice(0, 3).map((g) => g.id + foot(g)), dayNow(), tracked() && tracked().id].join('|');
   $('goalsSum').textContent = noRock() ? `Day ${dayNow()}` : `Day ${dayNow()} · ${daysLeft() === 1 ? 'the last' : daysLeft() + ' left'}`;
   if (key === drawn) return; drawn = key;
   const parts = [];
   if (now) {
-    const card = el('div', 'g-now'), t = el('div'), h = el('h3', '', say(now.says)); t.append(h, el('p', '', say(now.more) + longWalk(W)));
-    if (W && way) { const row = el('p', 'g-way'), on = tracked() && tracked().id === 'goal:' + now.id, b = el('button', 'btn', on ? 'Shown on the compass' : 'Show me the way'); b.type = 'button'; b.disabled = !!on; b.addEventListener('click', () => { mark(now, W); follow(); drawn = ''; drawPage(); }); row.append(el('span', '', `${W.name ? `${W.name}: ${low(way)}` : way}.`), b); t.append(row); }
+    const card = el('div', 'g-now'), t = el('div'), h = el('h3', '', say(now.says)); t.append(h, el('p', '', more + longWalk(W)));
+    if (W && way) { const row = el('p', 'g-way'), on = tracked() && tracked().id === 'goal:' + now.id, b = el('button', 'btn', on ? 'Shown on the compass' : 'Show me the way'); b.type = 'button'; b.disabled = !!on; b.addEventListener('click', () => { mark(now, W); follow(); drawn = ''; drawPage(); }); row.append(el('span', '', `${W.name ? `${cap(W.name)}: ${low(way)}` : way}.`), b); t.append(row); if (long) t.append(el('p', 'g-long', long)); }
     card.append(picOf(now), t); parts.push(card);
   } else parts.push(el('p', 'g-none', 'Nothing presses. Go and look round.'));
-  const soon = next.slice(0, 3); if (soon.length) { const ul = el('ul', 'g-next'); soon.forEach((g) => { const li = el('li'); li.append(picOf(g), el('span', '', say(g.says))); const way = lies(g); if (way) li.append(el('small', '', way)); ul.append(li); }); parts.push(el('h4', '', 'After that'), ul); }
+  const soon = next.slice(0, 3); if (soon.length) { const ul = el('ul', 'g-next'); soon.forEach((g) => { const li = el('li'); li.append(picOf(g), el('span', '', say(g.says))); const what = foot(g); if (what) li.append(el('small', '', what)); ul.append(li); }); parts.push(el('h4', '', 'After that'), ul); }
   const done = list.filter((g) => S.done[g.id]); if (done.length) { const box = el('div', 'g-done'); for (const p in PARTS) { const of = done.filter((g) => g.part === p); if (!of.length) continue; const all = list.filter((g) => g.part === p && (S.done[g.id] || !g.skip())).length, row = el('p'); row.append(el('b', '', PARTS[p]), document.createTextNode(` ${of.map((g) => say(g.says)).join(' · ')}`)); row.title = `${of.length} of ${all}`; box.append(row); } parts.push(el('h4', '', 'Done'), box); }
   body.replaceChildren(...parts);
 }

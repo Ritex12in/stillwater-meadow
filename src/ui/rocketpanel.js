@@ -7,9 +7,10 @@ import './rocketpanel.css';
 import { coarsePointer } from '../core/env.js';
 import { player } from '../characters/player.js';
 import { ITEM, iconOf, nameOf, costText } from '../systems/items.js';
-import { madeBy } from '../systems/recipes.js';
+import { makersOf } from '../systems/recipes.js';
 import { atHand, shortOf } from '../systems/build.js';
 import * as W from '../features/workshop.js';
+import { showLand } from '../features/goals.js';
 import { girth, PLACES } from '../world/rocketmodel.js';
 import { togglePanel, onPanel, toast } from './hud.js';
 import { whoComes } from '../features/crew.js';
@@ -34,27 +35,35 @@ const DRAW = {
 };
 const ORDER = ['pad', 'hull', 'tanks', 'engine', 'shield', 'guidance', 'cabin', 'fuel'], NAMED = { guidance: [23, 0.9], cabin: [19.6, 1.8], tanks: [12.6, 1.62], hull: [15.6, 2.35], fuel: [9.4, 1.3], shield: [5.4, 2.4], engine: [2.6, 0.9], pad: [1.1, 4.6] };
 /** Places of the names down the right side, none on another. */
-const SPOTS = { guidance: 23.4, cabin: 20.6, hull: 17.2, tanks: 13.8, fuel: 10.6, shield: 7.4, engine: 4.4, pad: 1.2 };
-const DOWNWARD = ['guidance', 'cabin', 'hull', 'tanks', 'fuel', 'shield', 'engine', 'pad'], nameIn = (id) => (id === 'pad' ? 'Pad, tower' : id === 'cabin' ? 'Cabin' : D.partOf(id).name), tight = window.matchMedia('(max-width: 620px), (max-height: 500px)');
+const SPOTS = { guidance: 23.4, cabin: 20.4, hull: 16.8, tanks: 13, shield: 7.6, engine: 4.4, pad: 1.2 };
+const DOWNWARD = ['guidance', 'cabin', 'hull', 'tanks', 'fuel', 'shield', 'engine', 'pad'], nameIn = (id) => (id === 'pad' ? 'Pad, tower' : id === 'cabin' ? 'Cabin' : id === 'fuel' ? 'Fuel' : D.partOf(id).name), tight = window.matchMedia('(max-width: 620px), (max-height: 500px)');
 const cls = (id, R) => `${D.has(id) ? ' done' : ''}${R.job === id ? ' work' : ''}${!D.has(id) && D.partOf(id).after.every(D.has) ? ' next' : ''}${chosen === id ? ' chosen' : ''}`;
 /** On a telephone the names stand beside the ship, large enough to read and to touch, and not in the drawing. */
 const chips = () => { const R = D.rocketState(); return DOWNWARD.map((id) => `<button type="button" class="rk-chip${cls(id, R)}" data-id="${id}" aria-pressed="${chosen === id}">${esc(nameIn(id))}</button>`).join(''); };
 function ship() {
   const R = D.rocketState(), G = []; for (let y = 0; y <= 27; y += 3) G.push(`<path class="grid" d="M-9.4 ${Y(y)} H9.6"/>`); for (let x = -9; x <= 9; x += 3) G.push(`<path class="grid" d="M${x} -0.4 V28.4"/>`);
-  return `<svg viewBox="${tight.matches ? '-9 -0.4 14 28.8' : '-9.4 -0.4 19 28.8'}" role="group" aria-label="The rocket from the side">${G.join('')}${ORDER.map((id) => `<g class="part${cls(id, R)}" data-id="${id}">${DRAW[id]()}</g>`).join('')}${ORDER.map((id) => { const [y, x] = NAMED[id], s = SPOTS[id], on = chosen === id; return `<path class="lead" d="M${X(x)} ${Y(y)} L${X(4.9)} ${Y(s)} H5.15"/><text class="name${on ? ' on' : ''}" x="5.35" y="${f(27.6 - s + 0.26)}">${esc(nameIn(id))}</text>${D.has(id) ? `<path class="tick" d="M5.4 ${f(27.6 - s + 0.75)} l0.22 0.22 l0.42 -0.46"/>` : ''}`; }).join('')}</svg>`;
+  return `<svg viewBox="${tight.matches ? '-9 -0.4 14 28.8' : '-9.4 -0.4 19 28.8'}" role="group" aria-label="The rocket from the side">${G.join('')}${ORDER.map((id) => `<g class="part${cls(id, R)}" data-id="${id}">${DRAW[id]()}</g>`).join('')}${ORDER.map((id) => {
+    // (the fuel has its name over its own tank, at the foot of the tower: a line across the ship ended at the blue tank, and a click there opened that)
+    const fuel = id === 'fuel', [y, x] = NAMED[id], s = fuel ? 4.5 : SPOTS[id], at = fuel ? -8.95 : 5.35;
+    return `<g class="tag${chosen === id ? ' on' : ''}" data-id="${id}"><rect x="${f(at - 0.3)}" y="${f(27.6 - s - 0.85)}" width="${fuel ? 2 : 4.3}" height="2.1"/>${fuel ? '' : `<path class="lead" d="M${X(x)} ${Y(y)} L${X(4.9)} ${Y(s)} H5.15"/>`}<text class="name" x="${at}" y="${f(27.6 - s + 0.26)}">${esc(nameIn(id))}</text>${D.has(id) ? `<path class="tick" d="M${f(at + 0.05)} ${f(27.6 - s + 0.75)} l0.22 0.22 l0.42 -0.46"/>` : ''}</g>`;
+  }).join('')}</svg>`;
 }
 
 // ───────────── what the chosen one is and takes ─────────────
-function fromWhere(id) {
-  const r = madeBy(id), way = W.whereLies ? W.whereLies(id) : ''; if (r) { const raw = Object.keys(r.cost).filter((q) => ITEM[q] && ITEM[q].sort === 'raw' && W.whereLies && W.whereLies(q)); return `${r.at === 'hand' ? 'Made by hand' : `Made at the ${esc(W.stationName(r.at))}`} from ${esc(costText(r.cost))}.${raw.length ? raw.slice(0, 2).map((q) => ` ${esc(nameOf(q))}: <em>${esc(W.whereLies(q))}</em>.`).join('') : ''}`; }
-  return `${esc((ITEM[id] || {}).says || '')}${way ? ` <em>${esc(way)}.</em>` : ''}`;
+/** The way to a thing of the land, to click: it is marked, and the page shuts. */
+const wayTo = (id) => { const way = W.whereLies(id); return way ? ` <button type="button" class="rk-way" data-do="way" data-id="${id}" title="Show me the way">${esc(way)}</button>.` : ''; };
+/** What is missing, maker by maker: how much of it, out of how much, how long that takes where it is made, and where the land has the rest. ("60 hydrogen missing, made at the splitter from 2 clean ice" said neither that it is sixty of them nor that it is sixty hours.) */
+function missing(short, it) {
+  const { by, raw } = makersOf(short), said = (ids) => ids.map((id) => `${short[id]} ${esc(nameOf(id).toLowerCase())}`).join(' and ');
+  const made = by.map((q) => { const lacks = shortOf(q.cost, it.x, it.z), land = Object.keys(lacks).filter((id) => ITEM[id] && ITEM[id].sort === 'raw' && W.whereLies(id)); return `<b>${said(q.ids)}</b> missing: ${esc(costText(q.cost))}, and ${esc(W.longAt(q))}.${land.slice(0, 2).map((id) => ` ${esc(nameOf(id))}:${wayTo(id)}`).join('')}`; });
+  return [...made, ...raw.map((id) => `<b>${short[id]} ${esc(nameOf(id).toLowerCase())}</b> missing. ${esc((ITEM[id] || {}).says || '')}${wayTo(id)}`)];
 }
 function what() {
   const p = D.partOf(chosen), it = D.thePad(), R = D.rocketState(), stands = D.has(chosen), why = D.heldUp(chosen), short = shortOf(p.cost, it.x, it.z), lacks = Object.keys(short), j = D.jobNow(), queued = it.jobs.findIndex((q) => q.r === 'rocket-' + chosen), out = [];
   out.push(`<div><h3>${esc(p.name)}</h3><p>${esc(p.says)}</p></div><div class="how">${stands ? '<b>It stands</b>' : `${D.hoursText(p.hours)} of work, by itself once it is begun`}</div>`);
   if (!stands && queued < 0) {
-    out.push(`<div class="rk-costs">${Object.entries(p.cost).map(([id, n]) => { const h = Math.min(n, atHand(id, it.x, it.z)); return `<div class="rk-cost${h >= n ? ' all' : ''}"><span class="pic">${iconOf(id)}</span><b>${h}<i> / ${n}</i></b><small>${esc(nameOf(id))}</small><span class="bar"><i style="width:${Math.round((h / n) * 100)}%"></i></span></div>`; }).join('')}</div>`);
-    if (lacks.length) out.push(`<ul class="rk-from">${lacks.map((id) => `<li><b>${short[id]} ${esc(nameOf(id).toLowerCase())}</b> missing. ${fromWhere(id)}</li>`).join('')}</ul>`);
+    out.push(`<div class="rk-costs">${Object.entries(p.cost).map(([id, n]) => { const h = atHand(id, it.x, it.z); return `<div class="rk-cost${h >= n ? ' all' : ''}" title="${esc(nameOf(id))}: it takes ${n}, and you have ${h}"><span class="pic">${iconOf(id)}</span><b>${h}<i> / ${n}</i></b><small>${esc(nameOf(id))}</small><span class="bar"><i style="width:${Math.round(Math.min(1, h / n) * 100)}%"></i></span></div>`; }).join('')}</div>`);
+    if (lacks.length) out.push(`<ul class="rk-from">${missing(short, it).map((t) => `<li>${t}</li>`).join('')}</ul>`);
     out.push(`<div class="rk-do"><button type="button" class="btn primary" data-do="begin"${why || lacks.length ? ' disabled' : ''}>Begin the work${kbd('Enter')}</button>${why ? `<span class="why">${esc(why)}.</span>` : lacks.length ? '<span>What lies in chests within 30 m counts as well.</span>' : ''}</div>`);
   }
   it.jobs.forEach((q, i) => { const id = q.r.slice(7), P = D.partOf(id); out.push(`<div class="rk-job"><span>${i ? 'Then: ' : ''}${esc(P.name)}</span><span class="tm">${i ? D.hoursText(P.hours) : `${D.hoursText(j.left)} left`}</span><span class="bar"><i style="width:${i ? 0 : f(j.k * 100)}%"></i></span><button type="button" data-do="drop" data-n="${i}">Take the work off, and what it cost back</button></div>`); });
@@ -70,13 +79,14 @@ function what() {
 function draw(force) {
   if (!box || box.hidden) return; if (!D.thePad()) { togglePanel('rocket', false); return; }
   const R = D.rocketState(), key = `${chosen}|${R.done.join()}|${R.job}|${tight.matches}`; box.querySelector('.sum').textContent = R.job ? `${D.partOf(R.job).name}: ${D.hoursText(R.left)} left` : `${R.done.length} of 8 stand`;
+  { const h = D.hoursToGo(), left = D.daysLeft(), q = box.querySelector('.togo'), late = h > left * 24; q.hidden = h < 1; q.classList.toggle('late', late); q.textContent = `${late ? 'It takes longer than you have: ' : ''}${h < 24 ? D.hoursText(h) : `${+(h / 24).toFixed(1)} days`} of work left at least`; }
   if (force || key !== was) { was = key; box.querySelector('.rk-ship').innerHTML = ship(); box.querySelector('.rk-chips').innerHTML = chips(); }
   const q = box.querySelector('.rk-what'), html = what(); if (q.was !== html) { const top = q.scrollTop, had = document.activeElement && q.contains(document.activeElement) && document.activeElement.dataset.do; q.was = html; q.innerHTML = html; q.scrollTop = top; if (had) { const b = q.querySelector(`[data-do="${had}"]`); if (b) b.focus(); } }
 }
 function act(what, n) {
   const it = D.thePad(); let why = null;
   if (what === 'begin') { const p = D.partOf(chosen); if (D.has(chosen)) return; why = D.heldUp(chosen) || W.order('rocket-' + chosen, 1, it); if (!why) toast(`${p.name}: ${D.hoursText(p.hours)}, and it stands.`, 3.5); }
-  else if (what === 'drop') W.cancelJob(it, n); else if (what === 'mend') why = D.mendEngine();
+  else if (what === 'way') { if (showLand(n)) togglePanel('rocket', false); return; } else if (what === 'drop') W.cancelJob(it, n); else if (what === 'mend') why = D.mendEngine();
   else if (what === 'try') { why = D.tryEngine(); if (!why) { togglePanel('rocket', false); return; } }
   else if (what === 'go') { togglePanel('rocket', false); D.launch(); return; } else if (what === 'move') { togglePanel('rocket', false); D.movePad(); return; }
   if (why) toast(`${why}.`); draw(true);
@@ -89,9 +99,9 @@ export function openRocketPanel() {
 }
 export function initRocketPanel(deps) {
   D = deps; box = document.createElement('section'); box.className = 'panel rocket'; box.id = 'rocket'; box.dataset.exclusive = '1'; box.hidden = true; box.setAttribute('aria-label', 'The rocket');
-  box.innerHTML = '<header><h2>The rocket</h2><span class="sum"></span><button type="button" class="close" aria-label="Close">×</button></header><div class="rk-ship"></div><div class="rk-chips" role="group" aria-label="Its sections"></div><div class="rk-what"></div>';
+  box.innerHTML = '<header><h2>The rocket</h2><span class="sum"></span><span class="sum togo" title="The work on the pad, one section after another, or what the stations have still to make: whichever is longer" hidden></span><button type="button" class="close" aria-label="Close">×</button></header><div class="rk-ship"></div><div class="rk-chips" role="group" aria-label="Its sections"></div><div class="rk-what"></div>';
   (document.querySelector('.panel') ? document.querySelector('.panel').parentNode : document.body).append(box); box.querySelector('.close').addEventListener('click', () => togglePanel('rocket', false));
-  box.addEventListener('click', (e) => { const p = e.target.closest('.part, .rk-chip'), b = e.target.closest('[data-do]'); if (b && !b.disabled) act(b.dataset.do, +b.dataset.n || 0); else if (p) choose(p.dataset.id); });
+  box.addEventListener('click', (e) => { const p = e.target.closest('.part, .tag, .rk-chip'), b = e.target.closest('[data-do]'); if (b && !b.disabled) act(b.dataset.do, b.dataset.id || +b.dataset.n || 0); else if (p) choose(p.dataset.id); });
   onPanel('rocket', (open) => { if (!open) D.look(null); else draw(true); });
   const step = (n) => () => { if (box.hidden) return false; const L = DOWNWARD; choose(L[(L.indexOf(chosen) + n + 8) % 8]); return true; };
   window.addEventListener('keydown', (e) => { if (box.hidden || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return; const go = { ArrowUp: step(-1), ArrowLeft: step(-1), ArrowDown: step(1), ArrowRight: step(1), Enter: () => { if (document.activeElement && document.activeElement.dataset.do) return false; const b = box.querySelector('.rk-what .btn.primary:not(:disabled)'); if (b) act(b.dataset.do); return true; }, KeyE: () => { if (e.repeat) return true; togglePanel('rocket', false); return true; } }[e.code]; if (go && go()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);

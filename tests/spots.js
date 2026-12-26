@@ -1,5 +1,5 @@
 // Places in world 1 for the tests to stand at, [x, z] or [x, z, look x, look z]. Made by tools/planet/spots.mjs from the land's own rules
-// (WORLD_GEN 10): when the land changes, run it again.
+// (WORLD_GEN 11): when the land changes, run it again.
 export const SPOTS = {
   meadow: [83, 748.7],
   plains: [817.7, -582.2],
@@ -9,7 +9,7 @@ export const SPOTS = {
   swamp: [-586.8, -52.7],
   lush: [-574.1, 133.8],
   coast: [273.3, -3968.2],
-  stag: [689.1, -1755.3, 639.1, -1755.3],
+  stag: [569.3, -511.5, 533.9, -546.8],
   pines: [[-40.9, 177.7], [144.8, 674.4], [-352.1, -39.5], [-202, 921.3]],
   fences: [-617.8, 78.5],
   far: [-414.7, -1681.9],

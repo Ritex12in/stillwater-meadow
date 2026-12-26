@@ -33,5 +33,7 @@ export const moonNow = () => (MOON_FROM + gone / MONTH) % 1;
 let stands = () => false; export const clockStandsWhile = (fn) => { stands = fn; };
 /** Let the clock run on by some seconds of play. */
 export const runClock = (dt) => { if (!stands()) gone += dt / DAY; };
+/** So many hours of the clock, in words: "35 min", "4.5 h", "12 h". */
+export const hoursText = (h) => (h < 0.95 ? `${Math.max(5, Math.round(h * 12) * 5)} min` : `${h < 9.75 ? Math.round(h * 2) / 2 : Math.round(h)} h`);
 /** Put the clock to a moment (debug, and a new beginning). */
 export const setDays = (d) => { gone = Math.max(0, d); };

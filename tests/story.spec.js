@@ -70,6 +70,20 @@ test('a boat is built where it is to float: first the way down to the sea, then 
   noErrors(errors);
 });
 
+test('the page of goals says how long the way takes with what you have, and which machine would make it shorter; what lies over the sea is called so; and where the winter is mild it is early spring before the calendar says so', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await live(page); await step(page, 0.5);
+  const r = await page.evaluate(async () => {
+    const W = await window.mod('features/ways.js'), G = await window.mod('features/goals.js'), F = await window.mod('core/fold.js'), m = window.__meadow, own = W.landId(F.PLANET.home.lat, F.PLANET.home.lon), out = { lands: [], by: {} };
+    for (const key of Object.keys(G.FAR)) { const L = G.landOf(key, undefined, undefined, 0); if (!L) continue; const s = F.spotOf(F.placeAt(L.lat, L.lon)); out.lands.push([key, L.land !== own, /over the sea, /.test(G.wayText(s))]); if (L.land !== own && L.far > 4000 && !out.far) out.far = { x: s.x, z: s.z, km: L.far / 1000 }; }
+    for (const have of [[], ['sailboat'], ['sailboat', 'buggy'], ['sailboat', 'buggy', 'seaplane'], ['jet']]) { m.store.machines = have.map((kind, i) => ({ id: 900 + i, kind })); const w = W.theWay(out.far); out.by[have.join('+') || 'none'] = { by: w.by, hours: w.hours, next: w.next, says: W.wayTells(out.far) }; } m.store.machines = []; return out;
+  });
+  expect(r.lands.length).toBeGreaterThan(7); for (const [key, over, told] of r.lands) expect(told, key).toBe(over); expect(r.lands.some((q) => q[1]) && r.lands.some((q) => !q[1]), 'some here, some over the sea').toBe(true);
+  expect(r.by.none.by, 'nobody walks over the sea').toBeNull(); expect(r.by.none.says).toContain('over the sea'); expect(r.by.sailboat.by).toBe('sailboat'); expect(r.by.sailboat.says).toMatch(/^With the sailing boat that is about .+, with a seaplane .+\.$/); expect(r.by['sailboat+buggy'].next, 'a buggy does not help there').toBe('seaplane');
+  expect(r.by['sailboat+buggy+seaplane'].hours).toBeLessThan(r.by.sailboat.hours / 3); expect(r.by.jet.hours).toBeLessThan(r.by['sailboat+buggy+seaplane'].hours);
+  const season = () => page.evaluate(() => window.__meadow.seasonState.nameHere); await cmd(page, 'season auto'); await cmd(page, 'doom 55 12'); await step(page, 1); expect(await season()).toBe('Winter'); await cmd(page, 'doom 67 12'); await step(page, 1); expect(await season(), 'leaves and flowers are out').toBe('Early spring');
+  noErrors(errors);
+});
+
 test('the old dome on the hill: a path leads there; through its telescope you see the rock, and where things lie', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#21');
   const s = await page.evaluate(async () => { const S = await window.mod('core/shape.js'), d = S.domeSite(), H = S.HOME; return { far: Math.hypot(d.x - H.x, d.z - H.z), up: d.y - S.heightAt(H.x + H.R0 * 1.3, H.z), path: S.trailDist(d.x + Math.sin(d.turn) * 13, d.z + Math.cos(d.turn) * 13) }; });

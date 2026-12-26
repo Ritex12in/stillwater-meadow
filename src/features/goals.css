@@ -24,9 +24,12 @@ body.arriving .goal, body.photo-mode .goal { opacity: 0; pointer-events: none; }
 .g-pic svg { width: 100%; height: 100%; display: block; }
 .g-item { width: 100%; height: 100%; display: grid; place-items: center; background: radial-gradient(circle at 50% 42%, rgba(255, 246, 224, 0.26), rgba(255, 246, 224, 0.05) 72%); }
 .g-item svg { width: 56%; height: 74%; }
+.g-item img { width: 78%; height: 86%; object-fit: contain; }
+.g-item img:not([src]) { visibility: hidden; }
 .g-now { display: flex; gap: 18px; align-items: center; }
 .g-now .g-pic { width: 192px; height: 144px; }
 .g-now > div:last-child { min-width: 0; }
+.g-long { margin: 6px 0 0; color: var(--ink-soft); font-size: 13px; }
 .g-way { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .g-way span { color: var(--sun); font-weight: 600; }
 .g-way .btn { padding: 6px 13px; }

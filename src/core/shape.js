@@ -329,10 +329,14 @@ export function cliffsAt(x, z) {
   const f = smooth(0.64, 0.7, noise4(CLIFFS, x, z)) * smooth(400, 800, Math.hypot(x - HOME.x, z - HOME.z)); if (f <= 0) return 0;
   const base = coldBase(x, z); return f * (1 - smooth(0.08, 0.3, rangeAt(x, z))) * (1 - smooth(0.15, 0.3, base)) * (1 - smooth(-0.3, -0.45, base));
 }
-/** Land stepped into flat plateaus, each about 16 m above the last, with steep risers between. */
+/**
+ * Land stepped into flat plateaus, each about 16 m above the last, with steep risers between. Below the first of them the
+ * land keeps its own lie, only gentler: 1 to 4 m above the sea (its floors lay at 0.00 m until 2026-12-27, as low as
+ * the sea and so nothing to walk on, some of them hundreds of metres wide).
+ */
 function terrace(h) {
-  const S = 16, k = h / S, i = Math.floor(k), f = k - i;
-  return (i + smooth(0.72, 0.95, f)) * S;
+  const S = 16, k = h / S, i = Math.floor(k), up = smooth(0.72, 0.95, k - i);
+  return (i + up) * S + (i > 0 ? 0 : (1 - up) * (1 + 0.24 * Math.max(0, h)));
 }
 // ── The sea, and the lands in it ───────────────────────────────
 // Where it is sea comes from the planet (core/lie.js seaAt: 0 on land .. 1 out at sea). The land sinks

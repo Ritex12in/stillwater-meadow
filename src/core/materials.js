@@ -568,26 +568,27 @@ export function updateDetail(camera, focus) {
  * wind-sculpted lean; a hash of the spot adds each tree's own lean, a twist that turns its crown
  * further round the higher it goes (so limbs reach new ways), and a taller or squatter crown.
  * Apply it to a tree's bark, its leaves and both their shadow materials, so all four agree.
+ * `hung`: for what hangs from the twigs (the wisteria's flowers): each piece goes as a whole with the spot it hangs from (`drop`: how far below that a corner is), and still hangs straight.
  */
 const TREE_WARP_HEAD = `
   float twHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float twNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(twHash(i), twHash(i + vec2(1.0, 0.0)), f.x), mix(twHash(i + vec2(0.0, 1.0)), twHash(i + vec2(1.0, 1.0)), f.x), f.y); }
   float twTwist(vec2 ip, float y) { return (twHash(ip + 7.7) - 0.5) * 1.5 * smoothstep(1.0, 5.0, y); }`;
-export function treeWarp(mat) {
+export function treeWarp(mat, hung = false) {
   const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
-    sh.vertexShader = TREE_WARP_HEAD + '\n' + sh.vertexShader
+    sh.vertexShader = TREE_WARP_HEAD + (hung ? '\nattribute float drop;\n' : '\nconst float drop = 0.0;\n') + sh.vertexShader
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
       #ifdef USE_INSTANCING
-      { float twA = twTwist((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, position.y), twC = cos(twA), twS = sin(twA);
+      { float twA = twTwist((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz, position.y + drop), twC = cos(twA), twS = sin(twA);
         objectNormal.xz = mat2(twC, -twS, twS, twC) * objectNormal.xz; }
       #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
       {
-        vec2 twIp = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz;
+        vec2 twIp = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz; transformed.y += drop;
         float twH = clamp(transformed.y / 6.5, 0.0, 1.4);
         float twA = twTwist(twIp, transformed.y), twC = cos(twA), twS = sin(twA);
         transformed.xz = mat2(twC, -twS, twS, twC) * transformed.xz;
@@ -595,11 +596,11 @@ export function treeWarp(mat) {
         // lean, in metres at the top: the meadow's slow field plus this tree's own, turned into the model's frame
         vec2 twLean = (vec2(twNoise(twIp * 0.018), twNoise(twIp * 0.018 + 17.3)) - 0.5) * 1.6 + (vec2(twHash(twIp), twHash(twIp + 3.1)) - 0.5) * 1.1;
         vec3 twL = transpose(mat3(instanceMatrix)) * vec3(twLean.x, 0.0, twLean.y) / max(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), 1e-4);
-        transformed.xz += twL.xz * twH * twH;
+        transformed.xz += twL.xz * twH * twH; transformed.y -= drop;
       }
       #endif`);
   };
-  mat.customProgramCacheKey = () => baseKey + '|treewarp';
+  mat.customProgramCacheKey = () => baseKey + '|treewarp' + (hung ? 'hung' : '');
   return mat;
 }
 
@@ -615,6 +616,21 @@ export function cutoutDepth(map, alphaTest = 0.5) {
  * sharpened alpha behaves just like the old alpha test. Apply it last (after addWind, which
  * replaces onBeforeCompile).
  */
+/**
+ * Leaf cards that go as they turn their edge to you: seen edge on a spray of leaves was a long thin streak. And far off they keep their leaves: in the small versions of the picture a
+ * thin leaf is only half there, and the cut at one half took it away. (Before softEdges, which looks at how much of it is left.)
+ */
+export function edgeOn(mat) {
+  const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `{ vec2 ux = dFdx(vUv) * 1024.0, uy = dFdy(vUv) * 1024.0; float a = dot(ux, ux), b = dot(uy, uy); diffuseColor.a *= 1.0 + 0.125 * max(0.0, log2(max(min(a, b), max(a, b) / 16.0))); } // (as the picture is read: up to four times finer along a slant)
+      diffuseColor.a *= smoothstep(0.07, 0.24, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));
+      #include <alphatest_fragment>`);
+  };
+  mat.customProgramCacheKey = () => baseKey + '|edgeon';
+  return mat;
+}
 export function softEdges(mat) {
   const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
   mat.alphaToCoverage = true; fewTaps(mat);
@@ -690,6 +706,8 @@ export function leafLight(mat) {
   return mat;
 }
 
+/** How far a blossom's colour (the shader's variable `c`) is a pink, 0..1: only the pinks are softened by day. Yellow and red blossom, taken half-way to grey, was brown. */
+export const pinkOf = (c) => `smoothstep(0.0, 0.12, (${c}.b - ${c}.g) / max(max(${c}.r, ${c}.g), max(${c}.b, 0.001)))`;
 /**
  * Blossom that glows by night (the owner: "make cherry blossom trees and leaves glow at night"): a crown
  * lights up in its own pink, soft, not white-hot as the neon flowers are, so a grove at night is a

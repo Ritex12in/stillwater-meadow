@@ -373,7 +373,7 @@ Windy Cliffs, Aurora Tundra. Owner's decisions:
   windmill on the windy cliffs, beach huts and ships on the coast, a sky city on floating islands.
   What stays out is the out-of-place: lamps, benches and jetties at wild lakes (decided earlier).
 - **Made in code, not downloaded:** models are built in three.js from code, as the shrine, the
-  great cherry (world/proctrees.js), the flowers (world/detail.js) and the children already are,
+  great cherry (world/blossomtrees.js), the flowers (world/detail.js) and the children already are,
   using the techniques studied in Lumen Isles (the webgl2-world-kit skill: cut-out leaves in the
   shader, glow, waterfalls, a cloud sea, particles, bloom), adapted to three.js r128.
 - **Order:** ours to choose (below).
@@ -1289,7 +1289,7 @@ visited before it has its map and places cleared once more when this reaches `ma
   the front door's side. A lane is kept clear of trees from the falls down the stream to it
   (`gladeAt`), and a path runs from it up the bank to join the way in by the bridge (`heartSeat().way`,
   a trail like the heart's others, so the grove's lanterns line it).
-- **An old cherry** stands by the seat (`world/proctrees.js cherryOld`, `world/buildings.js`
+- **An old cherry** stands by the seat (`world/blossomtrees.js cherryOld`, `world/buildings.js`
   `greatCherry`, set down by `world/landmarks.js`): grown from code, a thick, leaning, mossy trunk
   forking at 5.6 m into five boughs 11 to 15 m long, about 26 m across. You stand under it; its trunk
   is solid. The home shrine's cherry is as it was.
@@ -1571,6 +1571,10 @@ the south read the same on both: summer at home, no snow and trees in leaf at th
 cold. A test holds it ("the year does not turn"). The picture tools no longer ask for spring.
 
 ## How the pines are grown from code (2026-11-28; made and measured; the owner keeps the kit's)
+
+> **Overturned 2026-12-26.** The owner: "rework on every tree". Every tree is grown from code now, the pines too, and in another way than here:
+> whole sprays of leaves on real branches (`world/proctrees.js`, `world/procpines.js`). The tools that set the two side by side are gone with their purpose; the
+> downloaded trees lie unused in `public/assets`.
 
 **The owner's verdict, on seeing the comparison: "external assets are good".** The downloaded pines, and
 the rest of the downloaded plants, rocks, props and ground textures, stay. The code-grown pines are
@@ -2350,7 +2354,7 @@ which now takes X and Z to look from somewhere other than home).
 
 Three reports (the `report` command), at 8:36 to 8:40 pm in rain near Birchtarn:
 - "why is this white": a pine pale lilac, near white. Every tree near you was given a leafy tree's season colour as it
-  came near, pines with them, and where the leaves are at spring three in ten take a pale blossom (pink or white).
+  came near, pines with them, and where the leaves are at spring three in ten take a pale blossom (pink or white). (Not since 2026-12-26: on leaves it is a dusty brown. Each kind has its own fresh green, and the blossom is the cherries'.)
   Pines (the cloud pine with them) now keep their green (features/seasons.js tintTree). An old fault; the trees'
   kinds by place put more pines where it showed.
 - "night not looking like night": the day's length came from the season, and the places are held at midsummer, whose

@@ -8,7 +8,6 @@
 //                  held flat and overlapping
 //   ginkgo         fans, notched in the middle, on long stalks, three to five from each knobby spur
 //                  down a bare branch, with gaps between
-//   pine           long needles bursting all round the ends of the twigs, a pale new shoot at the tip
 //   cypress        no flat leaves at all: cords of tiny scales, forking and forking again
 //   baobab         hands of five to seven leaflets from one point on a long stalk, at the twig ends
 //   acacia         feathery leaves twice divided into tiny leaflets, pale paired thorns down a zigzag twig
@@ -163,31 +162,6 @@ export const SPRAY = {
         twig(x, [k, e], S * 0.005, S * 0.004, 125);
         leaf(x, r, 'fan', e[0], e[1], b, S * (0.11 + 0.03 * r()), 165 + 75 * r(), 'fan');
       }
-    }
-  },
-  pine(x, ox, oy, S, r) {
-    const foot = [ox + S * 0.5, oy + S * 0.98];
-    for (const a0 of [-0.42, 0.05, 0.45].map((a) => a + (r() - 0.5) * 0.2)) {
-      const t = walk(r, foot, a0, 7, S * (0.065 + 0.015 * r()), 0.15);
-      twig(x, t.pts, S * 0.022, S * 0.014, 95);
-      const N = [];
-      for (let k = 0; k < 170; k++) {
-        const u = 0.3 + 0.7 * Math.pow(r(), 0.7), i = Math.min(t.pts.length - 2, Math.floor(u * (t.pts.length - 1))), f = u * (t.pts.length - 1) - i;
-        const p = [t.pts[i][0] + (t.pts[i + 1][0] - t.pts[i][0]) * f, t.pts[i][1] + (t.pts[i + 1][1] - t.pts[i][1]) * f], ph = (r() - 0.5) * 3.1 * (1.1 - 0.4 * u);
-        N.push([p, t.a + ph, S * (0.15 + 0.08 * r()) * (0.75 + 0.25 * Math.cos(ph)), Math.abs(ph)]);
-      }
-      N.sort((a, b) => b[3] - a[3]); // (the needles splayed sideways behind, those along the twig in front)
-      for (const [p, a, len, s] of N) {
-        const [dx, dy] = dir(a), [ux, uy] = dir(a - 0.25 * Math.sign(a - t.a)), m = [p[0] + dx * len * 0.5, p[1] + dy * len * 0.5], e = [p[0] + ux * len, p[1] + uy * len];
-        x.strokeStyle = grey(130 + 100 * (1 - s / 1.6) * (0.7 + 0.3 * r())); x.lineWidth = S * 0.0065; x.lineCap = 'round';
-        x.beginPath(); x.moveTo(p[0], p[1]); x.quadraticCurveTo(m[0], m[1], e[0], e[1]); x.stroke();
-      }
-      // the new shoot at the tip ("candle"): pale, scaled
-      const e = t.pts[t.pts.length - 1], [dx, dy] = dir(t.a);
-      x.save(); x.translate(e[0] + dx * S * 0.04, e[1] + dy * S * 0.04); x.rotate(t.a);
-      x.fillStyle = grey(232); x.beginPath(); x.ellipse(0, 0, S * 0.014, S * 0.05, 0, 0, TAU); x.fill();
-      x.strokeStyle = grey(190); x.lineWidth = 1; for (let k = -3; k <= 3; k++) { x.beginPath(); x.moveTo(-S * 0.012, k * S * 0.012); x.lineTo(S * 0.012, k * S * 0.012 - S * 0.006); x.stroke(); }
-      x.restore();
     }
   },
   cypress(x, ox, oy, S, r) {

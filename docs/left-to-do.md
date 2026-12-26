@@ -21,8 +21,7 @@ Pictures are in `e:/Games/_assets/previews/`.
 ## 2. Faults seen, not mended
 
 - Heather looks like purple stones close up. There is a draft (section 3).
-- Some far blossom trees are cut off in a straight line. There is a draft (section 3).
-- Yellow blossom trees on the heath look like brown sponge. No draft.
+- ~~Some far blossom trees are cut off in a straight line; yellow blossom looks like brown sponge.~~ Both mended 2026-12-26, with the trees grown anew.
 - After you travel, the trees and plants near you vanish and grow back within about a second. This is older than the
   steps of 2026-12-25.
 - Where a river meets a small lake, a pale flat sheet shows in the low ground beside it. Noted 2026-11-28; whether it is

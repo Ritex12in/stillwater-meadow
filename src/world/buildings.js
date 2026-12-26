@@ -6,10 +6,11 @@
 import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, mulberry32 } from '../core/math.js';
-import { std, weatherize, addWind, cutoutDepth, blossomGlow } from '../core/materials.js';
+import { std, weatherize, cutoutDepth } from '../core/materials.js';
 import { seenFar } from '../core/atmosphere.js';
-import { cherryOld } from './proctrees.js';
-import { palm } from './makers.js';
+import { cherryOld } from './blossomtrees.js';
+import { loneCrown } from './kitplants.js';
+import { palm, palmMats } from './palms.js';
 
 let M = null;
 /** The shared materials (made once). */
@@ -43,9 +44,9 @@ export class Kit {
   build() {
     const g = new THREE.Group();
     for (const { mat, cast, geos } of this.parts.values()) {
-      geos.forEach((q) => Object.keys(q.attributes).forEach((a) => { if (!['position', 'normal', 'uv'].includes(a)) q.deleteAttribute(a); }));
+      geos.forEach((q) => Object.keys(q.attributes).forEach((a) => { if (!['position', 'normal', 'uv'].includes(a) && !(a === 'color' && mat.vertexColors)) q.deleteAttribute(a); }));
       const m = new THREE.Mesh(BufferGeometryUtils.mergeBufferGeometries(geos), mat);
-      m.castShadow = cast; m.receiveShadow = true;
+      m.castShadow = cast; m.receiveShadow = true; if (mat.userData.depth) m.customDepthMaterial = mat.userData.depth;
       g.add(m);
     }
     return g;
@@ -83,12 +84,11 @@ export function pagoda(variant = 0) {
 // each set on the ground where it stands (`ground(lx, lz)`: the ground's height there, less the site's, in the site's
 // own turned frame). `low`: the Low graphics' lighter form. (The castles, tower mills and the kasbah are laid stone by
 // stone in world/castles.js, which borrows the palms and cottages here.)
-/** A palm for the hearts (makers.js palm's shape), in plain colours. */
+/** A palm for the hearts, as the beaches' (world/palms.js). */
 export function palmInto(k, v, x, y, z, s = 1) {
-  if (!M.palmT) { M.palmT = weatherize(std('#8a6a4a', { flatShading: true }), 'std'); M.palmC = weatherize(new THREE.MeshLambertMaterial({ color: '#5f8f3a', side: THREE.DoubleSide }), 'lam'); }
-  const p = palm(v);
-  const strip = (g) => { Object.keys(g.attributes).forEach((a) => { if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); }); return g.scale(s, s, s).translate(x, y, z); };
-  k.add(M.palmT, strip(p.trunk)); k.add(M.palmC, strip(p.crown));
+  if (!M.palmT) { const q = palmMats('#5f8f3a'); M.palmT = q.trunk; M.palmC = q.crown; q.crown.userData.depth = q.depth; }
+  const p = palm(v), set = (g) => g.scale(s, s, s).translate(x, y, z);
+  k.add(M.palmT, set(p.trunk)); k.add(M.palmC, set(p.crown));
 }
 /** A burnt tree: a black trunk and bare limbs, embers glowing on their tips (the volcanic country's own). */
 function burntTreeInto(k, R, x, y, z, low) {
@@ -355,16 +355,16 @@ export function volcanoTop() {
  * tall pagoda toward the back and a lesser one to one side, a stone lantern or two between. Local +z
  * is the way the cliff faces; the stream crosses the top on the other side from the lesser pagoda.
  */
-const HEROS = []; // (one old cherry for each kind of heart: world/proctrees.js cherryOld(n))
+const HEROS = []; // (one old cherry for each kind of heart: world/blossomtrees.js cherryOld(n))
 /**
  * The great cherry at the seat of a heart's view (world/landmarks.js sets it down by the stream's end,
- * core/shape.js heartSeat): an old spreading tree grown from code (world/proctrees.js cherryOld), whose
+ * core/shape.js heartSeat): an old spreading tree grown from code (world/blossomtrees.js cherryOld), whose
  * trunk and boughs frame the falls from under it. It glows by night as the grove does.
  */
 function greatCherry(n = 0) {
   const t = HEROS[n] || (HEROS[n] = cherryOld(n)), g = new THREE.Group();
-  const blossom = blossomGlow(weatherize(addWind(std('#ffffff', { map: t.blossomTex, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true, emissive: '#ff8db4', emissiveIntensity: 0.14 }), 0.0007, null, null, 0.12), 'std')); // (a little light of its own: seen from beneath, its blossom was in its own shade and a third darker than the picture's)
-  blossom.color.set(['#ff8db4', '#fff2f6', '#ff8db4', '#ffa0bf'][n]).multiply(new THREE.Color(1.5, 1.24, 1.34)); blossom.emissive.set(blossom.color).multiplyScalar(0.6); // (its heart's blossom colour: world/vegetation.js BLOSSOM_PALETTES)
+  const box = t.blossom.boundingBox, blossom = loneCrown(['#ff8db4', '#fff2f6', '#ff8db4', '#ffa0bf'][n], box.min.y + 0.5, box.max.y); // (its heart's blossom colour: world/vegetation.js BLOSSOM_PALETTES)
+  blossom.emissive.set(blossom.color).multiplyScalar(0.6); blossom.emissiveIntensity = 0.14; // (a little light of its own: seen from beneath, its blossom was in its own shade and a third darker than the picture's)
   const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std'); seenFar(blossom); seenFar(bark);
   [[t.blossom, blossom], [t.bark, bark]].forEach(([geo, mat]) => {
     const m = new THREE.Mesh(geo, mat);

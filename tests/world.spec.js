@@ -461,3 +461,34 @@ test('biomes: desert, swamp, enchanted wood and volcanic rock lie beyond home, e
   expect(r.dropped).toEqual({ desert: 0, enchanted: 0, swamp: 0 });
   noErrors(errors);
 });
+
+test('T1. every tree is grown from code: five of each kind, leaves on all but the dead one, none too heavy, none of the downloaded trees is fetched, and in spring each kind has its own green', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=spring', '#12');
+  const { seen, fetched, spring } = await page.evaluate(async () => {
+    const names = performance.getEntriesByType('resource').map((e) => e.name), mod = (file) => import(names.find((n) => n.includes('/src/' + file)));
+    const { kit } = await mod('core/assets.js'), out = {};
+    for (const [name, parts] of Object.entries(kit.models)) {
+      const m = name.match(/^(\w+)_([1-5])$/); if (!m || !Object.keys(parts).some((k) => /Bark/.test(k))) continue;
+      const K = out[m[1]] || (out[m[1]] = { n: 0, most: 0, leaves: true, wild: 0 }); K.n++; let tris = 0;
+      for (const g of Object.values(parts)) {
+        tris += g.index.count / 3; const nr = g.attributes.normal;
+        for (let i = 0; i < nr.count; i++) if (!(Math.abs(Math.hypot(nr.getX(i), nr.getY(i), nr.getZ(i)) - 1) < 0.02)) K.wild++;
+      }
+      K.leaves = K.leaves && Object.keys(parts).some((k) => /Leaves/.test(k)); K.most = Math.max(K.most, tris);
+    }
+    const { world } = await mod('core/state.js'), spring = (world.roundItems || []).filter((t) => t.shown && t.leaves === 'spring' && t.type === 'round' && !t.keep).map((t) => [t.family, t.shown.r, t.shown.g, t.shown.b]);
+    return { seen: out, fetched: names.filter((n) => /(Pine|PineTree|CommonTree|TwistedTree)_\d/.test(n)), spring };
+  });
+  expect(fetched, 'none of the downloaded trees is fetched').toEqual([]);
+  const kinds = Object.keys(seen);
+  for (const k of ['CommonTree', 'MapleTree', 'BirchTree', 'NormalTree', 'GiantTree', 'WillowTree', 'Oak', 'JapaneseMaple', 'CloudPine', 'Baobab', 'Acacia', 'Wisteria', 'Bamboo', 'DeadTree', 'Pine', 'PineTree', 'CherryTree', 'CherryFar']) expect(kinds, k).toContain(k);
+  for (const [k, q] of Object.entries(seen)) {
+    expect(q.n, `${k}: five of them`).toBe(5);
+    expect(q.leaves, `${k}: with leaves, all but the dead tree`).toBe(k !== 'DeadTree');
+    expect(q.most, `${k}: none too heavy (triangles)`).toBeLessThan(5400);
+    expect(q.wild, `${k}: every corner knows which way it faces`).toBe(0);
+  }
+  expect(spring.length, 'broadleaf trees near you in their spring leaves').toBeGreaterThan(5);
+  for (const [fam, r, g, b] of spring) expect(g > r && g > b, `a ${fam} is green in spring, not pink or white (${[r, g, b].map((v) => v.toFixed(2))})`).toBe(true);
+  noErrors(errors);
+});

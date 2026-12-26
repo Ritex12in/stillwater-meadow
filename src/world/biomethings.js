@@ -1,11 +1,12 @@
 // The biomes' own things, drawn from fixed slots like the rest of the wilds (world/wilds.js decides
 // which grow in each square near you): cacti in the desert; crystals and glowing mushrooms in the
-// enchanted wood; still pools with lotus in the swamp. Made in code (world/makers.js). The
+// enchanted wood; still pools with lotus in the swamp. Made in code (world/makers.js; the palms: world/palms.js). The
 // crystals, the mushroom caps and the lotus take their own colour, and light up at night.
 import * as THREE from 'three';
 import { std, weatherize, bothSides, slotSet, neonAtNight } from '../core/materials.js';
 import { world } from '../core/state.js';
-import { cactus, crystalCluster, glowMushroom, poolDisc, lotus, palm } from './makers.js';
+import { cactus, crystalCluster, glowMushroom, poolDisc, lotus } from './makers.js';
+import { palm, palmMats } from './palms.js';
 
 /** How many of each can be drawn at once. */
 const SLOTS = { palms: 220, cacti: 160, crystals: 220, mushrooms: 320, pools: 120, lotus: 260 };
@@ -16,10 +17,10 @@ export function buildBiomeThings() {
   const glowMat = neonAtNight(std('#ffffff', { vertexColors: true, flatShading: true, roughness: 0.25, metalness: 0.1 }), 1.2);
   const stemMat = std('#e8e2d4', { vertexColors: true, flatShading: true });
   const capMat = neonAtNight(bothSides(new THREE.MeshLambertMaterial({ vertexColors: true })), 1.1);
-  const shrooms = Array.from({ length: V }, (_, i) => glowMushroom(i)), palms = Array.from({ length: V }, (_, i) => palm(i));
+  const shrooms = Array.from({ length: V }, (_, i) => glowMushroom(i)), palms = Array.from({ length: V }, (_, i) => palm(i)), palmMat = palmMats();
   const sets = {
-    palmTrunks: slotSet(palms.map((p) => p.trunk), weatherize(std('#8a6a4a', { vertexColors: true, flatShading: true }), 'std'), SLOTS.palms, { cast: true }),
-    palmCrowns: slotSet(palms.map((p) => p.crown), bothSides(weatherize(new THREE.MeshLambertMaterial({ vertexColors: true }), 'lam')), SLOTS.palms, { cast: true, colored: true }),
+    palmTrunks: slotSet(palms.map((p) => p.trunk), palmMat.trunk, SLOTS.palms, { cast: true }),
+    palmCrowns: slotSet(palms.map((p) => p.crown), palmMat.crown, SLOTS.palms, { cast: true, colored: true, depthMat: palmMat.depth }),
     cacti: slotSet(Array.from({ length: V }, (_, i) => cactus(i)), cactusMat, SLOTS.cacti, { cast: true, colored: true }),
     crystals: slotSet(Array.from({ length: V }, (_, i) => crystalCluster(i)), glowMat, SLOTS.crystals, { cast: true, colored: true }),
     stems: slotSet(shrooms.map((m) => m.stem), stemMat, SLOTS.mushrooms),

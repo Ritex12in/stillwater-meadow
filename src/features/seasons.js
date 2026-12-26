@@ -49,14 +49,12 @@ let mode = 'auto', held = null, particleAmt = 0, ready = false, falling = null, 
 // state from its own place, so the high woods turn first, and a little from itself, so that a wood turns over some days, tree
 // by tree. One that turns near you does so by degrees: `worn` is what its model wears meanwhile. In winter it stands bare
 // (`bare`, `wornBare`: core/bare.js), its last leaves and its twigs in the winter's colour.
-const SPRING_BLOSSOM = ['#f4c1d0', '#f7d6e0', '#ffffff', '#eeb0c4'], SPRING_GREEN = ['#86c25a', '#9ccd62', '#7ab84e'];
+const SPRING = { maple: ['#94cf58', '#a4d962', '#82c250'], birch: ['#a0d868', '#aee276', '#90cc5c'], oak: ['#8cc454', '#9acc5a', '#7eb84e'], other: ['#86c25a', '#96cd62', '#7ab84e', '#8ed060'] };
 const AUTUMN = { maple: ['#c4422a', '#d9582b', '#b8352c', '#e0722e'], birch: ['#e8c547', '#f0d35a', '#e3b03b'], other: ['#d9822b', '#e3a33b', '#c4542d', '#e8c547', '#b0452a', '#cf6a2c', '#9aa040'] };
 const WINTER = ['#7d7264', '#6f665a', '#857a6a'], EVERGREEN = { bamboo: 1, wisteria: 1 }; // (wisteria grows in mild country only)
 const pickWith = (roll) => (arr) => new THREE.Color(arr[Math.floor(roll() * arr.length)]);
-/** Does it stand in the swamp? */
-const inSwamp = (it) => biomesAt(it.x, it.z, it.y !== undefined ? it.y : height(it.x, it.z), coldBase(it.x, it.z)).swamp > 0.35;
-// (a blossom tree is in blossom from spring to autumn, in its own pink: world/vegetation.js; other trees may flower pale in spring, but not in the swamp: in its green light white blossom is grey as stone)
-const springOf = (it, roll) => (it.type === 'blossom' ? it.color.clone() : roll() < 0.3 && !inSwamp(it) ? pickWith(roll)(SPRING_BLOSSOM) : pickWith(roll)(SPRING_GREEN));
+// (a blossom tree is in blossom from spring to autumn, in its own colour: world/vegetation.js; the others come out in the fresh green of their kind. Three in ten of them were pale pink or white: leaves of that colour are a dusty brown)
+const springOf = (it, roll) => (it.type === 'blossom' ? it.color.clone() : pickWith(roll)(SPRING[it.family] || SPRING.other));
 // maples blaze red and orange, birches turn gold, the rest a mix
 const autumnOf = (it, roll) => (it.type === 'blossom' ? it.color.clone().multiplyScalar(0.9) : pickWith(roll)(AUTUMN[it.family] || AUTUMN.other));
 function palOf(it) {

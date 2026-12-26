@@ -7,21 +7,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { query } from './env.js';
 import { procTrees } from '../world/proctrees.js';
+import { blossomTrees } from '../world/blossomtrees.js';
 import { newTrees, GROWN } from '../world/newtrees.js';
+import { procPines } from '../world/procpines.js';
 
 const ROOT = (import.meta.env && import.meta.env.BASE_URL ? import.meta.env.BASE_URL : '/') + 'assets/';
 const BASE = ROOT + 'nature/', PROPS_BASE = ROOT + 'props/';
 const MODELS = [
-  'CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_4', 'CommonTree_5',
-  'Pine_1', 'Pine_2', 'Pine_3', 'Pine_4', 'Pine_5',
   'Grass_Common_Short', 'Grass_Common_Tall', 'Flower_3_Single', 'Flower_4_Single',
   'Bush_Common', 'Bush_Common_Flowers', 'Fern_1', 'Clover_1', 'Mushroom_Common',
   'Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3',
-  'TwistedTree_1', 'TwistedTree_2', 'TwistedTree_3', 'TwistedTree_4', 'TwistedTree_5',
   'Flower_3_Group', 'Flower_4_Group', 'Plant_7', 'Grass_Wispy_Tall',
   'RockPath_Round_Small_1', 'RockPath_Round_Small_2', 'RockPath_Round_Small_3', 'Pebble_Round_1', 'Pebble_Round_2', 'Pebble_Round_3',
 ];
-const TEXTURES = ['leaves_round', 'leaves_pine', 'leaves_bush', 'bark', 'flowers', 'leaves', 'rocks', 'mushrooms', 'bark_twisted', 'pathrocks'];
+const TEXTURES = ['leaves_round', 'leaves_bush', 'bark', 'flowers', 'leaves', 'rocks', 'mushrooms', 'pathrocks'];
 // built things (bench, fence, vines), from two more Quaternius kits; see public/assets/props
 const PROPS = ['Bench', 'Prop_WoodenFence_Single', 'Prop_WoodenFence_Extension1', 'Prop_Vine1', 'Prop_Vine4'];
 const PROP_TEXTURES = ['furniture', 'woodtrim', 'vine'];
@@ -30,9 +29,8 @@ const GROUND = ['grass_lush', 'grass_flowers', 'grass_fine', 'soil', 'bloom_viol
 // grass and flower clumps from Quaternius' Ultimate Stylized Nature Pack (CC0; public/assets/meadow)
 // (birches, maples and the "normal" trees are grown from code instead: world/proctrees.js)
 const MEADOW = ['Grass_Small', 'Grass_Large', 'Flower_1_Clump', 'Flower_2_Clump', 'Flower_3_Clump', 'Flower_4_Clump', 'Flower_5_Clump',
-  'PineTree_1', 'PineTree_2', 'PineTree_3', 'PineTree_4', 'PineTree_5',
   'Rock_1', 'Rock_2', 'Rock_3', 'Rock_4', 'Rock_5'];
-const MEADOW_TEXTURES = ['meadow_grass', 'meadow_flowers', 'slimpine_bark', 'slimpine_leaves', 'crag'];
+const MEADOW_TEXTURES = ['meadow_grass', 'meadow_flowers', 'crag'];
 
 /** The loaded kit, or null when the meadow uses its hand-built shapes. */
 export let kit = null;
@@ -124,9 +122,13 @@ async function load() {
     // trees grown from code (world/proctrees.js), under the same names the loaded ones had
     const gen = procTrees();
     Object.assign(out.models, gen.models); Object.assign(out.tex, gen.tex);
+    const cherries = blossomTrees(); // (the wild cherries: world/blossomtrees.js)
+    Object.assign(out.models, cherries.models); Object.assign(out.tex, cherries.tex);
     // (and the kinds grown from code since: world/newtrees.js GROWN)
     const more = newTrees(Object.values(GROWN));
     Object.assign(out.models, more.models); Object.assign(out.tex, more.tex);
+    const pines = procPines(); // (the pines too: world/procpines.js)
+    Object.assign(out.models, pines.models); Object.assign(out.tex, pines.tex);
     kit = out;
   } catch (e) {
     console.warn('Nature models could not be loaded; using the hand-built shapes.', e);

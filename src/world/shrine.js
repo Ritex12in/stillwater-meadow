@@ -15,9 +15,10 @@ import { BEND_GLSL, bendU } from '../core/bend.js';
 import { onRefold, onRebase, arrivals } from '../core/fold.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { homeShrineSite, shrineSiteAt, shrineSitesNear } from '../core/shape.js';
-import { std, weatherize, addWind, cutoutDepth, glowTex, softEdges, neonAtNight, mergeStatic } from '../core/materials.js';
+import { std, weatherize, cutoutDepth, glowTex, softEdges, neonAtNight, mergeStatic } from '../core/materials.js';
 import { kit } from '../core/assets.js';
-import { cherryHero } from './proctrees.js';
+import { cherryHero } from './blossomtrees.js';
+import { loneCrown } from './kitplants.js';
 import { world, obstacles, hooks } from '../core/state.js';
 import { cur } from '../systems/time.js';
 
@@ -119,7 +120,6 @@ function lantern(mats) {
   return g;
 }
 
-/** The cherry trees: the kit's twisted trees in blossom, or simple pink crowns without the kit. */
 /**
  * The flower carpet: clumps of pink and pale blossom crowding the ground under the trees, from
  * the meadow pack. Small plants (layer 1, no shadows), shown only while you are in or near the grove.
@@ -225,13 +225,12 @@ function petalFall(o) {
 }
 
 /**
- * The great cherry behind the hall: one old tree grown from code (world/proctrees.js), far bigger
+ * The great cherry behind the hall: one old tree grown from code (world/blossomtrees.js), far bigger
  * than the rest, its blossom painted flower by flower. It glows faintly after dark like the others.
  */
 function greatCherry(group, p, mats) {
   const t = cherryHero(), S = 1.55, y = -0.3;
-  const blossom = weatherize(addWind(std('#ffffff', { map: t.blossomTex, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true, emissive: '#ff5c93', emissiveIntensity: 0 }), 0.0007, null, null, 0.12), 'std');
-  blossom.color.set('#ff8db4').multiply(new THREE.Color(1.5, 1.24, 1.34)); // the same lifted hot pink as the grove's other cherries
+  const box = t.blossom.boundingBox, blossom = loneCrown('#ff8db4', box.min.y + 0.5, box.max.y); blossom.emissive.set('#ff5c93'); blossom.emissiveIntensity = 0; // (the pink of the grove's other cherries)
   mats.blossoms.push(blossom);
   const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std');
   [[t.blossom, blossom], [t.bark, bark]].forEach(([geo, mat]) => {

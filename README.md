@@ -80,7 +80,7 @@ three.js is pinned to r128, for which the colours and the light were tuned.
 
 Most of what you see is made in code. The rest is free to use (CC0), with its licences beside it in `public/assets/`:
 
-- Nature models, grass and flower clumps, the bench, fences and vines: [Quaternius](https://quaternius.com)
+- Rocks, bushes, ferns, grass and flower clumps, the bench, fences and vines (every tree is grown from code): [Quaternius](https://quaternius.com)
   ([Stylized Nature](https://quaternius.com/packs/stylizednaturemegakit.html), [Ultimate Stylized Nature](https://quaternius.com/packs/ultimatestylizednature.html),
   [Fantasy Props](https://quaternius.com/packs/fantasypropsmegakit.html), [Medieval Village](https://quaternius.com/packs/medievalvillagemegakit.html)).
 - Ground textures: [Cethiel](https://opengameart.org/users/cethiel).

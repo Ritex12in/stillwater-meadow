@@ -42,7 +42,7 @@ import { swift } from './aloft.js';
 // The kinds of tree grown from code since (world/newtrees.js GROWN; the owner, 2026-12-03: "add them where you
 // suggested"), each with its colour and how much room its trunk takes (`br`, times its size):
 const KIND_OF = {
-  oak: { color: '#58823a', br: 0.45 }, japanesemaple: { color: '#e04a30', br: 0.25, keep: true }, cloudpine: { color: '#517f4a', br: 0.3 },
+  oak: { color: '#58823a', br: 0.45 }, japanesemaple: { color: '#e04a30', br: 0.45, keep: true }, cloudpine: { color: '#517f4a', br: 0.3 },
   baobab: { color: '#6f9447', br: 1.35 }, acacia: { color: '#9db354', br: 0.28 }, wisteria: { color: '#6f9a45', br: 0.35 },
   bamboo: { color: '#8fba55', br: 0.75, keep: true }, deadtree: { color: '#ffffff', br: 0.3 },
 };
@@ -140,7 +140,7 @@ export function cherryStandAt(x, z) {
 /**
  * A wild stand's own blossom and shape (the owner, 2026-12-12: more kinds of "flower like trees"): two stands in seven keep
  * the cherry's pink (`colour` null); the others are white, yellow, lilac, red or deep rose, every tree of a stand alike. And
- * half the stands are of trees in a bonsai's shape (`bonsai`: world/proctrees.js blossomBonsai; the owner of the sample:
+ * half the stands are of trees in a bonsai's shape (`bonsai`: world/blossomtrees.js blossomBonsai; the owner of the sample:
  * "looks good to me"). Null away from a stand. The same for the same seed; the stands are where they were (cherryStandAt).
  */
 const STAND_BLOSSOMS = [null, null, ['#fff4f0', 1.38], ['#ffd23c', 1.3], ['#b98cf0', 1.42], ['#f0503c', 1.28], ['#ff5fa8', 1.3]].map((q) => q && col(q[0]).multiplyScalar(q[1]));

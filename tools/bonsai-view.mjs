@@ -1,4 +1,4 @@
-// Dev tool: the blossom trees in a bonsai's shape (world/proctrees.js blossomBonsai), four in a row in four blossom
+// Dev tool: the blossom trees in a bonsai's shape (world/blossomtrees.js blossomBonsai), four in a row in four blossom
 // colours on the meadow north of home, seen from the side, to judge their shape. Needs `npm run dev`.
 //   node tools/bonsai-view.mjs                -> e:/Games/_assets/previews/bonsai/bonsai-<Q>.png
 //   Q=low TAG=r1 NS=0,1,2,3 D=24 HOUR=11 node tools/bonsai-view.mjs       (NS: which trees; D: how far the camera stands)
@@ -13,7 +13,7 @@ await p.waitForFunction(() => window.__meadow && window.__meadow.player, null, {
 await p.addStyleTag({ content: 'body > *:not(canvas):not(#world) { display: none !important; }' });
 const r = await p.evaluate(async (o) => {
   const names = performance.getEntriesByType('resource').map((e) => e.name), url = (n) => names.find((x) => x.includes(n)), imp = (n) => import(url(n));
-  const [PT, MA, QM, ST, R, PL, SH] = await Promise.all(['/src/world/proctrees.js', '/src/core/materials.js', '/src/systems/quality.js', '/src/core/state.js', '/src/core/render.js', '/src/characters/player.js', '/src/core/shape.js'].map(imp));
+  const [PT, MA, QM, ST, R, PL, SH] = await Promise.all(['/src/world/blossomtrees.js', '/src/core/materials.js', '/src/systems/quality.js', '/src/core/state.js', '/src/core/render.js', '/src/characters/player.js', '/src/core/shape.js'].map(imp));
   const THREE = await import(names.find((x) => /deps\/three\.js/.test(x)));
   QM.setQuality(o.Q);
   const low = o.Q === 'low', cx = o.X, cz = o.Z, COLOURS = [['#ff8db4', 1.36], ['#fff4f0', 1.38], ['#b98cf0', 1.42], ['#f0503c', 1.28], ['#ffd23c', 1.3], ['#ff5fa8', 1.3]];

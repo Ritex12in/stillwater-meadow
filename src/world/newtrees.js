@@ -20,36 +20,22 @@
 // (and Wisteria_Flowers) }, tex[<kind>_bark | _leaves | _flowers], the leaves grey (tinted per tree).
 import * as THREE from 'three';
 import { TAU, lerp, clamp, mulberry32 } from '../core/math.js';
-import { Mesh, tube, leafAtlas, barkTexture, furrowed, grow } from './proctrees.js';
+import { Mesh, tube, leafAtlas, barkTexture, furrowed, grow, woodOf, openCrown } from './proctrees.js';
 import { paintSprays } from './leafsprays.js';
+import { cloudPine, pineTufts, scaly } from './procpines.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 // (how each kind carries its leaves, studied from photographs: world/leafsprays.js)
 
 // ───────────── bark ─────────────
-const grey = (v) => { const k = clamp(Math.round(v), 0, 255); return `rgb(${k},${k},${k})`; };
-/** Pine bark: dark grey-brown broken into plates by deep cracks. */
-function platedBark(seed) {
-  return (x, w, h) => {
-    const r = mulberry32(seed);
-    x.fillStyle = '#4a3d34'; x.fillRect(0, 0, w, h);
-    for (let i = 0; i < 90; i++) {
-      const cx = r() * w, cy = r() * h, pw = 14 + r() * 26, ph = 22 + r() * 46, c = 90 + r() * 50;
-      x.fillStyle = `rgb(${c},${c * 0.82},${c * 0.68})`;
-      for (const dx of [0, -w, w]) { x.beginPath(); x.ellipse(cx + dx, cy, pw / 2, ph / 2, (r() - 0.5) * 0.3, 0, TAU); x.fill(); }
-    }
-    x.strokeStyle = 'rgba(20,16,14,0.8)'; x.lineWidth = 2;
-    for (let i = 0; i < 40; i++) { const cx = r() * w; x.beginPath(); x.moveTo(cx, 0); for (let k = 1; k <= 8; k++) x.lineTo(cx + (r() - 0.5) * 12, (h * k) / 8); x.stroke(); }
-  };
-}
 /** Baobab bark: smooth, grey with a pinkish cast, folded in soft horizontal wrinkles. */
 function baobabBark(seed) {
   return (x, w, h) => {
     const r = mulberry32(seed);
     x.fillStyle = '#9c8a80'; x.fillRect(0, 0, w, h);
     for (let i = 0; i < 120; i++) { const y = r() * h, cx = r() * w, l = 30 + r() * 120; x.strokeStyle = r() < 0.6 ? 'rgba(70,58,52,0.35)' : 'rgba(220,205,195,0.25)'; x.lineWidth = 1 + r() * 3; x.beginPath(); x.moveTo(cx, y); x.quadraticCurveTo(cx + l / 2, y + (r() - 0.5) * 8, cx + l, y + (r() - 0.5) * 6); x.stroke(); x.beginPath(); x.moveTo(cx - w, y); x.lineTo(cx - w + l, y); x.stroke(); }
-    for (let i = 0; i < 10; i++) { x.fillStyle = `rgba(60,50,45,${0.08 + 0.1 * r()})`; x.fillRect(r() * w, 0, 3 + r() * 6, h); }
+    for (let i = 0; i < 7; i++) { x.fillStyle = `rgba(60,50,45,${0.04 + 0.05 * r()})`; x.fillRect(r() * w, 0, 8 + r() * 14, h); }
   };
 }
 /** Bamboo: green canes with a pale ring at each joint (one joint per texture height). */
@@ -124,47 +110,61 @@ function crown(r, P, sites) {
   return m.geometry();
 }
 
-/** The wood of a skeleton: tubes, more sides on the trunk, the trunk flared into the ground. */
-function woodOf(branches, flare = 0.5, vPerM = 0.35) {
-  const wood = new Mesh();
-  for (const b of branches) {
-    if (b.radii[0] < 0.02) continue;
-    const radii = b.radii.slice();
-    if (b.depth === 0) for (let i = 0; i < Math.min(3, radii.length); i++) radii[i] *= 1 + flare * Math.exp(-i * 1.2);
-    tube(wood, b.pts, radii, b.depth === 0 ? 10 : b.depth === 1 ? 6 : 4, (p) => (b.depth === 0 ? lerp(0.62, 1, clamp(p.y / 1.2, 0, 1)) : 0.9), b.depth === 0 ? 2 : 1, vPerM);
-  }
-  return wood.geometry();
-}
-
 /**
- * Hanging flower spikes (wisteria): from twig sites on the underside of the crown, each two cards
- * crossed, hanging straight down, its picture a spike of flowers widest at the top.
+ * Hanging flower spikes (wisteria): from the twigs of the crown, the more the nearer its rim, each two cards crossed that hang straight down, cut to the spike's own shape
+ * (wide at the top, drawn to a point), and lit as the crown is lit where they hang: a card lit by its own face was bright on one side of the cross and black on the other.
  */
+const SPIKE = 0.25, POINT = 0.26; // (how wide for its length, and how much of that is left at the tip)
 function hangers(r, sites, n, len) {
-  const m = new Mesh(), pool = sites.slice();
+  const m = new Mesh(), pool = sites.slice(), mid = V();
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
-  for (const s of pool.slice(0, n)) {
-    const L = len * (0.7 + 0.6 * r()), W = L * 0.36, top = V().copy(s.p).add(V((r() - 0.5) * 0.6, -0.15 - r() * 0.3, (r() - 0.5) * 0.6)), a0 = r() * TAU, cell = Math.floor(r() * 4);
-    const cx = (cell % 2) * 0.5, cy = Math.floor(cell / 2) * 0.5;
+  pool.forEach((s) => mid.add(s.p)); mid.divideScalar(Math.max(1, pool.length));
+  let R = 0.1; pool.forEach((s) => { R = Math.max(R, Math.hypot(s.p.x - mid.x, s.p.z - mid.z)); });
+  let left = n;
+  for (const s of pool) {
+    if (left <= 0) break;
+    if (r() > 0.3 + 0.8 * Math.hypot(s.p.x - mid.x, s.p.z - mid.z) / R) continue;
+    const top = V().copy(s.p).add(V((r() - 0.5) * 0.5, -0.1 - r() * 0.25, (r() - 0.5) * 0.5)), L = Math.min(len * (0.6 + 0.75 * r()), top.y - 1.1), W = L * SPIKE, a0 = r() * TAU, cx = Math.floor(r() * 4) * 0.25;
+    if (L < 0.45) continue;
+    left--;
+    const round = V(top.x - mid.x, 0, top.z - mid.z).normalize(); round.y = 0.45;
     for (const a of [a0, a0 + Math.PI / 2]) {
-      const sx = Math.cos(a), sz = Math.sin(a), nr = V(-sz, 0.25, sx).normalize();
-      const ids = [[-W / 2, 0, cx, cy], [W / 2, 0, cx + 0.5, cy], [W / 2, -L, cx + 0.5, cy + 0.5], [-W / 2, -L, cx, cy + 0.5]]
-        .map(([x, y, u, v]) => m.vert(V(top.x + sx * x, top.y + y, top.z + sz * x), nr, u, v, lerp(1, 0.85, -y / L)));
+      const sx = Math.cos(a), sz = Math.sin(a), nr = V(-sz, 0, sx); if (nr.dot(round) < 0) nr.negate(); nr.multiplyScalar(0.3).add(round).normalize();
+      const ids = [[-0.5, 0], [0.5, 0], [0.5 * POINT, 1], [-0.5 * POINT, 1]].map(([u, v]) => m.vert(V(top.x + sx * u * W, top.y - v * L, top.z + sz * u * W), nr, cx + (u + 0.5) * 0.25, v, 0.98 - 0.1 * v));
       m.i.push(ids[0], ids[2], ids[1], ids[0], ids[3], ids[2]);
     }
   }
   return m.geometry();
 }
-/** The wisteria's spikes, four to the atlas: small pea flowers down a drooping stalk, the buds paler at the tip. */
-function racemeCell(x, ox, oy, S, r) {
-  const fl = [];
-  for (let i = 0; i < 120; i++) { const t = Math.pow(r(), 0.85), w = S * 0.2 * (1 - 0.82 * t) + S * 0.02; fl.push([ox + S * 0.5 + (r() * 2 - 1) * w + Math.sin(t * 3) * S * 0.03, oy + S * (0.03 + 0.92 * t), t]); }
-  fl.sort((a, b) => b[2] - a[2]);
-  x.strokeStyle = grey(120); x.lineWidth = S * 0.01; x.beginPath(); x.moveTo(ox + S * 0.5, oy); x.quadraticCurveTo(ox + S * 0.53, oy + S * 0.5, ox + S * 0.5, oy + S * 0.95); x.stroke();
-  for (const [fx, fy, t] of fl) {
-    const R = S * (0.035 - 0.018 * t) * (0.8 + 0.4 * r()), v = 150 + 70 * t + 30 * r();
-    x.fillStyle = grey(v); x.beginPath(); x.ellipse(fx, fy, R, R * 0.8, r() * TAU, 0, TAU); x.fill();
-    x.fillStyle = grey(Math.min(255, v + 45)); x.beginPath(); x.ellipse(fx - R * 0.2, fy - R * 0.25, R * 0.5, R * 0.4, 0, 0, TAU); x.fill();
+/**
+ * The wisteria's spikes, four side by side in the picture: pea flowers in rings down a drooping stalk, wide open and pale at the top, deep violet buds at the tip. Each has a broad
+ * petal standing up behind, a light spot on it, and a darker one folded in front. In their own colours, not in grey.
+ */
+function racemes(x, S, r) {
+  const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t), of = (c, k) => `rgb(${c.map((q) => Math.min(255, Math.max(0, Math.round(q * k)))).join(',')})`;
+  const hue = (t) => (t < 0.5 ? mix([228, 206, 255], [190, 150, 248], t / 0.5) : mix([190, 150, 248], [124, 86, 206], (t - 0.5) / 0.5));
+  const w = S / 4, H = S;
+  for (let c = 0; c < 4; c++) {
+    const fl = [], lean = (r() - 0.5) * 0.1, sway = (t) => w * (lean * t + 0.03 * Math.sin(t * 5 + c * 2)), wide = (t) => w * (0.345 - 0.27 * Math.pow(t, 1.05)) * Math.min(1, 0.35 + 6 * t);
+    for (let t = 0.04; t < 0.965; t += 0.05 - 0.022 * t) {
+      const n = t > 0.9 ? 1 : t > 0.72 ? 3 : t > 0.4 ? 4 : 5, a0 = r() * TAU;
+      for (let k = 0; k < n; k++) { const a = a0 + (k / n) * TAU + 0.5 * (r() - 0.5); fl.push([sway(t) + Math.cos(a) * wide(t) * (n < 2 ? 0.2 : 0.75 + 0.4 * r()), H * (t + 0.028 * (r() - 0.5)), Math.sin(a), t, Math.cos(a)]); }
+    }
+    fl.sort((a, b) => a[2] - b[2]);
+    x.save(); x.beginPath(); x.rect(c * w + 2, 0, w - 4, H); x.clip(); x.translate((c + 0.5) * w, 0); x.lineCap = 'round';
+    x.strokeStyle = '#7f9a58'; x.lineWidth = w * 0.03; x.beginPath(); for (let i = 0; i <= 14; i++) x.lineTo(sway(i / 14), H * 0.96 * i / 14); x.stroke();
+    for (const [fx, fy, z, t, side] of fl) {
+      const R = w * (0.162 - 0.098 * t) * (0.85 + 0.35 * r()), k = (z < -0.2 ? 0.74 : 0.98) + 0.1 * (r() - 0.5), h = hue(clamp(t + 0.16 * (r() - 0.5), 0, 1));
+      x.save(); x.translate(fx, fy);
+      if (z > -0.2) { x.globalCompositeOperation = 'source-atop'; x.fillStyle = of(hue(1), 0.62); x.globalAlpha = 0.5; x.beginPath(); x.ellipse(0, R * 0.22, R * 1.2, R * 1.2, 0, 0, TAU); x.fill(); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; } // (the shade it casts on those behind it)
+      x.rotate(side * -0.5 + 0.8 * (r() - 0.5)); x.scale(0.74 + 0.26 * Math.abs(z), 1);
+      if (t > 0.84) { x.fillStyle = of(h, k); x.beginPath(); x.ellipse(0, 0, R * 0.66, R * 1.2, 0, 0, TAU); x.fill(); x.restore(); continue; } // (a bud)
+      x.fillStyle = of(h, k); x.beginPath(); x.moveTo(0, R * 0.6); x.bezierCurveTo(R * 1.55, R * 0.3, R * 1.25, -R * 1.2, 0, -R * 0.84); x.bezierCurveTo(-R * 1.25, -R * 1.2, -R * 1.55, R * 0.3, 0, R * 0.6); x.fill();
+      x.fillStyle = of([255, 248, 240], k); x.beginPath(); x.ellipse(0, -R * 0.24, R * 0.2, R * 0.28, 0, 0, TAU); x.fill();
+      x.fillStyle = of(mix(h, hue(1), 0.75), k * 0.94); x.beginPath(); x.ellipse(side * R * 0.2, R * 0.5, R * 0.42, R * 0.6, side * 0.5, 0, TAU); x.fill();
+      x.restore();
+    }
+    x.restore();
   }
 }
 
@@ -173,15 +173,15 @@ const T = (o) => Object.assign({ step: 0.4, taper: 0.6, lean: 0.2, limbs: 0, lim
 export const KINDS = {
   Oak: {
     h: 8.5, leaf: '#58823a', note: 'broad and low; gnarled limbs reaching out nearly level; lobed leaves',
-    P: T({ seed: 9100, trunk: 2.4, radius: 0.36, lean: 0.15, limbs: 5, limbAngle: 1.0, limbLen: 4.4, depth: 3, side: [0.15, 0.6, 0.55], sideFrom: [0.5, 0.15, 0.1], sideAngle: [0.9, 0.9, 0.8], sideLen: [0.5, 0.55, 0.5], shorten: 0.5, wiggle: [0.25, 0.45, 0.5, 0.55], rise: [0.02, 0.0, 0.0, 0.0], minRise: 0.1, leafFrom: 0.45 }),
-    C: { blobs: 22, blob: 1.35, perBlob: 60, leaf: 0.62, flat: 0.8 },
-    spray: 'oak', bark: furrowed('#6e5d4c', 'rgba(30,24,20,0.85)', 911),
+    P: T({ seed: 9100, trunk: 2.6, radius: 0.44, lean: 0.2, limbs: 7, limbAngle: 1.12, limbLen: 5.4, taper: 0.42, step: 0.46, bow: true, roots: 6, round: 11, depth: 3, side: [0, 0.75, 0.75], sideFrom: [0.5, 0.32, 0.15], sideAngle: [0.9, 0.85, 0.8], sideLen: [0.5, 0.45, 0.5], shorten: 0.4, wiggle: [0.25, 0.55, 0.6, 0.65], rise: [0.02, 0.01, 0.04, 0.05], minRise: 0.1, leafFrom: 0.45 }),
+    O: { along: 0.4, fan: 4, leaf: 1.15, wide: 0.95, hang: 0.0, tip: 1.6, clear: 2.8 },
+    spray: 'oak', bark: furrowed('#544538', 'rgba(22,17,13,0.85)', 911),
   },
   JapaneseMaple: {
     h: 4.8, leaf: '#e04a30', note: 'small, several stems; the crown in thin flat layers; fine seven-fingered leaves',
-    P: T({ seed: 9200, trunk: 1.0, radius: 0.14, lean: 0.3, limbs: 5, limbAngle: 0.55, limbLen: 2.8, step: 0.3, depth: 3, side: [0.2, 0.6, 0.55], sideFrom: [0.5, 0.2, 0.1], sideAngle: [0.9, 1.1, 1.0], sideLen: [0.55, 0.5, 0.45], shorten: 0.5, wiggle: [0.15, 0.3, 0.4, 0.5], rise: [0.02, -0.015, -0.01, 0], minRise: 0.25, leafDepth: 2, leafFrom: 0.3 }),
-    C: { blobs: 36, blob: 0.72, perBlob: 22, leaf: 0.48, flat: 0.32, lift: 0.3, scatter: 0.45 },
-    spray: 'maple', bark: furrowed('#7a6c66', 'rgba(50,42,40,0.5)', 921),
+    P: T({ seed: 9200, trunk: 1.1, radius: 0.17, lean: 0.35, limbs: 6, limbAngle: 0.8, limbLen: 3.0, taper: 0.45, step: 0.32, bow: true, roots: 5, depth: 3, side: [0, 0.75, 0.75], sideFrom: [0.5, 0.3, 0.15], sideAngle: [0.9, 1.0, 0.9], sideLen: [0.55, 0.45, 0.5], shorten: 0.4, wiggle: [0.2, 0.42, 0.5, 0.6], rise: [0.02, -0.02, -0.02, 0], minRise: 0.05, leafDepth: 1, leafFrom: 0.4 }),
+    O: { along: 0.5, fan: 4, leaf: 0.78, wide: 0.95, hang: 0.06, tip: 0.55, out: 0.6, clear: 1.3 },
+    spray: 'maple', bark: furrowed('#5c4f4a', 'rgba(34,27,25,0.6)', 921),
   },
   Ginkgo: {
     h: 10, leaf: '#f2c83c', note: 'tall and upright; short level branches; fan-shaped leaves',
@@ -191,9 +191,7 @@ export const KINDS = {
   },
   CloudPine: {
     h: 5.5, leaf: '#517f4a', note: 'a leaning, crooked trunk; needles in flat pads at the ends of level boughs (the garden pine)',
-    P: T({ seed: 9400, trunk: 4.6, radius: 0.22, lean: 0.8, taper: 0.7, depth: 1, side: [0.5], sideFrom: [0.28], sideAngle: [1.4], sideLen: [0.45], shorten: 0.45, wiggle: [0.32, 0.3], rise: [0.0, -0.005], minRise: -0.05, leafFrom: 0.82, topLeaves: 0.92 }),
-    C: { blobs: 9, blob: 1.3, perBlob: 34, leaf: 0.8, flat: 0.36, lift: 0.4, scatter: 0.5 },
-    spray: 'pine', bark: platedBark(941),
+    build: cloudPine, spray: (r) => (x, S) => { for (let c = 0; c < 4; c++) pineTufts(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, r, c < 2); }, bark: scaly('#46382f', ['#665144', '#6f594a', '#5c493d', '#7a6453'], 941, 7, 15), // (world/procpines.js)
   },
   Cypress: {
     h: 11, leaf: '#5d8c58', note: 'a narrow flame of dark green, tight to its trunk',
@@ -203,30 +201,30 @@ export const KINDS = {
   },
   Baobab: {
     h: 9, leaf: '#6f9447', note: 'a vast bottle of a trunk; short crooked limbs; a sparse crown on top',
-    P: T({ seed: 9600, trunk: 6.2, radius: 1.25, lean: 0.04, taper: 0.8, limbs: 7, limbAngle: 1.1, limbLen: 4.0, step: 0.45, depth: 2, side: [0, 0.6], sideFrom: [1, 0.2], sideAngle: [0, 0.8], sideLen: [0, 0.5], shorten: 0.4, wiggle: [0.02, 0.4, 0.45], rise: [0.0, 0.02, 0.02], minRise: 0.2, leafFrom: 0.6 }),
-    C: { blobs: 34, blob: 1.1, perBlob: 30, leaf: 1.05, flat: 0.55, scatter: 0.8 }, bottle: true,
+    P: T({ seed: 9600, trunk: 6.2, radius: 1.25, lean: 0.05, taper: 0.5, limbs: 8, limbAngle: 1.05, limbLen: 4.6, limbR: 0.34, step: 0.5, bow: true, round: 14, flare: 0.3, depth: 3, side: [0, 0.75, 0.7], sideFrom: [1, 0.35, 0.2], sideAngle: [0, 0.85, 0.8], sideLen: [0, 0.42, 0.5], shorten: 0.35, wiggle: [0.03, 0.5, 0.6, 0.6], rise: [0.0, 0.04, 0.06, 0.05], minRise: 0.1, leafFrom: 0.6 }),
+    O: { along: 0.6, fan: 5, leaf: 1.1, wide: 0.95, hang: -0.05, tip: 1.4, clear: 5.6 }, bottle: true,
     spray: 'baobab', bark: baobabBark(961),
   },
   Acacia: {
     h: 7, leaf: '#9db354', note: 'a leaning trunk forking up into a wide, flat-topped umbrella of tiny leaves',
-    P: T({ seed: 9700, trunk: 2.2, radius: 0.2, lean: 0.35, limbs: 3, limbAngle: 0.6, limbLen: 4.0, depth: 3, side: [0.1, 0.35, 0.3], sideFrom: [0.6, 0.6, 0.3], sideAngle: [0.8, 1.0, 1.0], sideLen: [0.4, 0.45, 0.4], shorten: 0.4, wiggle: [0.2, 0.3, 0.3, 0.35], rise: [0.02, 0.01, 0.0, 0.0], minRise: 0.35, leafDepth: 1, leafFrom: 0.7 }),
-    C: { blobs: 22, blob: 1.6, perBlob: 64, leaf: 1.0, flat: 0.38, level: 0.75, above: 0.62, scatter: 0.6 },
-    spray: 'acacia', bark: furrowed('#5a4a3c', 'rgba(25,18,14,0.85)', 971),
+    P: T({ seed: 9700, trunk: 2.6, radius: 0.22, lean: 0.5, limbs: 6, limbAngle: 0.92, limbLen: 5.0, taper: 0.45, step: 0.45, bow: true, roots: 4, depth: 3, side: [0, 0.85, 0.8], sideFrom: [0.6, 0.45, 0.2], sideAngle: [0.8, 0.9, 0.9], sideLen: [0.4, 0.42, 0.5], shorten: 0.3, wiggle: [0.25, 0.36, 0.5, 0.5], rise: [0.02, 0.03, 0.03, 0.0], minRise: 0.1, leafDepth: 1, leafFrom: 0.58, press: [4.1, 0.34] }),
+    O: { along: 1, fan: 5, leaf: 1.4, wide: 1, hang: -0.06, tip: 0.6, out: 0.5, clear: 3.8 },
+    spray: 'acacia', bark: furrowed('#4c3e32', 'rgba(20,14,11,0.85)', 971),
   },
   Wisteria: {
-    h: 5.8, leaf: '#6f9a45', flowers: '#bba2f2', note: 'a twisted trunk, arching limbs, and long hanging spikes of violet flowers',
-    P: T({ seed: 9800, trunk: 2.6, radius: 0.24, lean: 0.4, limbs: 4, limbAngle: 1.0, limbLen: 3.4, step: 0.35, depth: 3, side: [0.25, 0.55, 0.5], sideFrom: [0.4, 0.2, 0.1], sideAngle: [0.8, 1.0, 1.0], sideLen: [0.5, 0.5, 0.45], shorten: 0.5, wiggle: [0.45, 0.5, 0.5, 0.5], rise: [0.02, -0.03, -0.04, -0.03], minRise: 0.15, leafFrom: 0.4 }),
-    C: { blobs: 18, blob: 1.0, perBlob: 16, leaf: 0.7, flat: 0.55 }, hang: [90, 1.2],
-    spray: 'wisteria', bark: furrowed('#857c70', 'rgba(40,36,30,0.75)', 981),
+    h: 5.8, leaf: '#6f9a45', flowers: '#ffffff', note: 'a twisted trunk, arching limbs, and long hanging spikes of violet flowers',
+    P: T({ seed: 9800, trunk: 2.4, radius: 0.28, lean: 0.5, limbs: 6, lead: false, limbAngle: 0.98, limbLen: 4.2, taper: 0.45, step: 0.4, bow: true, roots: 5, depth: 3, side: [0, 0.8, 0.75], sideFrom: [0.4, 0.3, 0.15], sideAngle: [0.8, 0.95, 0.9], sideLen: [0.5, 0.42, 0.5], shorten: 0.35, wiggle: [0.5, 0.6, 0.6, 0.6], rise: [0.02, -0.02, -0.03, -0.03], minRise: 0.05, leafFrom: 0.4, press: [3.1, 0.4] }),
+    O: { along: 0.6, fan: 4, leaf: 0.95, wide: 0.9, hang: 0.1, tip: 1.0, clear: 2.1 }, hang: [230, 1.15],
+    spray: 'wisteria', bark: furrowed('#5f564c', 'rgba(30,26,22,0.78)', 981),
   },
   Bamboo: {
     h: 9, leaf: '#8fba55', note: 'a clump of tall green ringed canes, sprays of long thin leaves up their tops',
-    C: { blobs: 110, blob: 0.42, perBlob: 7, leaf: 0.62, flat: 0.7, scatter: 1.0 }, canes: true,
+    O: { along: 1, fan: 4, leaf: 0.95, wide: 0.85, hang: 0.55, tip: 1.4, out: 0.8, follow: 0.1 }, canes: true,
     spray: 'bamboo', bark: bambooBark,
   },
   DeadTree: {
     h: 6, note: 'bare and crooked, its bark charred grey (for the volcanic country)',
-    P: T({ seed: 9900, trunk: 3.0, radius: 0.26, lean: 0.35, limbs: 3, limbAngle: 0.7, limbLen: 3.0, depth: 2, side: [0.3, 0.5], sideFrom: [0.4, 0.2], sideAngle: [0.8, 0.9], sideLen: [0.5, 0.5], shorten: 0.5, wiggle: [0.3, 0.45, 0.55], rise: [0.02, 0.01, 0.01], minRise: 0.2 }),
+    P: T({ seed: 9900, trunk: 2.8, radius: 0.32, lean: 0.5, limbs: 4, lead: false, limbAngle: 0.86, limbLen: 4.1, taper: 0.45, bow: true, roots: 6, reach: 1.2, depth: 3, side: [0, 0.6, 0.7], sideFrom: [0.4, 0.3, 0.2], sideAngle: [0.8, 0.95, 0.9], sideLen: [0.5, 0.45, 0.5], shorten: 0.35, wiggle: [0.35, 0.6, 0.75, 0.8], rise: [0.02, 0.01, 0.03, 0.02], minRise: 0.0 }),
     bare: true, bark: charredBark(991),
   },
 };
@@ -245,9 +243,9 @@ function canes(r) {
   for (let k = 0; k < N; k++) {
     const a = r() * TAU, d = 0.9 * Math.sqrt(r()), x0 = Math.cos(a) * d, z0 = Math.sin(a) * d, H = (8 + 3 * r()) * (1 - 0.2 * d), lean = 0.06 + 0.16 * d + 0.06 * r(), bend = 0.06 + 0.1 * r(), rad = 0.04 + 0.025 * r();
     const pts = [], radii = [];
-    for (let i = 0; i <= 18; i++) { const t = i / 18; pts.push(V(x0 + Math.cos(a) * (lean * t + bend * t * t) * H, -0.2 + t * H, z0 + Math.sin(a) * (lean * t + bend * t * t) * H)); radii.push(rad * (1 - 0.35 * t)); }
-    tube(wood, pts, radii, 7, () => 1, 1, 1 / 0.45);
-    for (let i = 11; i <= 18; i++) { const b = a + (r() - 0.5) * 3, o = 0.25 + 0.35 * r(); sites.push({ p: pts[i].clone().add(V(Math.cos(b) * o, -0.15, Math.sin(b) * o)), d: V(0, 1, 0), end: i === 18 }); }
+    for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(V(x0 + Math.cos(a) * (lean * t + bend * t * t) * H, -0.2 + t * H, z0 + Math.sin(a) * (lean * t + bend * t * t) * H)); radii.push(rad * (1 - 0.35 * t)); }
+    tube(wood, pts, radii, 5, () => 1, 1, 1 / 0.45);
+    for (let i = 6; i <= 12; i++) { const b = a + (r() - 0.5) * 4; if (i < 12 && r() < 0.35) continue; sites.push({ p: pts[i].clone(), d: V(Math.cos(b), 0.2, Math.sin(b)), depth: 2, end: true }); }
   }
   return { wood: wood.geometry(), sites };
 }
@@ -264,20 +262,21 @@ function flame(r, H) {
 /** One tree of a kind, variant 1..5: its geometries by part name. */
 function buildKind(name, K, v) {
   const r = mulberry32((K.P ? K.P.seed : 9050) + v * 977), out = {};
+  if (K.build) { const t = K.build(v); return { [name + '_Bark']: t.wood, [name + '_Leaves']: t.leaves }; }
   if (K.canes) {
     const { wood, sites } = canes(r);
-    out[name + '_Bark'] = wood; out[name + '_Leaves'] = crown(r, K.C, sites);
+    out[name + '_Bark'] = wood; out[name + '_Leaves'] = openCrown(r, K.O, sites);
     return out;
   }
-  const { branches, sites } = grow(r, K.P);
+  const { branches, sites } = grow(r, K.O && K.O.clear ? { clear: K.O.clear, ...K.P } : K.P);
   if (K.bottle) { // (the trunk as a bottle: swelling a little to the middle, narrowing fast at the top)
     const tr = branches.find((b) => b.depth === 0);
     tr.radii = tr.radii.map((_, i) => { const t = i / (tr.radii.length - 1); return K.P.radius * (1.08 - 0.12 * t + 0.1 * Math.sin(Math.PI * t)) * (t < 0.72 ? 1 : 1 - (t - 0.72) * 1.7); });
   }
-  out[name + '_Bark'] = woodOf(branches, K.bottle ? 0.25 : 0.5);
+  out[name + '_Bark'] = woodOf(r, K.P, branches);
   if (K.bare) return out;
   const top = Math.max(...branches.find((b) => b.depth === 0).pts.map((p) => p.y));
-  out[name + '_Leaves'] = crown(r, K.C, K.column ? flame(r, top) : sites);
+  out[name + '_Leaves'] = K.O ? openCrown(r, K.O, sites) : crown(r, K.C, K.column ? flame(r, top) : sites);
   if (K.hang) out[name + '_Flowers'] = hangers(r, sites.filter((s) => s.depth >= 1), K.hang[0], K.hang[1]);
   return out;
 }
@@ -289,8 +288,8 @@ export function newTrees(only = null) {
     if (only && !only.includes(name)) continue;
     for (let v = 1; v <= 5; v++) models[name + '_' + v] = buildKind(name, K, v);
     const t = name.toLowerCase(), r = mulberry32((K.P ? K.P.seed : 9050) + 13);
-    if (K.spray) tex[t + '_leaves'] = leafAtlas(1024, paintSprays(K.spray, r));
-    if (K.hang) tex[t + '_flowers'] = leafAtlas(512, (x, S) => { for (let c = 0; c < 4; c++) racemeCell(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, r); });
+    if (K.spray) tex[t + '_leaves'] = leafAtlas(1024, K.build ? K.spray(r) : paintSprays(K.spray, r));
+    if (K.hang) tex[t + '_flowers'] = leafAtlas(1024, (x, S) => racemes(x, S, r), [186, 156, 236]);
     tex[t + '_bark'] = barkTexture(256, 256, K.bark);
   }
   return { models, tex };

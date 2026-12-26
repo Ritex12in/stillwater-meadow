@@ -49,7 +49,7 @@ function solid(x, y, z) {
   return y < topOf(x, z) + 0.35;
 }
 /** The crowns of the kinds of tree, at scale 1 (m): how far out four fifths of the leaves lie, and how high they begin. Measured on the models; a bare tree has none. */
-const CROWN = { pine: [1.2, 2.2], slimpine: [2.4, 2.7], common: [1.3, 2.6], maple: [3.4, 1.9], birch: [2.1, 2.3], blossom: [2.1, 1.5], bonsai: [2.1, 1.5], normal: [2.9, 2.3], giant: [4, 2.5], willow: [3.3, 1.2], oak: [5.8, 2.3], japanesemaple: [2.4, 1.8], cloudpine: [3.7, 1.9], baobab: [3.7, 5.3], acacia: [4.1, 5], wisteria: [4.7, 2.3], bamboo: [3.2, 4], deadtree: [0, 0] };
+const CROWN = { pine: [1.2, 1.1], slimpine: [1, 2.1], common: [1.8, 3], maple: [3.4, 2.9], birch: [1.8, 2.1], blossom: [2.9, 2.2], bonsai: [2.8, 2.3], normal: [2.6, 3.4], giant: [4.2, 3.3], willow: [3.4, 1], oak: [5.1, 3.4], japanesemaple: [2.7, 1.6], cloudpine: [2, 1.5], baobab: [3.3, 5.6], acacia: [4.3, 4.3], wisteria: [4.1, 2.8], bamboo: [2.8, 3], deadtree: [0, 0] };
 /**
  * Is a spot among a tree's leaves (its crown as an upright barrel)? Trees do not stop the camera: leaves and bark open by themselves between it and you, and right before the lens (core/materials.js
  * windowed). They pushed it in as walls do, and with a trunk at your back the picture was your hair. Only to stand in the midst of a crown is no good: there it looks for a clearer spot.

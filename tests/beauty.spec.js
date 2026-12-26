@@ -686,12 +686,13 @@ test('N2. light falls through the woods in shafts: under the pines by day and by
       const t0 = performance.now(); do { m.tick(1 / 60); await new Promise((res) => setTimeout(res, 5)); } while ((m.ground.stats().queued || performance.now() - t0 < 1500) && performance.now() - t0 < 20000);
       m.wilds.growBeyond(x, z, 4000); for (let i = 0; i < 150; i++) m.tick(1 / 60);
     };
-    // (how much light comes down by the moon hangs on how the trees stand just there: of four woods, the first where it does)
-    let PINES; for (PINES of window.__spots.pines) { Q.setQuality('low'); await go(PINES, 22.5); if (added().up > 0.01) break; }
-    Q.setQuality('high'); await go(PINES, 10); out.high = added();
-    wx.cloud = 1; wx.rain = 1; out.rain = added(); wx.cloud = wx.rain = 0;
+    // (how much light comes down hangs on how the trees stand just there, ten times as much in one wood as in the next: by day four woods together, then on in the one with the most of it)
+    let PINES = null, most = -1; const day = []; Q.setQuality('high');
+    for (const w of window.__spots.pines) { await go(w, 10); const a = added(); day.push(a); if (a.up > most) { most = a.up; PINES = w; } }
+    out.high = { ...day[0], up: day.reduce((s, a) => s + a.up, 0) / day.length, down: Math.max(...day.map((a) => a.down)), each: day.map((a) => a.up) };
+    await go(PINES, 10); wx.cloud = 1; wx.rain = 1; out.rain = added(); wx.cloud = wx.rain = 0;
     Q.setQuality('low'); for (let i = 0; i < 10; i++) m.tick(1 / 60); out.low = added();
-    await go(PINES, 22.5); out.moon = added();
+    for (const w of window.__spots.pines) { await go(w, 22.5); out.moon = added(); if (out.moon.up > 0.01) break; } // (by the moon, the first where it does)
     await go(SPOTS.heath, 10); out.open = added();
     return out;
   }, SPOTS);

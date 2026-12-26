@@ -5,12 +5,12 @@
 import * as THREE from 'three';
 import { lerp } from '../core/math.js';
 
-import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, leafLight, windowed, neonAtNight, blossomGlow, neonU } from '../core/materials.js';
+import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, edgeOn, leafLight, windowed, neonAtNight, blossomGlow, pinkOf, neonU } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
 import { variantAt } from './detail.js';
 import { world } from '../core/state.js';
 import { GROWN, KINDS } from './newtrees.js';
-import { blossomSpray, blossomBonsai } from './proctrees.js';
+import { blossomSpray, blossomBonsai } from './blossomtrees.js';
 import { twigCards, bareInWinter, bareShade } from '../core/bare.js';
 
 export const KIT_GRASS_FADE = [6, 22];   // detailed grass thins out from near you; the light tufts fill in
@@ -20,10 +20,17 @@ const FAR_KEEP = 0.4; // share of leaf cards a far tree keeps
 const ROCK_SLOTS = 96; // how many wild boulders of one shape can be drawn at once
 
 const tex = (n) => kit.tex[n];
-/** Tree crowns: the leaf material, swaying a little at the top and rustling as gusts pass; between the camera and you it opens. */
-const crownStd = (map) => windowed(leafLight(softEdges(weatherize(addWind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0022, null, null, 0.07), 'std'))));
+/** Tree crowns: the leaf material, swaying a little at the top and rustling as gusts pass; between the camera and you it opens. `open`: a crown of single sprays (world/proctrees.js openCrown), that lie flat, so what you see from the ground is their undersides: lit as the crown is lit there, and not as if they faced the ground. */
+export const crownStd = (map, open = false) => { const mat = weatherize(addWind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0022, null, null, 0.07), 'std'); return windowed(leafLight(softEdges(open ? roundLit(edgeOn(mat)) : mat))); };
 /** Their trunks: they open too, or you stand hidden behind the very tree whose leaves have made way. */
-const barkStd = (map) => windowed(weatherize(std('#ffffff', { map, flatShading: false, vertexColors: true }), 'std'));
+export const barkStd = (map) => windowed(weatherize(std('#ffffff', { map, flatShading: false, vertexColors: true }), 'std'));
+/** Snow on needles lies on the upper side of a spray, the more the higher it is on its crown; from below you still see green. (By the crown's round shape alone, a pine in deep snow was one white cloud.) `pads`: on the cloud pine's pads the sprays that stand up (the lower half of its picture) carry it on their tips. */
+function snowOnTop(mat, pads = false) {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey() + '|snowtop' + (pads ? 'pads' : ''), up = 'inverseTransformDirection(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), viewMatrix).y';
+  const lies = pads ? 'mix(smoothstep(-0.1, 0.5, ' + up + '), smoothstep(0.35, 0.95, 2.0 - 2.0 * vUv.y + 0.4 * step(0.0, ' + up + ')), step(0.5, vUv.y))' : 'smoothstep(0.22, 0.74, wN.y * 0.55 + 0.45 * ' + up + ')';
+  mat.onBeforeCompile = (sh, r) => { prev.call(mat, sh, r); sh.fragmentShader = sh.fragmentShader.replace('smoothstep(0.3, 0.75, wN.y)', lies); };
+  mat.customProgramCacheKey = () => key; return mat;
+}
 /** Leaves lit by the roundness they make together, seen from either side: three turns the normal of a card's back round, and half the leaves of a bush in full sun were black. */
 function roundLit(mat) {
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
@@ -78,6 +85,12 @@ function subset(geo, keepTri, move) {
   out.computeBoundingBox(); out.computeBoundingSphere();
   return out;
 }
+/** For what hangs (core/materials.js treeWarp `hung`): how far each corner of a card is below the card's top. */
+function hanging(geo) {
+  const p = geo.attributes.position, idx = geo.index.array, drop = new Float32Array(p.count);
+  for (const tris of pieces3(geo, false)) { const own = new Set(tris.flatMap((t) => [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]])); let top = -Infinity; own.forEach((v) => { top = Math.max(top, p.getY(v)); }); own.forEach((v) => { drop[v] = top - p.getY(v); }); }
+  geo.setAttribute('drop', new THREE.BufferAttribute(drop, 1)); return geo;
+}
 /**
  * The separate pieces of a model (leaf cards, or trunk and branches), as triangle lists.
  * `weld` also joins vertices that share a position (split only for their texture seams).
@@ -126,9 +139,8 @@ function farBark(bark, boughs) {
 }
 
 /**
- * Which kind of tree stands at a spot: pines are the kit's or the meadow pack's slender ones;
- * the others the kit's common trees, maples, birches or airy "normal" trees; blossom trees are
- * the twisted ones. Decided by a fixed hash of where it stands, so a tree is the same every visit.
+ * Which kind of tree stands at a spot: broad pines or slender ones; the others common trees,
+ * maples, birches or airy "normal" trees; blossom trees are cherries. Decided by a fixed hash of where it stands, so a tree is the same every visit.
  */
 export function treeFamily(t) {
   if (t.type === 'pine') return kit.models.PineTree_1 && variantAt(t.x, t.z, 100, 16) < 40 ? 'slimpine' : 'pine';
@@ -137,37 +149,44 @@ export function treeFamily(t) {
   const h = variantAt(t.x, t.z, 100, 13);
   return h < 30 ? 'common' : h < 56 ? 'maple' : h < 76 ? 'birch' : kit.models.NormalTree_1 ? 'normal' : 'common';
 }
-/** How tall each family's model stands at scale 1 (the far cards are sized to match). */
-/** The wild cherries' shape: the kit's twisted tree made broader and lower, a dome on a stout trunk (the owner's meadow
- * picture, 2026-12-04: "cherry blossom looks better in AI generated image"; it stood a narrow column, half as wide as tall). */
+/** The wild cherries' shape (world/blossomtrees.js wildCherry): a broad, low dome on a stout trunk (the owner's meadow picture, 2026-12-04: "cherry blossom looks
+ * better in AI generated image"). `tall`: their height as a share of what it was before that; their petals fall by it (world/cherrypetals.js). */
 export const CHERRY = { wide: 1.32, tall: 0.86 };
-export function cherryShape(parts) { Object.values(parts).forEach((g) => { g.scale(CHERRY.wide, CHERRY.tall, CHERRY.wide); g.computeBoundingBox(); g.computeBoundingSphere(); }); return parts; }
 /**
  * A blossom crown lit as a mass, not card by card: deeper rose underneath and inside it, toward a white blush on top where the
- * sun is (by each card's height in the crown, from `lo` to `hi` m). The owner's meadow picture has its cherries so.
+ * sun is (by each card's height in the crown, from `lo` to `hi` m). The owner's meadow picture has its cherries so. A spray that turns its edge to you
+ * goes sooner than a leaf does: seen aslant its flowers were flat scales. `soft`: how much of the way to grey the day takes its colour, `dim`: how much it darkens it (by night neither: it glows), `pale`: how near to white the petals in the light come.
  */
-function crownShade(mat, lo, hi) {
+export function crownShade(mat, lo, hi, soft = 0.42, dim = 0.74, pale = 0.36) {
   const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
     sh.uniforms.uCrownNight = neonU;
-    sh.vertexShader = 'varying float vCrownH;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vCrownH = clamp((position.y - ${lo.toFixed(2)}) / ${(hi - lo).toFixed(2)}, 0.0, 1.0);`);
-    sh.fragmentShader = 'varying float vCrownH;\nuniform float uCrownNight;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      diffuseColor.rgb *= mix(vec3(0.86, 0.74, 0.8), vec3(1.0), smoothstep(0.0, 0.8, vCrownH));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3333))), 0.42 * (1.0 - uCrownNight)) * 0.72; // (softer by day; at night the glow, core/materials.js blossomGlow, keeps the owner's pink)
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))) * vec3(1.0, 0.95, 0.97), 0.22 * smoothstep(0.55, 1.0, vCrownH));`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    sh.vertexShader = 'varying float vCrownH;\nvarying float vInLight;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vCrownH = clamp((position.y - ${lo.toFixed(2)}) / ${(hi - lo).toFixed(2)}, 0.0, 1.0); vInLight = color.g;`);
+    sh.fragmentShader = 'varying float vCrownH;\nvarying float vInLight;\nuniform float uCrownNight;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.a *= smoothstep(0.14, 0.44, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));
+      diffuseColor.rgb *= mix(vec3(0.94, 0.88, 0.91), vec3(1.0), smoothstep(0.0, 0.8, vCrownH));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3333))), ${soft.toFixed(3)} * ${pinkOf('diffuseColor')} * (1.0 - uCrownNight)) * ${dim.toFixed(3)}; // (the pinks softer by day; at night the glow, core/materials.js blossomGlow, keeps the owner's pink)
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))) * vec3(1.0, 0.93, 1.0), 0.22 * smoothstep(0.55, 1.0, vCrownH) + ${pale.toFixed(3)} * smoothstep(0.55, 1.0, texelColor.g * vInLight)); // (and the petals paler toward their tips, deeper at the heart and where one lies in another's shade)`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += diffuseColor.rgb * 0.12 * (1.0 - uCrownNight); // (a little light of its own, as the great cherries have: the side away from the sun, on the sky's light alone, was a muddy mauve-brown)`).replace('#include <fog_fragment>', `{
         // (the sunlit side held below white in its own hue: the lifted pink's red passed 1 in the sun, the rest followed it and the lit half of the crown went white)
-        gl_FragColor.rgb = max(gl_FragColor.rgb, diffuseColor.rgb * 0.8 * (1.0 - uCrownNight)); // (and in its own shade never below a rose: there it went brown with the sky's light; by day: at night it made the crown one flat pink)
+        gl_FragColor.rgb = max(gl_FragColor.rgb, diffuseColor.rgb * 0.88 * (1.0 - uCrownNight)); // (and in its own shade never below a rose: there it went brown with the sky's light; by day: at night it made the crown one flat pink)
         float cm = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
         if (cm > 0.86) gl_FragColor.rgb *= (0.86 + 0.12 * (1.0 - exp(-(cm - 0.86) / 0.12))) / cm;
       }
       #include <fog_fragment>`);
   };
-  mat.customProgramCacheKey = () => baseKey + '|crownshade';
+  mat.customProgramCacheKey = () => baseKey + '|crownshade' + [lo, hi, soft, dim, pale].map((v) => v.toFixed(2)).join('-');
   return mat;
 }
+/** The crown of a blossom tree that stands by itself at its own size (the great cherry of the shrine, the old ones of the hearts): sprays of the colour `color`, lifted as every blossom is, light from `lo` to `hi` m. */
+export function loneCrown(color, lo, hi) {
+  const mat = weatherize(addWind(std('#ffffff', { map: blossomSpray(), alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.0007, null, null, 0.12), 'std');
+  mat.color.set(color).multiply(new THREE.Color(1.5, 1.24, 1.34));
+  return blossomGlow(crownShade(leafLight(softEdges(roundLit(edgeOn(mat)))), lo, hi, 0.14, 0.82, 0.62), 1.1);
+}
+/** How tall each family's model stands at scale 1 (the far cards are sized to match). */
 export const TREE_HEIGHT = { pine: 6.4, slimpine: 7.6, common: 6.2, blossom: 6.6 * CHERRY.tall, maple: 6.6, birch: 7.4, normal: 6.8, giant: 7.6, willow: 6.0 };
 for (const [fam, name] of Object.entries(GROWN)) TREE_HEIGHT[fam] = KINDS[name].h; // (the kinds grown from code since: world/newtrees.js)
 
@@ -186,8 +205,8 @@ export function kitTrees(lists, lod) {
   const lodSetOf = (near, far, mat, role, kind, o) => { if (role === 'rounds') wood = [...near, ...far]; if (role === 'roundItems') { [...near, ...far].forEach((g, i) => twigCards(g, wood[i])); bareInWinter(mat); bareShade(o.depthMat); } const set = lodSet(near, far, mat, lists[role], kind, Object.assign({ colored: /Items$/.test(role) }, o)); sets.push([role, set]); return set; };
   const pineModels = [1, 2, 3, 4, 5].map((i) => fit(pieces('Pine_' + i), 6.4, 0.15));
   const roundModels = [1, 2, 3, 4, 5].map((i) => fit(pieces('CommonTree_' + i), 6.2, 0.15));
-  const bark = barkStd(tex('bark'));
-  const pineLeaf = crownStd(tex('leaves_pine')), roundLeaf = treeWarp(crownStd(tex('leaves_round')));
+  const bark = barkStd(tex('pine_bark'));
+  const pineLeaf = snowOnTop(crownStd(tex('pine_leaves'), true)), roundLeaf = treeWarp(crownStd(tex('common_leaves'), true));
   // broadleaf trees each take their own shape (treeWarp): bark, leaves and both shadows bent alike
   const warpedBark = (map) => treeWarp(barkStd(map));
   const barkDepth = () => treeWarp(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
@@ -198,28 +217,25 @@ export function kitTrees(lists, lod) {
   const pb = pineModels.map((m) => first(m, /Bark/)), rb = roundModels.map((m) => first(m, /Bark/));
   const L = Object.assign({}, lod, { lift: 3.2, radius: 4 });
   lodSetOf(pb, pb.map((b) => farBark(b, 0)), bark, 'pines', pineKind, L);
-  lodSetOf(pl, pl.map((l) => farLeaves(l, FAR_KEEP)), pineLeaf, 'pineItems', pineKind, Object.assign({}, L, { depthMat: cutoutDepth(tex('leaves_pine')) }));
+  lodSetOf(pl, pl.map((l) => farLeaves(l, FAR_KEEP)), pineLeaf, 'pineItems', pineKind, Object.assign({}, L, { depthMat: cutoutDepth(tex('pine_leaves')) }));
   // the round trees are a mix of three families (by a fixed hash, so nothing moves): the kit's
-  // common trees, and maples and birches from the meadow pack; blossom trees are the twisted trees
+  // the common trees, and the blossom trees, which are cherries; the other kinds come after them
   const commonKind = (t) => (t.family === 'common' ? roundKind(t) : -1), blossomKind = (t) => (t.type === 'blossom' && t.family !== 'bonsai' ? variantAt(t.x, t.z, 5, 9) : -1);
-  lodSetOf(rb, rb.map((b) => farBark(b, 3)), warpedBark(tex('bark')), 'rounds', commonKind, Object.assign({}, L, { depthMat: barkDepth() }));
-  const common = lodSetOf(rl, rl.map((l) => farLeaves(l, FAR_KEEP)), roundLeaf, 'roundItems', commonKind, Object.assign({}, L, { depthMat: leafDepth(tex('leaves_round')) }));
-  // (the wild cherries: the kit's twisted trees, broader and lower, their crowns of code-made blossom (world/proctrees.js
-  // blossomSpray: the great cherries' own) in place of the kit's bush leaves, which read as pink leaves, or pink speckle far off)
-  const twisted = [1, 2, 3, 4, 5].map((i) => cherryShape(fit(Object.fromEntries(Object.entries(pieces('TwistedTree_' + i)).map(([k, g]) => [k, g.clone()])), 6.6, 0.15)));
-  const tl = twisted.map((m) => roundNormals(first(m, /Leaves/))), tb = twisted.map((m) => first(m, /Bark/)); // (lit as one rounded mass: card by card, they jumped from crimson to white)
-  const crownBox = new THREE.Box3(); tl.forEach((g) => crownBox.union(g.boundingBox));
-  lodSetOf(tb, tb.map((b) => farBark(b, 3)), warpedBark(tex('bark_twisted')), 'rounds', blossomKind, Object.assign({}, L, { depthMat: barkDepth() }));
-  const blossom = lodSetOf(tl, tl.map((l) => farLeaves(l, FAR_KEEP)), blossomGlow(crownShade(treeWarp(crownStd(blossomSpray())), crownBox.min.y + 0.3, crownBox.max.y), 1.35), 'roundItems', blossomKind, Object.assign({}, L, { depthMat: leafDepth(blossomSpray()) }));
+  lodSetOf(rb, rb.map((b) => farBark(b, 6)), warpedBark(tex('common_bark')), 'rounds', commonKind, Object.assign({}, L, { depthMat: barkDepth() }));
+  const common = lodSetOf(rl, rl.map((l) => farLeaves(l, FAR_KEEP)), roundLeaf, 'roundItems', commonKind, Object.assign({}, L, { depthMat: leafDepth(tex('common_leaves')) }));
+  // (the wild cherries, grown from code, each with a far form of its own: world/blossomtrees.js wildCherry)
+  const cherry = (re, name = 'CherryTree_') => [1, 2, 3, 4, 5].map((i) => first(pieces(name + i), re)), tl = cherry(/Leaves/), crownBox = new THREE.Box3(); tl.forEach((g) => crownBox.union(g.boundingBox));
+  lodSetOf(cherry(/Bark/), cherry(/Bark/, 'CherryFar_'), warpedBark(tex('cherry_bark')), 'rounds', blossomKind, Object.assign({}, L, { depthMat: barkDepth() }));
+  const blossom = lodSetOf(tl, cherry(/Leaves/, 'CherryFar_'), blossomGlow(crownShade(treeWarp(crownStd(blossomSpray(), true)), crownBox.min.y + 0.3, crownBox.max.y), 1.35), 'roundItems', blossomKind, Object.assign({}, L, { depthMat: leafDepth(blossomSpray()) }));
   const crowns = [common, blossom];
-  // (blossom trees in a bonsai's shape, world/proctrees.js blossomBonsai: whole wild stands of them, world/wilds.js standAt.
+  // (blossom trees in a bonsai's shape, world/blossomtrees.js blossomBonsai: whole wild stands of them, world/wilds.js standAt.
   // Their far form is their own Low form: no twigs, and fewer, larger blossom cards, which keep a pad one mass of colour far off.
   // Their bark is the generator's own, the sample's warm brown: under the kit's twisted bark the trunks were near black)
   {
     const bon = [0, 1, 2, 3, 4].map((i) => blossomBonsai(i)), bonFar = [0, 1, 2, 3, 4].map((i) => blossomBonsai(i, true));
     const bonKind = (t) => (t.family === 'bonsai' ? variantAt(t.x, t.z, 5, 61) : -1), box = new THREE.Box3(); bon.forEach((m) => box.union(m.blossom.boundingBox));
     lodSetOf(bon.map((m) => m.bark), bonFar.map((m) => m.bark), warpedBark(bon[0].barkTex), 'rounds', bonKind, Object.assign({}, L, { depthMat: barkDepth() }));
-    crowns.push(lodSetOf(bon.map((m) => m.blossom), bonFar.map((m) => m.blossom), blossomGlow(crownShade(treeWarp(crownStd(blossomSpray())), box.min.y + 0.3, box.max.y), 1.35), 'roundItems', bonKind, Object.assign({}, L, { depthMat: leafDepth(blossomSpray()) })));
+    crowns.push(lodSetOf(bon.map((m) => m.blossom), bonFar.map((m) => m.blossom), blossomGlow(crownShade(treeWarp(crownStd(blossomSpray(), true)), box.min.y + 0.3, box.max.y), 1.35), 'roundItems', bonKind, Object.assign({}, L, { depthMat: leafDepth(blossomSpray()) })));
   }
   if (meadow) {
     // maples (broad, spreading), birches (tall, white-barked) and light, airy common trees
@@ -230,8 +246,8 @@ export function kitTrees(lists, lod) {
       const models = [1, 2, 3, 4, 5].map((i) => fit(pieces(prefix + i), h, 0.15));
       const ml = models.map((m) => first(m, /Leaves/)), mb = models.map((m) => first(m, /Bark/));
       const kind = (t) => (t.family === fam ? variantAt(t.x, t.z, 5, salt) : -1);
-      lodSetOf(mb, mb.map((b) => farBark(b, 3)), warpedBark(tex(fam + '_bark')), 'rounds', kind, Object.assign({}, L, { depthMat: barkDepth() }));
-      crowns.push(lodSetOf(ml, ml.map((l) => farLeaves(l, FAR_KEEP)), treeWarp(crownStd(tex(fam + '_leaves'))), 'roundItems', kind, Object.assign({}, L, { depthMat: leafDepth(tex(fam + '_leaves')) })));
+      lodSetOf(mb, mb.map((b) => farBark(b, 6)), warpedBark(tex(fam + '_bark')), 'rounds', kind, Object.assign({}, L, { depthMat: barkDepth() }));
+      crowns.push(lodSetOf(ml, ml.map((l) => farLeaves(l, FAR_KEEP)), treeWarp(crownStd(tex(fam + '_leaves'), true)), 'roundItems', kind, Object.assign({}, L, { depthMat: leafDepth(tex(fam + '_leaves')) })));
     });
   }
   if (kit.models.Oak_1) {
@@ -242,16 +258,16 @@ export function kitTrees(lists, lod) {
       const K = KINDS[name], models = [1, 2, 3, 4, 5].map((i) => fit(pieces(name + '_' + i), K.h, 0.15)), pine = fam === 'cloudpine';
       const kind = (t) => (t.family === fam ? variantAt(t.x, t.z, 5, 40 + k) : -1), mb = models.map((m) => first(m, /Bark/));
       if (pine) lodSetOf(mb, mb.map((b) => farBark(b, 0)), barkStd(tex(fam + '_bark')), 'pines', kind, L);
-      else lodSetOf(mb, mb.map((b) => farBark(b, 3)), warpedBark(tex(fam + '_bark')), 'rounds', kind, Object.assign({}, L, { depthMat: barkDepth() }));
+      else lodSetOf(mb, mb.map((b) => farBark(b, 6)), warpedBark(tex(fam + '_bark')), 'rounds', kind, Object.assign({}, L, { depthMat: barkDepth() }));
       if (!K.bare) {
         const ml = models.map((m) => first(m, /Leaves/));
-        if (pine) lodSetOf(ml, ml.map((l) => farLeaves(l, FAR_KEEP)), crownStd(tex(fam + '_leaves')), 'pineItems', kind, Object.assign({}, L, { depthMat: cutoutDepth(tex(fam + '_leaves')) }));
-        else crowns.push(lodSetOf(ml, ml.map((l) => farLeaves(l, FAR_KEEP)), treeWarp(crownStd(tex(fam + '_leaves'))), 'roundItems', kind, Object.assign({}, L, { depthMat: leafDepth(tex(fam + '_leaves')) })));
+        if (pine) lodSetOf(ml, ml.map((l) => farLeaves(l, FAR_KEEP)), snowOnTop(crownStd(tex(fam + '_leaves'), true), true), 'pineItems', kind, Object.assign({}, L, { depthMat: cutoutDepth(tex(fam + '_leaves')) }));
+        else crowns.push(lodSetOf(ml, ml.map((l) => farLeaves(l, FAR_KEEP)), treeWarp(crownStd(tex(fam + '_leaves'), true)), 'roundItems', kind, Object.assign({}, L, { depthMat: leafDepth(tex(fam + '_leaves')) })));
       }
       if (K.hang) {
-        const mf = models.map((m) => first(m, /Flowers/)), mat = treeWarp(crownStd(tex(fam + '_flowers')));
+        const mf = models.map((m) => hanging(first(m, /Flowers/))), mat = treeWarp(crownStd(tex(fam + '_flowers'), true), true);
         mat.color.set(K.flowers);
-        lodSetOf(mf, mf.map((f) => farLeaves(f, FAR_KEEP)), mat, 'rounds', kind, Object.assign({}, L, { depthMat: leafDepth(tex(fam + '_flowers')) }));
+        lodSetOf(mf, mf.map((f) => hanging(farLeaves(f, FAR_KEEP))), mat, 'rounds', kind, Object.assign({}, L, { depthMat: treeWarp(cutoutDepth(tex(fam + '_flowers')), true) }));
       }
     });
   }
@@ -261,7 +277,7 @@ export function kitTrees(lists, lod) {
     const sl = models.map((m) => first(m, /Leaves/)), sb = models.map((m) => first(m, /Bark/));
     const kind = (t) => (t.family === 'slimpine' ? variantAt(t.x, t.z, 5, 18) : -1);
     lodSetOf(sb, sb.map((b) => farBark(b, 0)), barkStd(tex('slimpine_bark')), 'pines', kind, L);
-    lodSetOf(sl, sl.map((l) => farLeaves(l, FAR_KEEP)), crownStd(tex('slimpine_leaves')), 'pineItems', kind, Object.assign({}, L, { depthMat: cutoutDepth(tex('slimpine_leaves')) }));
+    lodSetOf(sl, sl.map((l) => farLeaves(l, FAR_KEEP)), snowOnTop(crownStd(tex('slimpine_leaves'), true)), 'pineItems', kind, Object.assign({}, L, { depthMat: cutoutDepth(tex('slimpine_leaves')) }));
   }
   // one handle for the seasons, whichever set draws each tree
   return {

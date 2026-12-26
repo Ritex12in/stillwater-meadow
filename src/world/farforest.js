@@ -7,11 +7,10 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { lot } from '../core/fold.js';
-import { weatherize, camU, timeU, softEdges, neonU, farCasters, farShade, leafU, THROUGH_GLSL } from '../core/materials.js';
+import { weatherize, camU, timeU, softEdges, neonU, farCasters, farShade, leafU, pinkOf, THROUGH_GLSL } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
 import { world } from '../core/state.js';
-import { TREE_HEIGHT, cherryShape, roundNormals } from './kitplants.js';
-import { blossomSpray } from './proctrees.js';
+import { TREE_HEIGHT, roundNormals } from './kitplants.js';
 import { bareCrown, redOf, twigPicture } from '../core/bare.js';
 import { GROWN } from './newtrees.js';
 import { groundU, farHaze } from './terrain.js';
@@ -25,12 +24,17 @@ export const hazeOfTwigs = (frag) => frag.replace('#include <map_fragment>', `#i
  * core/materials.js blossomGlow): softer by day, with a little light of its own and never white; by night it glows.
  */
 export const asBlossom = (frag) => frag.replace('#include <color_fragment>', `#include <color_fragment>
-      if (vBloss > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3333))), 0.42 * (1.0 - uNeon)) * 0.72;`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      if (vBloss > 0.5) {
+        vec3 own = texelColor.rgb / covers; float light = own.g / ${PAINT.blossom.leaf[1].toFixed(3)};
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3333))), 0.42 * ${pinkOf('diffuseColor')} * (1.0 - uNeon)) * 0.72;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))) * vec3(1.0, 0.93, 1.0), 0.5 * smoothstep(0.7, 1.08, light)); // (its petals in the light nearer white)
+        diffuseColor.rgb = mix(own, diffuseColor.rgb, smoothstep(0.3, 0.46, light)); // (its wood its own brown)
+      }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if (vBloss > 0.5) totalEmissiveRadiance += diffuseColor.rgb * 0.12 * (1.0 - uNeon);`).replace('#include <fog_fragment>', `if (vBloss > 0.5) {
         // (as the tree itself glows, core/materials.js blossomGlow: the owner found a far blossom tree glowing bright, then
         // dimmer as it came near and its card gave way to the tree; the card had kept the old, strong glow)
         vec3 bc = diffuseColor.rgb, soft = mix(bc, vec3(dot(bc, vec3(0.3333))), 0.35);
-        gl_FragColor.rgb = max(gl_FragColor.rgb, max(soft * 0.51 * uNeon, bc * 0.8 * (1.0 - uNeon)));
+        gl_FragColor.rgb = max(gl_FragColor.rgb, max(soft * 0.51 * uNeon, bc * 0.88 * (1.0 - uNeon)));
         float cm = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)); if (cm > 0.86) gl_FragColor.rgb *= (0.86 + 0.12 * (1.0 - exp(-(cm - 0.86) / 0.12))) / cm;
       }
       #include <fog_fragment>`);
@@ -56,11 +60,11 @@ export const cardGLSL = (n) => `float seenFrom(float rise, float r) { return ste
     `;
 // which model each atlas cell shows, its leaf texture and bark texture
 const FAMILIES = [
-  { name: 'pine', model: 'Pine_2', leaves: 'leaves_pine', bark: 'bark' },
-  { name: 'common', model: 'CommonTree_1', leaves: 'leaves_round', bark: 'bark' },
+  { name: 'pine', model: 'Pine_2', leaves: 'pine_leaves', bark: 'pine_bark' },
+  { name: 'common', model: 'CommonTree_2', leaves: 'common_leaves', bark: 'common_bark' },
   { name: 'maple', model: 'MapleTree_2', leaves: 'maple_leaves', bark: 'maple_bark' },
   { name: 'birch', model: 'BirchTree_2', leaves: 'birch_leaves', bark: 'birch_bark' },
-  { name: 'blossom', model: 'TwistedTree_1', leaves: 'leaves_bush', bark: 'bark_twisted', cherry: true }, // (as drawn near: world/kitplants.js cherryShape, blossomSpray)
+  { name: 'blossom', model: 'CherryTree_2', leaves: 'cherry_leaves', bark: 'cherry_bark', cherry: true }, // (world/blossomtrees.js)
   { name: 'normal', model: 'NormalTree_2', leaves: 'normal_leaves', bark: 'normal_bark' },
   { name: 'slimpine', model: 'PineTree_2', leaves: 'slimpine_leaves', bark: 'slimpine_bark' },
   { name: 'giant', model: 'GiantTree_2', leaves: 'giant_leaves', bark: 'giant_bark' },
@@ -92,15 +96,18 @@ function layered(mat, g) {
   };
 }
 
-/** A blossom crown in one soft mass: rose underneath, paler toward its top, as the tree itself is (world/kitplants.js crownShade). (Lit card by card, a wood of them was folded paper, crimson and white.) */
+/**
+ * A blossom crown in soft clouds, each light on top and in shade underneath, by what its sprays carry (world/blossomtrees.js shadeAll). (Lit card by card, a wood of them was folded paper, crimson and white; lit as one round, one flat
+ * pink; and a spray seen from its back is lit as its face is, or the tops were brown.) The shade is never deeper than the tree's own; what PAINT says is multiplied in after that.
+ */
 function crowned(mat, g) {
   roundNormals(g); const { min, max } = g.boundingBox;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uCrown = { value: new THREE.Vector2(min.y + 0.1, max.y) };
     sh.vertexShader = 'uniform vec2 uCrown; varying float vCrownH;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCrownH = clamp((position.y - uCrown.x) / (uCrown.y - uCrown.x), 0.0, 1.0);');
-    sh.fragmentShader = 'varying float vCrownH;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      diffuseColor.rgb *= mix(vec3(0.86, 0.74, 0.8), vec3(1.0), smoothstep(0.0, 0.8, vCrownH));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))) * vec3(1.0, 0.95, 0.97), 0.22 * smoothstep(0.55, 1.0, vCrownH));`);
+    sh.fragmentShader = 'varying float vCrownH;\n' + sh.fragmentShader.replace(/gl_FrontFacing/g, 'true').replace('#include <map_fragment>', `#include <map_fragment>
+      diffuseColor.rgb *= mix(vec3(0.94, 0.88, 0.91), vec3(1.0), smoothstep(0.0, 0.8, vCrownH)) * mix(0.55, 1.0, smoothstep(0.84, 1.12, vColor.g));`).replace('#include <fog_fragment>', `#include <fog_fragment>
+      float lit = max(gl_FragColor.g / diffuse.g, 0.001); gl_FragColor.rgb *= mix(0.55, 1.1, smoothstep(0.3, 1.12, lit)) / lit;`);
   };
 }
 
@@ -135,17 +142,16 @@ function bakeAtlas(renderer) {
   twigs.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.a = min(1.0, texture2D(map, vUv).a * 2.2);'); }; // (thin as they are at this size)
   fams.forEach((f, i) => {
     const parts = fit(Object.fromEntries(Object.entries(kit.models[f.model]).map(([k, g]) => [k, g.clone()])), 2);
-    if (f.cherry) cherryShape(parts);
     const group = new THREE.Group(), bare = new THREE.Group();
     const wood = parts[Object.keys(parts).find((k) => /Bark/.test(k))];
     Object.entries(parts).forEach(([name, g]) => {
       const leaf = /Leaves/.test(name), flower = /Flowers/.test(name), K = PAINT[f.name] || {}, paint = new THREE.Color(...(flower ? K.flower || [1, 1, 1] : leaf ? K.leaf || [1, 1, 1] : K.wood || [0.733, 0.733, 0.733]));
-      const mat = new THREE.MeshLambertMaterial({ map: flower ? kit.tex[f.flowers] : leaf ? (f.cherry ? blossomSpray() : kit.tex[f.leaves]) : kit.tex[f.bark], alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: false, color: paint });
+      const mat = new THREE.MeshLambertMaterial({ map: flower ? kit.tex[f.flowers] : leaf ? kit.tex[f.leaves] : kit.tex[f.bark], alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: leaf && !!f.cherry, color: paint }); // (a cherry's sprays carry their own light and shade)
       if (leaf && /^(slim)?pine$/.test(f.name)) layered(mat, g); else if (leaf && f.cherry) crowned(mat, g);
       group.add(new THREE.Mesh(g, mat));
       if (!flower && !/pine|bamboo|wisteria/.test(f.name)) bare.add(new THREE.Mesh(leaf ? bareCrown(g, wood) : g, leaf ? twigs : new THREE.MeshLambertMaterial({ map: kit.tex[f.bark], side: THREE.DoubleSide })));
     });
-    const box = new THREE.Box3().setFromObject(group), w = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    const box = new THREE.Box3().setFromObject(group), w = f.cherry ? 2 * Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) : Math.max(box.max.x - box.min.x, box.max.z - box.min.z); // (a cherry leans: measured from its foot, or its crown was cut off straight at one side)
     // frame the tree (2 units tall, base at the bottom edge) in a cell twice as tall as it is wide;
     // a wide crown makes the frame taller than the tree, so remember the ratio for the card size
     const half = Math.max(w / 2 * 1.09, 0.5375), top = Math.max(2.15, half * 4);

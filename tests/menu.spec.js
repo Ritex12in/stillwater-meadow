@@ -26,6 +26,9 @@ test('the menu: Esc opens it when nothing else wants the key, and closes it; the
   // each entry
   for (const id of ['goalsPanel', 'workPanel', 'mapPanel', 'backpack', 'journal', 'controls']) {
     await press(page, 'Escape'); await page.locator(`#gmList [data-panel="${id}"]`).click(); await step(page, 0.2); await expect(page.locator('#' + id)).toBeVisible(); expect((await menu(page)).open, id).toBe(false);
+    // (what is read takes no time, as long as you stay where you are; a station's page is work)
+    const d = (await menu(page)).days, reads = !['goalsPanel', 'workPanel'].includes(id); if (reads) expect(await run(page, 5), id + ': the days stand').toBe(d); else expect(await run(page, 5), id + ': the days go on').toBeGreaterThan(d);
+    if (reads) { const w = (await menu(page)).days; await page.keyboard.down('KeyW'); expect(await run(page, 1), id + ': on foot they go on').toBeGreaterThan(w); await page.keyboard.up('KeyW'); await step(page, 0.3); }
     await press(page, 'Escape'); await expect(page.locator('#' + id), 'Esc closes a page, and does not open the menu in the same breath').toBeHidden(); expect((await menu(page)).open).toBe(false);
   }
   // the letters open their pages out of it, and U is the music everywhere

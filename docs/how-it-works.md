@@ -49,7 +49,7 @@ home, and every place has its own (15° east is an hour later). The 80 days are 
 | something that warms or shelters | `addWarmth`, `addShelter`, `addHaven` in `systems/needs.js` |
 | a bed that stands somewhere | `addBed` in `features/sleep.js` (the keeper's in the old dome is one) |
 | a machine that goes on while you sleep | `onBy(x, z, rot, t)` in its definition: how fast it goes by itself there and then (the sailing boat) |
-| a page of the menu | `ui/menu.js`: a line in `PAGES` and its box in index.html. While the menu is open the days stand still, but not on a machine. What has a screen of its own stays a screen: the menu only opens it |
+| a page of the menu | `ui/menu.js`: a line in `PAGES` and its box in index.html. While the menu is open the days stand still, but not on a machine; so they do over the map, the log, the backpack and the keys (`READ` in `ui/menu.js`), as long as you stay where you are. What has a screen of its own stays a screen: the menu only opens it |
 | a chapter of the travel log (J) | `ui/travellog.js` writes the journey; each other chapter is filled in by the file that knows of it (`features/discovery.js`, `places.js`, `gather.js`, `pets.js`, `fishing.js`) |
 | a typed command | `registerCommand(name, help, fn)`; every kind of thing has one, so that it can be had at once for a test |
 

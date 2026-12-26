@@ -5,9 +5,11 @@
 // While it is open the days stand still (systems/clock.js), and with them what goes by them: hunger, fires, the stations' work.
 // The world behind it goes on. On a machine the days go on too: it
 // carries you all the while, and a way that takes no time would be a gift.
+// The map, the log, the backpack and the page of the keys are to be read in peace as well: the days stand while one of them is open and
+// you stay where you are. What lies beside the view, a station's page or a chest's, is work, and work takes its time.
 import './menu.css';
 import { activity } from '../systems/activity.js';
-import { evaluateActions } from '../systems/actions.js';
+import { evaluateActions, moving } from '../systems/actions.js';
 import { placing } from '../systems/build.js';
 import { clockStandsWhile, dayNow, daysLeft, daysGone, DAYS } from '../systems/clock.js';
 import { noRock } from '../systems/doom.js';
@@ -19,6 +21,9 @@ const $ = (id) => document.getElementById(id);
 const PAGES = { settings: 'menuSettings', world: 'menuWorld' };
 /** The keys that open or do the same thing everywhere: they go through the open menu. All others are the menu's alone, so that nobody walks or picks flowers behind it. */
 const THROUGH = new Set(['Escape', 'Tab', 'KeyO', 'KeyN', 'KeyM', 'KeyI', 'KeyJ', 'KeyP', 'KeyH', 'KeyU']);
+/** The screens you read standing (or sitting, or lying) still. */
+const READ = ['mapPanel', 'journal', 'backpack', 'controls'], STILL = ['free', 'sit', 'lie', 'pet'];
+const reading = () => STILL.includes(activity.current) && !moving() && READ.some((id) => !$(id).hidden);
 let box, page = '', freed = -1e9, may = false;
 
 /** Is it to be seen? (Asked of the page itself: whatever put it away, it is away.) */
@@ -64,7 +69,7 @@ function step(by) {
 }
 
 export function initMenu() {
-  box = $('menuPanel'); clockStandsWhile(() => menuOpen() && !['ride', 'rest', 'launch'].some((a) => activity.within(a)));
+  box = $('menuPanel'); clockStandsWhile(() => (menuOpen() && !['ride', 'rest', 'launch'].some((a) => activity.within(a))) || reading());
   onPanel('menuPanel', (on) => { if (on) fill(); });
   new MutationObserver(() => { if (box.hidden) turnTo(''); }).observe(box, { attributes: true, attributeFilter: ['hidden'] }); // (another screen that takes its place hides it without a word)
   document.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', () => { openMenu(b.dataset.menu); }));

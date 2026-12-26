@@ -16,7 +16,7 @@ body.launching > *:not(#world):not(#launch):not(.lids):not(script) { opacity: 0 
 .la-words p.in { opacity: 1; transform: none; }
 .la-foot { position: absolute; right: calc(24px + env(safe-area-inset-right, 0px)); bottom: clamp(20px, 4.5vh, 44px); display: flex; gap: 24px; align-items: center; }
 .la-foot[hidden], .la-more:empty { display: none; }
-.la-more { appearance: none; border: 0; border-bottom: 1px solid transparent; background: none; padding: 6px 0; color: var(--dim); font: 600 13px/1.4 var(--ui); text-shadow: 0 1px 8px rgba(5, 6, 11, 0.7); cursor: pointer; transition: color 0.2s, border-color 0.2s; white-space: nowrap; }
+.la-more { appearance: none; border: 0; border-bottom: 1px solid transparent; background: none; padding: 6px 0; color: rgba(244, 234, 214, 0.9); font: 600 13px/1.4 var(--ui); text-shadow: 0 0 2px rgba(5, 6, 11, 0.85), 0 1px 9px rgba(5, 6, 11, 0.9), 0 0 22px rgba(5, 6, 11, 0.6); cursor: pointer; transition: color 0.2s, border-color 0.2s; white-space: nowrap; }
 .la-more:hover, .la-more:focus-visible { color: var(--ivory); border-color: var(--brass); outline: none; }
 
 /* the last page: at the left, the planet beside it */
@@ -40,3 +40,16 @@ body.launching > *:not(#world):not(#launch):not(.lids):not(script) { opacity: 0 
 @media (max-aspect-ratio: 132/100) { .la-page { top: auto; bottom: 4vh; transform: translateY(14px); width: auto; right: clamp(24px, 7.5vw, 150px); } .la-page.in { transform: none; } .la-words { bottom: 16vh; } }
 @media (prefers-reduced-motion: reduce) { .la-count.tick { animation: none; } .la-words p, .la-page { transform: none; } }
 @media (prefers-reduced-motion: reduce) and (min-aspect-ratio: 133/100) { .la-page { transform: translateY(-50%); } }
+@media (max-aspect-ratio: 132/100) { .la-count { bottom: calc(var(--u) * 0.2 + 70px); } } /* (held upright the words at the foot are as wide as the picture: the number stands over them) */
+/* a telephone held sideways: the last page is as high as the picture, in two columns, and its choices always in view */
+@media (max-height: 560px) and (min-aspect-ratio: 133/100) {
+  .la-page, .la-page.in { top: 0; bottom: 0; width: min(54vw, 560px); padding: 14px 6px 0 0; transform: none; overflow-y: auto; scrollbar-width: thin; }
+  .la-page h2 { margin-bottom: 9px; font-size: 25px; }
+  .la-page dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+  .la-page dl > div, .la-page dl > div:last-child { display: block; padding: 5px 0 6px; border-bottom: 0; }
+  .la-page dt { font-size: 11.5px; } .la-page dd { font-size: 16.5px; line-height: 1.2; }
+  .la-cards img { height: 34px; }
+  .la-do { position: sticky; bottom: 0; flex-wrap: nowrap; margin-top: 6px; padding: 12px 0 12px; background: linear-gradient(rgba(5, 6, 11, 0), rgba(5, 6, 11, 0.94) 34%); }
+  .la-go { font-size: 18px; } .la-small { margin: 0 0 14px; }
+}
+@media (pointer: coarse) { .la-more { padding: 13px 10px; margin: 0 -10px; font-size: 14px; } }

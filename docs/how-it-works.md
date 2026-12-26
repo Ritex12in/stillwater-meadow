@@ -25,7 +25,7 @@ faces are squares of 20,160 m, and the plane is an endless board of such squares
 ## 2. Time
 
 Everything runs by the game's clock, never by the computer's (`systems/clock.js`). A day is 1,200 s of play and an hour 50 s; `daysGone()` counts from the first morning, `clockHour()` is the hour at
-home, and every place has its own (15° east is an hour later). The 80 days are one year of the planet (`core/year.js`). When hours go by at once, by sleeping or fainting, `onHours(fn)` of `systems/needs.js` tells you.
+home, and every place has its own (15° east is an hour later). The 80 days are one year of the planet (`core/year.js`). When hours go by at once, by sleeping or fainting, the clock leaps: what goes by `daysGone()` has caught up by itself, so do not count seconds of your own.
 
 ## 3. Things, and making them
 
@@ -91,6 +91,14 @@ Nothing is fetched from another host: the letters of the interface are kept with
 
 **Beside the page** (`core/beside.js`, `core/beside.worker.js`): while the opening plays, helpers work on the other cores. `boot.js` starts one for the figures at once (`characters/figures.js`, `cast.js`: it builds each by the page's own code and sends what its sculptures came to, `core/noted.js`) and one for the land, which begins as soon as there is a planet: it finds where you begin by the same steps as the page (`world/begin.js`) and makes the first ground from the nearest tile outward. The page waits only for the finest tiles, since what stands on the ground reads its height off them, and takes the rest at the end (`buildGround`, `groundComes` in `world/terrain.js`). Later the land's helper makes the tiles ahead of you (`world/landahead.js`), and another sculpts your warm clothes once they are ordered (`features/clothes.js`). All of it is what the page would have made, bit for bit; with four threads or fewer one helper does both; without any (`?landhere`), or if one fails, the page does it all itself.
 
-## 8. Tests
+## 8. By finger, on a telephone
+
+- **The same offers as by key, laid out for the right thumb** (`renderPad` in `ui/hud.js`): in the corner, always in the same place, the jump; beside it small round ones for what only passes the time; above, in words, what is of use, the best one white. What nobody should press by mistake just now (to get off while it goes) is `small`. They answer at the touch and not at the click: the browser makes a click only of a lone finger, and the other one may be on the stick.
+- **The left side walks, the right side looks** (`systems/input.js`). Two fingers that come down together are a pinch wherever they land. That is told by how they move: against each other, along the line between them.
+- **Words for both**: `say('F eats it', 'you can eat it')` in `core/env.js`. A key in brackets, " (T)", falls away by itself.
+- **A page fills the glass**, no wider than `--wide` and no higher than `--high` (`style.css`): so it keeps clear of a notch. What is to be pressed stays at its foot while the rest moves under it, and held sideways the words stand beside the things.
+- **To try it**: the browser's own telephone view, 390 x 844 and 844 x 390. `tests/touch.spec.js` goes through it with one finger and two, and fails at a button that has no word, stands out of the glass or lies under something.
+
+## 9. Tests
 
 `node tests/run.mjs "part of a name"` runs single tests against a running `npm run dev` (several: `"one | another"`), `npm run test:quick` all of them, three at a time. They are played in a real browser with the game's own clock stepped by hand. `tests/game.spec.js` plays a whole game, from the first berries to the launch.

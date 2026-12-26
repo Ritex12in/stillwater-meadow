@@ -32,6 +32,20 @@ export function initPointer() {
   const lockTip = document.getElementById('lockTip');
   const look = { id: null, lx: 0, ly: 0 };
   const pinch = { id: null, x: 0, y: 0, span: 0, dist: 0 }; // a second finger on the view: zoom
+  // Two fingers that come down together may mean a pinch though one of them landed where the stick begins. It is told by how they move: against each other, along the line between them (the thumbs of two hands do not)
+  const fingers = new Map(), pair = { on: false, t: 0, span: 0, dist: 0, yaw: 0, pitch: 0 };
+  /** How the two now stand to each other: `span` between them, `shift` of the middle since they came down. */
+  const between = () => { const [a, b] = [...fingers.values()]; return { span: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), shift: Math.hypot(a.x - a.x0 + b.x - b.x0, a.y - a.y0 + b.y - b.y0) / 2 }; };
+  const perhapsPinch = () => {
+    pair.on = false; if (fingers.size !== 2 || joy.id === null || look.id === null) return; const [a, b] = [...fingers.values()], q = between();
+    if (Math.abs(a.t - b.t) < 300 && Math.hypot(a.x - a.x0, a.y - a.y0) < 12 && q.span < 330) Object.assign(pair, { on: true, t: Math.max(a.t, b.t), span: q.span, dist: camState.dist, yaw: camState.yaw, pitch: camState.pitch });
+  };
+  /** A finger of the two has moved: a pinch it is, or it is too late for one. */
+  const isPinch = (t) => {
+    if (t - pair.t > 700) { pair.on = false; return; } const q = between(), grown = Math.abs(q.span - pair.span); if (grown < 26 || q.shift > grown * 0.3) return;
+    const [a, b] = [...fingers.entries()]; pair.on = false; joy.id = null; joy.x = joy.y = 0; joyEl.hidden = true; camState.yaw = pair.yaw; camState.pitch = pair.pitch; // (neither a step nor a turn is left of it)
+    look.id = a[0]; look.lx = a[1].x; look.ly = a[1].y; Object.assign(pinch, { id: b[0], x: b[1].x, y: b[1].y, span: pair.span, dist: pair.dist });
+  };
   let canLock = !coarsePointer && typeof canvas.requestPointerLock === 'function';
   let locked = false;
   const syncLockUi = () => {
@@ -60,6 +74,7 @@ export function initPointer() {
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && canLock) { if (!locked) requestLock(); return; }
+    if (e.pointerType === 'touch') fingers.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: e.timeStamp });
     if (e.pointerType === 'touch' && e.clientX < window.innerWidth * 0.45 && joy.id === null) {
       joy.id = e.pointerId; joy.cx = e.clientX; joy.cy = e.clientY; joy.x = joy.y = 0;
       joyEl.style.left = e.clientX + 'px'; joyEl.style.top = e.clientY + 'px';
@@ -72,9 +87,10 @@ export function initPointer() {
       pinch.id = e.pointerId; pinch.x = e.clientX; pinch.y = e.clientY;
       pinch.span = Math.max(20, Math.hypot(e.clientX - look.lx, e.clientY - look.ly)); pinch.dist = camState.dist;
     }
-    canvas.setPointerCapture(e.pointerId);
+    perhapsPinch(); canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
+    const f = fingers.get(e.pointerId); if (f) { f.x = e.clientX; f.y = e.clientY; if (pair.on) isPinch(e.timeStamp); }
     if (e.pointerId === joy.id) {
       let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy;
       const len = Math.hypot(dx, dy), max = 46;
@@ -93,6 +109,7 @@ export function initPointer() {
     }
   });
   const endPointer = (e) => {
+    fingers.delete(e.pointerId); pair.on = false;
     if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; joyEl.hidden = true; }
     if (e.pointerId === look.id) { look.id = null; pinch.id = null; canvas.classList.remove('dragging'); }
     if (e.pointerId === pinch.id) pinch.id = null;
@@ -103,9 +120,11 @@ export function initPointer() {
   const zoomEl = document.getElementById('zoom');
   if (zoomEl && coarsePointer) {
     zoomEl.hidden = false;
-    const by = (k) => () => { camState.dist = clamp(camState.dist * k, camState.minDist, camState.maxDist); };
-    document.getElementById('zoomIn').addEventListener('click', by(0.8));
-    document.getElementById('zoomOut').addEventListener('click', by(1.25));
+    const press = (id, k) => { // (at the touch itself: a click is made only of a lone finger, and the other may be on the stick)
+      const el = document.getElementById(id), by = () => { camState.dist = clamp(camState.dist * k, camState.minDist, camState.maxDist); }; let at = -1e9;
+      el.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); at = e.timeStamp; by(); }, { passive: false }); el.addEventListener('click', (e) => { if (e.timeStamp - at > 1500) by(); });
+    };
+    press('zoomIn', 0.8); press('zoomOut', 1.25);
   }
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();

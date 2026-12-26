@@ -32,7 +32,7 @@ function heldBy(grade) {
 machineKind({
   id: 'bicycle', name: 'Bicycle', the: 'the bicycle', says: 'Oak and steel, with a cushion behind for a friend. Twice as fast as you run, on a trail.', verb: 'Ride', blocks: [[0, 0.42, 0.28], [0, 0.03, 0.34], [0, -0.35, 0.28]], show: 170,
   base: 0.51, lean: -0.15, cruise: TRAIL, top: 20, view: { dist: 5.8, up: 1.25, pitch: 0.25, lead: 5 }, seats: bicycle.seats, make: bicycle.make, move: bicycle.move, rest: { crank: 0.6, bar: 0.4, push: 0 },
-  keys: say('W to pedal, Shift to stand on the pedals, S to brake and to roll back, A and D to steer. Space rings the bell.', 'Stick up to pedal, to its rim to stand on the pedals, down to brake and to roll back, sideways to steer. The small round button rings the bell.'),
+  keys: say('W to pedal, Shift to stand on the pedals, S to brake and to roll back, A and D to steer. Space rings the bell.', 'Stick up to pedal, to its rim to stand on the pedals, down to brake and to roll back, sideways to steer.'),
   tap: { say: 'Ring the bell', secs: 0.15, icon: '<path d="M6.500 16v-5a5.500 5.500 0 0 1 11 0v5l1.500 2H5zM10 20.500a2 2 0 0 0 4 0M12 5.500V4"/>' },
   start(s) { Object.assign(s, { crank: 0.6, bar: 0, push: 0, way: wayAt(player.x, player.z), soft: footing(player.x, player.z), look: 0, rang: true, stood: 1, grade: 0, held: 0, since: 0, was: { x: player.x, z: player.z }, stuck: false, note: '' }); if (!mark) mark = track(); },
   step(s, c, dt) {

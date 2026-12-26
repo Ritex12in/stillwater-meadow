@@ -5,6 +5,7 @@
 import { togglePanel, onPanel, toast } from './hud.js';
 import { ARROWS, beside, typing } from './cells.js';
 import { bindKey } from '../systems/actions.js';
+import { coarsePointer, say } from '../core/env.js';
 import { packSlots, freePlaces, onPack, kindOf, held, hold, swap, tidy, SLOTS, BELT } from '../systems/pack.js';
 import { ITEM, TOOL, iconOf as picture } from '../systems/items.js';
 import { recipes } from '../systems/recipes.js';
@@ -55,7 +56,11 @@ export function initBackpack() {
   let open = false, chosen = null, point = -1, tall = 0, roomy = false, asks = null, asked = 0; // (asks: the button that wants to hear it twice, and since when)
   const settle = () => { tall = Math.max(tall, info.offsetHeight); info.style.minHeight = `${tall}px`; }; // (while it is open it only grows: with the words under the grid gone it sprang down, and the next click missed)
   /** The `i`th place is looked at (it may be empty). */
-  const choose = (i) => { const it = packSlots()[i]; point = i; chosen = it ? it.uid : null; asks = null; render(); };
+  const choose = (i) => {
+    const s = packSlots(), it = s[i], from = coarsePointer && !it && chosen ? s.findIndex((q) => q && q.uid === chosen) : -1; // (a finger cannot drag: what is chosen goes to the empty place you tap)
+    point = i; asks = null; if (from < 0) chosen = it ? it.uid : null; else if (!swap(from, i)) toast('Only gear hangs on your belt: tools, the tent, lanterns, the rod, the flask.', 3.5);
+    render();
+  };
   const render = () => {
     if (!open) return;
     const s = packSlots(), h = held();
@@ -79,7 +84,7 @@ export function initBackpack() {
     if (!it) { chosen = null; info.replaceChildren(el('p', 'note', used ? 'Choose something to see what it is.' : 'Nothing in it yet. What you gather, flowers you pick, fish you keep and what people give you go in here; gear hangs on your belt.')); settle(); return; }
     const pic = el('div', 'pic'), what = el('div', 'what'), all = it.type === 'item' ? s.reduce((n, q) => n + (q && q.type === it.type && q.key === it.key ? q.n : 0), 0) : it.n;
     pic.innerHTML = iconOf(it); what.append(el('b', '', nameOf(it) + (all > 1 ? ` × ${all}` : '')));
-    const text = [detailOf(it), feeds(it), it.type === 'tool' ? 'Q takes the next tool in your hand.' : ''].filter(Boolean).join(' '); if (text) what.append(el('span', '', text));
+    const text = [detailOf(it), feeds(it), it.type === 'tool' ? say('Q takes the next tool in your hand.', '') : ''].filter(Boolean).join(' '); if (text) what.append(el('span', '', text));
     const uses = it.type === 'item' ? usesOf(it.key) : [];
     if (uses.length) { const list = el('span', 'uses'); list.append(el('i', '', 'For')); for (const u of uses.slice(0, 7)) { const c = el('span', 'use'); c.innerHTML = u.icon; c.append(u.name); list.append(c); } if (uses.length > 7) list.append(el('i', '', `and ${uses.length - 7} more`)); what.append(list); }
     const row = el('div', 'row');

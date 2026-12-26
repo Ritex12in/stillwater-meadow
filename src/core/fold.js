@@ -319,8 +319,6 @@ export function drift(x, z, dx, dz) {
   const u = t.map((v, k) => v * m - l * Math.sqrt(Math.max(0, 1 - m * m)) * p[k]), w = m > 0.99999 ? t.map((v, k) => v - d * e[k]) : u;
   waysAlong(x + dx, z + dz); const [a, b] = onPlane(w); let r = Math.atan2(b, a) - Math.atan2(dz, dx); if (r > Math.PI) r -= TAU; else if (r < -Math.PI) r += TAU; return r;
 }
-/** Metres along the plane's x and z to a metre on the ball at a spot, and the angle between them: how far the sheet is stretched there. */
-export function stretchAt(x, z) { waysAlong(x, z); const a = Math.hypot(...sx), b = Math.hypot(...sz); return { x: a, z: b, angle: Math.acos((sx[0] * sz[0] + sx[1] * sz[1] + sx[2] * sz[2]) / a / b) / RAD }; }
 
 /** Set the planet's land grid (`land` true) or its climate's to be read at a spot: then `read(grid)` (core/planet.js). */
 export function aimAt(x, z, land) { const p = wayOut(x, z), lat = Math.asin(Math.max(-1, Math.min(1, p[1]))) / RAD, lon = Math.atan2(p[2], p[0]) / RAD; if (land) aim(lat, lon, LW, LH); else aim(lat, lon, CW, CH); return lat; }

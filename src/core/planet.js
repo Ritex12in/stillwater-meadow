@@ -5,7 +5,7 @@
 // Two grids, by latitude and longitude: the land in cells of one degree (224 m on an 80 km planet), the
 // climate in cells of two. What the game reads is asked by the way out from the planet's middle (a unit
 // vector, y the north pole), so nothing here knows how the ball is laid flat (core/fold.js does that).
-import { climate, koppen, LAPSE } from './climate.js';
+import { climate, LAPSE } from './climate.js';
 import { globe, seat, lands, rowLat, colLon, outAt } from './globe.js';
 
 export { LAPSE, outAt };
@@ -168,6 +168,4 @@ export function aim(lat, lon, W, H) {
 }
 export const read = (f) => wy[0] * (wx[0] * f[h0 + g0] + wx[1] * f[h0 + g1] + wx[2] * f[h0 + g2]) + wy[1] * (wx[0] * f[h1 + g0] + wx[1] * f[h1 + g1] + wx[2] * f[h1 + g2]) + wy[2] * (wx[0] * f[h2 + g0] + wx[1] * f[h2 + g1] + wx[2] * f[h2 + g2]);
 
-/** Köppen's class of a cell of the climate's grid. */
-export function classOf(P, n) { const h = Math.max(0, P.elev2[n]) * LAPSE; return koppen(P.T.map((t) => t[n] - h), P.P.map((p) => p[n]), n < CW * CH / 2); }
 export { TAU };

@@ -28,7 +28,7 @@ let lines = null;
 machineKind({
   id: 'buggy', name: 'Buggy', the: 'the buggy', says: 'An engine, four springs and two seats. It takes hills as they come, and a week’s goods with it.', verb: 'Get in', off: 'Get out', blocks: [[0, 1, 0.85], [0, -0.1, 0.9], [0, -1.1, 0.95]], show: 420, hold: 36,
   tank: 10, range: 40000, cruise: WAY, top: 32, base: 1.1, track: X, view: { dist: 8.2, up: 1.6, pitch: 0.23, lead: 9 }, seats: buggy.seats, make: buggy.make, move: buggy.move, rest: { dips: [0, 0, 0, 0], lean: [0, 0], heave: 0 },
-  keys: say('W to go, Shift for all it has, S to brake and back, A and D to steer, Space for the hand brake. It burns fuel.', 'Stick up to go, to its rim for all it has, down to brake and back, sideways to steer. The round button pulls the hand brake. It burns fuel.'),
+  keys: say('W to go, Shift for all it has, S to brake and back, A and D to steer, Space for the hand brake. It burns fuel.', 'Stick up to go, to its rim for all it has, down to brake and back, sideways to steer. It burns fuel.'),
   tap: { say: 'Hand brake', secs: 1.1, first: true, icon: '<circle cx="12" cy="12" r="5.800"/><path d="M4.500 5.500a10 10 0 0 0 0 13M19.500 5.500a10 10 0 0 1 0 13M12 9v3.500M12 15v0.100"/>' },
   start(s) { Object.assign(s, { dips: [0, 0, 0, 0], lean: [0, 0], heave: 0, hv: 0, lp: [0, 0], look: 0, soft: 'ground', made: 0, way: 0, up: 0, slip: 0, was: 0 }); if (!lines) lines = [0, 1].map(() => ribbon({ n: 80, gap: 0.9, life: 22, colour: '#4d3d2c' })); },
   step(s, c, dt) {
@@ -165,7 +165,7 @@ function wings(o) {
       : lands ? `It comes down: keep holding ${S}.` : down && s.land ? 'The sea is under you: it turns to the nearest land.' : down && low && !s.can && (o.sea || s.seek > 1.5) ? (o.sea ? 'It can only come down on open water.' : 'No level, open ground here to come down on.') : s.good && s.v < o.lift * 1.7 && !young ? `${o.sea ? 'Open water' : 'Level ground'}: hold ${S}, and it comes down.` : '';
   };
 }
-const UP = say('W', 'Stick up'), FLY = say('W up, S down, A and D turn, Shift faster, Space slower. To land, hold S', 'Then the stick is your height and your turn, and two round buttons are slower and faster. To land, hold the stick down');
+const UP = say('W', 'Stick up'), FLY = say('W up, S down, A and D turn, Shift faster, Space slower. To land, hold S', 'Then the stick is your height and your turn. To land, hold the stick down');
 const winged = (o, more) => machineKind(Object.assign({ flies: true, paces: true, closed: true, long: Math.max(...more.blocks.map(([, q, r]) => Math.abs(q) + r)), step: wings(o), stop() { trailsOff(); wakeOff(); }, start(s) { Object.assign(s, { rolling: false, can: false, spot: null, land: null, jump: false, held: 0, seek: 0, dry: 0, gas: 0, look: 0, off: -9, gear: true, fast: 0, cone: 0, level: undefined }); steam = 0; } }, more));
 
 winged({ lift: 27, slow: 32, cruise: 56, fast: 70, push: 5.2, climb: 9, sink: 9, turn: 0.55, bank: 0.62, clear: 17, high: 900, sea: true, white: 0 }, {

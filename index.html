@@ -126,7 +126,19 @@
 
   <section class="panel" id="controls" data-exclusive="1" hidden aria-label="Controls">
     <header><h2>Controls</h2><button type="button" class="close" data-close="controls" aria-label="Close">×</button></header>
-    <dl class="keys">
+    <dl class="keys for-fingers">
+      <dt>Left half</dt><dd>Drag to walk · all the way out to run</dd>
+      <dt>Right half</dt><dd>Drag to look round · two fingers to come closer or pull back</dd>
+      <dt class="k"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 13L12 6.5l6.5 6.5M5.5 19.5L12 13l6.5 6.5"/></svg></dt><dd>Jump · on a steep face, jump off · in the air, open or fold the glider</dd>
+      <dt>In words</dt><dd>What can be done where you stand: gather, drink, light a fire, sit, work at a station, get on a machine. The white one comes first</dd>
+      <dt>Round ones</dt><dd>What passes the time: talk, pick a flower, lie down, wave. A pale one says why it does not go</dd>
+      <dt>On a machine</dt><dd>The same ring steers it: up goes, down brakes. In the air it is your height and your turn</dd>
+      <dt>The line above</dt><dd>What to do now. Tap it for what comes after</dd>
+      <dt>☰</dt><dd>Build and make, map, backpack, journal, photo mode</dd>
+      <dt>Backpack</dt><dd>Tap a thing to see what it is for, and to eat it, hold it or put it down. Tap an empty place, and it goes there</dd>
+      <dt>Map</dt><dd>Drag it, spread two fingers · tap a place to be shown the way</dd>
+    </dl>
+    <dl class="keys for-keys">
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk · <kbd>Shift</kbd> to run</dd>
       <dt>Mouse</dt><dd>Click the world, then look round · <kbd>Esc</kbd> frees the cursor · scroll to zoom</dd>
       <dt><kbd>Space</kbd></dt><dd>Jump · on a steep face, jump off · in the air, open or fold the glider</dd>
@@ -230,7 +242,7 @@
   <div class="photo-bar" id="photoBar" hidden>
     <span class="pm">Photo mode</span>
     <span class="pf" id="photoFilter">Natural</span>
-    <button type="button" class="btn" id="photoNext">Filter <kbd>1</kbd>–<kbd>5</kbd></button>
+    <button type="button" class="btn" id="photoNext">Filter<span class="k"> <kbd>1</kbd>–<kbd>5</kbd></span></button>
     <button type="button" class="btn" id="photoFocus" aria-pressed="false">Focus <kbd>V</kbd></button>
     <button type="button" class="btn primary" id="photoSave">Save photo <kbd>Enter</kbd></button>
     <button type="button" class="btn" id="photoExit">Exit <kbd>P</kbd></button>

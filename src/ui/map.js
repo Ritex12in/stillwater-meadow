@@ -219,10 +219,10 @@ function drawMarks() {
     const lake = f.kind === 'lake', land = f.kind === 'land', asleep = f.kind === 'waystone' && !f.awake; let label = false;
     if ((big && V.scale >= wide * 1.4 && !asleep) || (big && globe && near > 0.4) || on(f)) {
       ctx.globalAlpha = near; ctx.font = land ? `italic 600 ${f.size}px "Cormorant Garamond", Georgia, serif` : lake && big && !globe ? 'italic 600 16px "Cormorant Garamond", Georgia, serif' : '600 11px Manrope, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-      const tw = ctx.measureText(f.name).width / 2 + 5, b = { x0: x - tw, x1: x + tw, y1: land ? y + 10 : (lake ? y + Math.max(16, 46 * V.scale + 14) : y + 23) + 5 }; b.y0 = b.y1 - 19;
+      const tw = ctx.measureText(f.name).width / 2 + 5, tx = Math.abs(x) < W / 2 - 4 ? clamp(x, tw - W / 2, W / 2 - tw) : x /* (whole, by the map's edge as well) */, b = { x0: tx - tw, x1: tx + tw, y1: land ? y + 10 : (lake ? y + Math.max(16, 46 * V.scale + 14) : y + 23) + 5 }; b.y0 = b.y1 - 19;
       const free = () => !named.some((q) => b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0) && !(land && list.some((q) => q.big && q.f.kind !== 'land' && q.x > b.x0 - 12 && q.x < b.x1 + 12 && q.y > b.y0 - 12 && q.y < b.y1 + 12));
       if (land) for (const d of [-22, 44, -66, 88]) if (!free()) { b.y0 += d; b.y1 += d; } // (a land has room beside: a line up, down, two up, two down)
-      if (picked(f) || free()) { const ty = b.y1 - 5; named.push(b); label = true; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(f.name, x, ty); ctx.fillStyle = land ? '#fff1d0' : ink; ctx.fillText(f.name, x, ty); }
+      if (picked(f) || free()) { const ty = b.y1 - 5; named.push(b); label = true; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(f.name, tx, ty); ctx.fillStyle = land ? '#fff1d0' : ink; ctx.fillText(f.name, tx, ty); }
     }
     marks.push({ tracked: !!T && T.id === f.id, id: f.id, name: f.name, kind: f.kind, x: Math.round(x + W / 2), y: Math.round(y + H / 2), label, awake: f.kind === 'waystone' ? !!f.awake : undefined, f });
   }
@@ -339,7 +339,7 @@ export function initMap(goTo) {
   onQualityChange(() => { if (chart && chart.size !== chartSize()) dropChart(); dirty = true; });
 
   // drag to move or turn it, two fingers or the wheel to zoom, a click or tap to choose a place
-  const ptrs = new Map(); let moved = 0, pinch = null;
+  const ptrs = new Map(), still = (e) => (e.pointerType === 'touch' ? 14 : 4); let moved = 0, pinch = null; // (how far it may wander and is still a tap: a finger rolls, a mouse does not)
   const spot = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left - W / 2, y: e.clientY - r.top - H / 2 }; };
   const take = (p, on) => { const u = V.under(p.x, p.y); goal = V.scale; hold = fling = glide = null; grab = { h: u && u.h, x: p.x, y: p.y, px: p.x, py: p.y, vx: 0, vy: 0, on }; };
   const two = () => { const [p, q] = [...ptrs.values()]; return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, span: Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)) }; };
@@ -351,13 +351,13 @@ export function initMap(goTo) {
   canvas.addEventListener('pointermove', (e) => {
     const now = spot(e), p = ptrs.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse') { tipAt = now; tipIn = Math.max(tipIn, 0.05); } return; }
     moved += Math.abs(now.x - p.x) + Math.abs(now.y - p.y); p.x = now.x; p.y = now.y;
-    if (pinch && ptrs.size === 2) { const m = two(); follow = false; hold = null; goal = clamp((pinch.scale * m.span) / pinch.span, least, MAX_SCALE); setScale(goal); if (pinch.h) V.bring(pinch.h, m.x, m.y); } else if (grab && moved > 4) { grab.on = true; follow = false; grab.px = p.x; grab.py = p.y; }
+    if (pinch && ptrs.size === 2) { const m = two(); follow = false; hold = null; goal = clamp((pinch.scale * m.span) / pinch.span, least, MAX_SCALE); setScale(goal); if (pinch.h) V.bring(pinch.h, m.x, m.y); } else if (grab && moved > still(e)) { grab.on = true; follow = false; grab.px = p.x; grab.py = p.y; }
   });
   const end = (e) => {
     if (!ptrs.delete(e.pointerId)) return; pinch = null;
     if (ptrs.size) { take([...ptrs.values()][0], true); return; }
     canvas.classList.remove('dragging'); const g = grab; grab = null; if (g && g.on && !reduceMotion && Math.hypot(g.vx, g.vy) > 30) fling = { x: g.vx, y: g.vy };
-    if (e.type === 'pointerup' && moved <= 4) { const p = spot(e); choose(p.x, p.y); }
+    if (e.type === 'pointerup' && moved <= still(e)) { const p = spot(e); choose(p.x, p.y); }
   };
   canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end); canvas.addEventListener('pointerleave', () => { tipAt = null; tip.classList.remove('on'); });
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); const p = spot(e); zoomBy(Math.exp(-clamp(e.deltaY * (e.deltaMode === 1 ? 33 : 1), -400, 400) * 0.0015), p.x, p.y); }, { passive: false });

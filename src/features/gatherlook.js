@@ -182,7 +182,6 @@ function moveFalling(dt) {
     for (const m of f.parts) { m.setMatrixAt(0, M); m.instanceMatrix.needsUpdate = true; }
   }
 }
-export const treesFalling = () => falling.length;
 // ── a stroke shakes it ──
 const shaking = new Map(), buf = new Float32Array(16);
 /** The tree shivers from a stroke that came from (`fx`, `fz`): it leans to and fro about its foot for a moment, the bigger the less. */

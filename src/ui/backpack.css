@@ -6,7 +6,16 @@
 .pack-grid .slot.at { border-color: var(--sun); }
 @media (max-width: 619px) { #backpack .pack-grid { grid-template-columns: repeat(6, 1fr); } }
 .pack-grid .slot { padding: 6px; }
+@media (max-width: 600px) { #backpack { max-height: var(--high); } }
 @media (max-height: 700px) { #backpack .slot { aspect-ratio: 1.25; } } /* (a low window: the buttons at its foot stay in view) */
+@media (max-height: 500px) and (min-width: 620px) {
+  #backpack { width: min(900px, var(--wide)); height: calc(100% - 16px); max-height: none; padding: 9px 14px 10px; display: grid; grid-template: "head head" auto "grid info" minmax(0, 1fr) / minmax(0, 1.75fr) minmax(210px, 1fr); gap: 5px 16px; overflow: hidden; }
+  #backpack header { grid-area: head; margin: 0; } #backpack h2 { font-size: 21px; }
+  #backpack .pack-grid { grid-area: grid; align-content: start; margin: 0; gap: 5px; overflow: auto; }
+  #backpack .slot { aspect-ratio: 1.36; padding: 4px; } #backpack h3.belt { margin: 3px 0 0; }
+  #backpack .pack-info { grid-area: info; min-height: 0 !important; margin: 0; padding: 0 0 0 14px; border: 0; border-left: 1px solid var(--line); overflow: auto; scrollbar-width: thin; }
+  #backpack .pack-info.one { grid-template-columns: 50px minmax(0, 1fr); gap: 8px 10px; } #backpack .pack-info .pic { width: 50px; height: 50px; padding: 5px; }
+}
 .pack-grid .slot svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35)); transition: transform 0.12s ease-out; }
 .pack-grid .slot.full:hover svg { transform: scale(1.07); }
 .pack-grid .slot .n { right: 6px; bottom: 4px; font-size: 12.5px; }

@@ -25,3 +25,14 @@ body.ending-now > *:not(#world):not(#ending):not(.lids):not(script) { opacity: 0
 .en-small { margin: 14px 0 0; color: var(--dim); font-size: clamp(12px, calc(var(--u) * 0.024), 14px); }
 @media (max-aspect-ratio: 132/100) { .en-page { top: auto; bottom: 4vh; right: clamp(24px, 7.5vw, 150px); width: auto; transform: translateY(12px); } .en-page.in { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .en-page { transform: translateY(-50%); } }
+/* a telephone held sideways: the page is as high as the picture, in two columns, and its choices always in view */
+@media (max-height: 560px) and (min-aspect-ratio: 133/100) {
+  .en-page, .en-page.in { top: 0; bottom: 0; width: min(54vw, 560px); padding: 14px 6px 0 0; transform: none; overflow-y: auto; scrollbar-width: thin; }
+  .en-page h2 { margin-bottom: 9px; font-size: 25px; }
+  .en-page dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+  .en-page dl > div, .en-page dl > div:last-child { display: block; padding: 5px 0 6px; border-bottom: 0; }
+  .en-page dt { font-size: 11.5px; } .en-page dd { font-size: 16.5px; line-height: 1.2; }
+  .en-do { position: sticky; bottom: 0; flex-wrap: nowrap; margin-top: 6px; padding: 12px 0; background: linear-gradient(rgba(5, 6, 11, 0), rgba(5, 6, 11, 0.94) 34%); }
+  .en-go { font-size: 18px; white-space: nowrap; } .en-small { margin: 0 0 14px; }
+}
+@media (pointer: coarse) { .en-more { padding: 13px 10px; margin: 0 -10px; } }

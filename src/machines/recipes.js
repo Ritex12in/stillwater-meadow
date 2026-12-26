@@ -14,7 +14,7 @@ const seen = new Map(); // (is there water near a station: looked for once, and 
 onCross(() => seen.clear());
 const shoreBy = (kind, p) => { const k = `${kind}:${Math.round(p.x)}:${Math.round(p.z)}`; if (!seen.has(k)) seen.set(k, berthFor(kind, p.x, p.z, SHORE)); return seen.get(k); };
 function put(kind, station) {
-  const K = kindOf(kind), from = station || player; if (K.home === 'worn') { addMachine(kind, from.x, from.z); setTimeout(() => toast(K.made || `${K.name}: ${say('E puts them on', 'a round button puts them on')}, once you are on your way.`, 6), 1200); return true; }
+  const K = kindOf(kind), from = station || player; if (K.home === 'worn') { addMachine(kind, from.x, from.z); setTimeout(() => toast(K.made || `${K.name}: ${say('E puts them on', 'a tap at the lower right puts them on')}, once you are on your way.`, 6), 1200); return true; }
   const p = K.home === 'water' ? shoreBy(kind, from) : groundFor(kind, from.x, from.z, station ? 2.4 : 1.4, 60); if (!p) return false;
   seen.clear(); addMachine(kind, p.x, p.z, p.rot, 0); const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz);
   setTimeout(() => toast(`${K.name}: it ${K.home === 'water' ? 'lies at the shore' : 'stands'}, ${d < 12 ? 'here beside you' : `${Math.round(d / 5) * 5} m to the ${WAYS[Math.round(bearingOf(player.x, player.z, dx, dz) / 45) % 8]}`}.${K.tank ? ` It burns ${Object.keys(K.burns).map((q) => (q === 'fuel' ? 'fuel, from a still' : q)).join(' or ')}: ${say('fill it with F', 'fill it before you set off')}.` : ''}`, 8), 1200); return true;

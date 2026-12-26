@@ -60,9 +60,25 @@ test('machines: whoever goes on and comes home from the other side has been once
   await step(page, 1); expect((await page.evaluate(() => window.__meadow.discovery.view())).card, 'and it is said').toMatchObject({ name: 'Once round the world', sub: 'Eastward, in an hour' });
   // far out, and all at once at home again, on the other side of the lake: whoever is carried home has not gone round
   await by([20, 40, 60, 80, 100, 120, 140, -1]); expect((await round()).done.length, 'carried home').toBe(1);
+  // a night under sail is one long step, and it counts: here beyond the far side, from 160 degrees east to 170 west
+  await by([20, 40, 60, 80, 100, 120, 140, 160]); await inside(page, ['core/fold.js', 'systems/ride.js'], ([F, R], q) => { const s = F.spotOf(F.placeAt(...q)); R.boatTo(s.x, s.z, 1.5); }, [lat, -170]); await by([-150, -130, -110, -90, -70, -50, -30, -10, 0]); expect((await round()).done.map((v) => v.way), 'with a night under sail in it').toEqual(['east', 'east']);
   // over the pole, straight on, and home over the other
-  await by([60, 80].map((a) => [a, 0]).concat([80, 60, 40, 20, 0, -20, -40, -60, -80].map((a) => [a, 180]), [-80, -60, -40, -20, 0, 20].map((a) => [a, 0]), [0])); R = await round(); expect(R.done.map((v) => v.way)).toEqual(['east', 'over']); expect(R.done[1]).toMatchObject({ from: 'north', to: 'south' });
-  await page.keyboard.press('KeyJ'); await expect(page.locator('#roundList li')).toHaveCount(2); await expect(page.locator('#roundList li').last()).toContainText('Eastward');
+  await by([60, 80].map((a) => [a, 0]).concat([80, 60, 40, 20, 0, -20, -40, -60, -80].map((a) => [a, 180]), [-80, -60, -40, -20, 0, 20].map((a) => [a, 0]), [0])); R = await round(); expect(R.done.map((v) => v.way)).toEqual(['east', 'east', 'over']); expect(R.done[2]).toMatchObject({ from: 'north', to: 'south' });
+  await page.keyboard.press('KeyJ'); await expect(page.locator('#roundList li')).toHaveCount(3); await expect(page.locator('#roundList li').last()).toContainText('Eastward');
+  noErrors(errors);
+});
+
+test('machines: whoever leaves the game in the air begins again where the machine last stood, and what was flown since is not counted for the way round the world', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '');
+  const at = (a) => inside(page, ['core/fold.js', 'core/shape.js'], ([F, S], o) => { const s = F.spotOf(F.placeAt(F.latLon(S.HOME.x, S.HOME.z).lat, o)), P = window.__meadow.player; P.x = s.x; P.z = s.z; }, a);
+  const lon = () => inside(page, ['core/fold.js'], ([F]) => F.latLon(window.__meadow.player.x, window.__meadow.player.z).lon), turn = () => page.evaluate(() => window.__meadow.around.turn);
+  // a jet that has just left the ground by the lake
+  await cmd(page, 'tp home'); await step(page, 1.1); await cmd(page, 'ride jet'); await step(page, 1.2); expect((await page.evaluate(() => window.__meadow.ride)).kind).toBe('jet');
+  await inside(page, ['systems/ride.js'], ([R]) => { Object.assign(R.ride, { air: true, off: R.ride.t, alt: 300, v: 200 }); window.__meadow.player.y += 300; });
+  for (const a of [20, 40, 60, 80, 100, 120, 140, 160, 180, -160, -140, -120, -100, -80, -60, -45]) { await at(a); await step(page, 1.1); }
+  expect((await page.evaluate(() => window.__meadow.ride)).air, 'in the air').toBe(true); expect(await turn(), 'nearly round').toBeGreaterThan(300);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await page.reload({ timeout: 150000 }); await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 }); await step(page, 2.4);
+  expect(Math.abs(await lon()), 'by the lake again').toBeLessThan(4); expect((await page.evaluate(() => window.__meadow.around)).done, 'that was no voyage').toEqual([]); expect(Math.abs(await turn())).toBeLessThan(4);
   noErrors(errors);
 });
 

@@ -43,5 +43,28 @@
 .globe ul button.got b::after { content: " ✓"; color: var(--brass); }
 .globe ul i { font: 500 12px/1.35 var(--ui); font-style: normal; color: var(--dim); }
 body.looking .hud, body.looking .prompts, body.looking .goal, body.looking .hint, body.looking .compass { opacity: 0 !important; pointer-events: none; }
-@media (max-width: 860px) { .tele-page.globe { grid-template-columns: 1fr; grid-template-rows: 46vh auto; } .globe .tele-words { padding: 0 24px 100px; align-self: start; overflow: auto; } .tele-page:not(.globe) .tele-words { width: auto; right: 24px; bottom: 96px; } .tele-ring { top: 38%; } }
+@media (max-width: 860px) { .tele-page:not(.globe) .tele-words { width: auto; right: 24px; bottom: 124px; } .tele-ring { top: 38%; } }
+/* a telephone held upright: the globe over the list, which a finger moves where it is too long for the glass, and the two buttons side by side under it */
+@media (max-width: 860px) and (orientation: portrait) {
+  .tele-page.globe { grid-template-columns: minmax(0, 1fr); grid-template-rows: 42vh minmax(0, 1fr); }
+  .globe .tele-words { align-self: stretch; margin-bottom: calc(clamp(24px, 5vh, 52px) + 62px); padding: 0 24px 14px; overflow-y: auto; scrollbar-width: thin; -webkit-mask-image: linear-gradient(#000 calc(100% - 20px), transparent); mask-image: linear-gradient(#000 calc(100% - 20px), transparent); } /* (what goes on under the edge fades out: there is more) */
+  .tele-foot { left: 24px; right: 24px; justify-content: space-between; gap: 12px; }
+  .tele-foot .op-go { padding-left: 1.1em; padding-right: 1.1em; font-size: 20px; }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .tele-page.globe { grid-template-rows: 37vh minmax(0, 1fr); }
+  .globe .tele-words h2 { font-size: 28px; } .globe .tele-words p { margin-top: 0.5em; font-size: 13.5px; line-height: 1.45; }
+  .globe ul { grid-template-columns: minmax(0, 1fr); margin-top: 7px; gap: 0; } .globe ul button { gap: 10px; padding: 3px 6px; } .globe ul button svg, .globe ul button img { width: 29px; height: 29px; }
+  .tele-page:not(.globe) .tele-words { font-size: 23px; } .tele-page:not(.globe) .tele-words h2 { font-size: 54px; } .tele-ring { top: 36%; }
+}
+/* held sideways: the words beside the ring and not on it; the list beside the globe, without the sentence over it */
+@media (max-height: 500px) {
+  .tele-ring { top: 50%; width: min(84vh, 60vw); }
+  .tele-page:not(.globe) .tele-words { left: max(clamp(24px, 6vw, 120px), calc(env(safe-area-inset-left, 0px) + 6px)); right: auto; bottom: 26px; width: 25vw; font-size: 19px; }
+  .tele-foot { right: calc(26px + env(safe-area-inset-right, 0px)); bottom: 14px; gap: 14px; } .tele-foot .op-go { padding: 0.55em 1.2em 0.6em; font-size: 18px; }
+  .tele-page.globe { box-sizing: border-box; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); grid-template-columns: minmax(0, 0.7fr) minmax(400px, 1.3fr); }
+  .globe .tele-words { align-self: stretch; margin-bottom: 64px; padding: 14px 26px 6px 0; overflow-y: auto; scrollbar-width: thin; }
+  .globe .tele-words h2 { font-size: 24px; } .globe .tele-words p { display: none; }
+  .globe ul { margin-top: 8px; gap: 0 12px; } .globe ul button { gap: 9px; padding: 4px 6px; } .globe ul button svg, .globe ul button img { width: 29px; height: 29px; }
+}
 @media (prefers-reduced-motion: reduce) { .tele-page p.new { animation: none; } }

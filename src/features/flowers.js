@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { lerp, smooth, turnTo } from '../core/math.js';
-import { coarsePointer } from '../core/env.js';
+import { coarsePointer, say } from '../core/env.js';
 import { wayFrom } from '../core/fold.js';
 import { yearOf } from '../core/shape.js';
 import { footing } from '../core/footing.js';
@@ -162,7 +162,7 @@ export function initFlowers() {
     const b = addItem({ type: 'bouquet', list: flowers });
     if (!b) { for (const f of flowers) { const [c, k] = f.split(':'); add('flower', Number(k), c); } return false; }
     hold(b.uid);
-    toast(`You tie ${flowers.length} ${flowers.length === 1 ? 'flower' : 'flowers'} into a bouquet. You hold it now: give it with G.`, 4);
+    toast(`You tie ${flowers.length} ${flowers.length === 1 ? 'flower' : 'flowers'} into a bouquet. You hold it now: ${say('give it with G', 'give it to whom you like')}.`, 4);
     return true;
   };
   /** Take a bouquet apart: its flowers go back in the backpack (if they fit). */

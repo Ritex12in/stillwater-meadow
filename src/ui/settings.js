@@ -2,7 +2,7 @@
 // a frame-rate readout, and forgetting the saved meadow.
 import { audio, setSoundEnabled, setVolume, onSoundChange } from '../systems/audio.js';
 import { camState } from '../systems/input.js';
-import { quality, setQuality, setOption, OPTIONS, PRESETS } from '../systems/quality.js';
+import { quality, setQuality, setOption, onQualityChange, OPTIONS, PRESETS } from '../systems/quality.js';
 import { store, saveSoon, onSave, resetSave } from '../systems/save.js';
 
 const $ = (id) => document.getElementById(id);
@@ -64,7 +64,7 @@ export function initSettings() {
     Object.entries(selects).forEach(([key, sel]) => { sel.value = quality.choice[key]; });
   };
   qual.addEventListener('change', () => { setQuality(qual.value, s.gfx || quality.choice); s.quality = qual.value; if (qual.value === 'custom') s.gfx = Object.assign({}, quality.choice); sync(); saveSoon(); });
-  sync();
+  sync(); onQualityChange(sync); // (and again when the choice of the last visit is read, which is later: systems/quality.js)
   const qualNow = $('qualityNow');
   setInterval(() => {
     if (quality.setting === 'auto') sync(); // auto may have moved the options

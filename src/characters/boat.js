@@ -20,7 +20,7 @@ export const BOARD_POINT = dockAt(DOCK_LEN - 0.55, 0);
 
 export const boat = new THREE.Group();
 boat.rotation.order = 'YXZ';
-export const ferry = { state: 'docked', dist: 0, speed: 0, timer: 0, dockedT: 10, bowT: 0, rideT: 0 };
+export const ferry = { state: 'docked', dist: 0, speed: 0, timer: 0, dockedT: 10, bowT: 0, rideT: 0, mid: { x: 0, z: 0 } }; // (mid: the middle of its round)
 export const boatSeat = {
   name: 'boat', boat: true, covered: true, x: MOOR.x, z: MOOR.z, baseY: BOAT_DECK, top: 0.48, rot: 0, standOff: 0,
   standTo: BOARD_POINT, slideMinY: DOCK_Y + 0.05,
@@ -37,6 +37,11 @@ const lanternLight = new THREE.PointLight('#ffb070', 0, 9, 2); scene.add(lantern
 const skPole = new THREE.Group();
 let wakeMat = null;
 
+/** Is a spot in the roof (its half round of wicker, a little more than it is)? In the boat's own measures: your seat is right before it. (For the view it was a round of 1.6 m about the boat's middle, with your seat within it: the camera hung at the back of your head all the way round the lake.) */
+export function inRoof(x, y, z) {
+  const bx = x - boat.position.x, bz = z - boat.position.z, up = y - boat.position.y; if (up < 1 || up > 2.3 || bx * bx + bz * bz > 4) return false;
+  const c = Math.cos(boat.rotation.y), s = Math.sin(boat.rotation.y), along = bx * s + bz * c; return along > -1.5 && along < 0.3 && Math.abs(bx * c - bz * s) < 0.95;
+}
 /** The tour: one calm loop round the lake the jetty stands at, starting and ending at the mooring. */
 function layTour() {
   Object.assign(MOOR, dockAt(DOCK_LEN + 0.85, 0));
@@ -48,6 +53,7 @@ function layTour() {
     const p = i === 0 ? MOOR : KIT.dock ? lakePoint(DOCK_A + (i / N) * TAU, T_MOOR) : { x: MOOR.x + Math.cos((i / N) * TAU) * 3, z: MOOR.z + Math.sin((i / N) * TAU) * 3 };
     pts.push(new THREE.Vector3(p.x, 0, p.z));
   }
+  ferry.mid.x = pts.reduce((s, p) => s + p.x / N, 0); ferry.mid.z = pts.reduce((s, p) => s + p.z / N, 0);
   boatPath = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
   BOAT_PATH_LEN = boatPath.getLength();
   boat.visible = KIT.dock;

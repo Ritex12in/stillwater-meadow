@@ -10,6 +10,7 @@ import { goodSpots } from '../core/goods.js';
 import { player, hero } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
 import { registerAction, bindKey, moving, isAsked } from '../systems/actions.js';
+import { say } from '../core/env.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep } from '../systems/kept.js';
 import { dayNow } from '../systems/clock.js';
@@ -27,7 +28,7 @@ import { curiosNear } from '../world/curios.js';
 import { kerbNear } from '../world/trailstones.js';
 import { aloft } from '../world/aloft.js';
 import { fellFar } from '../world/farwoods.js';
-import { toast, onPanel } from '../ui/hud.js';
+import { toast, onPanel, TOOL_ICON } from '../ui/hud.js';
 import { markOnMap } from '../ui/map.js';
 import { registerCommand } from '../ui/console.js';
 import { packActions, usesOf } from '../ui/backpack.js';
@@ -174,7 +175,7 @@ function strike() {
 const done = () => { W.done = true; if (W.got > 6) sound('done', player.x, player.z, 0.6); };
 const full = () => { sound('full', player.x, player.z); toast('Your backpack is full.', 2.6); };
 /** The first time something is taken by hand that a tool would take twice as fast. */
-function hint(H) { if (taken.hinted) return; taken.hinted = 1; toast(`By hand it goes slowly. With ${/^[aeiou]/.test(H.work) ? 'an' : 'a'} ${H.work} it goes twice as fast: N shows what you can make.`, 6); }
+function hint(H) { if (taken.hinted) return; taken.hinted = 1; toast(`By hand it goes slowly. With ${/^[aeiou]/.test(H.work) ? 'an' : 'a'} ${H.work} it goes twice as fast: ${say('N shows', 'the workshop (☰) shows')} what you can make.`, 6); }
 
 const leafOf = (t) => { const c = t.shown || t.color; return c ? ['#' + c.getHexString(), '#' + c.clone().multiplyScalar(1.25).getHexString(), '#' + c.clone().multiplyScalar(0.75).getHexString()] : ['#5f8f45', '#7fae5a', '#476f36']; };
 /** Leaves shaken out of a crown. */
@@ -287,7 +288,7 @@ function nextTool() {
   const h = held(), i = h ? list.findIndex((it) => it.uid === h.uid) : -1, next = list[i + 1] || null; hold(next ? next.uid : null); toast(next ? TOOL[next.key].name : 'Empty hands', 1.2); return true;
 }
 /** The first tool you get: how it is used. */
-function toldOfTools() { if (taken.told || !packSlots().some((it) => it && it.type === 'tool')) return; taken.told = 1; saveSoon(); setTimeout(() => toast('Your first tool. It comes into your hand by itself when it fits what you do; Q takes the next one.', 6), 900); }
+function toldOfTools() { if (taken.told || !packSlots().some((it) => it && it.type === 'tool')) return; taken.told = 1; saveSoon(); setTimeout(() => toast(`Your first tool. It comes into your hand by itself when it fits what you do${say('; Q takes the next one', '')}.`, 6), 900); }
 
 // ── their recipes ──
 const stoneCost = { axe: { wood: 2, stone: 2 }, pick: { wood: 2, stone: 2 }, shovel: { wood: 2, stone: 1 }, sickle: { wood: 1, stone: 2 } };
@@ -308,10 +309,10 @@ export function initGather(travelTo) {
   const typing = (e) => e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName || '');
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyE' && !typing(e)) eDown = true; }, true); window.addEventListener('keyup', (e) => { if (e.code === 'KeyE') eDown = false; }, true); window.addEventListener('blur', () => { eDown = false; });
   registerAction({
-    id: 'gather', key: 'KeyE', keyLabel: 'E', sort: () => (target ? target.sort : ''), available: () => !!target && activity.free && onFoot(), label: () => label(target), disabled: () => !!whyNot(target),
+    id: 'gather', key: 'KeyE', keyLabel: 'E', sort: () => (target ? target.sort : ''), icon: () => (target && HOW[target.good] ? TOOL_ICON[HOW[target.good].work] : null), available: () => !!target && activity.free && onFoot(), label: () => label(target), disabled: () => !!whyNot(target),
     score: () => (target.left <= 0 ? -50 : { vein: 3, heap: 2.5, gift: 2, berry: 1, rock: -2, tree: -2, kerb: -2.4 }[target.sort] - target.d + (isAsked('gather', target.sort) ? 1.5 : 0)), run: () => begin(target),
   });
-  registerAction({ id: 'gather-stop', key: 'KeyE', keyLabel: 'E', available: () => !!W && activity.is('work'), label: () => `Stop (${W.t.left} left)`, score: () => 50, run: () => { if (!W.got && W.time < 1.2) return; /* (pressed twice at the start, as if each press were one stroke) */ if (W.p > HIT) W.last = true; else stop(); } });
+  registerAction({ id: 'gather-stop', key: 'KeyE', keyLabel: 'E', available: () => !!W && activity.is('work'), label: () => `Stop (${W.t.left} left)`, score: () => 50, run: () => { if (!W || (!W.got && W.time < 1.2)) return; /* (pressed twice at the start, as if each press were one stroke) */ if (W.p > HIT) W.last = true; else stop(); } });
   bindKey('KeyQ', nextTool);
   packActions((it) => (LEAVE.has(it.type) ? [...(it.n > 1 && it.type !== 'bouquet' ? [{ label: 'Drop one', run: () => putDown(it.uid, false) }] : []), { label: it.n > 1 && it.type !== 'bouquet' ? 'Drop all' : 'Drop', run: () => putDown(it.uid, true) }] : []));
   onPack(toldOfTools);

@@ -8,7 +8,7 @@
 // backpack. `?glider=1` gives it at once (tests, pictures).
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
-import { query } from '../core/env.js';
+import { query, say } from '../core/env.js';
 import { HOME, sitesNear, continentAt, groundAt, walkable, slopeAt } from '../core/shape.js';
 import { onHomeMoved, carried } from '../core/fold.js';
 import { hooks, pushOut } from '../core/state.js';
@@ -143,7 +143,7 @@ export function initGlider() {
     id: 'glider-take', key: 'KeyE', keyLabel: 'E', score: () => 35,
     available: () => activity.free && !hasGlider() && !!spot && Math.hypot(spot.x - player.x, spot.z - player.z) < 2.6,
     label: () => 'Take the glider',
-    run: () => { store.glider = true; saveSoon(); if (store.track && store.track.id === 'glider') track(null); toast('The glider is yours. In the air, press Space to open it: A and D turn, W dives, S slows. Space folds it.', 8); },
+    run: () => { store.glider = true; saveSoon(); if (store.track && store.track.id === 'glider') track(null); toast(`The glider is yours. In the air, ${say('press Space to open it: A and D turn, W dives, S slows. Space folds it.', 'the jump button opens it: sideways turns, up dives, down slows. The same button folds it.')}`, 8); },
   });
   let lookIn = 2, findIn = 6;
   hooks.frame.push((dt, t) => {

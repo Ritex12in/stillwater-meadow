@@ -36,7 +36,7 @@ graphics card, `MEADOW_URL` names another server. All of them together take long
 - **Travel** by skates, bicycle, sailing boat, balloon, buggy, seaplane, jet, and at last faster than sound.
 - **The rocket** has eight sections and stands where you put its pad. Launch early if you are ready. If day 80 comes first, you watch it fall.
 
-`O` shows what to do now, `H` every key.
+`O` shows what to do now, `H` every key. On a telephone or a tablet it is played by finger, held either way.
 
 ## In the address
 

@@ -35,10 +35,13 @@ const DRAW = {
 const ORDER = ['pad', 'hull', 'tanks', 'engine', 'shield', 'guidance', 'cabin', 'fuel'], NAMED = { guidance: [23, 0.9], cabin: [19.6, 1.8], tanks: [12.6, 1.62], hull: [15.6, 2.35], fuel: [9.4, 1.3], shield: [5.4, 2.4], engine: [2.6, 0.9], pad: [1.1, 4.6] };
 /** Places of the names down the right side, none on another. */
 const SPOTS = { guidance: 23.4, cabin: 20.6, hull: 17.2, tanks: 13.8, fuel: 10.6, shield: 7.4, engine: 4.4, pad: 1.2 };
+const DOWNWARD = ['guidance', 'cabin', 'hull', 'tanks', 'fuel', 'shield', 'engine', 'pad'], nameIn = (id) => (id === 'pad' ? 'Pad, tower' : id === 'cabin' ? 'Cabin' : D.partOf(id).name), tight = window.matchMedia('(max-width: 620px), (max-height: 500px)');
+const cls = (id, R) => `${D.has(id) ? ' done' : ''}${R.job === id ? ' work' : ''}${!D.has(id) && D.partOf(id).after.every(D.has) ? ' next' : ''}${chosen === id ? ' chosen' : ''}`;
+/** On a telephone the names stand beside the ship, large enough to read and to touch, and not in the drawing. */
+const chips = () => { const R = D.rocketState(); return DOWNWARD.map((id) => `<button type="button" class="rk-chip${cls(id, R)}" data-id="${id}" aria-pressed="${chosen === id}">${esc(nameIn(id))}</button>`).join(''); };
 function ship() {
   const R = D.rocketState(), G = []; for (let y = 0; y <= 27; y += 3) G.push(`<path class="grid" d="M-9.4 ${Y(y)} H9.6"/>`); for (let x = -9; x <= 9; x += 3) G.push(`<path class="grid" d="M${x} -0.4 V28.4"/>`);
-  const cls = (id) => `part${D.has(id) ? ' done' : ''}${R.job === id ? ' work' : ''}${!D.has(id) && D.partOf(id).after.every(D.has) ? ' next' : ''}${chosen === id ? ' chosen' : ''}`;
-  return `<svg viewBox="-9.4 -0.4 19 28.8" role="group" aria-label="The rocket from the side">${G.join('')}${ORDER.map((id) => `<g class="${cls(id)}" data-id="${id}">${DRAW[id]()}</g>`).join('')}${ORDER.map((id) => { const [y, x] = NAMED[id], s = SPOTS[id], on = chosen === id; return `<path class="lead" d="M${X(x)} ${Y(y)} L${X(4.9)} ${Y(s)} H5.15"/><text class="name${on ? ' on' : ''}" x="5.35" y="${f(27.6 - s + 0.26)}">${id === 'pad' ? 'Pad, tower' : id === 'cabin' ? 'Cabin' : esc(D.partOf(id).name)}</text>${D.has(id) ? `<path class="tick" d="M5.4 ${f(27.6 - s + 0.75)} l0.22 0.22 l0.42 -0.46"/>` : ''}`; }).join('')}</svg>`;
+  return `<svg viewBox="${tight.matches ? '-9 -0.4 14 28.8' : '-9.4 -0.4 19 28.8'}" role="group" aria-label="The rocket from the side">${G.join('')}${ORDER.map((id) => `<g class="part${cls(id, R)}" data-id="${id}">${DRAW[id]()}</g>`).join('')}${ORDER.map((id) => { const [y, x] = NAMED[id], s = SPOTS[id], on = chosen === id; return `<path class="lead" d="M${X(x)} ${Y(y)} L${X(4.9)} ${Y(s)} H5.15"/><text class="name${on ? ' on' : ''}" x="5.35" y="${f(27.6 - s + 0.26)}">${esc(nameIn(id))}</text>${D.has(id) ? `<path class="tick" d="M5.4 ${f(27.6 - s + 0.75)} l0.22 0.22 l0.42 -0.46"/>` : ''}`; }).join('')}</svg>`;
 }
 
 // ───────────── what the chosen one is and takes ─────────────
@@ -66,8 +69,8 @@ function what() {
 }
 function draw(force) {
   if (!box || box.hidden) return; if (!D.thePad()) { togglePanel('rocket', false); return; }
-  const R = D.rocketState(), key = `${chosen}|${R.done.join()}|${R.job}`; box.querySelector('.sum').textContent = R.job ? `${D.partOf(R.job).name}: ${D.hoursText(R.left)} left` : `${R.done.length} of 8 stand`;
-  if (force || key !== was) { was = key; box.querySelector('.rk-ship').innerHTML = ship(); }
+  const R = D.rocketState(), key = `${chosen}|${R.done.join()}|${R.job}|${tight.matches}`; box.querySelector('.sum').textContent = R.job ? `${D.partOf(R.job).name}: ${D.hoursText(R.left)} left` : `${R.done.length} of 8 stand`;
+  if (force || key !== was) { was = key; box.querySelector('.rk-ship').innerHTML = ship(); box.querySelector('.rk-chips').innerHTML = chips(); }
   const q = box.querySelector('.rk-what'), html = what(); if (q.was !== html) { const top = q.scrollTop, had = document.activeElement && q.contains(document.activeElement) && document.activeElement.dataset.do; q.was = html; q.innerHTML = html; q.scrollTop = top; if (had) { const b = q.querySelector(`[data-do="${had}"]`); if (b) b.focus(); } }
 }
 function act(what, n) {
@@ -86,11 +89,11 @@ export function openRocketPanel() {
 }
 export function initRocketPanel(deps) {
   D = deps; box = document.createElement('section'); box.className = 'panel rocket'; box.id = 'rocket'; box.dataset.exclusive = '1'; box.hidden = true; box.setAttribute('aria-label', 'The rocket');
-  box.innerHTML = '<header><h2>The rocket</h2><span class="sum"></span><button type="button" class="close" aria-label="Close">×</button></header><div class="rk-ship"></div><div class="rk-what"></div>';
+  box.innerHTML = '<header><h2>The rocket</h2><span class="sum"></span><button type="button" class="close" aria-label="Close">×</button></header><div class="rk-ship"></div><div class="rk-chips" role="group" aria-label="Its sections"></div><div class="rk-what"></div>';
   (document.querySelector('.panel') ? document.querySelector('.panel').parentNode : document.body).append(box); box.querySelector('.close').addEventListener('click', () => togglePanel('rocket', false));
-  box.addEventListener('click', (e) => { const p = e.target.closest('.part'), b = e.target.closest('[data-do]'); if (b && !b.disabled) act(b.dataset.do, +b.dataset.n || 0); else if (p) choose(p.dataset.id); });
+  box.addEventListener('click', (e) => { const p = e.target.closest('.part, .rk-chip'), b = e.target.closest('[data-do]'); if (b && !b.disabled) act(b.dataset.do, +b.dataset.n || 0); else if (p) choose(p.dataset.id); });
   onPanel('rocket', (open) => { if (!open) D.look(null); else draw(true); });
-  const step = (n) => () => { if (box.hidden) return false; const L = ['guidance', 'cabin', 'hull', 'tanks', 'fuel', 'shield', 'engine', 'pad']; choose(L[(L.indexOf(chosen) + n + 8) % 8]); return true; };
+  const step = (n) => () => { if (box.hidden) return false; const L = DOWNWARD; choose(L[(L.indexOf(chosen) + n + 8) % 8]); return true; };
   window.addEventListener('keydown', (e) => { if (box.hidden || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return; const go = { ArrowUp: step(-1), ArrowLeft: step(-1), ArrowDown: step(1), ArrowRight: step(1), Enter: () => { if (document.activeElement && document.activeElement.dataset.do) return false; const b = box.querySelector('.rk-what .btn.primary:not(:disabled)'); if (b) act(b.dataset.do); return true; }, KeyE: () => { if (e.repeat) return true; togglePanel('rocket', false); return true; } }[e.code]; if (go && go()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 }
 /** Twice a second while it is open: what you carry changes, and the work goes on. Too far off, it closes. */

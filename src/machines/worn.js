@@ -72,10 +72,10 @@ function stop() { J.free = false; putAway(); if (!mate) return; const f = mate; 
 const worn = (o) => machineKind(Object.assign({ home: 'worn', own: true, blocks: [], seats: [], off: 'Take them off', canLeave: () => (J.trick && J.trick.h ? 'Land first' : true), step, stop }, o));
 worn({
   id: 'skates', name: 'Skates', the: 'the skates', says: 'Four wheels under each foot. Twice as fast as you run, on a trail; you have them with you wherever you go.', cruise: ON, top: 18, nodial: true, view: { dist: 5.4, up: 1.2, pitch: 0.24, lead: 4 }, start: (s) => start(s, 'skates'),
-  fits: (x, z) => wayAt(x, z) > 0.5 || footing(x, z) === 'ice', keys: `${say('W to push, Shift to push hard, S to brake, A and D to lean into a bend. Space jumps, R spins', 'Stick up to push, to its rim to push hard, down to brake, sideways to lean into a bend. The round buttons: jump, spin, and off')}. They like trails, and ice.`,
-  made: `The skates are with you now: walk a trail and ${say('press E', 'tap the round button')} to put them on. The map offers you a journey on them.`,
+  fits: (x, z) => wayAt(x, z) > 0.5 || footing(x, z) === 'ice', keys: `${say('W to push, Shift to push hard, S to brake, A and D to lean into a bend. Space jumps, R spins', 'Stick up to push, to its rim to push hard, down to brake, sideways to lean into a bend')}. They like trails, and ice.`,
+  made: `The skates are with you now: walk a trail and ${say('press E to put them on', 'tap “Put on the skates”')}. The map offers you a journey on them.`,
 });
 worn({
   id: 'board', name: 'Thruster board', the: 'the board', says: 'A small engine under a wide deck. It carries you over grass, sand, snow and up steep hills, and never asks for fuel.', verb: 'Step onto', off: 'Step off', engine: true, cruise: JET, top: 26, view: { dist: 6.2, up: 1.3, pitch: 0.24, lead: 6 }, start: (s) => start(s, 'board'),
-  keys: say('W for the jet, Shift for more of it, S to brake, A and D to lean into a bend. Space jumps, R flips or spins.', 'Stick up for the jet, to its rim for more of it, down to brake, sideways to lean into a bend. The round buttons: jump, spin, and off.'), made: `The board is with you now: ${say('press E', 'tap the round button')} as you walk to step onto it. The map offers you a journey on it.`,
+  keys: say('W for the jet, Shift for more of it, S to brake, A and D to lean into a bend. Space jumps, R flips or spins.', 'Stick up for the jet, to its rim for more of it, down to brake, sideways to lean into a bend.'), made: `The board is with you now: ${say('press E as you walk to step onto it', 'tap “Step onto the board” as you walk')}. The map offers you a journey on it.`,
 });

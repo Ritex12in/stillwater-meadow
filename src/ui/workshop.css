@@ -125,29 +125,36 @@
 .wk-place .btn { padding: 10px 16px; white-space: nowrap; }
 .wk-place.touch { bottom: calc(var(--bottom) + 8px); padding: 6px 12px 6px 8px; }
 .wk-place .btn:disabled { opacity: 0.45; }
+body:has(.wk-place:not([hidden])) .pad { visibility: hidden; }
+@media (max-width: 619px) { .wk-place.touch { box-sizing: border-box; width: calc(100vw - 20px); max-width: none; flex-wrap: wrap; gap: 6px 10px; padding: 8px 10px 10px; } .wk-place.touch > div { flex: 1 1 60%; } .wk-place.touch > .btn { flex: 1 1 0; text-align: center; } }
+@media (max-height: 500px) and (min-width: 620px) { .wk-place.touch { bottom: max(8px, env(safe-area-inset-bottom, 0px)); padding: 5px 10px 5px 8px; font-size: 12.5px; line-height: 1.25; } .wk-place.touch .pic { width: 38px; height: 38px; } .wk-place.touch > div { min-width: 190px; } .wk-place.touch b { font-size: 17px; } .wk-place.touch .btn { padding: 8px 14px; } } /* (one low line at the foot: what is to stand there is in the middle of the picture) */
 
 /* a low screen (a phone on its side): the list beside what is chosen */
+:root { --from-left: max(12px, env(safe-area-inset-left, 0px)); --from-right: max(12px, env(safe-area-inset-right, 0px)); --from-top: max(8px, env(safe-area-inset-top, 0px)); --from-foot: max(8px, env(safe-area-inset-bottom, 0px)); } /* (clear of a notch) */
 @media (max-height: 640px) and (min-width: 620px) {
-  .panel.work, .panel.work.one:has(.wk-tile) { display: grid; left: 12px; right: 12px; top: 10px; bottom: 10px; width: auto; max-width: 980px; max-height: none; margin-left: auto; gap: 8px 10px; padding: 10px 14px 12px; grid-template: "head head" auto "tabs what" auto "list what" minmax(0, 1fr) "list jobs" auto / minmax(0, 1fr) minmax(270px, 46%); }
+  .panel.work, .panel.work.one:has(.wk-tile) { display: grid; left: var(--from-left); right: var(--from-right); top: 10px; bottom: 10px; width: auto; max-width: 980px; max-height: none; margin-left: auto; gap: 8px 10px; padding: 10px 14px 12px; grid-template: "head head" auto "tabs what" auto "list what" minmax(0, 1fr) "list jobs" auto / minmax(0, 1fr) minmax(270px, 44%); }
   .panel.work.one { top: 10px; bottom: auto; left: auto; width: min(480px, calc(100vw - 24px)); max-height: calc(100% - 20px); }
-  .panel.work.one:has(.wk-tile) { left: 12px; bottom: 10px; width: auto; grid-template: "head head" auto "list what" minmax(0, 1fr) "list jobs" auto / minmax(0, 1fr) minmax(270px, 50%); }
+  .panel.work.one:has(.wk-tile) { left: var(--from-left); bottom: 10px; width: auto; grid-template: "head head" auto "list what" minmax(0, 1fr) "list jobs" auto / minmax(0, 1fr) minmax(270px, 50%); }
   .work .wk-next { display: none; }
   .work .wk-what { overflow: auto; align-content: start; scrollbar-width: thin; padding: 9px 12px; grid-template-columns: 54px minmax(0, 1fr); font-size: 12.5px; }
   .work .wk-what > .pic, .work .wk-what.small > .pic { width: 54px; height: 54px; margin: 0; }
   .work .wk-what h3 { font-size: 20px; }
   .work .wk-costs { margin-top: 3px; }
-  .work .wk-do { margin-top: 7px; }
+  .work .wk-do { position: sticky; bottom: -9px; margin: 7px -12px -9px; padding: 7px 12px 9px; background: linear-gradient(rgba(27, 34, 38, 0), rgb(27, 34, 38) 26%); } /* (its button stays in view, however long the words) */
+  .wk-tabs { gap: 4px; } .wk-tabs button { padding: 5px 9px; font-size: 12px; } .wk-tabs button i { margin-left: 4px; }
   .work .wk-jobs { max-height: 88px; }
-  .panel.chest { top: 10px; bottom: auto; max-height: calc(100% - 20px); transform: translateX(-50%); padding: 10px 14px 12px; }
+  .panel.chest { top: 10px; bottom: auto; width: min(1040px, var(--wide)); max-height: calc(100% - 20px); transform: translateX(-50%); padding: 10px 14px 12px; }
   .chest .pack-grid { gap: 4px; margin-top: 6px; }
-  .chest .foot { margin-top: 8px; }
+  .chest .foot { position: sticky; bottom: -12px; z-index: 1; margin: 0 -14px -12px; padding: 10px 14px 12px; background: linear-gradient(rgba(16, 24, 28, 0), rgb(16, 24, 28) 24%); } /* (its buttons stay in view on the lowest of glasses) */
 }
 @media (max-width: 619px) {
-  .panel.work { left: 8px; right: 8px; top: 8px; bottom: 8px; width: auto; max-height: none; padding: 12px; }
-  .panel.work.one { bottom: auto; max-height: calc(100% - 16px); }
+  .panel.work { left: 8px; right: 8px; top: var(--from-top); bottom: var(--from-foot); width: auto; max-height: none; padding: 12px; }
+  .panel.work.one { bottom: auto; max-height: calc(100% - var(--from-top) - var(--from-foot)); }
   .wk-next .wk-needs { justify-content: flex-start; overflow: auto; }
   .chest .sides { grid-template-columns: 1fr; gap: 12px; }
-  .chest .pack-grid { grid-template-columns: repeat(8, 1fr); gap: 4px; margin-top: 6px; }
-  .chest .pack-grid .slot { padding: 4px; }
+  .panel.chest { top: var(--from-top); bottom: auto; width: var(--wide); max-height: calc(100% - var(--from-top) - var(--from-foot)); transform: translateX(-50%); padding: 12px 14px; }
+  .chest .pack-grid { grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 6px; }
+  .chest .pack-grid .slot { aspect-ratio: 1.2; padding: 4px; }
+  .chest .foot { position: sticky; bottom: -12px; z-index: 1; margin: 0 -14px -12px; padding: 12px 14px 12px; background: linear-gradient(rgba(16, 24, 28, 0), rgb(16, 24, 28) 24%); }
 }
 body:has(#workPanel:not([hidden])) .lock-tip, body:has(#chestPanel:not([hidden])) .lock-tip { display: none; }

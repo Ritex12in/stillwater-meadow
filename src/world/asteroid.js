@@ -118,8 +118,6 @@ function draw() {
   U.uGlow.value = doom.glow; U.uFit.value = FILLS; U.uFine.value = tier ? smooth(0.05, 0.2, size) : 0; rockU.rockEdge.value = 0.75 / n;
   aside(() => { renderer.setRenderTarget(picture); renderer.render(stage, eye); });
 }
-/** Its picture as it stands now (`null` while it is only a star), and the way to the sun in it (z toward you). For a telescope: features/observatory and the like. */
-export const rockPicture = () => (picture ? { texture: picture.texture, sun: U.uSun.value } : null);
 /** It drawn into a picture of your own, `fit` of its half width large, whatever it looks like in the sky (the telescope shows it before it is a disc). `sun`: the way to the sun, z toward you. */
 export function drawRock(target, { fit = FILLS, sun = null, glow = doom.glow } = {}) {
   if (!able) return; if (!mesh) make(); mesh.geometry = fine; const was = U.uSun.value.clone(); if (sun) U.uSun.value.copy(sun).normalize(); U.uFit.value = fit; U.uGlow.value = glow; U.uFine.value = 0.35; U.uDim.value.set(1, 1, 1);
@@ -132,8 +130,6 @@ const c1 = new THREE.Color(), RED = { top: '#6a2a34', horizon: '#ff7a48', glow: 
 /** Turn a colour toward another by a share, keeping how light it is (so night stays night). */
 const toward = (c, hex, k, lift = 1) => { c1.set(hex); c.lerp(c1.multiplyScalar(Math.min(2.2, ((lum(c) + 0.015) / lum(c1)) * lift)), k); };
 let nightLit = 0;
-/** How much of the light by night comes from the rock (0..1). */
-export const rockLit = () => nightLit;
 /** The colours of the sky and the light as the last weeks have them; called by main.js once the weather and the country have had their say. */
 export function redden(cur) {
   const k = doom.red, low = 1 - smooth(4, 40, solar.sunElev);

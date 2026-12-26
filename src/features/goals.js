@@ -9,7 +9,7 @@
 // done it (they came one at a time in features/arrival.js before); every goal after them is the quiet line.
 import { Vector3 } from 'three';
 import './goals.css';
-import { coarsePointer } from '../core/env.js';
+import { coarsePointer, say as byHand } from '../core/env.js';
 import { hooks } from '../core/state.js';
 import { HOME, continentAt, domeSite, seaAt } from '../core/shape.js';
 import { camera } from '../core/render.js';
@@ -48,7 +48,7 @@ export const PARTS = { days: 'The first days', dome: 'What is coming', work: 'A 
 /** Kept with the world: which goals are done, and on which day; and what you have ever held. */
 const mine = () => store.goals || (store.goals = { done: {}, had: {} });
 const list = [];
-const say = (v, ...a) => (typeof v === 'function' ? v(...a) : v);
+const say = (v, ...a) => { const s = typeof v === 'function' ? v(...a) : v; return coarsePointer && typeof s === 'string' ? s.replace(/ \([A-Z]\)/g, '') : s; }; // (by finger there is no key to name)
 /**
  * Add a goal:
  *   id      its name; what is done is kept under it
@@ -69,8 +69,6 @@ export function addGoal(def) {
   if (at >= 0) list[at] = g; else list.push(g);
   list.sort((a, b) => a.order - b.order); return g;
 }
-/** Take one away (a mode in which it makes no sense). */
-export const dropGoal = (id) => { const at = list.findIndex((g) => g.id === id); if (at >= 0) list.splice(at, 1); };
 /** It is done. */
 export function markGoal(id) { const S = mine(); if (!S.done[id]) { S.done[id] = dayNow(); saveSoon(); if (now && now.id === id) finish(); } }
 export const goalDone = (id) => !!mine().done[id];
@@ -87,7 +85,7 @@ export const goalsView = () => ({ now: goalNow(), shown: shown && shown.id, keys
 // ── The first keys ─────────────────────────────────────────────
 const seen = { walk: 0, look: 0, run: 0, leapt: false, x: 0, z: 0, yaw: 0 };
 const KEYS = coarsePointer
-  ? [['<b>Drag the left side</b> to walk', () => seen.walk > 5], ['<b>Drag the right side</b> to look round', () => seen.look > 0.7], ['The round buttons are what you can do here. <b>☰</b> has everything else', null, 9]]
+  ? [['<b>Drag the left side</b> to walk, all the way out to run', () => seen.walk > 5], ['<b>Drag the right side</b> to look round', () => seen.look > 0.7], ['<b>At the lower right</b> stands what you can do here, and the arrow to jump. <b>☰</b> has everything else', null, 9]]
   : [['<b>W A S D</b> to walk', () => seen.walk > 5], ['<b>Click</b>, then move the mouse to look round', () => seen.look > 0.7], ['<b>Shift</b> to run, <b>Space</b> to jump', () => seen.run > 6 || seen.leapt], ['<b>E</b> to use what is near, <b>O</b> for what to do, <b>H</b> for every key', null, 8]];
 let keyStep = -1, keyT = 0, gap = 0;
 const teaching = () => document.body.classList.toggle('first-keys', keyStep >= 0); // (the line that says to click for the mouse waits till they are over: style.css)
@@ -259,17 +257,17 @@ const inView = () => doom.on && doom.dir.y > 0.02 && (cur.stars > 0.25 || doom.s
 const itsWay = () => wayTo(player.x, player.z, player.x + doom.dir.x * 60, player.z + doom.dir.z * 60);
 const names = (keys) => { const n = keys.map((k) => ITEM[k].name.toLowerCase()); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0]; }, cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function theGoals() {
-  addGoal({ id: 'eat', order: 110, says: 'Find something to eat', more: 'Berries grow on the bushes where the woods end, and there are fish in the lake. Once you are hungry, F eats what you carry.', pic: 'berries', skip: calm, offers: ['eat', 'gather:berry', 'gather:gift', 'fish-cast'], done: () => raised.food !== undefined || ['berries', 'fish', 'cooked', 'bread', 'soup', 'ration'].some((id) => have(id) > 0) });
+  addGoal({ id: 'eat', order: 110, says: 'Find something to eat', more: `Berries grow on the bushes where the woods end, and there are fish in the lake. Once you are hungry, ${byHand('F eats what you carry', 'you can eat what you carry')}.`, pic: 'berries', skip: calm, offers: ['eat', 'gather:berry', 'gather:gift', 'fish-cast'], done: () => raised.food !== undefined || ['berries', 'fish', 'cooked', 'bread', 'soup', 'ration'].some((id) => have(id) > 0) });
   addGoal({ id: 'drink', order: 120, says: 'Drink from the lake', more: 'Any lake or river will do. Stand at the edge of it.', pic: 'water', skip: calm, offers: ['drink', 'drink-flask'], done: () => raised.water !== undefined });
-  addGoal({ id: 'axe', order: 130, says: 'Make a stone axe', more: () => `Break branches off a tree and pieces off a boulder: E, close by them. Then N shows what you can make. ${lacks('axe-stone')}`, pic: 'axe', offers: ['gather:tree', 'gather:rock', 'gather:kerb', 'make:axe-stone'], done: () => tool('axe') });
+  addGoal({ id: 'axe', order: 130, says: 'Make a stone axe', more: () => `Break branches off a tree and pieces off a boulder${byHand(': E, close by them. Then N shows', ', close by them. Then the workshop, under ☰, shows')} what you can make. ${lacks('axe-stone')}`, pic: 'axe', offers: ['gather:tree', 'gather:rock', 'gather:kerb', 'make:axe-stone'], done: () => tool('axe') });
   addGoal({ id: 'fire', order: 140, says: 'Light a fire', more: 'There is a ring of stones for it by the lake. A fire keeps the cold off, and cooks what you catch.', pic: 'fire', offers: ['campfire'], done: () => here.fire > 14 });
-  addGoal({ id: 'sleep', order: 160, says: 'Sleep until the morning', more: 'In your tent, or beside a fire. The night is gone at once.', pic: 'night', skip: calm, offers: ['sleep', 'sleep-tent', 'sleep-aboard'], ready: () => needs.sleep < 0.4 || (needs.sleep < 0.72 && evening()) }); // (features/sleep.js marks it)
+  addGoal({ id: 'sleep', order: 160, says: 'Sleep until the morning', more: 'In your tent, or beside a fire. The night is gone at once.', pic: 'night', skip: calm, offers: ['sleep', 'sleep-tent', 'sleep-aboard', 'sleep-sailing'], ready: () => needs.sleep < 0.4 || (needs.sleep < 0.72 && evening()) }); // (features/sleep.js marks it)
 
   addGoal({ id: 'star', order: 150, part: 'dome', says: 'Find the star that was not there before', more: () => (doom.dir.y > 0.02 && cur.stars > 0.25 ? `It is a little orange, and stands in the ${itsWay()} now. Look up at it.` : 'It is a little orange, and is up on clear evenings.'), pic: 'star', skip: noRock, offers: ['lie'], ready: () => doom.dir.y > 0.05 && cur.stars > 0.3 && wx.cloud < 0.6, done: inView });
   addGoal({ id: 'dome', order: 210, part: 'dome', says: 'Go up to the old dome on the hill', more: 'Somebody watched the stars from there. A path leads up to the door.', pic: 'dome', done: () => { const s = domeSite(); return Math.hypot(player.x - s.x, player.z - s.z) < 13; }, where: () => at(domeSite(), 'The old dome on the hill') });
   addGoal({ id: 'scope', order: 220, part: 'dome', says: 'Look through the telescope', more: 'It still turns after something in the sky.', pic: 'scope', offers: ['telescope'], where: () => at(domeSite(), 'The old dome on the hill') });
 
-  addGoal({ id: 'bench', order: 310, part: 'work', says: 'Build a workbench', more: () => `N, then Build. ${lacks('bench')}`, pic: 'bench', offers: ['make:bench'], done: () => stands('bench') });
+  addGoal({ id: 'bench', order: 310, part: 'work', says: 'Build a workbench', more: () => `${byHand('N, then Build', 'The workshop, under ☰, then Build')}. ${lacks('bench')}`, pic: 'bench', offers: ['make:bench'], done: () => stands('bench') });
   addGoal({ id: 'pick', order: 320, part: 'work', says: 'Make a pick', more: () => `With a pick you get at what lies in the rock. A shovel for clay and a sickle for flax are made the same way. ${lacks('pick-stone')}`, pic: 'pick', offers: ['make:pick-stone'], done: () => tool('pick') });
   addGoal({ id: 'furnace', order: 330, part: 'work', says: 'Build a furnace', more: () => `It melts ore. ${tool('shovel') ? '' : 'Clay can be dug by hand, with a shovel twice as fast. '}${lacks('furnace')}`, pic: 'furnace', offers: ['make:furnace'], done: () => stands('furnace'), where: () => forIt('furnace') });
   addGoal({ id: 'iron', order: 340, part: 'work', says: 'Find iron ore', more: () => `${ITEM.iron.says} Red and rusty, it shows from afar.`, pic: { item: 'iron' }, done: () => everHad('iron'), where: () => landSpot('iron') });

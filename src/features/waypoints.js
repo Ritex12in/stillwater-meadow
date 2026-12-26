@@ -163,7 +163,7 @@ export function initWaypoints(go, left) {
   const el = document.getElementById('trackMark');
   if (el) {
     const arrow = el.querySelector('i'), nameEl = el.querySelector('b'), farEl = el.querySelector('span'), v = new THREE.Vector3();
-    let on = null, near = false, y = 0, shown = '';
+    let on = null, near = false, y = 0, shown = '', half = 0;
     onRefold(() => { on = null; });
     hooks.frame.push((dt, t, camera) => {
       const T = tracked();
@@ -187,10 +187,10 @@ export function initWaypoints(go, left) {
       const off = behind || Math.abs(sx) > 0.9 || Math.abs(sy) > 0.8;
       if (off) { const k = Math.max(Math.abs(sx) / 0.9, Math.abs(sy) / 0.8, 1e-6); sx /= k; sy /= k; } // (out to the edge, the way it lies)
       el.hidden = false;
-      el.style.transform = `translate(${((sx * 0.5 + 0.5) * window.innerWidth).toFixed(1)}px, ${((-sy * 0.5 + 0.5) * window.innerHeight).toFixed(1)}px)`;
+      const W = window.innerWidth; el.style.transform = `translate(${Math.max(half, Math.min(W - half, (sx * 0.5 + 0.5) * W)).toFixed(1)}px, ${((-sy * 0.5 + 0.5) * window.innerHeight).toFixed(1)}px)`;
       arrow.style.rotate = `${off ? (Math.atan2(-sy, sx) * 180 / Math.PI - 45).toFixed(0) : 45}deg`; // (the chevron points down at it, or the way to turn)
       const text = farText(far);
-      if (text !== shown) { shown = text; farEl.textContent = text; }
+      if (text !== shown) { shown = text; farEl.textContent = text; half = el.offsetWidth / 2 + 8; }
     });
   }
   registerAction({

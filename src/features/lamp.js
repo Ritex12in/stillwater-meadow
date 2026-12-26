@@ -12,6 +12,7 @@ import { Shape } from '../world/curioshapes.js';
 import { cur } from '../systems/time.js';
 import { activity } from '../systems/activity.js';
 import { bindKey, registerAction } from '../systems/actions.js';
+import { coarsePointer as touch, say } from '../core/env.js';
 import { store, saveSoon } from '../systems/save.js';
 import { recipe } from '../systems/recipes.js';
 import { have, takeOf } from '../systems/items.js';
@@ -24,7 +25,7 @@ import { registerCommand } from '../ui/console.js';
 const NIGHT = 10;
 /** `own`: you have made the lantern; `on`: a light is wanted when it is dark; `left`: hours still in the torch. */
 const mine = () => store.lamp || (store.lamp = { own: false, on: false, left: 0 });
-const dark = () => cur.eve > 0.04, touch = window.matchMedia('(pointer: coarse)').matches;
+const dark = () => cur.eve > 0.04;
 let lit = 0, hold = 0, swing = 0, clock = 0, offer = 0, was = true;
 const spot = new THREE.Vector3(0, -1e4, 0), P = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion(), E = new THREE.Euler(), rows = [];
 
@@ -71,11 +72,12 @@ function press() {
 }
 
 export function initLamp() {
-  recipe({ id: 'lantern', name: 'Lantern', says: 'Lights itself when it gets dark, and does not run out. L puts it out.', sort: 'tool', at: 'bench', cost: { steel: 2, cloth: 1 }, hours: 0.5, hidden: () => mine().own, picture: () => { if (!made) made = build(); const g = new THREE.Group(), l = made.lantern.clone(); l.position.y = 0.285; l.children[2].visible = false; g.add(l); return g; },
-    made: () => { Object.assign(mine(), { own: true, on: true }); saveSoon(); toast('A lantern. It lights itself when it gets dark; L puts it out.', 5); return true; } });
+  recipe({ id: 'lantern', name: 'Lantern', says: `Lights itself when it gets dark, and does not run out.${say(' L puts it out.', '')}`, sort: 'tool', at: 'bench', cost: { steel: 2, cloth: 1 }, hours: 0.5, hidden: () => mine().own, picture: () => { if (!made) made = build(); const g = new THREE.Group(), l = made.lantern.clone(); l.position.y = 0.285; l.children[2].visible = false; g.add(l); return g; },
+    made: () => { Object.assign(mine(), { own: true, on: true }); saveSoon(); toast(`A lantern. It lights itself when it gets dark${say('; L puts it out', '')}.`, 5); return true; } });
   bindKey('KeyL', press);
   // (offered for a while each evening, and no longer: you know it by then. By touch there is no other way to it)
   registerAction({ id: 'lamp', key: 'KeyL', keyLabel: 'L', score: () => -30, available: () => dark() && !mine().on && (offer > 0 || touch) && activity.free && (mine().own || mine().left > 0 || have('wood') > 0), label: () => (mine().own ? 'Light your lantern' : mine().left > 0 ? 'Light the torch again' : 'Light a torch (1 wood)'), run: press });
+  if (touch) registerAction({ id: 'lamp-out', key: 'lamp-out', keyLabel: '', idle: true, score: () => -95, available: () => dark() && mine().on && activity.free, label: () => (mine().own ? 'Put the lantern out' : 'Put the torch out'), run: press }); // (what L does)
   hooks.pose.push((dt) => {
     const free = activity.free && !player.mode && !player.ride && !player.seat && !player.asleep && !(friend && friend.st.hold > 0.2); hold = damp(hold, lit > 0.05 && free ? 1 : 0, 9, dt);
     if (lit < 0.02) { show(null); return; }

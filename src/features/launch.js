@@ -13,7 +13,7 @@ import { hooks } from '../core/state.js';
 import { TAU, clamp, damp, lerp, smooth } from '../core/math.js';
 import { wayOut, waysAt } from '../core/fold.js';
 import { heightAt } from '../core/shape.js';
-import { reduceMotion } from '../core/env.js';
+import { reduceMotion, say as word } from '../core/env.js';
 import { audio, playing } from '../systems/audio.js';
 import { activity } from '../systems/activity.js';
 import { hero, player } from '../characters/player.js';
@@ -108,13 +108,13 @@ function smokeAt(t) {
 async function count(R) {
   const S = rocketHere(), v = lookout(38, 3.2, 0.62, 1.9, 1.2), turn = reduceMotion ? 0 : 0.36, eye = new THREE.Vector3(), done = {}; let was = 11;
   R.eye = () => { const t = R.now ? R.now.t : COUNT, k = t / COUNT, a = v.turn - turn * 0.5 + turn * k, far = lerp(v.far, v.far * 0.84, smooth(0, 1, k)); inWorld(Math.sin(a) * far, 0, Math.cos(a) * far, eye); eye.y = lerp(v.at.y, Math.max(v.at.y, heightAt(eye.x, eye.z) + 3) + 3.5, k); aim.set(S.x, S.y + 13, S.z); look(R, eye, aim, 48, 0.62, R.power * 0.6); };
-  feet(R, 'Click, or press Space, to go now', 'Not yet (Esc)'); R.skip = () => hurry(R, COUNT - AT.fire); R.quit = () => breakOff(R); R.vapour = true;
+  feet(R, word('Click, or press Space, to go now', 'Tap to go now'), word('Not yet (Esc)', 'Not yet')); R.skip = () => hurry(R, COUNT - AT.fire); R.quit = () => breakOff(R); R.vapour = true;
   R.at = 'count'; const how = await part(R, COUNT, (t, dt) => {
     const left = COUNT - t, n = Math.max(1, Math.ceil(left - 1e-6)); if (n !== was) { was = n; R.page.count.textContent = n; R.page.count.classList.remove('tick'); void R.page.count.offsetWidth; R.page.count.classList.add('tick'); bell([n > 3 ? 523.25 : 659.25], 0.1, 0, 1.2); }
     if (left < AT.hoses && !done.hoses) { done.hoses = true; hiss(S.x, S.z, 1.6, 0.5); clang(S.x, S.z, 420, 0.3, 0.4, 160); }
     if (left < AT.arm && !done.arm) { done.arm = true; clang(S.x, S.z, 210, 0.45, 0.9, 200); } flight.arm = smooth(AT.hoses, AT.arm - 2.4, left);
     if (left < AT.vapour && !done.vapour) { done.vapour = true; R.puff = 2.4; hiss(S.x, S.z, 2.4, 0.6, 2400); }
-    if (left < AT.fire && !done.fire) { done.fire = true; R.roar = roar(S.x, S.z, AT.fire + (R.bad ? 1.4 : GROUND + 1), 1); feet(R, '', 'Not yet (Esc)'); R.skip = null; }
+    if (left < AT.fire && !done.fire) { done.fire = true; R.roar = roar(S.x, S.z, AT.fire + (R.bad ? 1.4 : GROUND + 1), 1); feet(R, '', word('Not yet (Esc)', 'Not yet')); R.skip = null; }
     R.power = damp(R.power, left < AT.fire - 0.35 ? 0.35 + 0.65 * smooth(AT.fire - 0.35, 0.6, left) : 0, 6, dt); S.shaking = 0;
   });
   R.page.count.textContent = ''; return how;
@@ -126,7 +126,7 @@ async function goesOut(R) {
 }
 /** Off the ground, seen from the grass; then from the ship's own side, back to the moment the tower lets it go. */
 async function rise(R) {
-  const S = rocketHere(), v = lookout(78, 1.7, 0.75, 2.6, 6), to = new THREE.Vector3(S.x, S.y + 12, S.z); feet(R, 'Click, or press Space, to go on', 'Skip'); R.skip = () => hurry(R); R.quit = () => { R.jump = true; hurry(R); }; R.vapour = false; let fov = 44;
+  const S = rocketHere(), v = lookout(78, 1.7, 0.75, 2.6, 6), to = new THREE.Vector3(S.x, S.y + 12, S.z); feet(R, word('Click, or press Space, to go on', 'Tap to go on'), 'Skip'); R.skip = () => hurry(R); R.quit = () => { R.jump = true; hurry(R); }; R.vapour = false; let fov = 44;
   R.eye = (dt) => { const h = flight.up; W.set(S.x, S.y + 12 + h * 0.985, S.z); if (reduceMotion) to.copy(W); else to.lerp(W, 1 - Math.exp(-dt * 5)); fov = lerp(44, 27, smooth(20, 260, h)); look(R, v.at, to, fov, 0.42 * (1 - smooth(40, 200, h)), 1.5 * (1 - smooth(10, 230, h)) + 0.15); };
   R.at = 'ground'; await part(R, GROUND, (t) => { flight.up = climb(t); flight.turn = 0.05 * t * smooth(2, 6, t); R.power = 1; });
   if (R.jump) return;
@@ -152,7 +152,7 @@ function lines(R) {
 }
 async function way(R) {
   R.at = 'way'; R.world = false; R.eye = null; R.power = 0; useOpening({ covering: true, step() {}, ready() {} }); R.page.sky.style.transitionDuration = R.jump ? '0.6s' : '1.2s'; R.page.sky.classList.add('in'); hush(true); if (!R.sky) shade(R, 1, 0.8);
-  const L = lines(R), end = R.hit ? STRIKES + (others(R).length ? 10.8 : 6.6) : FLIGHT + 0.4, marks = [...L.map((l) => l[0] - 0.2), end], S = R.sky; let said = -1, cut = false, bells = 0, up = 0; const go = others(R); R.quit = () => { R.jump = true; hurry(R); }; R.skip = () => { const t = R.now ? R.now.t : 0, m = marks.find((q) => q > t + 0.5); hurry(R, m); }; feet(R, 'Click, or press Space, to go on', 'Skip');
+  const L = lines(R), end = R.hit ? STRIKES + (others(R).length ? 10.8 : 6.6) : FLIGHT + 0.4, marks = [...L.map((l) => l[0] - 0.2), end], S = R.sky; let said = -1, cut = false, bells = 0, up = 0; const go = others(R); R.quit = () => { R.jump = true; hurry(R); }; R.skip = () => { const t = R.now ? R.now.t : 0, m = marks.find((q) => q > t + 0.5); hurry(R, m); }; feet(R, word('Click, or press Space, to go on', 'Tap to go on'), 'Skip');
   const quiet = R.jump ? null : chord([N(-24), N(-17), N(-8), N(-5)], 0.035, 5, FLIGHT - 6, 7); R.hum = quiet; if (R.jump) { say(R, ''); R.t = end; R.draw(0); return; }
   await part(R, end, (t, dt) => {
     R.t = t; if (R.jump) { R.t = end; return; } const k = L.findIndex((l) => t >= l[0] && t < l[1]); if (k !== said) { said = k; say(R, k < 0 ? '' : L[k][2]); }

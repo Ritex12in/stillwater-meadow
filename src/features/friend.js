@@ -12,6 +12,7 @@
 // Her wandering draws from its own random stream.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
+import { coarsePointer } from '../core/env.js';
 import { TAU, clamp, damp, lerp, turnTo, mulberry32 } from '../core/math.js';
 import { SPAWN, DOCK_A, lakePoint, lakeAt, rawHeight, groundAt, animalWalkable, walkable, onIce, nearestShore, ICE_Y } from '../core/shape.js';
 import { placeOf, spotOf } from '../core/fold.js';
@@ -183,12 +184,12 @@ export function initFriend() {
   /** The bubble follows her head, and goes when its time is up or she is out of sight. */
   const bubbleTick = (dt, camera, camD) => {
   if (bubbleLeft > 0) {
-    if (document.querySelector('.panel:not([hidden]), .region-card.show.day')) { bubble.hidden = true; return; } // (the backpack or a book lies over the world, or the new day's name: her words wait till you look up)
+    if (document.querySelector(coarsePointer && window.innerHeight < 500 ? '.panel:not([hidden]), .region-card.show.day, .toast.show' : '.panel:not([hidden]), .region-card.show.day')) { bubble.hidden = true; return; } // (the backpack or a book lies over the world, or the new day's name: her words wait till you look up. And on a telephone held sideways a message stands just where they would)
     bubbleLeft -= dt;
     k.head.getWorldPosition(headAt); headAt.y += 0.75; headAt.project(camera);
     const on = bubbleLeft > 0 && headAt.z < 1 && camD < 30;
     bubble.hidden = !on;
-    if (on) { bubble.style.left = `${(headAt.x * 0.5 + 0.5) * window.innerWidth}px`; bubble.style.top = `${(-headAt.y * 0.5 + 0.5) * window.innerHeight}px`; }
+    if (on) { const half = bubble.offsetWidth / 2 + 8, W = window.innerWidth, x = (headAt.x * 0.5 + 0.5) * W, at = Math.max(half, Math.min(W - half, x)); bubble.style.setProperty('--tip', `${Math.max(20 - half, Math.min(half - 20, x - at)).toFixed(0)}px`); bubble.style.left = `${at}px`; bubble.style.top = `${Math.max(bubble.offsetHeight + (coarsePointer ? 60 : 8), (-headAt.y * 0.5 + 0.5) * window.innerHeight)}px`; }
   }
   };
 

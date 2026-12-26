@@ -200,8 +200,8 @@ The riskiest things come first. Each step ends with something to play or look at
 | 10. Balance and beauty (**in work**) | Whole games played through; every machine and part finished in detail | a first-time player can win, and can lose |
 
 Step 10 so far (26 December 2026): somebody who had never seen the game played its first four days and kept a diary; what they stumbled over is mended. They had a sailing boat
-on day 4, where the reckoning on paper (`tools/planet/pace.mjs`, for somebody who finds the game out) allows until day 8. Next: a deal of the land that gives each world as many
-continents as its seed has, with some of what the rocket takes only over the sea; then players who come in at the middle of the journey, and at its end.
+on day 4, where the reckoning on paper (`tools/planet/pace.mjs`, for somebody who finds the game out) allows until day 8. Since then each world has as many continents as its seed gives, with
+some of what the rocket takes only over the sea, and the game has been gone through by finger in the browser's telephone view, upright and sideways (not yet on a telephone). Next: players who come in at the middle of the journey, and at its end.
 
 ## 8. What could go wrong
 

@@ -6,6 +6,7 @@ import './telescope.css';
 import * as THREE from 'three';
 import { TAU, mulberry32, smooth, damp, angDiff, clamp } from '../core/math.js';
 import { HOME, continentAt, landName } from '../core/shape.js';
+import { say } from '../core/env.js';
 import { PLANET, placeOf, latLon } from '../core/fold.js';
 import { BALL } from '../core/measures.js';
 import { player } from '../characters/player.js';
@@ -107,7 +108,7 @@ function next() { if (page === 0) show(1); else close(); }
 function close() {
   if (!on) return; on = false; box.classList.remove('open'); document.body.classList.remove('looking'); activity.leave('dialog'); const c = chart; chart = null; setTimeout(() => { box.hidden = !on; if (c) c.end(); }, 500);
   if (target) { target.dispose(); target = null; }
-  const was = goalDone('scope'); markGoal('dome'); markGoal('scope'); markGoal('star'); if (!was) { store.seenRock = 1; saveSoon(); if (!noRock()) toast('O shows what to do now, and what comes after.', 6); }
+  const was = goalDone('scope'); markGoal('dome'); markGoal('scope'); markGoal('star'); if (!was) { store.seenRock = 1; saveSoon(); if (!noRock()) toast(say('O shows what to do now, and what comes after.', 'The line at the top left says what to do now: touch it for what comes after.'), 6); }
 }
 export const closeTelescope = () => close();
 registerCommand('scope', 'scope: look through the telescope, wherever you are | scope close', (a) => { if (a[0] === 'close') { close(); return 'Closed.'; } return lookThrough() ? 'The round field of view.' : 'Not just now.'; });

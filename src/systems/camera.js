@@ -15,7 +15,7 @@ import { treeSpots } from '../world/vegetation.js';
 import { landUnder } from '../world/terrain.js';
 import { aloft } from '../world/aloft.js';
 import { railBy } from '../world/pathside.js';
-import { boat } from '../characters/boat.js';
+import { boat, ferry, inRoof } from '../characters/boat.js';
 
 export const camTarget = new THREE.Vector3();
 const want = new THREE.Vector3();
@@ -47,10 +47,19 @@ const topOf = (x, z) => Math.max(heightAt(x, z), seaLift() > 0 && seaAt(x, z) > 
 /** What the camera cannot go through: what is built, the ground, the boat's roof. */
 function solid(x, y, z) {
   for (const w of cameraWalls) if (w(x, y, z, camTarget)) return true;
-  if (y < topOf(x, z) + 0.35) return true;
-  // the boat canopy (a box around the roof)
-  const bx = x - boat.position.x, bz = z - boat.position.z;
-  return Math.abs(y - (boat.position.y + 1.6)) < 0.45 && bx * bx + bz * bz < 1.6 * 1.6;
+  return y < topOf(x, z) + 0.35 || inRoof(x, y, z);
+}
+/**
+ * Round the lake with the skipper: from behind, the roof and the skipper stand before you, so the view goes round to your side, over the open water, where you, the boat, the shore and the way ahead are
+ * in the picture, and it turns as the boat turns. Touch it, and it is yours until the next time.
+ */
+let tour = null;
+function withSkipper(dt) {
+  if (ferry.state !== 'boarding' && ferry.state !== 'touring') { tour = null; return; }
+  const head = boat.rotation.y; if (!tour) tour = { head, last: camState.yaw, yours: false, side: angDiff(head, Math.atan2(ferry.mid.x - boat.position.x, ferry.mid.z - boat.position.z)) > 0 ? -1 : 1 };
+  if (Math.abs(angDiff(tour.last, camState.yaw)) > 1e-4) tour.yours = true;
+  if (!tour.yours) { camState.yaw += angDiff(tour.head, head); camState.yaw += angDiff(camState.yaw, head + Math.PI + tour.side * 1.2) * (1 - Math.exp(-dt * 1.1)); }
+  tour.head = head; tour.last = camState.yaw;
 }
 /** The crowns of the kinds of tree, at scale 1 (m): how far out four fifths of the leaves lie, and how high they begin. Measured on the models; a bare tree has none. */
 const CROWN = { pine: [1.2, 2.2], slimpine: [2.4, 2.7], common: [1.3, 2.6], maple: [3.4, 1.9], birch: [2.1, 2.3], blossom: [2.1, 1.5], bonsai: [2.1, 1.5], normal: [2.9, 2.3], giant: [4, 2.5], willow: [3.3, 1.2], oak: [5.8, 2.3], japanesemaple: [2.4, 1.8], cloudpine: [3.7, 1.9], baobab: [3.7, 5.3], acacia: [4.1, 5], wisteria: [4.7, 2.3], bamboo: [3.2, 4], deadtree: [0, 0] };
@@ -118,7 +127,7 @@ function rideView(dt, you) {
   rDip = damp(rDip, R.air ? 0.9 * Math.max(0, Math.asin(dipFrom(camera.position.y)) - 0.03) : 0, 1.5, dt);
   const yaw = camState.yaw + rLag, pitch = Math.max(-0.3, Math.min(1.45, camState.pitch + rTilt + rDip)), cp = Math.cos(pitch), y0 = focus.y + rY + R.up, sx = Math.sin(yaw) * cp, sy = Math.sin(pitch), sz = Math.cos(yaw) * cp;
   // slowly on the ground it keeps out of what stands there, as on foot: it comes up nearer
-  let room = 1; if (!R.air && R.v < 14) for (let i = 3; i < 11 && room === 1; i++) { const d = rDist * i / 10; if (cameraWalls.some((w) => w(focus.x + sx * d, y0 + sy * d, focus.z + sz * d, camTarget))) room = Math.max(0.3, (i - 1) / 10); }
+  let room = 1; if (!R.air && R.v < 14) for (let i = 3; i < 11 && room === 1; i++) { const d = rDist * i / 10; if (cameraWalls.some((w) => w(focus.x + sx * d, y0 + sy * d, focus.z + sz * d, camTarget))) room = Math.max(0.24, (i - 1) / 10); }
   rWall = damp(rWall, room, room < rWall ? 9 : 1.2, dt); const D = rDist * rWall; want.set(sx * D, y0 - focus.y + sy * D, sz * D);
   if (rT < 1) { const e = 1 - (1 - rT) ** 3; want.lerpVectors(from, want, e); }
   camera.position.set(focus.x + want.x, focus.y + want.y, focus.z + want.z);
@@ -141,7 +150,7 @@ export function updateCamera(dt, focus) {
   for (const h of hooks.camera) if (h(dt, camTarget)) { handled = true; break; }
   if (handled) { openLeaves(0, 0, 0, 0); return; } // (a picture of something else: no window in the leaves toward you)
   if (rideCam.on) { rideView(dt, focus); comingDown(dt, camState.yaw); openLeaves(focus.x, focus.y + 1, focus.z, Math.max(2, rideCam.dist * 0.24)); return; }
-  openLeaves(focus.x, focus.y + 0.75, focus.z, 1.9);
+  openLeaves(focus.x, focus.y + 0.75, focus.z, 1.9); withSkipper(dt);
   camTarget.set(focus.x, focus.y + 1.3, focus.z);
   // resting: still, and the camera left alone, for a while
   const key = camState.yaw.toFixed(4) + ',' + camState.pitch.toFixed(4) + ',' + camState.dist.toFixed(3);

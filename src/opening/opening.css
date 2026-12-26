@@ -49,4 +49,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #05060b; }
 .op-wait { position: absolute; left: clamp(24px, 7.5vw, 150px); bottom: clamp(24px, 4.5vh, 44px); color: var(--dim); font-size: 13px; opacity: 0; transition: opacity 0.5s; }
 .op-wait.on { opacity: 1; }
 @media (max-width: 760px), (max-height: 420px) { .op-world { display: none; } .op-foot { gap: 16px; } }
+/* (held upright: "Days" under the ring, not beside it, and the foot clear of the 80) */
+@media (orientation: portrait) { .op-days { left: auto; right: calc(var(--u) * -1.065); top: calc(var(--u) * 0.72); } .op-foot { flex-wrap: wrap; row-gap: 16px; bottom: max(7vh, calc(50vh - var(--u) * 1.5)); } }
+@media (pointer: coarse) { .op-more { padding: 14px 9px; margin: -8px -9px; } .op-go { padding-top: 0.75em; padding-bottom: 0.8em; } }
 @media (prefers-reduced-motion: reduce) { .op-around, .op-days, .op-eight, .op-foot { animation-name: op-rise; } .op.telling .op-title { transform: none; } }

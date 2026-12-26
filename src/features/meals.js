@@ -13,6 +13,7 @@ import { poseExtras } from '../characters/kidpose.js';
 import { eatPose, drinkPose, flaskPose, stickPose } from '../characters/needpose.js';
 import { activity } from '../systems/activity.js';
 import { registerAction, moving, isAsked } from '../systems/actions.js';
+import { say } from '../core/env.js';
 import { burst } from '../systems/audio.js';
 import { needs, wants, eat, drink, play, busy, advance, beat } from '../systems/needs.js';
 import { ITEM, have, give, room, pay, canPay, nameOf, iconOf, countsAs } from '../systems/items.js';
@@ -64,7 +65,7 @@ const nextFood = () => FIRST.find((id) => have(id) > 0) || null;
 /** F with nothing to eat or drink by it: why, and what would help. */
 function nothingBy() {
   const thirsty = needs.water < 0.6, hungry = needs.food < 0.6;
-  if (thirsty && (needs.water <= needs.food || !hungry)) return water && water.kind !== 'sea' ? 'There is water before you: E drinks.' : sips() ? 'You are not very thirsty yet: the flask keeps.' : has('flask') ? 'Your flask is empty. It fills by itself wherever you drink.' : 'You are thirsty, and carry nothing to drink. Rivers, lakes and wells are fresh; the sea is salt.';
+  if (thirsty && (needs.water <= needs.food || !hungry)) return water && water.kind !== 'sea' ? say('There is water before you: E drinks.', 'There is water before you: drink.') : sips() ? 'You are not very thirsty yet: the flask keeps.' : has('flask') ? 'Your flask is empty. It fills by itself wherever you drink.' : 'You are thirsty, and carry nothing to drink. Rivers, lakes and wells are fresh; the sea is salt.';
   if (hungry) return have('fish') ? 'A raw fish is no meal: cook it at a fire.' : have('grain') ? 'Grain is no meal yet: at a fire you make bread of it.' : 'You are hungry, and carry nothing to eat. Berries grow where the woods end, and there are fish in the water.';
   return needs.warmth < 0.45 ? 'You are cold, not hungry: a fire or your tent will warm you.' : needs.sleep < 0.35 ? 'You are tired, not hungry: sleep will help.' : 'You are neither hungry nor thirsty.';
 }
@@ -203,7 +204,7 @@ function herSide(f) {
 }
 /** Go and look on from across the fire: into both your faces if that can be, not over her shoulder, not from inside the tent or behind a tree, and no further round than it must be. What is looked at stands clear of the row of dishes. */
 function lookOn() {
-  const f = F.fire, me = F.spot || player.seat || player, mine = Math.atan2(me.x - f.x, me.z - f.z), hers = F.her = herSide(f), you = { x: me.x, y: f.y, z: me.z }, far = 4 * Math.min(1.7, Math.max(1, (1.25 * window.innerHeight) / window.innerWidth)), tent = campSpot(); let best = null, bs = -1e9; // (further off where the picture is narrow)
+  const f = F.fire, me = F.spot || player.seat || player, mine = Math.atan2(me.x - f.x, me.z - f.z), hers = F.her = herSide(f), you = { x: me.x, y: f.y, z: me.z }, far = 4 * Math.min(2, Math.max(1, (1.25 * window.innerHeight) / window.innerWidth)), tent = campSpot(); let best = null, bs = -1e9; // (further off where the picture is narrow)
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU, x = f.x + Math.sin(a) * far, z = f.z + Math.cos(a) * far, ground = Math.max(heightAt(x, z), 0.05), y = Math.max(f.y + 1.45, ground + 0.8), off = Math.abs(angDiff(mine, a)), view = viewFrom(x, y, z, you);
     let s = -Math.abs(off - 2.15) - (off < 1.1 ? 3 : 0) - (f.keepOff && f.keepOff(a) ? 4 : 0) - Math.max(0, y - f.y - 1.9) - inTheWay(x, y, z, f.x, f.y + 0.6, f.z) - Math.abs(angDiff(camState.yaw, view.yaw)) * 0.22 - (tent ? 3 * smooth(4.4, 2.8, Math.hypot(x - tent.x, z - tent.z)) : 0);
@@ -211,6 +212,7 @@ function lookOn() {
     if (s > bs) { bs = s; best = view; }
   }
   const top = el.getBoundingClientRect().top || window.innerHeight * 0.63, up = 0.5 - (96 + top) / 2 / window.innerHeight; // (between the compass and the row)
+  document.body.style.setProperty('--fireside', `${Math.round(window.innerHeight - top + 10)}px`);
   comeClose({ ...best, up, look: (v) => { const u = F.fire, h = friend && Math.hypot(friend.st.x - u.x, friend.st.z - u.z) < 3 ? 0.2 : 0; v.set(u.x + (player.x - u.x) * 0.36, u.y + 0.68, u.z + (player.z - u.z) * 0.36); if (h) { v.x += (friend.st.x - u.x) * h; v.z += (friend.st.z - u.z) * h; } } });
 }
 /** Sit down by a fire, and see what can be cooked. */
@@ -264,6 +266,7 @@ export function initMeals() {
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
   for (const id of ['backpack', 'mapPanel', 'settingsPanel', 'menuPanel', 'journal', 'controls']) onPanel(id, (open) => { if (open) leaveFire(); });
+  window.addEventListener('resize', () => { if (F.open) { F.key = ''; render(); lookOn(); } }); // (a telephone that is turned: you were not in the picture then)
 
   registerAction({ id: 'campfire-leave', key: 'KeyE', keyLabel: 'E', score: () => 2000, available: () => F.open && !F.now, label: () => (player.seat && !F.sat ? 'Done' : 'Get up'), run: leaveFire });
   registerAction({ id: 'campfire-cook', key: 'KeyF', keyLabel: 'F', score: () => 20, available: () => activity.is('sit') && player.seat && player.seat.fire && burns(player.seat.fire), label: () => 'Cook at the fire', run: () => sitByFire(player.seat.fire) });

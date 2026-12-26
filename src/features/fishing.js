@@ -183,9 +183,11 @@ export function initFishing() {
   const gauge = document.createElement('div');
   gauge.className = 'gauge glass';
   gauge.hidden = true;
-  gauge.innerHTML = '<p class="g-label"></p><div class="g-bar"><i class="g-red"></i><b class="g-fill"></b></div><div class="g-prog"><b></b></div><button type="button" class="g-reel">Hold to reel</button>';
-  document.body.appendChild(gauge);
-  const gLabel = gauge.querySelector('.g-label'), gFill = gauge.querySelector('.g-fill'), gProgFill = gauge.querySelector('.g-prog b'), gReel = gauge.querySelector('.g-reel');
+  gauge.innerHTML = '<p class="g-label"></p><div class="g-bar"><i class="g-red"></i><b class="g-fill"></b></div><div class="g-prog"><b></b></div>';
+  // (by finger the reel's handle is at the right thumb, where "Strike!" was a moment ago: it came up in the middle of the glass, and by the time it was found the fish had slipped the hook)
+  const gReel = document.createElement('button'); gReel.type = 'button'; gReel.className = 'g-reel'; gReel.textContent = 'Hold to reel'; gReel.hidden = true;
+  document.body.append(gauge, gReel);
+  const gLabel = gauge.querySelector('.g-label'), gFill = gauge.querySelector('.g-fill'), gProgFill = gauge.querySelector('.g-prog b');
   const hold = (on) => (e) => { e.preventDefault(); touchHeld = on; if (!on) releaseCharge(); };
   gReel.addEventListener('pointerdown', hold(true));
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => gReel.addEventListener(ev, hold(false)));
@@ -335,7 +337,7 @@ export function initFishing() {
   registerAction({
     id: 'fish-cast', key: 'KeyR', keyLabel: 'R', score: () => 0,
     available: () => hasRod() && F.state === 'idle' && canFish() && !moving() && spotCache,
-    label: () => (icy() && onIce(player.x, player.z) ? 'Fish through the ice' : 'Hold to cast a line'),
+    label: () => (icy() && onIce(player.x, player.z) ? 'Fish through the ice' : coarsePointer ? 'Cast a line' : 'Hold to cast a line'),
     run: startCharge,
   });
 
@@ -451,7 +453,7 @@ export function initFishing() {
       if (F.pull && rnd() < dt * 6) rippleAt(bob.x, bob.z, 0.4);
       gauge.classList.add('fighting'); gauge.classList.remove('casting');
       gauge.classList.toggle('pulling', F.pull); gauge.classList.toggle('danger', F.tens > 0.82);
-      gLabel.textContent = F.pull ? 'It\'s pulling! Ease off' : held ? 'Reeling…' : 'Hold R to reel';
+      gLabel.textContent = F.pull ? 'It\'s pulling! Ease off' : held ? 'Reeling…' : coarsePointer ? 'Now reel it in' : 'Hold R to reel';
       gFill.style.width = `${F.tens * 100}%`;
       gProgFill.style.width = `${F.prog * 100}%`;
       if (F.redT > (relaxed() ? 2.5 : 1.5)) { stop('Snap! The line was pulled too tight and the fish is gone.'); hero.face.flash('sad', 3); }
@@ -499,7 +501,7 @@ export function initFishing() {
       F.fish.rotation.x = -Math.cos(k * Math.PI) * 1.2;
       if (k >= 1) { rippleAt(F.to.x, F.to.z, 0.9); plop(F.to.x, F.to.z, 1); stop(); }
     }
-    gauge.hidden = F.state !== 'charge' && F.state !== 'fight';
+    gauge.hidden = F.state !== 'charge' && F.state !== 'fight'; gReel.hidden = !coarsePointer || F.state !== 'fight'; if (F.state !== 'fight') touchHeld = false; // (the button goes from under the finger, and nothing tells that it was let go)
 
     if (bobber.visible) bobber.position.copy(bob);
     if (line.visible) {

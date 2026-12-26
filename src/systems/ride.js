@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { damp, clamp, angDiff } from '../core/math.js';
-import { coarsePointer } from '../core/env.js';
+import { coarsePointer, say } from '../core/env.js';
 import { hooks, obstacles, pushOut } from '../core/state.js';
 import { WORLD, heightAt, groundAt, seaAt, lakeAt, riverNear, riverIce, walkable, landNear, nearestShore, trailAt, crossingAt, onIce, groveAt } from '../core/shape.js';
 import { onCross, travel } from '../core/fold.js';
@@ -24,7 +24,7 @@ import { store, saveSoon, onSave } from './save.js';
 import { keep } from './kept.js';
 import { have, takeOf, costText } from './items.js';
 import { addHolds, HAND, builtNear, builtKind } from './build.js';
-import { passHours, onClosed, addShelter, veil, needs, lowest } from './needs.js';
+import { passHours, onClosed, addShelter, veil, needs, lowest, busy } from './needs.js';
 import { seaLift } from './doom.js';
 import { friend } from '../features/friend.js';
 import { registerCommand } from '../ui/console.js';
@@ -51,8 +51,7 @@ const kinds = new Map();
  */
 export function machineKind(def) { kinds.set(def.id, Object.assign({ says: '', home: 'ground', blocks: [[0, 0, 0.8]], show: 420, hold: 0, tank: 0, burns: { fuel: 1 }, range: 1, cruise: 10, top: 10, seats: [{ x: 0, y: 0.5, z: 0 }], view: {}, rest: {}, start: () => {}, move: () => {}, canLeave: () => true }, def)); return def; }
 export const kindOf = (id) => kinds.get(id) || null;
-/** Words for who plays with keys, and for who plays with a finger. */
-export const say = (withKeys, withFinger) => (coarsePointer ? withFinger : withKeys);
+export { say };
 export const kindList = () => [...kinds.values()];
 
 // ── How the one you are on stands ──────────────────────────────
@@ -314,10 +313,12 @@ export function comeDown() {
   if (drifts || !ride.on) return; const wet = waterAt(player.x, player.z) !== null, far = wet ? farOut(player.x, player.z) || 9000 : 0; drifts = true; waits = 0;
   passHours(wet ? clamp(far / 900, 3, 24) : 1, { riding: true, text: wet ? 'It comes down on the water, and drifts. In the end there is land.' : 'It comes down hard, where it can. You are whole, and so is it.' }).then(() => { drifts = false; });
 }
+/** `fn(how far)`: a long way was gone on the water in one step, while the picture was closed (features/around.js and rocket.js count it like any other way). */
+const sailed = []; export const onSailed = (fn) => sailed.push(fn);
 /** (The picture is closed.) You are somewhere else now on the water, with the boat that you are in, heading `rot`; what lies about there is made ready. */
 export function boatTo(x, z, rot = player.rot) {
   const far = Math.hypot(x - player.x, z - player.z); player.x = x; player.z = z; player.rot = rot; travel(x, z); Object.assign(ride, { v: 0, vy: 0, lookedAt: -9, head: rot, face: rot }); player.y = waterAt(x, z) || 0;
-  if (far > 60) for (const fn of hooks.landed) fn(player.x, player.z);
+  if (far > 60) for (const fn of hooks.landed) fn(player.x, player.z); for (const fn of sailed) fn(far);
 }
 /** (The picture is closed.) A boat lies at the shore now, and you are in it still; anything else stands on land, and you are off it. */
 function setAshore() {
@@ -325,7 +326,7 @@ function setAshore() {
   if (ride.kind.home === 'water' && !ride.air) {
     const p = coastNear(x, z); if (p) boatTo(p.x, p.z, p.rot); return;
   } player.putDown();
-  if (Math.hypot(player.x - x, player.z - z) > 60) for (const fn of hooks.landed) fn(player.x, player.z);
+  const far = Math.hypot(player.x - x, player.z - z); if (far > 60) for (const fn of hooks.landed) fn(player.x, player.z); for (const fn of sailed) fn(far);
 }
 onClosed(setAshore);
 /**
@@ -511,8 +512,8 @@ export function initRide() {
     registerAction({ id: 'ride-tap', key: 'ride-tap', keyLabel: '', score: () => (ride.kind.tap.first ? 2000 : 900), available: () => on() && ride.kind.tap, label: () => ride.kind.tap.say, icon: () => ride.kind.tap.icon, run: () => { thumb.held = ride.kind.tap.secs; } });
   }
   registerAction({ id: 'ride-on', icon: () => ICON.on, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && beside(), label: () => { const b = beside(); return b ? (b.K.verb || 'Get on') + ' ' + b.K.the : ''; }, score: () => { const b = beside(); return b ? 1.5 - Math.max(0, b.d) * 0.5 : -9; }, run: () => { const b = beside(); if (b) getOn(b.it); } });
-  registerAction({ id: 'ride-off', icon: () => ICON.off, key: 'KeyE', keyLabel: 'E', available: () => activity.is('ride') && ride.on && !ride.doze && canLeave() === true, label: () => ride.kind.off || 'Get off', score: () => 1000, run: () => getOff() });
-  window.addEventListener('keydown', (e) => { if (e.code !== 'KeyE' || e.repeat || !activity.is('ride') || !ride.on || ride.t < 0.5 || (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return; const ok = canLeave(); if (ok !== true) toast(`${ok}.`, 2.4); }); // (no button for what cannot be done: asked for all the same, it says why)
+  registerAction({ id: 'ride-off', icon: () => ICON.off, key: 'KeyE', keyLabel: 'E', available: () => activity.is('ride') && ride.on && !ride.doze && canLeave() === true, label: () => ride.kind.off || 'Get off', score: () => 1000, small: () => Math.abs(ride.v) > 2.5, run: () => getOff() });
+  window.addEventListener('keydown', (e) => { if (e.code !== 'KeyE' || e.repeat || !activity.is('ride') || !ride.on || busy() || ride.t < 0.5 || (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return; const ok = canLeave(); if (ok !== true) toast(`${ok}.`, 2.4); }); // (no button for what cannot be done: asked for all the same, it says why)
   registerAction({ id: 'ride-worn', icon: () => ICON.worn, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && wearable(), label: () => { const it = wearable(), K = it && kinds.get(it.kind); return K ? `${K.verb || 'Put on'} ${K.the}` : ''; }, score: () => -40, run: () => { const it = wearable(); if (it) getOn(it); } });
   registerAction({ id: 'ride-fill', icon: () => ICON.fill, key: 'KeyF', keyLabel: 'F', available: () => { const t = tankHere(); return t && t.fuel < t.K.tank * 0.97 && filling(t.it, t.K, t.fuel).length; }, label: () => { const t = tankHere(); return t ? `Fill it up (${costText(Object.fromEntries(filling(t.it, t.K, t.fuel)))})` : ''; }, score: () => -5, run: fillUp });
   registerAction({ id: 'ride-hold', icon: () => ICON.hold, key: 'KeyT', keyLabel: 'T', available: () => !!holdHere(), label: () => 'Open its hold', score: () => -6, run: () => { const it = holdHere(); if (it) openChest(boxOf(it)); } });

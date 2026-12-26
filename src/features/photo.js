@@ -12,6 +12,8 @@ import { bindKey } from '../systems/actions.js';
 import { dayNow } from '../systems/clock.js';
 import { keys, joy, camState } from '../systems/input.js';
 import { post } from '../systems/post.js';
+import { busy } from '../systems/needs.js';
+import { togglePanel } from '../ui/hud.js';
 import * as THREE from 'three';
 
 const FILTERS = [
@@ -49,7 +51,7 @@ export function initPhoto(renderNow) {
     focusBtn.setAttribute('aria-pressed', String(post.focus));
   };
   const enter = () => {
-    if (!activity.enter('photo')) return;
+    if (busy() || !activity.enter('photo')) return; // (not while hours go by: at the end of a night under sail the camera stood where the boat had been in the evening)
     on = true;
     saved = { dist: camState.dist, min: camState.minDist, max: camState.maxDist };
     camState.minDist = 0.8; camState.maxDist = 40;
@@ -118,7 +120,7 @@ export function initPhoto(renderNow) {
   document.getElementById('photoNext').addEventListener('click', () => { filter = (filter + 1) % FILTERS.length; applyFilter(); });
   focusBtn.addEventListener('click', toggleFocus);
   document.getElementById('photoExit').addEventListener('click', exit);
-  document.getElementById('menuPhoto')?.addEventListener('click', enter);
+  document.getElementById('menuPhoto')?.addEventListener('click', () => { togglePanel('menuPanel', false); enter(); });
   window.addEventListener('keydown', (e) => { if (!on) return; if (e.code === 'Space') { lift.up = true; e.preventDefault(); } if (e.code === 'KeyC') lift.down = true; });
   window.addEventListener('keyup', (e) => { if (e.code === 'Space') lift.up = false; if (e.code === 'KeyC') lift.down = false; });
 

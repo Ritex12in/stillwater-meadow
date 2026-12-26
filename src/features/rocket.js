@@ -19,7 +19,10 @@ import { store, saveSoon } from '../systems/save.js';
 import { keep } from '../systems/kept.js';
 import { cur } from '../systems/time.js';
 import { cameraWalls } from '../systems/camera.js';
+import { camState } from '../systems/input.js';
+import { comeClose, goBack, inTheWay } from '../systems/closeup.js';
 import { onQualityChange } from '../systems/quality.js';
+import { onSailed } from '../systems/ride.js';
 import { recipe } from '../systems/recipes.js';
 import { costText } from '../systems/items.js';
 import { addMany } from '../systems/pack.js';
@@ -192,13 +195,19 @@ export function noTry() {
 export function tryEngine(o = {}) {
   const it = thePad(); if (!o.free) { const why = noTry(); if (why) return why; if (!payHere(TRY, it.x, it.z)) return 'Something is missing'; } else if (!it || !has('engine')) return 'There is no engine yet';
   const r = mine(), bad = o.bad === undefined ? Math.random() < FAILS[Math.min(FAILS.length - 1, r.tries)] : o.bad; r.tries++; saveSoon();
-  T = { t: 0, bad, lit: 3.4, end: bad ? 3.4 + 1.5 + Math.random() * 1.6 : 3.4 + 7.5, p: 0, step: 0, roar: null }; toast('Stand back. Three …', 3); bell([523.25], 0.12); return null;
+  T = { t: 0, bad, lit: 3.4, end: bad ? 3.4 + 1.5 + Math.random() * 1.6 : 3.4 + 7.5, p: 0, step: 0, roar: null }; toast('Stand back. Three …', 3); bell([523.25], 0.12); lookToPad(); return null;
+}
+/** The view turns to the ship, by a way that is clear of trees, while its engine is tried: on a telephone held upright there was nothing of it in the picture. (It is yours again as soon as you take it.) */
+function lookToPad() {
+  const to = Math.atan2(player.x - S.x, player.z - S.z), pitch = 0.12, up = 1.3 + Math.sin(pitch) * camState.dist, far = Math.cos(pitch) * camState.dist; let yaw = to, least = Infinity;
+  for (const turn of [0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7]) { const a = to + turn, bad = Math.abs(turn) * 1.5 + inTheWay(player.x + Math.sin(a) * far, player.y + up, player.z + Math.cos(a) * far, S.x, S.y + 3, S.z); if (bad < least) { least = bad; yaw = a; } }
+  comeClose({ yaw, pitch });
 }
 /** Mend the engine by hand, if there was nothing to mend it with on the day. */
 export function mendEngine() { const it = thePad(), r = mine(); if (!r.broken || !it) return null; const short = shortOf(MEND, it.x, it.z); if (Object.keys(short).length || !payHere(MEND, it.x, it.z)) return `You need ${costText(shortOf(MEND, it.x, it.z))} more`; r.broken = false; saveSoon(); clang(it.x, it.z, 1500, 0.3); toast('The engine is mended.'); return null; }
 const from = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0);
 function burnTest(dt, t) {
-  T.t += dt; const it = thePad(), F = fire(); if (!it) { T = null; F.clear(); return; }
+  T.t += dt; const it = thePad(), F = fire(); if (!it) { T = null; F.clear(); goBack(); return; }
   if (T.step === 0 && T.t > 1.1) { T.step = 1; toast('Two …', 2); bell([523.25], 0.12); hiss(S.x, S.z, 2.2, 0.4); } if (T.step === 1 && T.t > 2.2) { T.step = 2; toast('One …', 2); bell([523.25], 0.12); }
   if (T.step === 2 && T.t > T.lit) { T.step = 3; bell([1046.5], 0.12); T.roar = roar(S.x, S.z, T.end - T.lit + 0.6, 1); T.late = lag(S.x, S.z); S.shaking = 0; }
   const on = T.t > T.lit && T.t < T.end, wild = T.bad && T.t > T.end - 0.9; T.p = damp(T.p, on ? (wild ? 0.35 + 0.65 * Math.random() : 1) : 0, on ? 5 : 7, dt); S.heat = Math.max(S.heat, T.p);
@@ -210,7 +219,7 @@ function burnTest(dt, t) {
     if (T.bad) { if (T.roar) T.roar.stop(0.1); bang(S.x, S.z, 1); S.shaking = clamp(1.4 - S.near / 200, 0, 1.4); F.spray(from.x, from.y + 1, from.z, 60, 9, [1, 0.6, 0.22]); for (let i = 0; i < 34; i++) { const a = Math.random() * TAU, v = 2 + Math.random() * 7; F.cloud(from.x + Math.cos(a) * 1.4, from.y + 0.5 + Math.random() * 2, from.z + Math.sin(a) * 1.4, Math.cos(a) * v, 1.5 + Math.random() * 4, Math.sin(a) * v, 4 + Math.random() * 5, 0.6, 1.4 + Math.random() * 2.2, i < 12 ? 0.9 : 0.2, 0.16 + Math.random() * 0.2, 1.1); } }
     else { r.good++; saveSoon(); toast(r.good === 1 ? 'It burns as it should. The engine can be trusted.' : 'It burns as it should.', 6); setTimeout(() => bell([659.25, 783.99, 1046.5], 0.12), 900); }
   }
-  if (T.step === 4 && T.t > T.end + (T.bad ? 4.2 : 1.5)) { const bad = T.bad; T = null; if (bad) lostDay('The engine burst a pipe.'); }
+  if (T.step === 4 && T.t > T.end + (T.bad ? 4.2 : 1.5)) { const bad = T.bad; T = null; goBack(); if (bad) lostDay('The engine burst a pipe.'); }
 }
 /** A day goes by with mending; what it takes comes from what is at hand, or the engine waits for it. Nothing else is ever lost. */
 export async function lostDay(what) {
@@ -222,6 +231,7 @@ export async function lostDay(what) {
 // ───────────── each frame ─────────────
 const last = { x: NaN, z: 0 };
 /** How far you have come in this world, for the last page: every step, on whatever you ride, but not where you are set down somewhere else. */
+const wentBy = (far) => { mine().way = (mine().way || 0) + far; last.x = player.x; last.z = player.z; }; // (a night under sail is one step: systems/ride.js)
 function goAlong() { const d = Math.hypot(player.x - last.x, player.z - last.z); if (d > 0.5 || !(d >= 0)) { if (d < 60) mine().way = (mine().way || 0) + d; last.x = player.x; last.z = player.z; } }
 function frame(dt, t, camera) {
   goAlong(); if (unpacked > 0 && (unpacked -= dt) <= 0) toast('What you brought in the rocket is in your backpack: seeds, and food for the first days.', 6);
@@ -275,7 +285,7 @@ export function initRocket() {
   }
   markOnMap(() => { const it = thePad(); return it ? [{ id: 'rocket', kind: 'rocket', name: 'Your rocket', x: it.x, z: it.z, icon: 'M8 1.2c2 1.700 2.900 3.900 2.900 6.300v2.600l2 2v2.200l-2.900-1.300H6l-2.900 1.300v-2.200l2-2V7.500C5.100 5.100 6 2.900 8 1.200z', what: rocketState().ready ? 'It is ready' : `${mine().done.length} of 8 sections stand`, ink: '#ffd9a0', far: true }] : []; });
   { const it = thePad(), j = jobNow(); if (it) { layOut(it); readyAhead([...r.done, ...(j ? [j.id] : [])], S.lie, S.low); } } // (a third of a second when all stands: now, behind the opening, not as you walk up to it)
-  tellGoals(); hooks.frame.push(frame); S.on = true;
+  tellGoals(); hooks.frame.push(frame); onSailed(wentBy); S.on = true;
   registerCommand('rocket', 'rocket <0..8> | test [good|bad] | launch [good|bad] | hurry: so many sections stand; try the engine; fly; the work under way is done', (a) => {
     const q = (a[0] || '').toLowerCase(), r = mine();
     if (q === 'test') return tryEngine({ free: true, bad: a[1] === 'bad' ? true : a[1] === 'good' ? false : undefined }) || 'Stand back.';

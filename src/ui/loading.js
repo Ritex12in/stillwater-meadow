@@ -40,12 +40,13 @@ export function initScreen() {
   }
 
   // ── a phone held upright ──
+  // (asked once, as the page opens. It came over the picture whenever the phone was turned while you walked, and under it the game went on; and every page is laid out for either way)
   const rotate = $('rotate'), skip = $('rotateSkip');
   if (rotate && window.matchMedia) {
-    const upright = window.matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 820px)');
+    const upright = window.matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 600px)');
     let skipped = false;
     try { skipped = sessionStorage.getItem('meadow-upright') === '1'; } catch (e) { /* private window */ }
-    const sync = () => { rotate.hidden = skipped || !upright.matches; };
+    const sync = () => { if (!upright.matches) skipped = true; rotate.hidden = skipped; };
     (upright.addEventListener ? upright.addEventListener('change', sync) : upright.addListener(sync));
     window.addEventListener('resize', sync); window.addEventListener('orientationchange', sync); // (some phones only report the turn this way)
     skip.addEventListener('click', () => { skipped = true; try { sessionStorage.setItem('meadow-upright', '1'); } catch (e) { /* private window */ } sync(); });

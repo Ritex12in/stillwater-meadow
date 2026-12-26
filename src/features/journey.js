@@ -83,7 +83,7 @@ function begin(p, w) {
   J.surface = surfaceAt(player.x, player.z);
   J.gear = J.jet ? 'board' : holds(0) < TO_FEET ? 'feet' : 'skates'; J.swap = { to: J.gear, t: 0 };
   const km = J.len / 1000;
-  toast(`${J.jet ? 'On the board' : 'Skating'} to ${p.name}: ${km < 1 ? Math.round(J.len) + ' m' : km.toFixed(1) + ' km'} along the paths. ${say('T to pass over the rest, X or a move key to stop', 'The stick stops you; a round button passes over the rest')}.`, 5);
+  toast(`${J.jet ? 'On the board' : 'Skating'} to ${p.name}: ${km < 1 ? Math.round(J.len) + ' m' : km.toFixed(1) + ' km'} along the paths. ${say('T to pass over the rest, X or a move key to stop', 'The stick stops you')}.`, 5);
 }
 /** How long the rest of the way takes (hours of the game), at the pace you have kept so far. */
 const hoursLeft = () => (J.len - J.s) / (J.t > 15 ? clamp(J.s / J.t, 3, CRUISE) : J.jet ? 16 : 9) * 24 / DAY;

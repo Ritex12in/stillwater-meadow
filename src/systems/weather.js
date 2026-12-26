@@ -50,11 +50,6 @@ export function goAutoWeather() {
   wx.nextChange = 0; // (look at the land's weather straight away)
   changed();
 }
-export function cycleWeather() {
-  const i = WX_ORDER.indexOf(wx.auto ? 'auto' : wx.type);
-  const next = WX_ORDER[(i + 1) % WX_ORDER.length];
-  if (next === 'auto') goAutoWeather(); else setWeather(next, true);
-}
 let fairTill = 0;
 /** Fair weather from now for a part of a day, at once (the first morning: features/arrival.js), if it is left to itself. */
 export function fairFor(days) { if (!wx.auto) return; fairTill = daysGone() + days; wx.nextChange = 0; WX_KEYS.forEach((k) => { wx[k] = WX_TYPES.clear[k]; }); }

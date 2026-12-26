@@ -4,14 +4,14 @@
 // The hour goes by the longitude, so whoever goes round eastward meets the sun once more than those at home, and westward once less: the end of the old novel, and here it is simply so.
 //
 // Kept with the world (`store.round`): `turn` (degrees gone east since you were last at home, less those gone west), `out` (which way you left the near half of the planet by, a compass bearing at home),
-// `over` ([out by, home by], once you have come across the far half), `left` (when you were last at home, in days) and `done` ([{ way, from, to, days, on }], the voyages).
+// `over` ([out by, home by], once you have come across the far half), `safe` (those three as they stood where you could last have got off: closing the page in the air begins there again, systems/ride.js), `left` (when you were last at home, in days) and `done` ([{ way, from, to, days, on }], the voyages).
 import { hooks } from '../core/state.js';
 import { ROUND, latLon, wayFrom, bearingOf } from '../core/fold.js';
 import { HOME } from '../core/shape.js';
 import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
 import { daysGone } from '../systems/clock.js';
-import { ride } from '../systems/ride.js';
+import { ride, onSailed } from '../systems/ride.js';
 import { store, saveSoon } from '../systems/save.js';
 import { onPanel, toast } from '../ui/hud.js';
 import { showCard } from './discovery.js';
@@ -50,16 +50,17 @@ function home(R, way) {
 let last = null, t = 0;
 /** How far apart two places are, in degrees of the way round. */
 const apart = (a, b) => { const r = Math.PI / 180; return Math.acos(Math.max(-1, Math.min(1, Math.sin(a.lat * r) * Math.sin(b.lat * r) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.cos((a.lon - b.lon) * r)))) / r; };
-function look() {
+/** `byShip`: a long way on the water in one step, a night under sail. */
+function look(byShip = false) {
   const { lat, lon } = latLon(player.x, player.z), w = wayFrom(HOME.x, HOME.z, player.x, player.z), R = mine(), was = last; last = { lat, lon };
   if (!Number.isFinite(R.turn) || !Number.isFinite(R.left)) Object.assign(R, { turn: lon, out: null, over: null, left: daysGone() });
-  else if (was && apart(was, last) > 25) Object.assign(R, { turn: lon, out: null, over: null }); // (so far in a second is no journey: you fainted on the far side and woke at home, or were set down. From there it is counted as if you had come straight from the lake)
+  else if (was && !byShip && apart(was, last) > 25) Object.assign(R, { turn: lon, out: null, over: null }); // (so far in a second is no journey: you fainted on the far side and woke at home, or were set down. From there it is counted as if you had come straight from the lake)
   else if (was && Math.abs(lat) < CAP && Math.abs(was.lat) < CAP) R.turn += turned(lon - was.lon);
   const at = Math.round(bearingOf(HOME.x, HOME.z, w.x, w.z));
   if (!Number.isFinite(R.out)) { if (w.far > HALF + 400) { R.out = at; R.over = null; saveSoon(); } } else if (w.far < HALF - 400) { R.over = Math.abs(turned(at - R.out)) > 120 ? [R.out, at] : null; R.out = null; saveSoon(); }
-  if (w.far > NEAR) return;
+  if (w.far > NEAR) { if (!ride.on || !ride.air) R.safe = { turn: R.turn, out: R.out, over: R.over, lat, lon }; return; }
   if (Math.abs(R.turn) > 300) { R.over = null; home(R, R.turn > 0 ? 'east' : 'west'); } else if (R.over) home(R, 'over');
-  R.turn = lon; R.out = R.over = null; R.left = daysGone();
+  R.turn = lon; R.out = R.over = R.safe = null; R.left = daysGone();
 }
 /** For the last page (features/crew.js): the voyages round the world, in a few words; '' if there was none. */
 export function roundTold() {
@@ -75,6 +76,9 @@ function page() {
   part.ul.replaceChildren(...D.slice().reverse().map((v) => { const li = document.createElement('li'); li.className = 'got'; for (const [cls, text] of [['nm', cap(course(v))], ['st', `in ${took(v.days)} · home on day ${v.on}`]]) li.append(Object.assign(document.createElement('span'), { className: cls, textContent: text })); return li; }));
 }
 export function initAround() {
+  // (the way as far as the last place where you stood or lay, which is where you are now; none is kept if that was at home)
+  { const R = mine(), q = R.safe; Object.assign(R, q ? { turn: q.turn, out: q.out, over: q.over } : { turn: 0, out: null, over: null }); last = q ? { lat: q.lat, lon: q.lon } : null; }
+  onSailed(() => look(true));
   hooks.frame.push((dt) => { if ((t -= dt) > 0) return; t = 1; if (!activity.is('launch')) look(); });
   onPanel('journal', (open) => { if (open) page(); });
 }

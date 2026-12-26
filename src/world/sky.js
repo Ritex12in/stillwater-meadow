@@ -239,11 +239,3 @@ export function setSkyClouds(level) {
   if (D.CLOUDS === want.CLOUDS && D.CSTEPS === want.CSTEPS && D.CLSTEPS === want.CLSTEPS) return;
   Object.assign(D, want); m.needsUpdate = true;
 }
-
-/** Moon phase for a date: 0 = new, 0.5 = full. */
-export function moonPhaseOn(date) {
-  const synodic = 29.530588853;
-  const knownNew = Date.UTC(2000, 0, 6, 18, 14);
-  const days = (date.getTime() - knownNew) / 86400000;
-  return ((days / synodic) % 1 + 1) % 1;
-}

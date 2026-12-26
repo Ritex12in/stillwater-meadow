@@ -34,8 +34,6 @@ export function takeFrom(id, all, n) {
 export function cut(id) { delete V.left[id]; V.cut[id] = Math.round(daysGone() * 100) / 100; note(id); tell(id, 'gone'); }
 /** What is cut in a square, as the set of its numbers there, or undefined: `cell` is 't' or 'b' and the square's own name (core/fold.js cellOf). */
 export const cutIn = (cell) => cuts.get(cell);
-/** How long ago it was felled or picked (days), or undefined if it stands. */
-export const cutFor = (id) => (V.cut[id] === undefined ? undefined : daysGone() - V.cut[id]);
 /** Let stand again what has had its time. (Once a few seconds is enough. If the clock was put back, a felled tree is not older than now.) */
 export function growBack() {
   const now = daysGone();

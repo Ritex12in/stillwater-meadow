@@ -13,7 +13,7 @@
 @keyframes goal-out { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
 body.arriving .goal, body.photo-mode .goal { opacity: 0; pointer-events: none; }
 /* On a phone it stands under the clock, or under the rings of what you need when they show: beside the compass on one held sideways, a row lower on one held upright. */
-@media (max-width: 600px), (pointer: coarse) { .goal { bottom: auto; top: calc(var(--top) + 52px); max-width: max(210px, 27vw + 14px); font-size: 15px; } body:has(.needs.any) .goal { top: calc(var(--top) + 89px); } .goal kbd { display: none; } }
+@media (max-width: 600px), (pointer: coarse) { .goal { bottom: auto; top: calc(var(--top) + 52px); max-width: max(210px, 27vw + 14px); font-size: 15px; } body:has(.needs.any) .goal { top: calc(var(--top) + 89px); } body:has(.creel:not([hidden])) .goal { margin-top: 20px; } .goal kbd { display: none; } }
 @media (max-width: 600px) { .goal { top: calc(var(--top) + 104px); max-width: 60vw; } body:has(.needs.any) .goal { top: calc(var(--top) + 141px); } }
 
 .panel.goals { width: min(600px, calc(100vw - 32px)); }

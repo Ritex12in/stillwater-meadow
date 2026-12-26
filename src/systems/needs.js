@@ -45,7 +45,7 @@ export function warmthAt(x, z, hour = timeCtl.hour, y = heightAt(x, z)) {
   const mean = 18 - 30 * chillNow(coldAt(x, z, y), seasonState.season, yearAt(x, z));
   return mean + lerp(4, 9, dryOf(moistAt(x, z))) * (1 - 0.7 * latitudeAt(x, z) ** 2) * (1 - 0.5 * wx.cloud) * swingOf(hour) - 3 * wx.rain - 2 * wx.snow;
 }
-const warmers = [], shelters = [], havens = [], fainters = [], passers = [];
+const warmers = [], shelters = [], havens = [], fainters = [];
 /** Something that warms: `fn(x, z)` gives how many degrees it adds there (0 for none). For a fire, `fireHeat(metres to it)`. The warmest counts. */
 export const addWarmth = (fn) => { warmers.push(fn); };
 export const fireHeat = (d) => WORTH.fire * smooth(9, 2, d);
@@ -56,8 +56,6 @@ export const addHaven = (fn) => { havens.push(fn); };
 export const havensNear = (x, z) => havens.map((fn) => fn(x, z)).filter(Boolean);
 /** Called after a faint with `{ why, hours, from, to }`. */
 export const onFaint = (fn) => { fainters.push(fn); };
-/** Called with the hours whenever some have passed at once (sleep, a faint, a day lost), for what must catch up. */
-export const onHours = (fn) => { passers.push(fn); };
 export const heatAt = (x, z) => warmers.reduce((m, fn) => Math.max(m, fn(x, z) || 0), 0);
 export function shelterAt(x, z) { let best = null; for (const fn of shelters) { const s = fn(x, z); if (s && (!best || (s.warm || 0) + 10 * (s.wind || 0) > (best.warm || 0) + 10 * (best.wind || 0))) best = s; } return best; }
 
@@ -131,7 +129,6 @@ export function advance(h, { asleep = false, least = 0 } = {}) {
     here.asleep = false; here.work = work;
     for (const k of NEEDS) needs[k] = Math.max(needs[k], Math.min(least, before[k]));
   }
-  passers.forEach((fn) => fn(h));
 }
 /** The weather is another by now: taken at once, not eased toward. */
 export function newWeather() {

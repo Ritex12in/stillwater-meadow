@@ -18,7 +18,13 @@ function initSeed() {
     const link = location.origin + worldAddress(worldSeedText).replace(/#.*$/, '');
     try { await navigator.clipboard.writeText(link); say('Link copied: ' + link); } catch (e) { say(link); }
   });
-  $('seedNew').addEventListener('click', () => { let s; do { s = randomSeed(); } while (s === worldSeed); goToWorld(String(s), true); });
+  // (it lies beside "Copy link", and a slip of the finger was a whole world: the first press asks)
+  const fresh = $('seedNew'), word = fresh.textContent; let sure = -1e9;
+  fresh.addEventListener('click', () => {
+    const now = performance.now(); if (now - sure < 350) return;
+    if (now - sure > 6000) { sure = now; fresh.textContent = 'Leave this one?'; say(`This world is kept: its seed, ${worldSeedText}, brings you back.`); setTimeout(() => { fresh.textContent = word; }, 6000); return; }
+    let s; do { s = randomSeed(); } while (s === worldSeed); goToWorld(String(s), true);
+  });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const s = seedOf(input.value);

@@ -3,7 +3,7 @@
 //
 // The clouds themselves are world/rocketsmoke.js: this file says where they come from and how fast they go.
 import * as THREE from 'three';
-import { TAU, clamp, lerp, smooth, hash } from '../core/math.js';
+import { TAU, lerp, smooth, hash } from '../core/math.js';
 import { glowTex } from '../core/materials.js';
 import { BEND_GLSL, bendU } from '../core/bend.js';
 import { Smoke } from './rocketsmoke.js';
@@ -101,5 +101,3 @@ export class RocketFire {
   get busy() { return this.smoke.alive > 0 || this.bits.length > 0 || this.u.uPower.value > 0.01; }
   dispose() { this.smoke.dispose(); for (const m of [this.light.q, this.mist.q, this.flame]) { this.parent.remove(m); m.geometry.dispose(); m.material.dispose(); } }
 }
-/** How strongly something is seen in the air between two distances (m). */
-export const nearness = (d, a, b) => 1 - smooth(a, b, clamp(d, 0, 1e6));

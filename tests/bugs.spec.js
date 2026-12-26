@@ -184,16 +184,17 @@ test('name tags are drawn in the scene, so things in front can hide them', async
   noErrors(errors);
 });
 
-test('the save keeps time, weather and the flowers you picked across a reload', async ({ page }) => {
+test('the save keeps time, weather, the way you look and the flowers you picked across a reload', async ({ page }) => {
   const errors = await open(page, '', '');
   await step(page, 0.5);
   await pickFlowers(page, 2);
-  await page.evaluate(() => { const m = window.__meadow; m.timeCtl.live = false; m.timeCtl.target = 21; m.wx.auto = false; m.wx.type = 'fog'; });
+  await page.evaluate(() => { const m = window.__meadow; m.timeCtl.live = false; m.timeCtl.target = 21; m.wx.auto = false; m.wx.type = 'fog'; m.player.rot = 2.2; });
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await page.reload();
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
-  const s = await page.evaluate(() => ({ live: window.__meadow.timeCtl.live, target: window.__meadow.timeCtl.target, wx: window.__meadow.wx.type, auto: window.__meadow.wx.auto, bouquet: window.__meadow.pack.count('flower') }));
+  const s = await page.evaluate(() => ({ live: window.__meadow.timeCtl.live, target: window.__meadow.timeCtl.target, wx: window.__meadow.wx.type, auto: window.__meadow.wx.auto, bouquet: window.__meadow.pack.count('flower'), rot: window.__meadow.player.rot }));
   expect(s.live).toBe(false);
+  expect(Math.cos(s.rot - 2.2), 'you look the way you looked').toBeGreaterThan(0.99);
   expect(Math.round(s.target)).toBe(21);
   expect(s.wx).toBe('fog');
   expect(s.auto).toBe(false);

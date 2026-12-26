@@ -161,7 +161,7 @@ test('1. the rest of the moods: a colour grade and motes of each country, mist l
   expect(errors).toEqual([]);
 });
 
-test('2. sound for every country: the desert\'s whistling wind, surf on the coast, the heath\'s open wind, the ember country\'s rumble, each faded in by its mood', async ({ page }) => {
+test('2. sound for every country: the desert\'s whistling wind, surf on the coast, the heath\'s open wind, the ember country\'s rumble, each faded in by its mood and silent elsewhere; steps sound like the ground', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#12');
   await page.mouse.click(400, 300); // (sound needs a gesture to start)
   const levels = async ([x, z]) => page.evaluate(async ([x, z]) => {
@@ -176,6 +176,17 @@ test('2. sound for every country: the desert\'s whistling wind, surf on the coas
   expect(meadow.whistle, 'the meadow does not').toBeLessThan(0.01);
   expect(heath.moor, 'the heath\'s open wind').toBeGreaterThan(0.08);
   expect(desert.moor, 'not in the desert').toBeLessThan(0.03);
+  // (a slow swell once blew the heath's wind all over the world: it was added to the bed's own gain, which nobody could see there. So: what comes out of the mixer on a calm meadow at noon, beside what comes with all beds as they are on the heath)
+  const loud = async (secs) => page.evaluate(async (secs) => {
+    const u = performance.getEntriesByType('resource').map((e) => e.name), { audio } = await import(u.find((q) => q.includes('/src/systems/audio.js'))), an = audio.ctx.createAnalyser(), d = new Float32Array(2048); an.fftSize = 2048; audio.buses.ambience.connect(an);
+    const m = window.__meadow; let sum = 0, n = 0, most = 0; for (let i = 0; i < secs * 20; i++) { m.tick(1 / 60); await new Promise((r) => setTimeout(r, 50)); an.getFloatTimeDomainData(d); let s = 0; for (const v of d) s += v * v; s /= d.length; sum += s; n++; most = Math.max(most, s); }
+    audio.buses.ambience.disconnect(an); return { mean: Math.sqrt(sum / n), most: Math.sqrt(most) };
+  }, secs);
+  const calm = await loud(8); // (on the meadow, where the last of the levels was taken)
+  expect(calm.mean, 'a calm meadow is quiet').toBeLessThan(0.06);
+  const under = async ([x, z]) => page.evaluate(async ([x, z]) => { const u = performance.getEntriesByType('resource').map((e) => e.name), F = await import(u.find((q) => q.includes('/src/features/foley.js'))); window.__meadow.travelTo(x, z); return F.underfoot(window.__meadow.player.x, window.__meadow.player.z); }, [x, z]);
+  expect(await under(SPOTS.desert), 'a step in the desert').toBe('sand');
+  expect(['grass', 'path'], 'a step on the meadow').toContain(await under(SPOTS.meadow));
   expect(errors).toEqual([]);
 });
 

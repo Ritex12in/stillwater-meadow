@@ -8,6 +8,7 @@ import { scene } from '../core/render.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { heightAt, walkable, lakeT, trailDist, groveAt, coldAt, snowOf, woodAt, HOME } from '../core/shape.js';
 import { biomesAt } from '../core/biome.js';
+import { onRebase } from '../core/fold.js';
 import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { makeDeer, poseDeer } from '../characters/deer.js';
@@ -65,6 +66,8 @@ export function buildHerd() {
   hooks.frame.push(updateHerd);
 }
 export function setHerdSize(n) { herd.size = Math.max(0, Math.min(KINDS.length, n)); if (herd.shown) deer.forEach((d, k) => { d.g.visible = k < herd.size; }); }
+
+onRebase((dx, dz) => { for (const o of [herd, ...deer]) { o.x += dx; o.z += dz; } }); // (the plane laid anew: they stay where they are)
 
 let wait = 2;
 function updateHerd(dt) {

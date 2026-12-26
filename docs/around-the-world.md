@@ -170,7 +170,7 @@ because it would make all of this pointless. The stones stay as marks on the map
 |---|---|---|
 | The look, trees, grass, water, weather, animals, castles, trails | Map: a globe you turn, with its grid | Endless land |
 | The children, the friend who travels with you, pets | Clock: 20-minute days, not the real time | Travelling at once by waystone |
-| Backpack, journal, compass, camp, fishing, glider, saves by seed | Backpack: materials, weight, storage chests | The story of the swapped bodies (waits) |
+| Backpack, journal, compass, camp, fishing, glider, saves by seed | Backpack: materials, a belt for your gear, storage chests | The story of the swapped bodies (waits) |
 | Graphics levels from Low to Ultra | Harbours: you sail yourself; seasons and weather: as on Earth | Seasons fixed by place |
 
 The live site keeps showing Stillwater Meadow until the owner says otherwise. The new game grows on a branch of its own,

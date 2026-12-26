@@ -71,7 +71,7 @@ import { mossU } from './world/kitplants.js';
 import { buildBiomeThings } from './world/biomethings.js';
 import { biomesAt, biomeAt } from './core/biome.js';
 import { initPost, resizePost, renderFrame, post } from './systems/post.js';
-import { store, onSave, flush, saveSoon, landChanged, worldSeedText } from './systems/save.js';
+import { store, onSave, flush, saveSoon, landChanged, worldSeedText, lastSpot } from './systems/save.js';
 import { keep } from './systems/kept.js';
 import { initHud, updateHud, renderPrompts, setClockLabel, togglePanel, reportProblem, showFatal, toast } from './ui/hud.js';
 import { initWorldPanel, hereText } from './ui/world-panel.js';
@@ -178,6 +178,7 @@ loadingStep(0.68, 'Raising the hills…'); await paint();
 // Where you begin: where you last were in this world (the save remembers), or `?at=x,z` in the
 // address, or by the home lake (world/begin.js). From here on everything is made for the place where you are.
 Object.assign(player, await beginHere());
+{ const last = lastSpot(); if (last && last.face !== undefined && store.where.turn !== undefined) { player.rot = store.where.rot; camState.yaw = player.rot + Math.PI; } } // (and facing the way you did)
 await buildGround(player.x, player.z);
 player.y = groundAt(player.x, player.z);
 buildWater();
@@ -342,7 +343,7 @@ onSave((s) => {
   s.time = { live: timeCtl.live, hour: timeCtl.target };
   s.weather = { auto: wx.auto, type: wx.type };
   if (friend) { const far = Math.hypot(player.x - HOME.x, player.z - HOME.z) > 300; s.crew = keep({ x: friend.st.x, z: friend.st.z, together: !!friend.st.together, pets: far ? animals.flatMap((a, i) => (a.tamed && Math.hypot(a.x - player.x, a.z - player.z) < 60 ? [i] : [])) : [] }); } // (at home the pets are at home)
-  if (!player.mode && !player.riding) s.where = keep({ seed: WORLD.seed, x: player.x, z: player.z }); // (not on a face or in the air: you wake where you last stood; on a machine, where you could last have got off it: systems/ride.js)
+  if (!player.mode && !player.riding) s.where = keep({ seed: WORLD.seed, x: player.x, z: player.z, rot: player.rot }); // (not on a face or in the air: you wake where you last stood; on a machine, where you could last have got off it: systems/ride.js)
 });
 
 // ── Apply the time-of-day palette to the scene ──

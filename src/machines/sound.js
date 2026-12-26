@@ -41,7 +41,7 @@ const VOICES = {
   },
   balloon(ctx, out, list) {
     const roar = hiss(ctx, out, { brown: true, type: 'lowpass', f: 700 }, list), jet = hiss(ctx, out, { type: 'bandpass', f: 1500, q: 0.6 }, list), air = hiss(ctx, out, { brown: true, type: 'bandpass', f: 260, q: 1.5 }, list); let creak = 4;
-    return (s, dt) => { const b = s.burn || 0; to(roar.g, 0.85 * b, 0.05); to(jet.g, 0.05 * b, 0.05); to(air.g, 0.05 * smooth(20, 500, s.alt)); creak -= dt; if (creak < 0) { creak = 3 + Math.random() * 7; groan(ctx, out, 260 + Math.random() * 160, 0.016); } };
+    return (s, dt) => { const b = s.burn || 0; to(roar.g, 0.4 * b, 0.05); to(jet.g, 0.04 * b, 0.05); to(air.g, 0.05 * smooth(20, 500, s.alt)); creak -= dt; if (creak < 0) { creak = 3 + Math.random() * 7; groan(ctx, out, 260 + Math.random() * 160, 0.016); } };
   },
   buggy(ctx, out, list) {
     const e = engine(ctx, out, list), dirt = hiss(ctx, out, { type: 'bandpass', f: 420, q: 0.4 }, list), cough = hiss(ctx, out, { brown: true, type: 'lowpass', f: 240 }, list);
@@ -70,7 +70,7 @@ const VOICES = {
 /** A jet: a deep roar, a whine that climbs with its power, the air along it, the fire behind when you ask for all of it. */
 function turbine(ctx, out, list, { low, whine, top }) {
   const roar = hiss(ctx, out, { brown: true, type: 'lowpass', f: low }, list), air = hiss(ctx, out, { type: 'bandpass', f: 900, q: 0.4 }, list), fire = hiss(ctx, out, { brown: true, type: 'bandpass', f: 150, q: 0.9, rate: 0.7 }, list), w = tone(ctx, 'triangle', whine), w2 = tone(ctx, 'sine', whine * 1.5), wg = gain(ctx); w.connect(wg); w2.connect(wg); wg.connect(out); list.push(w, w2);
-  return (s) => { const live = s.fuel > 0 || s.kind.bare ? 1 : 0, p = s.power, v = clamp(s.v / top, 0, 1.2); to(roar.g, live * (0.22 + 0.5 * p), 0.2); to(roar.f, low * (0.6 + 0.9 * p), 0.2); to(air.g, 0.05 * v * v * lerp(1, 0.45, smooth(200, 1500, s.alt))); to(air.f, 700 + 700 * v); to(fire.g, live * 1.1 * (s.fast || 0), 0.12); to(w.frequency, whine * (0.35 + 0.65 * p), 0.4); to(w2.frequency, whine * 1.498 * (0.35 + 0.65 * p), 0.4); to(wg.gain, live * (0.012 - 0.006 * v), 0.3); };
+  return (s) => { const live = s.fuel > 0 || s.kind.bare ? 1 : 0, p = s.power, v = clamp(s.v / top, 0, 1.2); to(roar.g, live * (0.13 + 0.27 * p), 0.2); to(roar.f, low * (0.6 + 0.9 * p), 0.2); to(air.g, 0.075 * v * v * lerp(1, 0.45, smooth(200, 1500, s.alt))); to(air.f, 700 + 700 * v); to(fire.g, live * 0.65 * (s.fast || 0), 0.12); to(w.frequency, whine * (0.35 + 0.65 * p), 0.4); to(w2.frequency, whine * 1.498 * (0.35 + 0.65 * p), 0.4); to(wg.gain, live * (0.017 - 0.007 * v), 0.3); };
 }
 function click(ctx, out, f, vol) { const t = ctx.currentTime, s = noise(ctx), b = filter(ctx, 'bandpass', f, 5), g = gain(ctx); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03); s.connect(b).connect(g).connect(out); s.start(t, Math.random() * 3); s.stop(t + 0.05); }
 function groan(ctx, out, f, vol) { const t = ctx.currentTime, o = ctx.createOscillator(), b = filter(ctx, 'bandpass', f * 3, 4), g = gain(ctx); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * (0.8 + Math.random() * 0.4), t + 0.35); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42); o.connect(b).connect(g).connect(out); o.start(t); o.stop(t + 0.45); }

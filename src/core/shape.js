@@ -619,7 +619,7 @@ function jettyFits(lake, turn) {
 }
 /**
  * What is built beside a lake: `{ dock, fire, bench }`. Nothing at a lake that isn't settled; at
- * a settled one, most of them: a jetty with the boat and its skipper if the shore allows (not on
+ * a settled one, most of them: a jetty if the shore allows (not on
  * a frozen lake), a campfire with its logs, a bench with the lawn chairs and the path lamps. Also
  * settles the lake's `turn`: which way the whole arrangement faces. Worked out when first asked
  * for (it needs the shape of the land), then kept on the lake.

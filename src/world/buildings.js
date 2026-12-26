@@ -211,8 +211,8 @@ export function stoneCircle(variant = 0) {
   return { group: k.build(), radius: r + 1.5, height: 4 };
 }
 /**
- * A waystone (features/waypoints.js): a tall leaning stone on a ring of small ones, a rune cut into
- * each broad face. Asleep, the runes are dark (they glow a little at night, as the circles' do); woken,
+ * A survey stone (features/survey.js): a tall leaning stone on a ring of small ones, a sign cut into
+ * each broad face. Unread, the signs are dark (they glow a little at night, as the circles' do); once read,
  * the bright runes show instead (`on`, its own mesh, shown by world/landmarks.js).
  */
 export function waystone(variant = 0) {

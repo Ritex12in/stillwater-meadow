@@ -241,7 +241,7 @@ test('flowers to pick grow wherever the land allows: far from home too, each rem
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   await step(page, 0.5);
   const sign = () => page.evaluate(() => { const m = window.__meadow; return m.wilds.picksNear(m.home.x, m.home.z, 90).map((f) => f.id + '@' + f.x.toFixed(3) + ',' + f.z.toFixed(3) + ':' + f.kind).join(' '); });
-  // by the home lake: a bouquet of three kinds is a short walk away (the skipper asks for one)
+  // by the home lake: three kinds are a short walk away
   const home = await page.evaluate(() => {
     const m = window.__meadow, by = {};
     for (const f of m.wilds.picksNear(m.spawn.x, m.spawn.z, 60)) by[f.kind] = (by[f.kind] || 0) + 1;
@@ -270,8 +270,8 @@ test('flowers to pick grow wherever the land allows: far from home too, each rem
   const seen = (id) => page.evaluate((id) => { const f = window.__meadow.flowers().find((q) => q.id === id); return f ? f.shown : null; }, id);
   expect(await seen(spot.id), 'it stands there').toBe(true);
   await press(page, 'KeyG', 0.8);
-  const got = await page.evaluate(() => { const m = window.__meadow, mine = m.flowers().filter((f) => !f.shown); return { bouquet: m.pack.count('flower'), gone: mine.map((f) => f.id), dropped: m.wilds.stats().dropped }; });
-  expect(got.bouquet, 'picked').toBe(1);
+  const got = await page.evaluate(() => { const m = window.__meadow, mine = m.flowers().filter((f) => !f.shown); return { seeds: m.pack.count('flower'), gone: mine.map((f) => f.id), dropped: m.wilds.stats().dropped }; });
+  expect(got.seeds, 'picked').toBe(1);
   expect(got.gone.length).toBe(1);
   expect(got.dropped).toBe(0);
   const picked = got.gone[0];
@@ -332,7 +332,7 @@ test('nature: trees give out at a treeline, north faces hold more snow, cold dry
   noErrors(errors);
 });
 
-test('seasons by place: the 80 days are one year; cold country whitens while home is in autumn, the south has its winter in the north\'s summer, the tropics stay green and have their rains, and at home there is always a way to the rod', async ({ page }) => {
+test('seasons by place: the 80 days are one year; cold country whitens while home is in autumn, the south has its winter in the north\'s summer, the tropics stay green and have their rains', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   const r = await page.evaluate(async () => {
     const url = (name) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(name));
@@ -347,16 +347,6 @@ test('seasons by place: the 80 days are one year; cold country whitens while hom
     out.northLate = all(north, 0.9, (q) => q.snow > 0.9 && q.ice > 0.8 && q.leaves === 'winter'); out.southCold = south.every((q) => like(q, 0.5).chill >= like(q, 0).chill); out.warmGreen = [0, 0.25, 0.5, 0.75].every((p) => all(warm, p, (q) => q.snow === 0 && q.leaves === 'summer'));
     out.rains = rains.reduce((a, q) => a + SH.rainNow(q.x, q.z, 0.62) - SH.rainNow(q.x, q.z, 0.12), 0) / rains.length; // (north of the equator the rains come with the summer's sun)
     const home = { c: SH.lakeChill(SH.HOME), y: SH.yearOf(SH.HOME) }; out.home = like(home, 0.78);
-    // the year at home, in 50 steps: a bouquet of three kinds is in reach, or the skipper asks for pine cones
-    const fl = m.wilds.picksNear(m.spawn.x, m.spawn.z, 60), bad = [];
-    for (let k = 0; k < 50; k++) {
-      m.year.hold(k / 50);
-      const st = m.year.state, by = {};
-      for (const f of fl) if (f.keep < Y.flowersOut(f.chill || 0, st.season, st.cooling, SH.yearOf(f))) by[f.kind] = (by[f.kind] || 0) + 1;
-      const kinds = Object.values(by).filter((n) => n >= 4).length;
-      if (kinds < 3 && !(st.flowerFrac < 0.35)) bad.push(k / 50);
-    }
-    out.bad = bad;
     m.year.hold(null);
     return out;
   });
@@ -368,10 +358,10 @@ test('seasons by place: the 80 days are one year; cold country whitens while hom
   expect(r.southCold, 'the south is colder in the north\'s summer than in its winter').toBe(true);
   expect(r.warmGreen, 'by the equator: green all year').toBe(true);
   expect(r.rains, 'and further north there the rains come in summer').toBeGreaterThan(0.1);
-  expect(r.bad, 'no time of year at home without a way to the rod').toEqual([]);
-  // the World panel says how it is where you stand
+  // the menu's page of this world says how it is where you stand
   await page.evaluate(() => window.__meadow.year.hold(0.78));
-  await page.locator('[data-panel="worldPanel"]').evaluate((el) => el.click()); // (clicked in the page: the software renderer's frames can take many seconds, and a real click waits on them)
+  await page.keyboard.press('Escape'); await step(page, 0.1);
+  await page.locator('#gmList [data-page="world"]').evaluate((el) => el.click()); // (clicked in the page: the software renderer's frames can take many seconds, and a real click waits on them)
   await expect(page.locator('#hereNow')).toContainText('Here: Mid autumn');
   noErrors(errors);
 });

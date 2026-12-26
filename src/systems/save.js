@@ -6,7 +6,7 @@
 // seed can be any text: a whole number is used as it is, any other text is turned into a number,
 // so the same text always gives the same world. Your bonds,
 // journals and settings go with you from world to world; what belongs to one world (where you stood, what you
-// carry and have built, the days gone, the landmarks' lake, each place's bouquets and fire) is kept per world, in `worlds`.
+// carry and have built, the days gone, the landmarks' lake, each place's fire) is kept per world, in `worlds`.
 import { query } from '../core/env.js';
 const KEY = 'stillwater-meadow';
 const LEGACY_KEY = 'stillwater-meadow-v1';
@@ -26,7 +26,7 @@ function migrate(data) {
     data.version = 2;
   }
   if (data.version === 2) {
-    // v3: what you carry is in the backpack (systems/pack.js): the rod, the fish from the creel, the pine cones
+    // v3: what you carry is in the backpack (systems/pack.js): the rod, the fish from the creel
     const pack = Array.from({ length: 24 }, () => null);
     let uid = 0;
     const put = (it) => { const at = pack.indexOf(null); if (at >= 0) pack[at] = Object.assign({ uid: ++uid, key: null, n: 1 }, it); };
@@ -36,7 +36,6 @@ function migrate(data) {
       for (const f of data.creel) if (f && f.id) { if (!by.has(f.id)) by.set(f.id, []); by.get(f.id).push(f.cm); }
       for (const [id, cms] of by) put({ type: 'fish', key: id, n: cms.length, list: cms });
     }
-    if (data.cones > 0) put({ type: 'cone', n: Math.min(16, data.cones) });
     data.pack = pack; data.packUid = uid;
     delete data.rod; delete data.creel; delete data.cones;
     data.version = 3;
@@ -79,7 +78,7 @@ export function seedOf(v) {
 /** A new world's seed, at random (never 1, the first world). */
 export const randomSeed = () => 2 + Math.floor(Math.random() * (MAX_SEED - 1));
 /** What belongs to one world rather than to you. */
-const WORLD_KEYS = ['gen', 'begun', 'days', 'where', 'places', 'anchor', 'benchBouquet', 'boatBouquet', 'camp', 'lanterns', 'found', 'explored', 'waypoints', 'track', 'findsGot',
+const WORLD_KEYS = ['gen', 'begun', 'days', 'where', 'places', 'anchor', 'camp', 'lanterns', 'found', 'explored', 'waypoints', 'surveyed', 'track', 'seen',
   'pack', 'packUid', 'hand', 'campKit', 'glider', 'needs', 'veins', 'built', 'machines', 'goals', 'doom', 'rocket', 'lamp', 'lakeFire', 'crew', 'round'];
 /**
  * The world this visit is in. The address wins; then the world last played; a save from before
@@ -108,7 +107,7 @@ function chooseWorld() {
  * climate by latitude; 3: continents and islands; 4: the hearts of the blossom groves; 5: a heart's stream, broader, winding, stepped, with a pond at its end; 6: the ranges' rain shadow, rivers as wide as their rain, the rare valleys and the lookout towers, docs/beauty-and-discovery.md step 6; 7: the mountains'
  * crests rounded, so what lies along them moved a little; 8: a ball 80 km round in place of the endless plane, docs/around-the-world.md; 9: seas between the plates, so several lands, and home where the journey can be made from). A world last visited under an older number has changed beyond the ground
  * round home, so what pointed at its land is cleared once: where you stood, the places found, the
- * explored map, the waystones woken, what was tracked, what was built or dug or left somewhere, the camp and the lanterns (which go back in
+ * explored map, the survey stones read, what was tracked, what was built or dug or left somewhere, the camp and the lanterns (which go back in
  * the backpack: features/camp.js). What you carry, your journals, pets and settings are kept.
  */
 export const WORLD_GEN = 9;
@@ -118,7 +117,7 @@ function checkLand() {
   if (store.gen === WORLD_GEN) return;
   const had = (store.found && store.found.length > 1) || (store.waypoints && store.waypoints.length) || store.camp || (store.lanterns && store.lanterns.length) || (store.explored && Object.keys(store.explored).length > 1);
   if (store.lanterns && store.lanterns.length) store.lanternsBack = (store.lanternsBack || 0) + store.lanterns.length;
-  for (const k of ['where', 'found', 'explored', 'waypoints', 'track', 'camp', 'lanterns', 'findsGot', 'built', 'machines', 'veins', 'doom', 'rocket']) delete store[k]; // (the small finds picked up: their places moved with the land. What you found is kept: store.finds)
+  for (const k of ['where', 'found', 'explored', 'waypoints', 'surveyed', 'track', 'camp', 'lanterns', 'seen', 'built', 'machines', 'veins', 'doom', 'rocket']) delete store[k];
   landChanged = !!had;
   store.gen = WORLD_GEN;
 }
@@ -149,6 +148,7 @@ export function lastSpot() {
 const returning = !!store.lastVisit;
 export const isReturning = () => returning;
 
+delete store.finds; delete store.findsGot; delete store.flowerJournal; if (store.settings) delete store.settings.relaxedFishing; // (small finds, the flower list and the two ways of fishing: gone since 2026-12-26)
 let dirty = false, resetting = false;
 const collectors = [];
 export const saveSoon = () => { dirty = true; };

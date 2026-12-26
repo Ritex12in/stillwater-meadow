@@ -901,33 +901,22 @@ test('6. generation: rivers run as wide as their rain, rare valleys (golden, mis
   expect(errors).toEqual([]);
 });
 
-test('5. arriving and finding: the country\'s name as you come into it, the rare valleys found as rare, heard-of entries, small finds in the hollows and over the crests, and the album by kind', async ({ page }) => {
+test('5. arriving and finding: the country\'s name as you come into it, the rare valleys found as rare, what the travel log has heard of, and the album by kind', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#12');
   const r = await page.evaluate(() => {
     const m = window.__meadow, D = m.discovery;
-    const near = D.findsNear(m.player.x, m.player.z, 500), wheres = [...new Set(near.map((f) => f.where))].sort();
     const heard = D.heard();
-    const f = near.find((q) => Math.hypot(q.x - m.player.x, q.z - m.player.z) > 40);
-    m.travelTo(f.x + 4, f.z); for (let i = 0; i < 60; i++) m.tick(1 / 30);
-    const laidThere = D.view().laid.some((q) => q.id === f.id);
-    m.travelTo(f.x, f.z); for (let i = 0; i < 30; i++) m.tick(1 / 30);
-    const after = D.view(), stillLaid = after.laid.some((q) => q.id === f.id);
     m.travelTo(...window.__spots.meadow); for (let i = 0; i < 200; i++) m.tick(1 / 30);
     m.travelTo(...window.__spots.heath); for (let i = 0; i < 200; i++) m.tick(1 / 30);
     const card = D.view().card;
     const rare = m.rareNear(0, 0, 8000)[0];
     m.travelTo(rare.x, rare.z); for (let i = 0; i < 90; i++) m.tick(1 / 30);
     const rareCard = D.view().card, foundRare = m.store.found.find((q) => q.kind === rare.kind);
-    return { n: near.length, wheres, heard, laidThere, got: after.got, stillLaid, finds: after.finds, card, rareCard, rare: { kind: rare.kind, name: rare.name }, foundRare };
+    return { heard, seen: D.view().seen, card, rareCard, rare: { kind: rare.kind, name: rare.name }, foundRare };
   });
-  expect(r.n, 'small finds lie round home').toBeGreaterThan(3);
-  for (const w of r.wheres) expect(['crest', 'hollow'], 'only in hollows and over crests, never in the open').toContain(w);
-  expect(r.laidThere, 'a find is drawn as you come near').toBe(true);
-  expect(r.got, 'and picked up as you walk over it').toBe(1);
-  expect(r.stillLaid, 'then gone from the ground').toBe(false);
-  expect(Object.values(r.finds).reduce((a, b) => a + b, 0), 'kept in the journal\'s tally').toBe(1);
-  expect(r.heard.some((h) => h.what === 'place'), 'heard of a place past the ridge').toBe(true);
-  for (const h of r.heard.filter((q) => q.what === 'place')) expect(h.text, 'with a way to go').toMatch(/to the (north|south|east|west)/);
+  expect(r.heard.map((h) => h.kind), 'the old dome, and what the journey wants').toContain('dome'); expect(r.heard.filter((h) => h.what === 'land').length).toBeGreaterThan(2); expect(r.heard.some((h) => h.what === 'fish')).toBe(false);
+  for (const h of r.heard) expect(h.text, 'with a way to go').toMatch(/(To the (north|south|east|west)|Here)/);
+  expect(r.seen.countries, 'the countries you came through').toContain('heath'); expect(r.seen.lands.length).toBeGreaterThan(0);
   expect(r.card && r.card.name, 'the heath\'s name as you arrive').toBe('Golden heath');
   expect(r.rareCard && r.rareCard.rare, 'a rare valley\'s own card').toBe(true);
   expect(r.rareCard.name).toBe(r.rare.name);
@@ -935,11 +924,10 @@ test('5. arriving and finding: the country\'s name as you come into it, the rare
   // the album: a page for each kind, the empty ones standing as frames
   await page.keyboard.press('KeyJ');
   await step(page, 0.3);
-  const pages = await page.evaluate(() => ({ all: document.querySelectorAll('#postcards figure').length, empty: document.querySelectorAll('#postcards figure.empty').length, heard: document.querySelectorAll('#heardList li').length, finds: document.querySelectorAll('#findList li.got').length }));
+  const pages = await page.evaluate(() => ({ all: document.querySelectorAll('#postcards figure').length, empty: document.querySelectorAll('#postcards figure.empty').length, heard: document.querySelectorAll('#heardList li').length }));
   expect(pages.all, 'a page for each kind of place').toBeGreaterThan(15);
   expect(pages.empty, 'none photographed yet').toBe(pages.all);
   expect(pages.heard).toBeGreaterThan(0);
-  expect(pages.finds, 'the find listed').toBe(1);
   expect(errors).toEqual([]);
 });
 

@@ -31,7 +31,6 @@ import { tentNear, bedSpot, campSpot, campFire, inTent } from './camp.js';
 import { friend, friendNear, saidWith } from './friend.js';
 import { leaveFire, byTheFire } from './meals.js';
 import { dropJourney } from './journey.js';
-import { stopDance } from './icedance.js';
 import { markGoal } from './goals.js';
 import { leavePhoto } from './photo.js';
 
@@ -222,7 +221,7 @@ const wait = (secs) => ({ secs, each: () => {} });
 async function fall(why) {
   const riding = activity.within('ride'); if (riding && !player.putDown) return false; // (it waits till you are down, then)
   leavePhoto(); // (or you wake with the camera elsewhere and nothing to be seen on the screen)
-  if (activity.within('journey')) dropJourney(); if (activity.within('dance')) stopDance(); leaveFire(); if (player.seat) standUp(); let from = keep({ x: player.x, z: player.z }), place = null, words = ''; // (kept: it stays that spot on the ball, however far you are carried)
+  if (activity.within('journey')) dropJourney(); leaveFire(); if (player.seat) standUp(); let from = keep({ x: player.x, z: player.z }), place = null, words = ''; // (kept: it stays that spot on the ball, however far you are carried)
   if (!riding) comeClose({ dist: 3.4, pitch: 0.5, rate: 1.1 }); hero.face.flash('sleepy', 4); const down = onDock(from.x, from.z) ? player.rot : wayDown(from.x, from.z, player.rot);
   // (at the wheel: the eyes close, and it comes to stand by itself meanwhile)
   const wentDown = riding ? { secs: 2.2, each: (k) => { hero.face.flash('sleepy', 0.4); veil.set(smooth(0.1, 0.9, k) - 0.2 * Math.exp(-(((k - 0.55) / 0.08) ** 2)), ''); }, done: () => { player.putDown(); from = keep({ x: player.x, z: player.z }); } } : { secs: 2.7, each: (k, dt) => { player.rot = turnTo(player.rot, down, dt * 4); if (k > 0.22) player.asleep = true; hero.face.flash(k < 0.22 ? 'worried' : 'sleepy', 0.4); veil.set(smooth(0.3, 1, k) - 0.16 * Math.exp(-(((k - 0.62) / 0.07) ** 2)), ''); } }; // (the eyes fall to, open once more, and close)
@@ -248,7 +247,7 @@ export function initSleep(go) {
   travelTo = go; setFaint(fall);
   if (store.needs.stray) store.needs.stray = keep(store.needs.stray);
   strayFire = addFire({ id: 'stray', name: 'the fire', r: 0.5, logs: 0, at: () => store.needs.stray || null, state: () => store.needs.stray || {} });
-  const can = (sitting = false) => (activity.free || (sitting && (byTheFire() || (activity.is('sit') && player.seat && !player.seat.boat)))) && !busy() && !moving() && player.move < 0.4 && !player.mode, wish = () => night() || needs.sleep < 0.7, words = () => (night() ? 'Sleep till morning' : 'Sleep for six hours'), tent = (reach) => tentNear(reach) && chilled();
+  const can = (sitting = false) => (activity.free || (sitting && (byTheFire() || (activity.is('sit') && player.seat)))) && !busy() && !moving() && player.move < 0.4 && !player.mode, wish = () => night() || needs.sleep < 0.7, words = () => (night() ? 'Sleep till morning' : 'Sleep for six hours'), tent = (reach) => tentNear(reach) && chilled();
   registerAction({ id: 'sleep', key: 'KeyZ', keyLabel: 'Z', score: () => 6, available: () => can(true) && (wish() ? !!wayOfSleep() : tent(3.3)), label: () => (wish() ? words() : 'Warm up in the tent'), run: () => { sleep(); } });
   registerAction({ id: 'sleep-tent', key: 'KeyE', keyLabel: 'E', score: () => 3, available: () => can() && (wish() ? tentNear(2.6) : tent(2.6)), label: () => (!wish() ? 'Warm up in the tent' : night() ? 'Sleep in the tent' : 'Rest in the tent for six hours'), run: () => { sleep({ where: 'tent' }); } });
   registerAction({ id: 'sleep-aboard', key: 'KeyZ', keyLabel: 'Z', score: () => 6, available: () => ride.on && activity.is('ride') && !busy() && ride.v < 1 && !ride.air && (ride.kind.home === 'water' || ride.kind.closed) && wish(), label: words, run: () => { sleepAboard(); } });

@@ -71,11 +71,11 @@ const CAT_FLEE_SPEED = 4.0; // faster than your walk (2.7), slower than your run
 /** Distance at which this untamed cat bolts, given how you're moving (0: it won't). */
 function fleeRadius(a, dp) {
   const tr = a.trust;
-  if (tr >= 6) return 0;                                    // curious: keeps a step away instead
+  if (tr >= 3) return 0;                                    // curious: keeps a step away instead
   const toCat = Math.atan2(a.x - player.x, a.z - player.z);
   const headOn = player.move > 0.3 && Math.abs(angDiff(player.rot, toCat)) < 0.6;
   const running = player.move > 3.5;
-  let r = tr <= 2 ? 7 : (running || headOn ? 4 : 0);        // wary cats only mind running or a straight approach
+  let r = tr <= 1 ? 7 : (running || headOn ? 4 : 0);        // wary cats only mind running or a straight approach
   const behind = Math.abs(angDiff(a.heading, Math.atan2(player.x - a.x, player.z - a.z))) > 2.2;
   if (behind || player.move < 0.2) r *= 0.5;                // creeping up from behind, or standing still
   return dp < 30 ? r : 0;
@@ -122,6 +122,7 @@ function shelterSpot(a) {
 }
 
 export function updateAnimal(a, dt, t) {
+  if (a.aboard) return; // (on a machine with you: features/pets.js)
   const dxp = player.x - a.x, dzp = player.z - a.z;
   const dp = Math.hypot(dxp, dzp);
   if (farOff(a)) { if (a.state === 'follow') { a.state = 'idle'; a.timer = 3; a.home = { x: a.x, z: a.z }; } return; } // (it rests till you come; one that followed you has lost you)
@@ -200,7 +201,7 @@ export function updateAnimal(a, dt, t) {
         a.state = 'idle'; a.timer = Math.max(a.timer, 1); a.sitting = true;
         a.heading = turnTo(a.heading, Math.atan2(dxp, dzp), dt * 3);
       }
-    } else if (!a.tamed && a.trust >= 6 && dp < 2) {
+    } else if (!a.tamed && a.trust >= 3 && dp < 2) {
       // a curious cat: lets you near, but keeps a step away
       const ang = Math.atan2(a.x - player.x, a.z - player.z);
       setTarget(a, a.x + Math.sin(ang) * 1.2, a.z + Math.cos(ang) * 1.2);

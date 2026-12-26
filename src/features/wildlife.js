@@ -12,7 +12,6 @@ import { std, enableShadows, glowTex, mergeLimbs } from '../core/materials.js';
 import { hooks, seasonState, world } from '../core/state.js';
 import { clock } from '../core/clock.js';
 import { player } from '../characters/player.js';
-import { boat } from '../characters/boat.js';
 import { farOff } from '../characters/dwell.js';
 import { cur, timeCtl } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
@@ -227,8 +226,7 @@ export function initWildlife() {
     if (farOff(h.g.position)) { /* (nobody sees it) */ } else if (h.state === 'stand') {
       const pos = h.g.position;
       const dPlayer = Math.hypot(player.x - pos.x, player.z - pos.z);
-      const dBoat = Math.hypot(boat.position.x - pos.x, boat.position.z - pos.z);
-      if (dPlayer < 7 || dBoat < 7) {
+      if (dPlayer < 7) {
         let best = 0, bd = -1;
         heronSpots.forEach((p, i) => { const d = Math.hypot(p.x - player.x, p.z - player.z); if (i !== h.spot && d > bd) { bd = d; best = i; } });
         const to = heronSpots[best];

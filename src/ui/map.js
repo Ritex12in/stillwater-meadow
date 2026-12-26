@@ -29,7 +29,7 @@ import { whereText } from './compass.js';
 import { CELL, explored, isExplored, reveal } from '../systems/explored.js';
 import { KIND_LABEL } from '../features/places.js';
 import { placeName } from '../world/landmarks.js';
-import { travelPoints, pointFor, travelToPoint, isAwake, tracked, track } from '../features/waypoints.js';
+import { travelPoints, pointFor, isRead, tracked, track } from '../features/waypoints.js';
 import * as journey from '../features/journey.js';
 import { mapEye, outTo, outAt, placeUnder, degreesOf, between, farBetween } from './mapsheet.js';
 import { drawLand, paintLand, landLeft, reachOf } from './mapland.js';
@@ -127,7 +127,7 @@ function drawChart() {
 }
 
 // ── What is marked ─────────────────────────────────────────────
-// The waystones are marked whether or not their land is explored (they are what you set out for). Each has a square of
+// The survey stones are marked whether or not their land is explored (they are what you set out for). Each has a square of
 // WAYSTONE_CELL metres of its face to itself; those in view are looked up one at a time, a few milliseconds a frame, nearest the
 // middle first (a first look at far country may have rivers to trace), and kept.
 const ROW = SIDE / WAYSTONE_CELL, stones = new Map(); // face * ROW * ROW + row * ROW + column -> { id, kind, name, face, a, b } or null
@@ -152,12 +152,12 @@ const at = (m) => (m.face !== undefined ? m : Object.assign({}, m, placeOf(m.x, 
 let landsNamed = null;
 /** The names of the lands, each in the midst of its own (the islands go without): on the globe only. */
 const landNames = () => (landsNamed ||= PLANET.lands.filter((L) => L.area > 0.01).map((L) => ({ id: 'land:' + L.id, kind: 'land', name: landName(L), size: Math.round(15 + 14 * Math.sqrt(L.area)), far: true, ...placeUnder(outAt(L.lat, L.lon - PLANET.home.lon)) })));
-/** Everything to be marked, each with its place on the ball: the places you have found (your camp where it stands now), the waystones, awake or in view, whatever others mark (markOnMap), and what you track, whatever it is. */
+/** Everything to be marked, each with its place on the ball: the places you have found (your camp where it stands now), the survey stones, read or in view, whatever others mark (markOnMap), and what you track, whatever it is. */
 function places() {
   const out = [], byId = new Set(), put = (m) => { if (!byId.has(m.id)) { byId.add(m.id); out.push(m); } }, T = tracked();
   if (V.scale < wide * 2.6) put(at({ id: 'home', kind: 'home', name: HOME.name, x: HOME.x, z: HOME.z, far: true })); // (closer in, the lake itself has its name on it)
-  for (const p of travelPoints()) if (p.kind === 'waystone') put(at({ id: p.id, kind: p.kind, name: p.name, x: p.x, z: p.z, awake: true }));
-  if (V.curl < 1) stonesInView((k) => { const s = stones.get(k); if (s && !isAwake(s.id)) put(Object.assign({ awake: false }, s)); });
+  for (const p of travelPoints()) if (p.kind === 'waystone') put(at({ id: p.id, kind: p.kind, name: p.name, x: p.x, z: p.z, read: true }));
+  if (V.curl < 1) stonesInView((k) => { const s = stones.get(k); if (s && !isRead(s.id)) put(Object.assign({ read: false }, s)); });
   for (const f of store.found || []) {
     if (f.id === 'camp') { if (store.camp) put(at({ id: 'camp', kind: 'camp', name: f.name, x: store.camp.x, z: store.camp.z, far: true })); } else if (f.id !== 'lake:home' || !byId.has('home')) put(at(f));
   }
@@ -200,11 +200,11 @@ function drawMarks() {
   marks = [];
   for (let k = list.length - 1; k >= 0; k--) list[k].big = !globe || on(list[k].f) || !!list[k].f.far; // (on the globe the many are dots)
   for (const m of [...list].sort((p, q) => p.big - q.big)) {
-    const { f, x, y } = m, lake = f.kind === 'lake' || f.kind === 'land', G = glyph(f.icon || f.kind), stone = f.kind === 'waystone', sleeps = stone && !f.awake, lit = on(f), ink = f.ink || (stone ? (sleeps ? 'rgba(247, 244, 236, 0.5)' : '#9fe9ff') : '#f7f4ec'); m.ink = lit ? '#ffd27a' : ink;
+    const { f, x, y } = m, lake = f.kind === 'lake' || f.kind === 'land', G = glyph(f.icon || f.kind), stone = f.kind === 'waystone', sleeps = stone && !f.read, lit = on(f), ink = f.ink || (stone ? (sleeps ? 'rgba(247, 244, 236, 0.5)' : '#9fe9ff') : '#f7f4ec'); m.ink = lit ? '#ffd27a' : ink;
     ctx.globalAlpha = sleeps ? m.near * (1 - V.curl) : m.near;
     if (!m.big) { ctx.beginPath(); ctx.arc(x, y, lake ? 2.2 : 3, 0, 7); ctx.fillStyle = lake ? '#a9d6ff' : ink; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.fill(); continue; }
     if (lake) continue;
-    if (stone && f.awake) { const halo = ctx.createRadialGradient(x, y, 4, x, y, 22); halo.addColorStop(0, 'rgba(127, 227, 255, 0.55)'); halo.addColorStop(1, 'rgba(127, 227, 255, 0)'); ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, 22, 0, 7); ctx.fill(); }
+    if (stone && f.read) { const halo = ctx.createRadialGradient(x, y, 4, x, y, 22); halo.addColorStop(0, 'rgba(127, 227, 255, 0.55)'); halo.addColorStop(1, 'rgba(127, 227, 255, 0)'); ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, 22, 0, 7); ctx.fill(); }
     ctx.beginPath(); ctx.arc(x, y, picked(f) ? 11 : 9.5, 0, 7); ctx.fillStyle = 'rgba(14, 20, 24, 0.86)'; ctx.fill();
     ctx.strokeStyle = lit ? '#ffd27a' : stone ? (sleeps ? 'rgba(255, 255, 255, 0.35)' : '#7fe3ff') : 'rgba(255, 255, 255, 0.75)'; ctx.lineWidth = picked(f) ? 2 : 1.2; ctx.stroke();
     if (G) {
@@ -214,17 +214,17 @@ function drawMarks() {
     } else { ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fillStyle = ink; ctx.fill(); }
     if (T && T.id === f.id) { ctx.strokeStyle = 'rgba(255, 210, 122, 0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 15, 0, 7); ctx.stroke(); }
   }
-  // the names: under the lake's water, or under the place's mark (a sleeping stone's shows only when you choose it)
+  // the names: under the lake's water, or under the place's mark (an unread stone's shows only when you choose it)
   for (const { f, x, y, big, near, ink } of list) {
-    const lake = f.kind === 'lake', land = f.kind === 'land', asleep = f.kind === 'waystone' && !f.awake; let label = false;
-    if ((big && V.scale >= wide * 1.4 && !asleep) || (big && globe && near > 0.4) || on(f)) {
+    const lake = f.kind === 'lake', land = f.kind === 'land', unread = f.kind === 'waystone' && !f.read; let label = false;
+    if ((big && V.scale >= wide * 1.4 && !unread) || (big && globe && near > 0.4) || on(f)) {
       ctx.globalAlpha = near; ctx.font = land ? `italic 600 ${f.size}px "Cormorant Garamond", Georgia, serif` : lake && big && !globe ? 'italic 600 16px "Cormorant Garamond", Georgia, serif' : '600 11px Manrope, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
       const tw = ctx.measureText(f.name).width / 2 + 5, tx = Math.abs(x) < W / 2 - 4 ? clamp(x, tw - W / 2, W / 2 - tw) : x /* (whole, by the map's edge as well) */, b = { x0: tx - tw, x1: tx + tw, y1: land ? y + 10 : (lake ? y + Math.max(16, 46 * V.scale + 14) : y + 23) + 5 }; b.y0 = b.y1 - 19;
       const free = () => !named.some((q) => b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0) && !(land && list.some((q) => q.big && q.f.kind !== 'land' && q.x > b.x0 - 12 && q.x < b.x1 + 12 && q.y > b.y0 - 12 && q.y < b.y1 + 12));
       if (land) for (const d of [-22, 44, -66, 88]) if (!free()) { b.y0 += d; b.y1 += d; } // (a land has room beside: a line up, down, two up, two down)
       if (picked(f) || free()) { const ty = b.y1 - 5; named.push(b); label = true; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(f.name, tx, ty); ctx.fillStyle = land ? '#fff1d0' : ink; ctx.fillText(f.name, tx, ty); }
     }
-    marks.push({ tracked: !!T && T.id === f.id, id: f.id, name: f.name, kind: f.kind, x: Math.round(x + W / 2), y: Math.round(y + H / 2), label, awake: f.kind === 'waystone' ? !!f.awake : undefined, f });
+    marks.push({ tracked: !!T && T.id === f.id, id: f.id, name: f.name, kind: f.kind, x: Math.round(x + W / 2), y: Math.round(y + H / 2), label, read: f.kind === 'waystone' ? !!f.read : undefined, f });
   }
   ctx.globalAlpha = 1;
 }
@@ -263,25 +263,24 @@ function resize() {
   dpr = Math.min(2, window.devicePixelRatio || 1); W = box.clientWidth; H = box.clientHeight; if (!W || !H) return;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); limits(); hold = null; setScale(clamp(V.scale, least, MAX_SCALE));
 }
-/** Where skating takes you for a place chosen on the map: home, your camp, or any waystone, awake or not. */
+/** Where skating takes you for a place chosen on the map: home, your camp, or any survey stone, read or not. */
 function skateTo(c) {
   if (!c) return null; const p = pointFor(c.id); if (p) return p;
-  return c.kind === 'waystone' ? { id: c.id, kind: 'waystone', name: c.name, x: c.x, z: c.z, ax: c.x, az: c.z + 2.6, asleep: true } : null;
+  return c.kind === 'waystone' ? { id: c.id, kind: 'waystone', name: c.name, x: c.x, z: c.z, ax: c.x, az: c.z + 2.6 } : null;
 }
 /** Whether you can skate there now (features/journey.js: whoever has skates can). */
 const canSkate = () => (journey.journeyReady ? journey.journeyReady() : freeTravel);
 function say() {
   const km2 = (explored.cells * CELL * CELL) / 1e6, n = (store.found || []).length, up = travelPoints().filter((p) => p.kind === 'waystone').length, globe = goal < wide * CURL, T = tracked(), line = $('mapPlace');
-  $('mapSummary').textContent = `${whereText(player.x, player.z)} · ${km2 < 10 ? km2.toFixed(1) : Math.round(km2)} km² explored · ${n} ${n === 1 ? 'place' : 'places'} · ${up} ${up === 1 ? 'waystone' : 'waystones'} awake`;
+  $('mapSummary').textContent = `${whereText(player.x, player.z)} · ${km2 < 10 ? km2.toFixed(1) : Math.round(km2)} km² explored · ${n} ${n === 1 ? 'place' : 'places'} · ${up} survey ${up === 1 ? 'stone' : 'stones'} read`;
   if (chosen) {
-    const way = wayFrom(player.x, player.z, chosen.x, chosen.z), b = document.createElement('b'), stone = chosen.kind === 'waystone', asleep = stone && !isAwake(chosen.id), said = [];
+    const way = wayFrom(player.x, player.z, chosen.x, chosen.z), b = document.createElement('b'), stone = chosen.kind === 'waystone', unread = stone && !isRead(chosen.id), said = [];
     b.textContent = chosen.name;
-    if (chosen.kind === 'spot') { const t = tellOf(chosen); said.push(t.kind, `${t.hour} there, ${t.season.toLowerCase()}`); if (t.rich.length) said.push(`rich in ${t.rich.join(', ')}`); } else said.push(chosen.what || (stone ? (asleep ? 'Waystone, asleep' : 'Waystone') : chosen.kind === 'home' ? 'Home' : KIND_LABEL[chosen.kind] || chosen.kind));
-    said.push(way.far < 60 ? 'you are here' : `${farText(way.far)} to the ${wayTo(way)}`); if (asleep) said.push('walk up to it to wake it');
+    if (chosen.kind === 'spot') { const t = tellOf(chosen); said.push(t.kind, `${t.hour} there, ${t.season.toLowerCase()}`); if (t.rich.length) said.push(`rich in ${t.rich.join(', ')}`); } else said.push(chosen.what || (stone ? (unread ? 'Survey stone, not read yet' : 'Survey stone') : chosen.kind === 'home' ? 'Home' : KIND_LABEL[chosen.kind] || chosen.kind));
+    said.push(way.far < 60 ? 'you are here' : `${farText(way.far)} to the ${wayTo(way)}`); if (unread) said.push('walk up to it and read it: it tells what lies in the land about it');
     line.replaceChildren(b, ' · ' + said.join(' · '));
   } else line.textContent = T ? `Showing you the way to ${T.name}. Choose another place to be shown the way there instead.` : globe ? `Drag to turn the globe, ${FINGERS ? 'spread two fingers' : 'scroll'} to come down to the land. Choose any spot to be shown the way there.` : `Drag to move the map, ${FINGERS ? 'two fingers' : 'scroll'} to zoom: far enough out it is the whole globe. Choose a place to be shown the way to it.`;
   const tr = $('mapTrack'), sk = $('mapSkate'), gl = $('mapGlobe'); tr.hidden = !chosen; tr.textContent = chosen && T && T.id === chosen.id ? 'Stop showing the way' : 'Show me the way';
-  $('mapGo').hidden = !chosen || !freeTravel; // (nobody is carried anywhere at once: docs/around-the-world.md)
   if (sk) sk.hidden = !skateTo(chosen) || !canSkate() || wayFrom(player.x, player.z, chosen.x, chosen.z).far < 60; // (or skate there, along the paths: features/journey.js)
   gl.setAttribute('aria-pressed', String(globe)); gl.title = globe ? 'Down to the land' : 'The whole globe';
 }
@@ -321,8 +320,7 @@ export const mapView = () => {
 };
 
 const GLOBE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="8.500"/><ellipse cx="12" cy="12" rx="3.700" ry="8.500"/><path d="M3.500 12h17M5 7.500h14M5 16.500h14"/></g></svg>';
-/** `goTo(x, z)` takes you to a place chosen on the map (only when testing: core/env.js freeTravel). */
-export function initMap(goTo) {
+export function initMap() {
   canvas = $('mapCanvas');
   if (!canvas) return;
   panel = $('mapPanel'); box = $('mapView'); ctx = canvas.getContext('2d');
@@ -367,10 +365,6 @@ export function initMap(goTo) {
   whole.addEventListener('click', () => { const out = goal >= wide * CURL; hold = fling = null; goal = out ? least * 1.04 : START_SCALE * 0.6; say(); dirty = true; });
   $('mapTrack').addEventListener('click', () => { if (!chosen) return; const T = tracked(); track(T && T.id === chosen.id ? null : chosen); say(); dirty = true; });
   const sk = $('mapSkate'); if (sk) sk.addEventListener('click', () => { const p = skateTo(chosen); if (p) journey.startJourney(p); });
-  $('mapGo').addEventListener('click', () => {
-    if (!chosen) return; const p = pointFor(chosen.id);
-    if (p) travelToPoint(p); else if (freeTravel) { goTo(chosen.x, chosen.z); reveal(player.x, player.z); follow = true; say(); dirty = true; }
-  });
 
   // walking reveals the land; while the map is open it is kept up to date
   let lookIn = 0, lastX = NaN, lastZ = NaN, seenRev = -1, shownIn = 0, painting = false, drawnX = NaN, drawnZ = NaN, drawnYaw = NaN, sayIn = 0;

@@ -1,27 +1,19 @@
 // The glider, and what the moves (characters/moves.js) show in the world: a cloth wing that opens
 // over you, dust where you land or slide, a splash.
 //
-// The glider is found, not given: it lies by a high place on home's continent (the summit cairn
-// nearest home; failing that a windmill, a stone circle, a castle, or the nearest waystone). The
-// first time you fall a long way you are told where, and it is tracked for you (features/waypoints.js).
-// Take it with E; from then on it is yours in every world (`store.glider`), rolled up on your
-// backpack. `?glider=1` gives it at once (tests, pictures).
+// You make it at a workbench, of cloth, planks and rope, one for each world (`store.glider`, among its WORLD_KEYS); from then on
+// it is rolled up on your backpack. A long fall without one brings the thought of it. `?glider=1` gives it at once (tests, pictures).
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { query, say } from '../core/env.js';
-import { HOME, sitesNear, continentAt, groundAt, walkable, slopeAt } from '../core/shape.js';
-import { onHomeMoved, carried } from '../core/fold.js';
-import { hooks, pushOut } from '../core/state.js';
+import { hooks } from '../core/state.js';
 import { std, glowTex } from '../core/materials.js';
-import { player, hero } from '../characters/player.js';
+import { hero } from '../characters/player.js';
 import { setMovesWorld, mv } from '../characters/moves.js';
-import { activity } from '../systems/activity.js';
-import { registerAction } from '../systems/actions.js';
+import { recipe } from '../systems/recipes.js';
+import { costText } from '../systems/items.js';
 import { store, saveSoon } from '../systems/save.js';
 import { toast } from '../ui/hud.js';
-import { placeName } from '../world/landmarks.js';
-import { track } from './waypoints.js';
-import { aloft } from '../world/aloft.js';
 
 const SPAN = 2.9, CHORD = 1.15, NX = 12, NZ = 4;
 export const hasGlider = () => !!store.glider || query.has('glider');
@@ -76,77 +68,24 @@ function puff(x, y, z, n, color = '#d9cdb4', up = 0.9) {
   }
 }
 
-let wing = null, roll = null, open = false, openT = 1, spot = null, prop = null, told = false;
-const KINDS = ['cairn', 'windmill', 'circle', 'castle', 'waystone'];
-/**
- * Where the glider lies: looked for a little at a time (a look at new country can mean tracing its
- * rivers, tens of milliseconds and more): a kind at a time, at spots 700 m apart out to 3.6 km from
- * home, nearest first; the first place found on home's continent is it.
- */
-function* search() {
-  const home = continentAt(HOME.x, HOME.z), spots = [], c = Math.cos(HOME.ang) * 700, n = Math.sin(HOME.ang) * 700; // (turned as home lies turned: core/fold.js)
-  for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const d = Math.hypot(i, j) * 700; if (d < 3600) spots.push([HOME.x + i * c - j * n, HOME.z + i * n + j * c, d]); }
-  spots.sort((p, q) => p[2] - q[2]);
-  for (const kind of KINDS) for (const [x, z] of spots) {
-    const s = sitesNear(x, z, 520, kind).find((q) => Math.hypot(q.x - HOME.x, q.z - HOME.z) > 500 && continentAt(q.x, q.z) === home);
-    if (s) {
-      // beside it, on ground you can stand on, clear of what stands there: the first such spot round it, going outward
-      for (let r = (s.flat || 2) * 0.6 + 2.2; r < 16 && !spot; r += 1.5) for (let k = 0; k < 10 && !spot; k++) {
-        const a = 2.2 + k * 0.63 - s.turn, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r, q = { x, z };
-        pushOut(q, 0.9);
-        if (walkable(x, z) && slopeAt(x, z) < 0.6 && q.x === x && q.z === z) spot = { site: s, name: placeName(s), x, z };
-      }
-      if (spot) return;
-    }
-    yield;
-  }
-}
-let job = null, searched = false;
-// (home has come to show elsewhere, and what lies by it: still being looked for, it is looked for there)
-onHomeMoved((now, was) => { if (spot) { const p = carried(was, now, spot.x, spot.z); spot.x = p.x; spot.z = p.z; } job = null; });
-/** One more look for it. Returns whether the search is over. */
-function findSpot() {
-  if (spot || searched) return true;
-  if (!job) job = search();
-  if (job.next().done) { searched = true; job = null; }
-  return !!spot || searched;
-}
-/** The glider as it lies waiting: its wing half furled on a pair of crossed sticks. */
-function makeProp() {
-  const g = new THREE.Group(), wood = std('#6b4a30');
-  for (const sx of [-1, 1]) g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.3, 5).rotateZ(sx * 0.45).translate(0, 0.55, 0), wood));
-  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.5, 8).rotateZ(Math.PI / 2 - 0.12).translate(0, 0.95, 0.03), std('#f3ead6')));
-  for (const x of [-0.45, 0.45]) g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.12, 8).rotateZ(Math.PI / 2 - 0.12).translate(x, 0.95 + x * 0.12, 0.03), std('#c8553a')));
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffe9b0', transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
-  glow.position.y = 1; glow.scale.setScalar(2.6); g.add(glow);
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  return g;
-}
-
-/** For tests: whether you have it, where it lies, whether the wing is open. */
-export const gliderView = () => { while (!findSpot()); return { has: hasGlider(), spot: spot && { name: spot.name, x: spot.x, z: spot.z, kind: spot.site.kind }, open, shown: !!(prop && prop.visible) }; };
+const COST = { cloth: 3, plank: 4, rope: 2 };
+let wing = null, roll = null, open = false, openT = 1, told = false, teach = 0;
+/** For tests: whether you have it, whether the wing is open. */
+export const gliderView = () => ({ has: hasGlider(), open });
 
 export function initGlider() {
   wing = makeWing(); roll = makeRoll(); makePuffs();
   setMovesWorld({
     hasGlider,
     fx: { puff, wing: (on) => { if (on && !open) openT = 0; open = on; }, splash: (x, z) => puff(x, 0.05, z, 8, '#eef6fb', 2.4) },
-    // a long fall without it: where it is said to lie, and the way there
-    onFall: () => {
-      if (hasGlider() || told || !spot) return; // (not found yet: said the next time)
-      told = true;
-      track({ id: 'glider', name: 'The glider', x: spot.x, z: spot.z });
-      toast(`A long way down! They say a glider lies by the ${spot.name.replace(/^./, (c) => c.toLowerCase())}. It is tracked for you.`, 7);
-    },
+    // a long fall without it: that there is such a thing (once a visit)
+    onFall: () => { if (hasGlider() || told) return; told = true; toast(`A long way down! Of ${costText(COST)} you could make a glider, at a workbench.`, 6); },
   });
-  registerAction({
-    id: 'glider-take', key: 'KeyE', keyLabel: 'E', score: () => 35,
-    available: () => activity.free && !hasGlider() && !!spot && Math.hypot(spot.x - player.x, spot.z - player.z) < 2.6,
-    label: () => 'Take the glider',
-    run: () => { store.glider = true; saveSoon(); if (store.track && store.track.id === 'glider') track(null); toast(`The glider is yours. In the air, ${say('press Space to open it: A and D turn, W dives, S slows. Space folds it.', 'the jump button opens it: sideways turns, up dives, down slows. The same button folds it.')}`, 8); },
-  });
-  let lookIn = 2, findIn = 6;
+  recipe({ id: 'glider', name: 'Glider', says: `A wing of cloth to come down on from any height. In the air, ${say('Space opens it', 'the jump button opens it')}.`, sort: 'tool', at: 'bench', cost: COST, hours: 1, hidden: hasGlider,
+    picture: () => { const g = new THREE.Group(), w = makeWing(), p = w.sail.geometry.attributes.position; w.g.visible = true; w.lines.concat(w.bar).forEach((m) => w.g.remove(m)); for (let i = 0; i < p.count; i++) { const u = p.getX(i) / (SPAN / 2); p.setY(i, -0.2 * u * u); } w.sail.geometry.computeVertexNormals(); w.g.position.y = 2; w.g.rotation.set(0.7, -0.35, 0); g.add(w.g); return g; }, // (well above the ground, where the picture ends, and turned to be seen from above)
+    made: () => { store.glider = true; teach = 2.6; saveSoon(); return true; } }); // (how it flies is told a moment later: "You take glider" comes at once, and would write over it)
   hooks.frame.push((dt, t) => {
+    if (teach > 0 && (teach -= dt) <= 0) toast(`The glider is yours. In the air, ${say('press Space to open it: A and D turn, W dives, S slows. Space folds it.', 'the jump button opens it: sideways turns, up dives, down slows. The same button folds it.')}`, 8);
     // the wing: over your hands while it is open (it snaps open with an overshoot, and ripples)
     if (open) {
       if (wing.g.parent !== hero.root) hero.root.add(wing.g);
@@ -173,14 +112,5 @@ export function initGlider() {
     if (has && roll.parent !== hero.chest) hero.chest.add(roll);
     roll.visible = has && !open;
     for (const s of puffs) if (s.visible) { const u = s.userData; u.t += dt / 0.8; if (u.t >= 1) { s.visible = false; continue; } s.position.x += u.vx * dt; s.position.y += u.vy * dt * (1 - u.t); s.position.z += u.vz * dt; u.vx *= 1 - 3 * dt; u.vz *= 1 - 3 * dt; s.scale.setScalar(u.big * (0.5 + u.t * 1.6)); s.material.opacity = 0.5 * (1 - u.t) ** 1.5; }
-    // where it lies waiting
-    if (!has && !spot && !searched && !aloft() && (findIn -= dt) <= 0) { findIn = 0.3; findSpot(); } // (one look every third of a second, once the game has settled)
-    lookIn -= dt;
-    if (lookIn <= 0) {
-      lookIn = 1;
-      const near = !has && spot && Math.hypot(spot.x - player.x, spot.z - player.z) < 400;
-      if (near && !prop) { prop = makeProp(); prop.userData.pooledLandmark = true; scene.add(prop); }
-      if (prop) { prop.visible = !!near; if (near) prop.position.set(spot.x, groundAt(spot.x, spot.z), spot.z); }
-    }
   });
 }

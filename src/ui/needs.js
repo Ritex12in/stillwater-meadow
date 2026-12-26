@@ -77,9 +77,9 @@ export function initNeeds() {
     if (text && s > 0.98) { if (line.textContent !== text) line.textContent = text; line.classList.add('on'); } else line.classList.remove('on');
   };
   // ── the setting ──
-  const fishing = document.getElementById('fishingMode');
-  if (fishing) {
-    const l = document.createElement('label'); l.innerHTML = 'Hunger, cold, thirst <select id="calmMode"><option value="on">On</option><option value="calm">Off: a calm journey</option></select>'; fishing.closest('label').after(l);
+  const options = document.getElementById('playOptions');
+  if (options) {
+    const l = document.createElement('label'); l.innerHTML = 'Hunger, cold, thirst <select id="calmMode"><option value="on">On</option><option value="calm">Off: a calm journey</option></select>'; options.prepend(l);
     const s = l.querySelector('select'); s.value = calm() ? 'calm' : 'on'; s.addEventListener('change', () => { setCalm(s.value === 'calm'); s.blur(); });
   }
 

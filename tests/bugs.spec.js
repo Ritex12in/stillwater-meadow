@@ -141,32 +141,19 @@ test('with sound saved as on, the first click on Sound turns it on (not on-then-
   await open(page);
   await page.evaluate(() => localStorage.setItem('stillwater-meadow', JSON.stringify({ version: 2, sound: true, settings: {}, journal: {} })));
   const errors = await open(page);
+  await page.locator('[data-menu="settings"]').evaluate((b) => b.click()); // (clicked in the page: a real click on it would be the gesture that turns the sound on)
   await page.locator('#sound').click();
   await step(page, 0.2);
   expect(await page.evaluate(() => window.__meadow.audio.enabled)).toBe(true);
-  await expect(page.locator('#soundLabel')).toHaveText('Sound on');
+  await expect(page.locator('#sound')).toHaveAttribute('aria-pressed', 'true');
   noErrors(errors);
 });
 
 test('audio pauses while the tab is hidden', async ({ page }) => {
   const errors = await open(page);
-  await page.locator('#sound').click();
+  await page.locator('[data-menu="settings"]').click(); await page.locator('#sound').click();
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
   await page.waitForFunction(() => window.__meadow.audio.ctx.state === 'suspended');
-  noErrors(errors);
-});
-
-test('the lake does not freeze around the boat during a tour', async ({ page }) => {
-  const errors = await open(page, 'season=summer&weather=clear');
-  await step(page, 0.5);
-  const bp = await page.evaluate(() => window.__meadow.BOARD_POINT);
-  await teleport(page, bp.x, bp.z);
-  await press(page, 'KeyE', 4);
-  expect(await page.evaluate(() => window.__meadow.ferry.state)).toBe('touring');
-  expect(await page.evaluate(() => window.__meadow.command('season winter'))).toBe('The season is winter.'); // (the season is set by command: ui/console.js)
-  await step(page, 40);
-  const s = await page.evaluate(() => ({ ice: window.__meadow.seasonState.ice, ferry: window.__meadow.ferry.state }));
-  if (s.ferry === 'touring') expect(s.ice).toBeLessThanOrEqual(0.21);
   noErrors(errors);
 });
 
@@ -192,13 +179,13 @@ test('the save keeps time, weather, the way you look and the flowers you picked 
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await page.reload();
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
-  const s = await page.evaluate(() => ({ live: window.__meadow.timeCtl.live, target: window.__meadow.timeCtl.target, wx: window.__meadow.wx.type, auto: window.__meadow.wx.auto, bouquet: window.__meadow.pack.count('flower'), rot: window.__meadow.player.rot }));
+  const s = await page.evaluate(() => ({ live: window.__meadow.timeCtl.live, target: window.__meadow.timeCtl.target, wx: window.__meadow.wx.type, auto: window.__meadow.wx.auto, seeds: window.__meadow.pack.count('flower'), rot: window.__meadow.player.rot }));
   expect(s.live).toBe(false);
   expect(Math.cos(s.rot - 2.2), 'you look the way you looked').toBeGreaterThan(0.99);
   expect(Math.round(s.target)).toBe(21);
   expect(s.wx).toBe('fog');
   expect(s.auto).toBe(false);
-  expect(s.bouquet, 'the picked flowers are still in the backpack').toBe(2);
+  expect(s.seeds, 'the picked flowers are still in the backpack').toBe(2);
   noErrors(errors);
 });
 

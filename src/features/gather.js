@@ -76,7 +76,7 @@ const GIFTS = {
   stooks: { at: [0.85, -1.2], gives: { grain: 4 }, does: 'Take a sheaf of grain', says: 'One sheaf. The field will not miss it.' },
 };
 /** What of the pack can be put down, as a bundle (what is one of a kind stays with you). */
-const LEAVE = new Set(['item', 'tool', 'cone', 'fish', 'flower', 'bouquet']), HEAPS = 24;
+const LEAVE = new Set(['item', 'tool', 'fish', 'flower']), HEAPS = 24;
 
 const low = (s) => s.charAt(0).toLowerCase() + s.slice(1), cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const best = (work) => packSlots().filter((it) => it && it.type === 'tool' && TOOL[it.key] && TOOL[it.key].work === work).sort((a, b) => TOOL[b.key].grade - TOOL[a.key].grade)[0] || null;
@@ -248,8 +248,7 @@ function gained(good, n) { if (first(good, player.x, player.z)) toast(`${nameOf(
 export const knownVeins = () => taken.known.map((k) => ({ id: k.id, good: k.good, x: k.x, z: k.z, left: leftOf(k.id, k.all) }));
 
 function journal() {
-  let list = document.getElementById('goodsList');
-  if (!list) { const after = document.getElementById('findList'); if (!after) return; const h = document.createElement('h3'); h.className = 'sub'; h.textContent = 'What the land gives'; list = document.createElement('ul'); list.className = 'catches goods'; list.id = 'goodsList'; after.after(h, list); }
+  const list = document.getElementById('goodsList'); if (!list) return;
   const F = taken.found || {}, ids = Object.keys(ITEM).filter((id) => F[id]), li = (cls, ...parts) => { const e = document.createElement('li'); e.className = cls; e.append(...parts); return e; }, span = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
   list.replaceChildren(...(ids.length ? ids.map((id) => { const sw = span('pic', ''), nm = span('nm', nameOf(id)); sw.innerHTML = kindOf('item').icon({ key: id }); nm.append(span('for', `${madeOf(id) || (ITEM[id].food ? 'To eat.' : '')} First found on day ${F[id].day}, in ${F[id].where}.`)); return li('got', sw, nm, span('st', taken.got[id] ? `${taken.got[id]} gathered` : 'found')); }) : [li('', 'Nothing yet. A glint, a colour or a plume far off is worth the walk.')]));
 }
@@ -260,7 +259,7 @@ export function putDown(uid, all) {
   const it = packSlots().find((q) => q && q.uid === uid); if (!it || !LEAVE.has(it.type)) return;
   const n = all ? it.n : 1; let x = player.x + Math.sin(player.rot) * 0.75, z = player.z + Math.cos(player.rot) * 0.75, list = null; if (!walkable(x, z)) { x = player.x; z = player.z; }
   if (player.riding || player.mode || !walkable(x, z)) { toast('Here it would be lost: put it down on dry land.', 3); return; } // (it sank to the bed of the sea, out of a boat or the air)
-  const by = taken.heaps.find((h) => h.type === it.type && h.key === it.key && it.type !== 'bouquet' && Math.hypot(h.x - x, h.z - z) < 1.6);
+  const by = taken.heaps.find((h) => h.type === it.type && h.key === it.key && Math.hypot(h.x - x, h.z - z) < 1.6);
   if (!by && taken.heaps.length >= HEAPS) { toast(`${HEAPS} bundles lie about already: pick one up first, or keep it in a chest.`, 4); return; }
   if (all || it.n === 1) { removeItem(uid); list = it.list ? it.list.slice() : null; } else { const one = take(it.type, it.key); if (it.list && one) list = [one.unit]; }
   if (by) { by.n += n; if (list) by.list = (by.list || []).concat(list); } else { taken.heaps.push(keep(Object.assign({ type: it.type, key: it.key, n, x, z }, list ? { list } : {}))); }
@@ -268,8 +267,8 @@ export function putDown(uid, all) {
 }
 function pickUp(h) {
   let n = 0;
-  if (h.list) { const max = kindOf(h.type).max; while (h.list.length) { const part = h.list.slice(0, h.type === 'bouquet' ? h.list.length : max), it = addItem({ type: h.type, key: h.key, n: h.type === 'bouquet' ? 1 : part.length, list: part }); if (!it) break; h.list.splice(0, part.length); n += part.length; } h.n = h.type === 'bouquet' ? (h.list.length ? 1 : 0) : h.list.length; }
-  else if (h.type === 'cone') { while (h.n > 0 && addItem({ type: 'cone', key: h.key, n: Math.min(h.n, kindOf('cone').max) })) { const k = Math.min(h.n, kindOf('cone').max); h.n -= k; n += k; } } else { n = give(h.key, h.n); h.n -= n; }
+  if (h.list) { const max = kindOf(h.type).max; while (h.list.length) { const part = h.list.slice(0, max), it = addItem({ type: h.type, key: h.key, n: part.length, list: part }); if (!it) break; h.list.splice(0, part.length); n += part.length; } h.n = h.list.length; }
+  else { n = give(h.key, h.n); h.n -= n; }
   if (!n) { full(); return; }
   if (h.n <= 0) taken.heaps.splice(taken.heaps.indexOf(h), 1);
   player.pickT = 0.6; sound('pull', h.x, h.z, 0.7); if (h.type === 'item' || h.type === 'tool') rises(h.x, heightAt(h.x, h.z) + 0.6, h.z, h.key, `+${n}`); showHeaps(); saveSoon(); target = null; lookIn = 0.3;
@@ -279,7 +278,7 @@ let heapsAt = null;
 function showHeaps() { heapsAt = { x: player.x, z: player.z }; setBundles(taken.heaps.filter((h) => Math.hypot(h.x - player.x, h.z - player.z) < 90)); }
 
 // ───────────── the tool in the hand ─────────────
-const HIDES = new Set(['fish', 'lie', 'dance', 'ride', 'rest', 'pet', 'journey']);
+const HIDES = new Set(['fish', 'lie', 'ride', 'rest', 'pet', 'journey']);
 const toolShows = () => !!toolInHand() && onFoot() && !HIDES.has(activity.current) && !(activity.is('photo') && activity.stack.some((a) => HIDES.has(a)));
 /** Q: the next tool you carry, and after the last one empty hands. */
 function nextTool() {
@@ -314,7 +313,7 @@ export function initGather(travelTo) {
   });
   registerAction({ id: 'gather-stop', key: 'KeyE', keyLabel: 'E', available: () => !!W && activity.is('work'), label: () => `Stop (${W.t.left} left)`, score: () => 50, run: () => { if (!W || (!W.got && W.time < 1.2)) return; /* (pressed twice at the start, as if each press were one stroke) */ if (W.p > HIT) W.last = true; else stop(); } });
   bindKey('KeyQ', nextTool);
-  packActions((it) => (LEAVE.has(it.type) ? [...(it.n > 1 && it.type !== 'bouquet' ? [{ label: 'Drop one', run: () => putDown(it.uid, false) }] : []), { label: it.n > 1 && it.type !== 'bouquet' ? 'Drop all' : 'Drop', run: () => putDown(it.uid, true) }] : []));
+  packActions((it) => (LEAVE.has(it.type) ? [...(it.n > 1 ? [{ label: 'Drop one', run: () => putDown(it.uid, false) }] : []), { label: it.n > 1 ? 'Drop all' : 'Drop', run: () => putDown(it.uid, true) }] : []));
   onPack(toldOfTools);
   onPanel('journal', (open) => { if (open) journal(); });
 

@@ -270,7 +270,7 @@ function theGoals() {
   addGoal({ id: 'bench', order: 310, part: 'work', says: 'Build a workbench', more: () => `${byHand('N, then Build', 'The workshop, under ☰, then Build')}. ${lacks('bench')}`, pic: 'bench', offers: ['make:bench'], done: () => stands('bench') });
   addGoal({ id: 'pick', order: 320, part: 'work', says: 'Make a pick', more: () => `With a pick you get at what lies in the rock. A shovel for clay and a sickle for flax are made the same way. ${lacks('pick-stone')}`, pic: 'pick', offers: ['make:pick-stone'], done: () => tool('pick') });
   addGoal({ id: 'furnace', order: 330, part: 'work', says: 'Build a furnace', more: () => `It melts ore. ${tool('shovel') ? '' : 'Clay can be dug by hand, with a shovel twice as fast. '}${lacks('furnace')}`, pic: 'furnace', offers: ['make:furnace'], done: () => stands('furnace'), where: () => forIt('furnace') });
-  addGoal({ id: 'iron', order: 340, part: 'work', says: 'Find iron ore', more: () => `${ITEM.iron.says} Red and rusty, it shows from afar.`, pic: { item: 'iron' }, done: () => everHad('iron'), where: () => landSpot('iron') });
+  addGoal({ id: 'iron', order: 340, part: 'work', says: 'Find iron ore', more: () => `${ITEM.iron.says} Red and rusty, it shows from afar. The old survey stones tell what lies in the land about them.`, pic: { item: 'iron' }, done: () => everHad('iron'), where: () => landSpot('iron') });
   addGoal({ id: 'coal', order: 350, part: 'work', says: 'Find coal', more: () => `${ITEM.coal.says}${stands('furnace') ? ' Your furnace can come along: take it down, and you have all of it back.' : ''}`, pic: { item: 'coal' }, done: () => everHad('coal'), where: () => landSpot('coal') });
   addGoal({ id: 'steel', order: 360, part: 'work', says: 'Melt iron and coal into steel', more: () => `At the furnace. Every machine begins with it. ${lacks('steel')}`, pic: { item: 'steel' }, offers: ['make:steel'], done: () => everHad('steel'), where: () => theStation('furnace') });
   addGoal({ id: 'flax', order: 370, part: 'work', says: 'Gather flax', more: () => `${ITEM.flax.says} A bicycle wants rope, a boat a sail, and you warm clothes.`, pic: { item: 'flax' }, done: () => everHad('flax'), where: () => landSpot('flax') });
@@ -316,9 +316,7 @@ function build() {
   document.body.insertBefore(p, $('mapPanel')); p.querySelector('.close').addEventListener('click', () => togglePanel('goalsPanel', false));
   line = el('button', 'goal auto-hide off'); line.id = 'goalLine'; line.type = 'button'; line.title = 'What to do now (O)'; line.innerHTML = '<i aria-hidden="true"></i><span></span><kbd>O</kbd>'; line.addEventListener('click', (e) => { togglePanel('goalsPanel'); if (e.detail > 0) line.blur(); }); document.body.insertBefore(line, $('hint'));
   onPanel('goalsPanel', (on) => { panelOpen = on; drawn = ''; if (on) { now = choose(); drawPage(); } });
-  bindKey('KeyO', () => togglePanel('goalsPanel'));
-  // (in the menu as well; the key list in index.html has it)
-  const menu = $('menuPanel'), b = el('button', 'tool glass'); b.type = 'button'; b.innerHTML = '<span>What to do now</span><kbd>O</kbd>'; b.addEventListener('click', () => { togglePanel('menuPanel', false); togglePanel('goalsPanel', true); }); if (menu) menu.prepend(b);
+  bindKey('KeyO', () => togglePanel('goalsPanel')); // (it is in the menu as well: index.html)
 }
 
 export function initGoals() {

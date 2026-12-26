@@ -7,7 +7,7 @@ import { hooks } from '../core/state.js';
 import { damp } from '../core/math.js';
 import { std, weatherize, glowTex } from '../core/materials.js';
 import { player, hero } from '../characters/player.js';
-import { reach } from '../characters/couple.js';
+import { reach } from '../characters/reach.js';
 import { Shape } from '../world/curioshapes.js';
 import { cur } from '../systems/time.js';
 import { activity } from '../systems/activity.js';

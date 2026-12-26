@@ -85,11 +85,11 @@ function heartSpots(s, ice) {
   return [...mills, arch].filter(Boolean);
 }
 /** The names the places are found by (world/landmarks.js placeName). */
-const KIND_NAMES = { observatory: 'Observatory', heart: 'Blossom terrace', beachhut: 'Beach hut', ship: 'Ship', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', tower: 'Lookout', palace: 'Oasis kasbah', lavabridge: 'Ember bridge', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', waystone: 'Waystone' };
+const KIND_NAMES = { observatory: 'Observatory', heart: 'Blossom terrace', beachhut: 'Beach hut', ship: 'Ship', pagoda: 'Pagoda', castle: 'Castle', ruin: 'Ruins', hut: 'Stilt hut', windmill: 'Windmill', circle: 'Stone circle', cairn: 'Summit cairn', tower: 'Lookout', palace: 'Oasis kasbah', lavabridge: 'Ember bridge', spring: 'Hot spring', icecastle: 'Ice castle', grotto: 'Crystal grotto', volcano: 'Volcano', waystone: 'Survey stone' };
 const NAME_A = ['Old', 'Grey', 'Silver', 'High', 'Quiet', 'Misty', 'Golden', 'Hollow', 'Wind', 'Star', 'Moss', 'Dawn', 'Ember', 'Frost', 'Willow', 'Raven'];
 const WAY_B = ['fell', 'wick', 'holt', 'combe', 'dale', 'stow', 'rise', 'ford', 'haven', 'moor', 'garth', 'mere'];
-/** A place's name, by rule from its site: "the Misty Stone circle"; a waystone has a name of its own ("Ravenmoor waystone"). */
-export const placeName = (s) => s.name ? s.name : s.kind === 'waystone' ? `${NAME_A[s.variant % NAME_A.length]}${WAY_B[Math.floor(s.variant / NAME_A.length) % WAY_B.length]} waystone` : `${NAME_A[s.variant % NAME_A.length]} ${KIND_NAMES[s.kind] ? KIND_NAMES[s.kind].toLowerCase() : s.kind}`.replace(/^./, (c) => c.toUpperCase());
+/** A place's name, by rule from its site: "the Misty Stone circle"; a survey stone has a name of its own ("Ravenmoor survey stone"). */
+export const placeName = (s) => s.name ? s.name : s.kind === 'waystone' ? `${NAME_A[s.variant % NAME_A.length]}${WAY_B[Math.floor(s.variant / NAME_A.length) % WAY_B.length]} survey stone` : `${NAME_A[s.variant % NAME_A.length]} ${KIND_NAMES[s.kind] ? KIND_NAMES[s.kind].toLowerCase() : s.kind}`.replace(/^./, (c) => c.toUpperCase());
 /** Blockers round a building (local coordinates): a ring at its radius, and its middle. */
 function footprint(kind, made) {
   if (made.blocks) return made.blocks; // (a model that says where it stands: the ruins)
@@ -147,7 +147,7 @@ function place(c, s, kind) {
     [[3.6, 5.2], [7, 7.6], [11, 3.4], [2.4, 7.6], [15, 7.2]].forEach(([a, b], i) => { const wx = Q.seat.x - Q.ux * a + px * b, wz = Q.seat.z - Q.uz * a + pz * b, ex = wx - s.x, ez = wz - s.z; c.group.children[4].children[i].position.set(ex * cs - ez * sn, groundAt(wx, wz) - s.y - 0.05, ex * sn + ez * cs); });
   }
   setAbout(c);
-  if (kind === 'waystone') lightWaystone(c); else if (kind === 'spring') clearPools();
+  if (kind === 'waystone') lightStone(c); else if (kind === 'spring') clearPools();
 }
 /** No grass in the hot springs' water: a tuft of dry grass stood in the middle of each. */
 function clearPools() {
@@ -160,11 +160,11 @@ function setAbout(c) {
   for (const b of c.blocks) { b.o.x = s.x + b.lx * cs + b.lz * sn; b.o.z = s.z - b.lx * sn + b.lz * cs; if (!obstacles.includes(b.o)) obstacles.push(b.o); }
   for (const st of c.seats) { st.o.x = s.x + st.q.x * cs + st.q.z * sn; st.o.z = s.z - st.q.x * sn + st.q.z * cs; st.o.baseY = s.y; st.o.rot = s.turn + st.q.rot; if (!seats.includes(st.o)) seats.push(st.o); }
 }
-/** Is the waystone at a site awake? (features/waypoints.js says.) */
-let awake = () => false;
-export const setWaystoneAwake = (fn) => { awake = fn; for (const vs of made.waystone || []) if (vs) for (const c of vs.copies) if (c.site) lightWaystone(c); };
-function lightWaystone(c) {
-  const on = c.group.getObjectByName('wayOn'), lit = awake(c.site.id);
+/** Has the survey stone at a site been read? (features/survey.js says.) */
+let stoneRead = () => false;
+export const setStonesRead = (fn) => { stoneRead = fn; for (const vs of made.waystone || []) if (vs) for (const c of vs.copies) if (c.site) lightStone(c); };
+function lightStone(c) {
+  const on = c.group.getObjectByName('wayOn'), lit = stoneRead(c.site.id);
   if (on) on.visible = lit;
   if (!c.glow) c.glow = c.group.getObjectByName('wayGlow');
   if (!c.glow) { c.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#8fe6ff', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); c.glow.name = 'wayGlow'; c.glow.userData.mine = true; c.glow.position.y = 2.2; c.glow.scale.setScalar(5); c.group.add(c.glow); }

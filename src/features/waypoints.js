@@ -1,54 +1,52 @@
-// Waystones and the way to them. A waystone (a standing stone, one to about every kilometre and a half of
-// country: core/shape.js SITE_KINDS.waystone, world/buildings.js) is asleep until you walk up to it and
-// wake it (E): its runes light, and the land it looks out over is drawn on your map. Which stones are awake
-// is kept per world (`store.waypoints`).
+// Places to go to, and the way to them: home, your camp, and the survey stones you have read (`store.waypoints`, kept per
+// world; what reading one does is features/survey.js).
 //
 // Nobody travels at once: you have 80 days, and the way takes the time it takes (docs/around-the-world.md). Being
 // set down somewhere is for tests and debugging (`?freetravel=1`), and for a way whose hours have been paid
 // (`p.paid`: the rest of a journey, passed over). A screen then says where you are going and stays while the land
 // there is made ready.
 //
-// Tracking: any place chosen on the map can be tracked, a stone awake or not. A marker then
+// Tracking: any place chosen on the map can be tracked, a stone read or not. A marker then
 // hangs over it in the world, with its name and how far it is; when it is out of view the marker
 // sits at the edge of the screen pointing the way to turn; the compass marks it too. One place is
-// tracked at a time (`store.track`, per world); it ends when you reach it (a sleeping stone: when
-// you wake it) or when you stop it on the map.
+// tracked at a time (`store.track`, per world); it ends when you reach it (an unread stone: when
+// you read it) or when you stop it on the map.
 import * as THREE from 'three';
 import { freeTravel } from '../core/env.js';
 import { HOME, SPAWN, sitesNear, height, rawHeight } from '../core/shape.js';
 import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
-import { registerAction } from '../systems/actions.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep, plain } from '../systems/kept.js';
 import { wayFrom, onRefold } from '../core/fold.js';
 import { bentPoint, sunk, horizon } from '../core/bend.js';
 import { audio, playing } from '../systems/audio.js';
 import { toast, togglePanel, anyPanelOpen } from '../ui/hud.js';
-import { placeName, setWaystoneAwake } from '../world/landmarks.js';
+import { placeName } from '../world/landmarks.js';
 import { swift } from '../world/aloft.js';
-import { reveal } from '../systems/explored.js';
+import { initSurvey } from './survey.js';
 
-const WAKE_REACH = 4.5, FADE_MS = 380, SEEN = 900; // (SEEN: how far about a stone the map is drawn when it wakes, m)
-const woken = () => (Array.isArray(store.waypoints) ? store.waypoints : (store.waypoints = []));
-/** Is the waystone at this site awake? */
-export const isAwake = (siteId) => woken().some((w) => w.id === siteId);
+const FADE_MS = 380;
+/** The survey stones you have read: `{ id, name, x, z }`. */
+export const stonesRead = () => (Array.isArray(store.waypoints) ? store.waypoints : (store.waypoints = []));
+/** Have you read the stone at this site? */
+export const isRead = (siteId) => stonesRead().some((w) => w.id === siteId);
 
 /**
- * Home, your camp and the waystones awake: `{ id, kind ('home' | 'camp' | 'waystone'), name, x, z, ax, az }`
+ * Home, your camp and the stones read: `{ id, kind ('home' | 'camp' | 'waystone'), name, x, z, ax, az }`
  * (`ax`, `az`: where you would arrive, beside it and facing it).
  */
 export function travelPoints() {
   const out = [{ id: 'home', kind: 'home', name: HOME.name, x: HOME.x, z: HOME.z, ax: SPAWN.x, az: SPAWN.z }];
   if (store.camp) out.push({ id: 'camp', kind: 'camp', name: 'Your camp', x: store.camp.x, z: store.camp.z, ax: store.camp.x + 2.5, az: store.camp.z + 1.5 });
-  for (const w of woken()) out.push({ id: w.id, kind: 'waystone', name: w.name, x: w.x, z: w.z, ax: w.x, az: w.z + 2.6 });
+  for (const w of stonesRead()) out.push({ id: w.id, kind: 'waystone', name: w.name, x: w.x, z: w.z, ax: w.x, az: w.z + 2.6 });
   return out;
 }
 /** The one of these that a place found (features/places.js) or a mark on the map stands for, or null. */
 export const pointFor = (id) => travelPoints().find((p) => p.id === id || (p.kind === 'home' && id === 'lake:home')) || null;
-/** The waystones still asleep within `r` metres of a spot, nearest first: `{ id, name, x, z }`. */
-export const asleepNear = (x, z, r) => sitesNear(x, z, r, 'waystone').filter((s) => !isAwake(s.id)).map((s) => ({ id: s.id, name: placeName(s), x: s.x, z: s.z }));
+/** The survey stones not read yet within `r` metres of a spot, nearest first: `{ id, name, x, z }`. */
+export const unreadNear = (x, z, r) => sitesNear(x, z, r, 'waystone').filter((s) => !isRead(s.id)).map((s) => ({ id: s.id, name: placeName(s), x: s.x, z: s.z }));
 
 /** What you are tracking: `{ id, name, x, z }`, or null. */
 export const tracked = () => (store.track && Number.isFinite(store.track.x) && Number.isFinite(store.track.z) ? store.track : null);
@@ -73,7 +71,7 @@ export function chime(base = 392) {
 
 let goTo = null, busy = false, landLeft = () => 0, shownAt = 0, screenUp = false;
 const HOLD_MS = 1100, GIVE_UP_MS = 5000;
-const KIND_SAYS = { home: 'Home', camp: 'Your camp', waystone: 'Waystone' };
+const KIND_SAYS = { home: 'Home', camp: 'Your camp', waystone: 'Survey stone' };
 /**
  * The travelling screen: over the whole view while you are carried to a place and its land is made
  * ready, with where you are going and a bar that fills as the ground there is built. It stays at
@@ -132,33 +130,14 @@ export function travelToPoint(p) {
   return true;
 }
 
-/** For tests: the stones awake, and those asleep about you. */
-export const waypointsView = () => ({ screen: screenUp, track: tracked() && plain(tracked()), awake: woken().map(plain), points: travelPoints(), asleep: asleepNear(player.x, player.z, 2500), busy });
+/** For tests: the stones read, and those about you that are not. */
+export const waypointsView = () => ({ screen: screenUp, track: tracked() && plain(tracked()), read: stonesRead().map(plain), points: travelPoints(), unread: unreadNear(player.x, player.z, 2500), busy });
 
 /** `go(x, z, faceX, faceZ)` takes you to a spot, facing another; `left()` says how much of the land about you is still to be built. */
 export function initWaypoints(go, left) {
   goTo = go;
   if (left) landLeft = left;
-  setWaystoneAwake(isAwake);
-  const near = () => sitesNear(player.x, player.z, 40, 'waystone').find((s) => Math.hypot(s.x - player.x, s.z - player.z) < WAKE_REACH) || null;
-  let here = null, hx = NaN, hz = NaN; // (looked for again only once you have moved a little)
-  const stone = () => { if (!(Math.hypot(player.x - hx, player.z - hz) < 0.3)) { hx = player.x; hz = player.z; here = near(); } return here; };
-  registerAction({
-    id: 'waystone-wake', key: 'KeyE', keyLabel: 'E', score: () => 25,
-    available: () => activity.free && !!stone() && !isAwake(stone().id),
-    label: () => 'Wake the waystone',
-    run: () => {
-      const s = near();
-      if (!s || isAwake(s.id)) return;
-      woken().push(keep({ id: s.id, name: placeName(s), x: s.x, z: s.z }));
-      if (tracked() && tracked().id === s.id) track(null); // (you have come to what you were tracking)
-      saveSoon();
-      setWaystoneAwake(isAwake); // (its runes light)
-      chime();
-      reveal(s.x, s.z, SEEN);
-      toast(`${placeName(s)} is awake. The land about it is on your map (M).`, 5);
-    },
-  });
+  initSurvey();
   // the marker over what you are tracking: on it while it is in view, else at the screen's edge, pointing the way
   const el = document.getElementById('trackMark');
   if (el) {
@@ -168,8 +147,8 @@ export function initWaypoints(go, left) {
     hooks.frame.push((dt, t, camera) => {
       const T = tracked();
       if (!T) { if (!el.hidden) el.hidden = true; on = null; return; }
-      const way = wayFrom(player.x, player.z, T.x, T.z), far = way.far, sleeping = /^waystone:/.test(T.id) && !isAwake(T.id);
-      if (far < 9 && !sleeping) { toast(`You have reached ${T.name.replace(/^(The|Your|An?) /, (w) => w.toLowerCase())}.`, 3); track(null); return; }
+      const way = wayFrom(player.x, player.z, T.x, T.z), far = way.far, unread = /^waystone:/.test(T.id) && !isRead(T.id);
+      if (far < 9 && !unread) { toast(`You have reached ${T.name.replace(/^(The|Your|An?) /, (w) => w.toLowerCase())}.`, 3); track(null); return; }
       // (how high it stands: roughly while it is far off, for its paths and rivers are not worked out yet and the picture would wait for them, up to five seconds; exactly once you are near)
       const close = far < (near ? 700 : 600) && !swift();
       if (on !== T || near !== close) { on = T; near = close; y = Math.max(0, (near ? height : rawHeight)(T.x, T.z)) + 4.2; nameEl.textContent = T.name; }
@@ -193,10 +172,4 @@ export function initWaypoints(go, left) {
       if (text !== shown) { shown = text; farEl.textContent = text; half = el.offsetWidth / 2 + 8; }
     });
   }
-  registerAction({
-    id: 'waystone-map', key: 'KeyE', keyLabel: 'E', score: () => 4,
-    available: () => activity.free && !!stone() && isAwake(stone().id),
-    label: () => 'Look at the map',
-    run: () => togglePanel('mapPanel', true),
-  });
 }

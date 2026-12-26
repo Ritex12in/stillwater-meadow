@@ -40,88 +40,98 @@
   <canvas id="world" aria-label="A small round world you can walk around in"></canvas>
 
   <header class="brand">
-    <h1>Around the World in 80 Days</h1>
     <p id="clock">&nbsp;</p>
   </header>
   <div class="hint gone" id="hint" aria-live="polite"></div>
   <div class="compass auto-hide" id="compass" aria-hidden="true"><div class="track" id="compassTrack"></div></div>
 
-  <nav class="toolbar auto-hide" aria-label="Controls">
-    <button class="tool glass" id="sound" type="button" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/><path class="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      <span id="soundLabel">Sound off</span>
-    </button>
-    <button class="tool glass" id="musicBtn" type="button" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V6l10-2v11.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="17.5" r="2.5" fill="currentColor"/><circle cx="16.5" cy="15.5" r="2.5" fill="currentColor"/></svg>
-      <span id="musicLabel">Music off</span>
-    </button>
-    <button class="tool glass" type="button" data-panel="worldPanel" aria-expanded="false" title="How it is here, and this world">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      <span>World</span>
-    </button>
-    <button class="tool glass icon-only" type="button" id="fullscreenBtn" aria-pressed="false" title="Full screen" aria-label="Full screen" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-    <button class="tool glass icon-only" type="button" data-panel="settingsPanel" aria-expanded="false" title="Settings" aria-label="Settings">
+  <nav class="toolbar auto-hide" aria-label="Menu and settings">
+    <button class="tool glass icon-only" type="button" data-menu="settings" aria-expanded="false" title="Settings" aria-label="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h3M11 17h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
     </button>
-    <button class="tool glass icon-only" type="button" data-panel="menuPanel" aria-expanded="false" title="What to do, build, map, backpack, journal, photo mode and keys" aria-label="Menu">
+    <button class="tool glass icon-only" type="button" data-menu="" aria-expanded="false" title="Menu (Esc)" aria-label="Menu">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     </button>
   </nav>
 
-  <section class="popover" id="worldPanel" data-exclusive="1" hidden aria-label="How it is here, and this world">
-    <p class="here" id="hereNow" aria-live="polite"></p>
-    <div>
-      <h3>This world</h3>
-      <div class="world-seed">
-        <span class="seed-no">Seed <b id="seedNo">–</b></span>
-        <button type="button" class="btn" id="seedCopy" title="Copy a link to this world, to share it">Copy link</button>
-        <button type="button" class="btn" id="seedNew" title="Go to a new world, picked at random (this one is kept: come back with its seed)">New world</button>
-      </div>
-      <form class="world-seed" id="seedForm">
-        <input id="seedInput" type="text" maxlength="64" placeholder="Any word, phrase or number" aria-label="Seed" autocomplete="off" spellcheck="false">
-        <button type="submit" class="btn">Go</button>
-      </form>
-      <p class="note" id="seedNote" hidden></p>
+  <!-- The menu (src/ui/menu.js): the days in their ring, what there is to open, and beside it the settings and this world -->
+  <section class="panel gm" id="menuPanel" data-exclusive="1" hidden aria-label="Menu">
+    <div class="gm-head">
+      <svg class="gm-ring" id="gmRing" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+      <div><h2 id="gmDay">Day 1</h2><p id="gmLeft"></p><p class="gm-world" id="gmWorld"></p></div>
     </div>
-  </section>
+    <nav class="gm-list" id="gmList" aria-label="Menu">
+      <button type="button" class="gm-on" data-close="menuPanel"><b>Continue</b><kbd>Esc</kbd></button>
+      <button type="button" data-panel="goalsPanel"><b>What to do</b><small id="gmGoal"></small><kbd>O</kbd></button>
+      <button type="button" data-panel="workPanel"><b>Build and make</b><kbd>N</kbd></button>
+      <button type="button" data-panel="mapPanel"><b>Map</b><kbd>M</kbd></button>
+      <button type="button" data-panel="backpack"><b>Backpack</b><kbd>I</kbd></button>
+      <button type="button" data-panel="journal"><b>Travel log</b><kbd>J</kbd></button>
+      <button type="button" id="menuPhoto"><b>Photo mode</b><kbd>P</kbd></button>
+      <button type="button" class="gm-low" data-page="settings" aria-controls="menuSettings"><b>Settings</b></button>
+      <button type="button" class="gm-low" data-page="world" aria-controls="menuWorld"><b>This world</b></button>
+      <button type="button" class="gm-low" data-panel="controls"><b>Controls</b><kbd>H</kbd></button>
+    </nav>
+    <button type="button" class="close gm-close" data-close="menuPanel" aria-label="Close">×</button>
 
-  <section class="popover settings" id="settingsPanel" data-exclusive="1" hidden aria-label="Settings">
-    <header><h2>Settings</h2><button type="button" class="close" data-close="settingsPanel" aria-label="Close">×</button></header>
-    <div class="stack">
-      <h3>Volume</h3>
-      <label>All sound <input type="range" min="0" max="100" data-volume="master"></label>
-      <label>Nature <input type="range" min="0" max="100" data-volume="ambience"></label>
-      <label>Animals <input type="range" min="0" max="100" data-volume="animals"></label>
-      <label>Music <input type="range" min="0" max="100" data-volume="music"></label>
-    </div>
-    <div class="stack">
-      <h3>Controls and graphics</h3>
-      <label>Look speed <input id="sensitivity" type="range" min="0.4" max="2" step="0.1"></label>
-      <label>Fishing <select id="fishingMode"><option value="challenging">Challenging</option><option value="relaxed">Relaxed</option></select></label>
-      <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="ultra">Ultra</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="custom">Custom</option></select></label>
-      <div id="gfxOptions" class="stack"></div>
-      <p class="note" id="qualityNow">&nbsp;</p>
-    </div>
-    <div class="stack">
-      <h3>Saved world</h3>
-      <p class="note">Names, bonds, your catch journal, the worlds you have been to and settings are kept in this browser. Starting over forgets them all and begins in a new world.</p>
-      <button type="button" class="btn danger" id="resetBtn">Start over</button>
-      <div class="confirm" id="resetConfirm" hidden>
-        <span>Forget every name, bond and catch, and start fresh?</span>
-        <div class="row"><button type="button" class="btn" id="resetNo">Keep my world</button><button type="button" class="btn danger" id="resetYes">Start over</button></div>
+    <div class="gm-page settings" id="menuSettings" role="group" aria-label="Settings" hidden>
+      <header><button type="button" class="gm-back" data-page="" aria-label="Back to the menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2>Settings</h2></header>
+      <div class="gm-switches">
+        <button class="gm-switch" id="sound" type="button" aria-pressed="false"><span id="soundLabel">Sound</span><i aria-hidden="true"></i></button>
+        <button class="gm-switch" id="musicBtn" type="button" aria-pressed="false"><span id="musicLabel">Music</span><i aria-hidden="true"></i></button>
+        <button class="gm-switch" id="fullscreenBtn" type="button" aria-pressed="false" hidden><span>Full screen</span><i aria-hidden="true"></i></button>
+      </div>
+      <div class="stack">
+        <h3>How loud</h3>
+        <label>All sound <input type="range" min="0" max="100" data-volume="master"></label>
+        <label>Nature <input type="range" min="0" max="100" data-volume="ambience"></label>
+        <label>Animals <input type="range" min="0" max="100" data-volume="animals"></label>
+        <label>Music <input type="range" min="0" max="100" data-volume="music"></label>
+      </div>
+      <div class="stack">
+        <h3>How you play</h3>
+        <label>Look speed <input id="sensitivity" type="range" min="0.4" max="2" step="0.1"></label>
+        <div class="stack" id="playOptions"></div>
+      </div>
+      <div class="stack">
+        <h3>The picture</h3>
+        <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="ultra">Ultra</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="custom">Custom</option></select></label>
+        <div id="gfxOptions" class="stack"></div>
+        <p class="note" id="qualityNow">&nbsp;</p>
       </div>
     </div>
-  </section>
 
-  <section class="popover menu" id="menuPanel" data-exclusive="1" hidden aria-label="Menu">
-    <button type="button" class="tool glass" data-panel="workPanel"><span>Build and make</span><kbd>N</kbd></button>
-    <button type="button" class="tool glass" data-panel="mapPanel"><span>Map</span><kbd>M</kbd></button>
-    <button type="button" class="tool glass" data-panel="backpack"><span>Backpack</span><kbd>I</kbd></button>
-    <button type="button" class="tool glass" data-panel="journal"><span>Journal</span><kbd>J</kbd></button>
-    <button type="button" class="tool glass" id="menuPhoto"><span>Photo mode</span><kbd>P</kbd></button>
-    <button type="button" class="tool glass" data-panel="controls"><span>All controls</span><kbd>H</kbd></button>
+    <div class="gm-page" id="menuWorld" role="group" aria-label="This world" hidden>
+      <header><button type="button" class="gm-back" data-page="" aria-label="Back to the menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2>This world</h2></header>
+      <p class="here" id="hereNow" aria-live="polite"></p>
+      <div class="stack">
+        <h3>Its name</h3>
+        <div class="world-seed">
+          <span class="seed-no"><b id="seedNo">–</b></span>
+          <button type="button" class="btn" id="seedCopy" title="Copy a link to this world, to share it">Copy link</button>
+        </div>
+        <p class="note">Every name is a planet of its own, and always the same one. Whoever you give it to wakes where you woke.</p>
+      </div>
+      <div class="stack">
+        <h3>Another world</h3>
+        <form class="world-seed" id="seedForm">
+          <input id="seedInput" type="text" maxlength="64" placeholder="Any word, phrase or number" aria-label="The name of a world" autocomplete="off" spellcheck="false">
+          <button type="submit" class="btn">Go there</button>
+        </form>
+        <div class="world-seed"><button type="button" class="btn" id="seedNew" title="Go to a new world, picked at random">New world</button></div>
+        <p class="note" id="seedNote" role="status" hidden></p>
+      </div>
+      <div class="stack">
+        <h3>From the beginning</h3>
+        <div class="world-seed"><button type="button" class="btn danger" id="resetBtn">Start over</button></div>
+        <div class="confirm" id="resetConfirm" hidden>
+          <p><b>Begin this world again?</b> It is the first morning: what you built here, what you carry and what you found are gone. Your pets, your album and the fish you caught stay with you.</p>
+          <div class="row"><button type="button" class="btn primary" id="resetNo">Go on as it is</button><button type="button" class="btn danger" id="againYes">Begin again on day 1</button></div>
+          <p><b>Or forget everything?</b> Every world you have been to, your pets, your album and the settings too. You wake on a planet you do not know.</p>
+          <div class="row"><button type="button" class="btn danger" id="resetYes">Forget everything</button></div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section class="panel" id="controls" data-exclusive="1" hidden aria-label="Controls">
@@ -131,29 +141,28 @@
       <dt>Right half</dt><dd>Drag to look round · two fingers to come closer or pull back</dd>
       <dt class="k"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 13L12 6.5l6.5 6.5M5.5 19.5L12 13l6.5 6.5"/></svg></dt><dd>Jump · on a steep face, jump off · in the air, open or fold the glider</dd>
       <dt>In words</dt><dd>What can be done where you stand: gather, drink, light a fire, sit, work at a station, get on a machine. The white one comes first</dd>
-      <dt>Round ones</dt><dd>What passes the time: talk, pick a flower, lie down, wave. A pale one says why it does not go</dd>
+      <dt>Round ones</dt><dd>What can wait: talk, pick a flower for its seeds, lie down. A pale one says why it does not go</dd>
       <dt>On a machine</dt><dd>The same ring steers it: up goes, down brakes. In the air it is your height and your turn</dd>
       <dt>The line above</dt><dd>What to do now. Tap it for what comes after</dd>
-      <dt>☰</dt><dd>Build and make, map, backpack, journal, photo mode</dd>
+      <dt>☰</dt><dd>The menu: build and make, map, backpack, travel log, photo mode, settings. The days stand still while it is open</dd>
       <dt>Backpack</dt><dd>Tap a thing to see what it is for, and to eat it, hold it or put it down. Tap an empty place, and it goes there</dd>
       <dt>Map</dt><dd>Drag it, spread two fingers · tap a place to be shown the way</dd>
     </dl>
     <dl class="keys for-keys">
       <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk · <kbd>Shift</kbd> to run</dd>
-      <dt>Mouse</dt><dd>Click the world, then look round · <kbd>Esc</kbd> frees the cursor · scroll to zoom</dd>
+      <dt>Mouse</dt><dd>Click the world, then look round · <kbd>Esc</kbd> frees the cursor, and once more opens the menu · scroll to zoom</dd>
       <dt><kbd>Space</kbd></dt><dd>Jump · on a steep face, jump off · in the air, open or fold the glider</dd>
       <dt><kbd>E</kbd></dt><dd>Do what is before you: gather, drink, light a fire, sit, work at a station, get on a machine</dd>
       <dt><kbd>O</kbd></dt><dd>What to do now, and what comes after it</dd>
       <dt><kbd>N</kbd></dt><dd>Build and make: all there is, what each takes, and where that lies</dd>
       <dt><kbd>M</kbd></dt><dd>Map: the planet, the lands you have seen, what you found · track a place to be shown the way</dd>
       <dt><kbd>I</kbd> <kbd>Q</kbd> <kbd>L</kbd></dt><dd>Backpack · take the next tool in your hand · light a torch, or your lantern</dd>
-      <dt><kbd>J</kbd></dt><dd>Journal: catches, pets, flowers, places, small finds, album</dd>
+      <dt><kbd>J</kbd></dt><dd>Travel log: the way you have come, lands and places, what you have heard of, pets, album</dd>
       <dt><kbd>Z</kbd></dt><dd>Lie down: sleep till morning, or watch the stars</dd>
       <dt><kbd>R</kbd></dt><dd>Fish: cast, hook a bite, reel in</dd>
       <dt><kbd>T</kbd> <kbd>F</kbd></dt><dd>Give a cat or dog a fish to win its trust · pet it once it is tame</dd>
       <dt><kbd>C</kbd> <kbd>X</kbd></dt><dd>Talk to your friend · go together, hand in hand</dd>
-      <dt><kbd>G</kbd> <kbd>B</kbd> <kbd>Y</kbd></dt><dd>Pick flowers, give the bouquet · bread for the ducks · a stick for your dog</dd>
-      <dt><kbd>1</kbd>–<kbd>4</kbd> <kbd>K</kbd></dt><dd>Wave, cheer, sit on the grass, dance · dance together out on the ice</dd>
+      <dt><kbd>G</kbd> <kbd>Y</kbd></dt><dd>Pick flowers for their seeds · throw a stick for your dog</dd>
       <dt><kbd>P</kbd></dt><dd>Photo mode: <kbd>1</kbd>–<kbd>5</kbd> filters, <kbd>V</kbd> focus blur, <kbd>Enter</kbd> saves, <kbd>Space</kbd>/<kbd>C</kbd> up and down</dd>
       <dt><kbd>U</kbd> <kbd>H</kbd></dt><dd>Music on or off · this list</dd>
     </dl>
@@ -165,21 +174,25 @@
     <div class="pack-info" id="packInfo"></div>
   </section>
 
-  <section class="panel" id="journal" data-exclusive="1" hidden aria-label="Catch journal">
-    <header><h2>Catch journal</h2><span class="sum" id="journalSummary"></span><button type="button" class="close" data-close="journal" aria-label="Close">×</button></header>
-    <ul class="catches" id="journalList"></ul>
-    <h3 class="sub">Pets</h3>
-    <ul class="catches pets" id="petList"></ul>
-    <h3 class="sub">Flowers</h3>
-    <ul class="catches" id="flowerList"></ul>
-    <h3 class="sub">Places found</h3>
-    <ul class="catches places-found" id="placeList"></ul>
+  <section class="panel log" id="journal" data-exclusive="1" hidden aria-label="Travel log">
+    <header><h2>Travel log</h2><span class="sum" id="journalSummary"></span><button type="button" class="close" data-close="journal" aria-label="Close">×</button></header>
+    <dl class="log-way" id="logWay"></dl>
+    <h3 class="sub">Seen on the way</h3>
+    <dl class="log-seen" id="logSeen"></dl>
     <h3 class="sub">Heard of</h3>
     <ul class="catches heard" id="heardList"></ul>
-    <h3 class="sub">Small finds</h3>
-    <ul class="catches" id="findList"></ul>
+    <h3 class="sub">Machines made</h3>
+    <ul class="log-made" id="logMade"></ul>
+    <h3 class="sub">Places found</h3>
+    <ul class="catches places-found" id="placeList"></ul>
+    <h3 class="sub">What the land gives</h3>
+    <ul class="catches goods" id="goodsList"></ul>
+    <h3 class="sub">Pets</h3>
+    <ul class="catches pets" id="petList"></ul>
     <h3 class="sub">Album <span class="sum" id="albumSum"></span></h3>
     <div class="postcards" id="postcards"></div>
+    <h3 class="sub">Fish caught <span class="sum" id="fishSum"></span></h3>
+    <ul class="catches" id="journalList"></ul>
   </section>
 
   <section class="panel map" id="mapPanel" data-exclusive="1" hidden aria-label="Map">
@@ -192,7 +205,7 @@
         <button type="button" class="glass" id="mapMe" title="Centre on you" aria-label="Centre on you"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.500 12h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       </div>
     </div>
-    <div class="map-info"><span id="mapPlace"></span><button type="button" class="btn" id="mapTrack" hidden>Track</button><button type="button" class="btn" id="mapSkate" hidden>Skate there</button><button type="button" class="btn primary" id="mapGo" hidden>Travel there</button></div>
+    <div class="map-info"><span id="mapPlace"></span><button type="button" class="btn" id="mapTrack" hidden>Track</button><button type="button" class="btn" id="mapSkate" hidden>Skate there</button></div>
   </section>
 
 

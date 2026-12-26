@@ -1,9 +1,9 @@
-// Settings: sound and music, volumes per kind of sound, mouse sensitivity, graphics quality,
-// a frame-rate readout, and forgetting the saved meadow.
+// Settings, a page of the menu (ui/menu.js): sound and music, volumes per kind of sound, mouse sensitivity, graphics quality
+// and a frame-rate readout. (What the needs and the asteroid have to be set hangs itself into #playOptions.)
 import { audio, setSoundEnabled, setVolume, onSoundChange } from '../systems/audio.js';
 import { camState } from '../systems/input.js';
 import { quality, setQuality, setOption, onQualityChange, OPTIONS, PRESETS } from '../systems/quality.js';
-import { store, saveSoon, onSave, resetSave } from '../systems/save.js';
+import { store, saveSoon, onSave } from '../systems/save.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -14,9 +14,9 @@ export function initSettings() {
 
   // Sound button: the first press creates the audio context
   const soundBtn = $('sound'), soundLabel = $('soundLabel');
-  const syncSound = (on) => { soundBtn.setAttribute('aria-pressed', String(on)); soundLabel.textContent = on ? 'Sound on' : 'Sound off'; };
+  const syncSound = (on) => { soundBtn.setAttribute('aria-pressed', String(on)); soundLabel.textContent = 'Sound'; }; // (the switch beside it says whether it is on)
   soundBtn.addEventListener('click', () => {
-    if (!setSoundEnabled(!audio.enabled)) soundLabel.textContent = 'No audio';
+    if (!setSoundEnabled(!audio.enabled)) soundLabel.textContent = 'Sound: this browser gives none';
   });
   onSoundChange((on) => { syncSound(on); store.sound = on; saveSoon(); });
 
@@ -39,11 +39,6 @@ export function initSettings() {
     input.addEventListener('input', () => { setVolume(name, +input.value / 100); saveSoon(); });
   });
   onSave((st) => { st.settings.volumes = Object.assign({}, audio.volumes); });
-
-  // relaxed fishing: wider strike windows, a gentler line (read by features/fishing.js)
-  const fm = $('fishingMode');
-  fm.value = s.relaxedFishing ? 'relaxed' : 'challenging';
-  fm.addEventListener('change', () => { s.relaxedFishing = fm.value === 'relaxed'; saveSoon(); });
 
   const sens = $('sensitivity');
   sens.value = String(camState.sensitivity);
@@ -70,9 +65,4 @@ export function initSettings() {
     if (quality.setting === 'auto') sync(); // auto may have moved the options
     qualNow.textContent = `${PRESETS[quality.level] ? PRESETS[quality.level].label : 'Custom'} · ${quality.fps} fps`;
   }, 1000);
-
-  const confirmBox = $('resetConfirm');
-  $('resetBtn').addEventListener('click', () => { confirmBox.hidden = false; });
-  $('resetNo').addEventListener('click', () => { confirmBox.hidden = true; });
-  $('resetYes').addEventListener('click', resetSave);
 }

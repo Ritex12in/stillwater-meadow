@@ -28,7 +28,7 @@ test('the map shows only the land you have explored, fills in as you walk, marks
   // only places you have found are marked: the home lake is, the other lakes about are not
   const s0 = await state(page), lakes = await page.evaluate(() => window.__meadow.lakes(1500).map((L) => 'lake:' + L.id)), found = await page.evaluate(() => window.__meadow.found().map((f) => f.id));
   expect(s0.marks.map((k) => k.id)).toContain('lake:home');
-  expect(s0.marks.filter((k) => !['waystone', 'observatory'].includes(k.kind) && !found.includes(k.id)), 'nothing unfound is marked, but the waystones and the old dome you are told of').toEqual([]);
+  expect(s0.marks.filter((k) => !['waystone', 'observatory'].includes(k.kind) && !found.includes(k.id)), 'nothing unfound is marked, but the survey stones and the old dome you are told of').toEqual([]);
   expect(lakes.filter((id) => !found.includes(id)).length, 'there are lakes about not yet found').toBeGreaterThan(2);
 
   // walking on fills the map in
@@ -40,20 +40,15 @@ test('the map shows only the land you have explored, fills in as you walk, marks
   expect(then.drawn).not.toEqual(BACK);
   expect(then.back, 'and what you saw before stays').not.toEqual(BACK);
 
-  // choose the home lake on the map and go back to it
+  // choose the home lake on the map
   const home = (await state(page)).marks.find((k) => k.id === 'lake:home'), box = await page.locator('#mapCanvas').boundingBox();
   expect(home, 'the home lake is in view').toBeTruthy();
   await page.mouse.click(box.x + home.x, box.y + home.y);
   expect((await state(page)).chosen).toBe('lake:home');
   await expect(page.locator('#mapPlace')).toContainText('Stillwater');
   await expect(page.locator('#mapTrack')).toHaveText('Show me the way');
-  await page.locator('#mapGo').click(); // (being set down there is for tests alone, `freetravel=1`: the view fades, and you are there)
-  await page.waitForFunction(() => { const m = window.__meadow; return !m.waypoints.busy && Math.hypot(m.player.x - m.home.x, m.player.z - m.home.z) / m.home.rmax < 2.5; }, null, { timeout: 90000 }); // (the software renderer takes its time making the land you arrive in)
-  await step(page, 0.5);
-  await expect(page.locator('#mapPanel'), 'the map closes as you arrive').toBeHidden();
+  expect(await page.locator('#mapGo').count(), 'nobody is set down anywhere from the map').toBe(0);
   // another panel takes the map's place: it is closed, not left working unseen
-  await page.keyboard.press('KeyM');
-  await step(page, 0.2);
   expect((await state(page)).open).toBe(true);
   await page.keyboard.press('KeyI');
   await step(page, 0.2);
@@ -80,7 +75,7 @@ test('the map shows only the land you have explored, fills in as you walk, marks
   noErrors(errors);
 });
 
-test('waystones: one to a stretch of country, on the map from the start; track one to be shown the way; asleep until you wake it, and it stays awake; nobody is carried there', async ({ page }) => {
+test('survey stones: one to a stretch of country, on the map from the start; track one to be shown the way; read it, and the ore, water and shelter about it are on the map and the compass, and stay; nobody is carried there', async ({ page }) => {
   const errors = await open(page, 'weather=clear');
   await step(page, 1);
   // where they stand: by the seed, spread out, on dry ground clear of home
@@ -97,16 +92,17 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   expect(land.home, 'none by the home lake').toBeGreaterThan(600);
   expect(land.dry, 'each on dry ground, clear of lakes and rivers').toBe(true);
   // the lists that take you anywhere are gone; to begin with home is the only point there is
-  await page.locator('[data-panel="worldPanel"]').evaluate((el) => el.click()); // (clicked in the page: the software renderer's frames can take many seconds, and a real click waits on them)
+  await page.keyboard.press('Escape'); await step(page, 0.1);
+  await page.locator('#gmList [data-page="world"]').evaluate((el) => el.click()); // (clicked in the page: the software renderer's frames can take many seconds, and a real click waits on them)
   await expect(page.locator('#hereNow')).toBeVisible();
   expect(await page.locator('#places, #countries, #timeSlider, #weather, #season').count(), 'no lists that take you anywhere, no pickers: those are commands').toBe(0);
   await page.keyboard.press('Escape');
   const w0 = await page.evaluate(() => window.__meadow.waypoints);
-  expect(w0.awake).toEqual([]);
+  expect(w0.read).toEqual([]);
   expect(w0.points.map((p) => p.kind)).toEqual(['home']);
-  expect(w0.asleep.map((s) => s.id)).toContain(land.first.id);
+  expect(w0.unread.map((s) => s.id)).toContain(land.first.id);
 
-  // the map marks waystones in land you have not explored; one asleep can be tracked
+  // the map marks survey stones in land you have not explored; one not read can be tracked
   const s = land.first;
   await page.keyboard.press('KeyM');
   await step(page, 0.2);
@@ -115,13 +111,12 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   await step(page, 0.2);
   await page.evaluate(() => { window.__meadow.map.settle(); });
   const far = (await state(page)).marks.find((k) => k.id === s.id);
-  expect(far && far.awake, 'marked though its land is unexplored').toBe(false);
+  expect(far && far.read, 'marked though its land is unexplored').toBe(false);
   expect(await page.evaluate(([x, z]) => window.__meadow.map.explored(x, z), [s.x, s.z])).toBe(false);
   const box0 = await page.locator('#mapCanvas').boundingBox();
   await page.mouse.click(box0.x + far.x, box0.y + far.y);
   expect((await state(page)).chosen).toBe(s.id);
-  await expect(page.locator('#mapPlace')).toContainText('asleep');
-  await expect(page.locator('#mapGo'), 'no travelling there').toBeHidden();
+  await expect(page.locator('#mapPlace')).toContainText('not read yet');
   await expect(page.locator('#mapTrack')).toHaveText('Show me the way');
   await page.locator('#mapTrack').click();
   await expect(page.locator('#mapTrack')).toHaveText('Stop showing the way');
@@ -132,36 +127,49 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   // tracking shows the way in the world: a marker with its name and how far, and a mark on the compass
   await step(page, 1);
   await expect(page.locator('#trackMark')).toBeVisible();
-  await expect(page.locator('#trackMark')).toContainText(/waystone\s*\d+(\.\d)? k?m/);
+  await expect(page.locator('#trackMark')).toContainText(/survey stone\s*\d+(\.\d)? k?m/);
   const cm = await page.evaluate(() => window.__meadow.compass().marks.find((k) => k.kind === 'track'));
   expect(cm, 'on the compass').toBeTruthy();
   const want = await page.evaluate(([x, z]) => { const p = window.__meadow.player; return (Math.atan2(x - p.x, -(z - p.z)) * 180 / Math.PI + 360) % 360; }, [s.x, s.z]);
   expect(Math.abs(((cm.bearing - want + 540) % 360) - 180), 'pointing at the stone').toBeLessThan(1);
 
-  // walk up to it: it stands there asleep, shown dimly on the map
+  // walk up to it: it stands there unread, shown dimly on the map
   await page.evaluate((s) => { window.__meadow.travelTo(s.x - 1.5, s.z + 3, s.x, s.z); }, s);
   await step(page, 1.5);
   expect(await page.evaluate(() => window.__meadow.landmarks().some((l) => l.kind === 'waystone')), 'the stone stands there').toBe(true);
-  expect((await actions(page)).map((a) => a.id)).toContain('waystone-wake');
-  expect(await page.evaluate(() => window.__meadow.found().some((f) => f.kind === 'waystone')), 'a waystone is woken, not found').toBe(false);
+  expect((await actions(page)).map((a) => a.id)).toContain('stone-read');
+  expect(await page.evaluate(() => window.__meadow.found().some((f) => f.kind === 'waystone')), 'a survey stone is read, not found').toBe(false);
   await page.keyboard.press('KeyM');
   await step(page, 0.2);
   let mark = (await state(page)).marks.find((k) => k.id === s.id);
-  expect(mark && mark.awake, 'marked on the map, asleep').toBe(false);
+  expect(mark && mark.read, 'marked on the map, not read').toBe(false);
   await page.keyboard.press('Escape');
-  // wake it
-  await press(page, 'KeyE', 0.5);
+  // read it: the land is looked over a little at a time, and then all of it is told at once
+  await step(page, 0.3);
+  const doing = await page.evaluate(() => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE', key: 'e', bubbles: true })); return window.__meadow.actions().find((a) => a.id === 'stone-read'); }); // (asked in the same breath: a quick machine has it read a few frames later)
+  expect(doing, 'it takes a moment').toMatchObject({ disabled: true });
+  await page.waitForFunction(() => { for (let i = 0; i < 20; i++) window.__meadow.tick(1 / 60); return window.__meadow.waypoints.read.length; }, null, { timeout: 60000, polling: 50 });
+  const told = await page.evaluate(async (s) => {
+    const m = window.__meadow, of = (f) => import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/' + f))), V = await of('world/veins.js'), T = await of('systems/taken.js'), U = await of('features/survey.js');
+    const near = V.veinsNear(s.x, s.z, 900), known = new Set(T.taken.known.map((k) => k.id)), v = U.surveyView(), S = await of('core/shape.js'); m.map.settle();
+    return { ore: near.length, missing: near.filter((q) => !known.has(q.id)).length, marked: v.marked.map((q) => ({ id: q.id, kind: q.kind, far: Math.hypot(q.x - s.x, q.z - s.z) })), water: S.lakesNear(s.x, s.z, 800).length + S.riversNear(s.x, s.z, 800).length, comp: U.surveyMarks(m.player.x, m.player.z).map((q) => q.kind), seen: m.map.explored(s.x + 600, s.z) };
+  }, s);
+  expect(told.ore, 'there is ore about it').toBeGreaterThan(0);
+  expect(told.missing, 'every vein within 900 m is known').toBe(0);
+  expect(told.seen, 'and the land is drawn').toBe(true);
+  if (told.water) expect(told.marked.some((q) => q.kind === 'water' && q.far < 900), 'fresh water is marked').toBe(true);
+  expect(told.comp, 'the compass points to ore').toContain('vein');
   const w1 = await page.evaluate(() => window.__meadow.waypoints);
-  expect(w1.awake.map((w) => w.id)).toEqual([s.id]);
-  expect(w1.awake[0].name).toMatch(/ waystone$/);
-  expect(w1.asleep.map((q) => q.id)).not.toContain(s.id);
-  expect(await toastText(page)).toContain('is awake');
-  expect((await actions(page)).map((a) => a.id)).toContain('waystone-map');
-  expect(await page.evaluate(() => window.__meadow.waypoints.track), 'woken: the tracking is done').toBeNull();
+  expect(w1.read.map((w) => w.id)).toEqual([s.id]);
+  expect(w1.read[0].name).toMatch(/ survey stone$/);
+  expect(w1.unread.map((q) => q.id)).not.toContain(s.id);
+  expect(await toastText(page), 'one line of what lies about it').toMatch(/survey stone: .+ \d+ m to the (north|south|east|west).* map/);
+  expect((await actions(page)).map((a) => a.id)).toContain('stone-map');
+  expect(await page.evaluate(() => window.__meadow.waypoints.track), 'read: the tracking is done').toBeNull();
   await step(page, 0.2);
   await expect(page.locator('#trackMark')).toBeHidden();
 
-  // from home, choose it on the map: awake it can be shown the way to as well, and there is still no travelling there
+  // from home, choose it on the map: read it can be shown the way to as well, and there is still no travelling there
   await page.evaluate(() => { const m = window.__meadow; m.travelTo(m.spawn.x, m.spawn.z); });
   await step(page, 1);
   await page.keyboard.press('KeyM');
@@ -171,13 +179,12 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   await step(page, 0.2);
   await page.evaluate(() => { window.__meadow.map.settle(); });
   mark = (await state(page)).marks.find((k) => k.id === s.id);
-  expect(mark && mark.awake, 'marked on the map, awake').toBe(true);
-  await expect(page.locator('#mapGo')).toBeHidden();
+  expect(mark && mark.read, 'marked on the map, read').toBe(true);
+  expect((await state(page)).marks.some((k) => k.kind === 'vein'), 'and the ore about it').toBe(true);
   const box = await page.locator('#mapCanvas').boundingBox();
   await page.mouse.click(box.x + mark.x, box.y + mark.y);
   expect((await state(page)).chosen).toBe(s.id);
   await expect(page.locator('#mapTrack')).toHaveText('Show me the way');
-  await expect(page.locator('#mapGo'), 'nobody travels at once any more').toBeHidden();
   await page.keyboard.press('Escape');
   await page.evaluate((s) => { window.__meadow.travelTo(s.x - 1.5, s.z + 3, s.x, s.z); }, s);
   await step(page, 0.5);
@@ -204,11 +211,13 @@ test('waystones: one to a stretch of country, on the map from the start; track o
   expect(await markAt(-1.4), 'turned right of it: at the left edge').toBeLessThan(0.1);
   await page.evaluate(() => window.__meadow.track(null));
 
-  // it stays awake
+  // it stays read, and so does what it told
+  const kept = await page.evaluate(() => window.__meadow.store.surveyed.map((q) => q.id));
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   await page.reload();
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
-  expect((await page.evaluate(() => window.__meadow.waypoints.awake)).map((w) => w.id)).toEqual([s.id]);
+  expect((await page.evaluate(() => window.__meadow.waypoints.read)).map((w) => w.id)).toEqual([s.id]);
+  expect(await page.evaluate(() => window.__meadow.store.surveyed.map((q) => q.id))).toEqual(kept);
   // and the stones stand where they did, though this visit began out by the stone and came on the land another way
   const again = await page.evaluate(async () => {
     const m = window.__meadow, H = m.home, S = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/core/shape.js')));
@@ -301,16 +310,16 @@ test('the globe: drawn out past its widest the map curls up into the whole plane
   noErrors(errors);
 });
 
-test('journeys: skate along the trails to any waystone, asleep or awake, instead of going at once, with tricks, waves and the camera\'s shots on the way; a move key stops you where you are, T arrives at once', async ({ page }) => {
+test('journeys: skate along the trails to any survey stone, read or not, instead of going at once, with tricks, waves and the camera\'s shots on the way; a move key stops you where you are, T arrives at once', async ({ page }) => {
   const errors = await open(page, 'weather=clear&freetravel=1'); // (with skates on: in the game they have to be made)
-  // the nearest waystone, asleep (the owner: "option to skate is only available for unlocked waypoint, i wanted for all")
+  // the nearest survey stone, not read (the owner: "option to skate is only available for unlocked waypoint, i wanted for all")
   const to = await page.evaluate(async () => {
     const url = (n) => performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes(n));
     const S = await import(url('/src/core/shape.js')), m = window.__meadow;
     const s = S.sitesNear(m.player.x, m.player.z, 4000, 'waystone').sort((a, c) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(c.x - m.player.x, c.z - m.player.z))[0];
     return { id: s.id, x: s.x, z: s.z, far: Math.hypot(s.x - m.player.x, s.z - m.player.z) };
   });
-  const point = async () => ({ id: to.id, kind: 'waystone', name: 'Test stone', x: to.x, z: to.z, ax: to.x, az: to.z + 2.6, asleep: true });
+  const point = async () => ({ id: to.id, kind: 'waystone', name: 'Test stone', x: to.x, z: to.z, ax: to.x, az: to.z + 2.6 });
   const startTo = async (p) => { await page.evaluate((p) => window.__meadow.journey.start(p), p); for (let i = 0; i < 60 && !(await page.evaluate(() => window.__meadow.journey.view.on)); i++) await step(page, 0.1); };
   // the way: along the trails (the owner: "routes are already defined, also every waypoint is connected through trails"), walkable all along
   await startTo(await point());

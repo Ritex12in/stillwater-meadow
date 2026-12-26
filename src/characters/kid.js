@@ -122,12 +122,6 @@ export const KIDS = {
 KIDS.boyWinter = Object.assign({}, KIDS.boy, { winter: true, packed: true, coat: '#2c3e63', coatTrim: '#22304d', pants: '#3a3f4a', boot: '#6b4a32', bootTrim: '#e9dfcf', pocket: false, badge: null });
 KIDS.girlWinter = Object.assign({}, KIDS.girl, { winter: true, packed: true, coat: '#c4323a', coatTrim: '#a3262e', pants: '#4a3a44', boot: '#f1ece4', bootTrim: '#ffffff', skirt: '#f6f2ec', scarf: '#fbf8f2', hat: '#fbf8f2', wideLegs: false, patch: null, motif: null });
 
-// The skipper (the owner: "redesign the skipper"), drawn as the children are: an old boatman in a green
-// knitted coat buttoned to the neck, a mustard scarf, dark trousers and boots, short grey hair under his
-// straw hat (the boat adds the hat), a white moustache and beard, smaller kindly eyes and a round nose.
-KIDS.skipper = Object.assign({}, KIDS.boy, { winter: true, coat: '#5d6b4c', coatTrim: '#4a563c', pants: '#3b3530', boot: '#4a3a2c', bootTrim: '#5c4a38', scarf: '#c49a52',
-  hair: '#c9c3ba', skin: '#e0ab86', hairStyle: 'old', badge: null, pocket: false, eyeScale: 0.72, browScale: 1.35, nose: 1.5, beard: '#ece7df', detail: 0.6 });
-
 // sizes, in metres (the figure stands about 1.6 m to the top of its hair)
 // (proportions after the owner's character sheets: the head about a third of the height, longer legs; and the body measured off them from
 // chin to sole, 2026-12-24: the shoulders low and close under the hood, the arms reaching the hips, the feet a hand's breadth apart)
@@ -279,7 +273,7 @@ function hipped(m, legs, key) {
 /** Which kind of surface a colour is (see cloth), for layers that do not say: filled in by makeKid from the figure's colours. */
 const KIND = new Map();
 const shade = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
-let DETAIL = 1; // how finely the figure being built is sculpted (its spec's `detail`; the skipper, seen far off on his boat, is coarser)
+let DETAIL = 1; // how finely the figure being built is sculpted (its spec's `detail`)
 /** A sculpture's shape, its layers told apart as cloth, ribs or skin (see KIND). */
 function shape(layers, box, n, k = 0.02, o = {}) {
   const L = layers.map((l) => Object.assign({}, l, { kind: o.plain ? SKIN : l.kind !== undefined ? l.kind : typeof l.color === 'string' && KIND.has(l.color) ? KIND.get(l.color) : 1 }));
@@ -577,16 +571,6 @@ function boyHair(L, r) {
     const a0 = part + (az - part) * 0.55;
     clump(a0, 1.36, e1, W, { sweep: az - a0, vol: 0.11, curl: curl * 0.5, flick: 0.06, layer, thick: 0.065, tone: v() * 1.04, ...C3 });
   });
-}
-
-/** The skipper's hair: short, grey, combed back over the sides and the back (his hat covers the top). */
-function oldHair(L, r) {
-  const C3 = { ridges: 0, edge: 0.4, halo: 0.4, shape: 'flame' };
-  for (let i = 0; i < 9; i++) {
-    const az = 1.25 + (i / 8) * (TAU - 2.5), back = 1 - Math.min(1, Math.abs(Math.PI - az) / 1.7);
-    L.clump(az, 0.95, 0.1 - 0.4 * back, 0.34, { fa: 0.3, vol: 0.04, curl: 0.05, flick: 0.05 + 0.05 * back, layer: i % 2 ? 0.03 : 0.01, thick: 0.035, tone: 0.95 + 0.1 * r(), ...C3 });
-  }
-  [-1, 1].forEach((sd) => L.clump(sd * 1.05, 0.75, 0.05, 0.16, { fa: 0.35, vol: 0.03, curl: sd * 0.05, flick: 0.04, layer: 0.03, thick: 0.03, tone: 1.02, ...C3 })); // above the ears
 }
 
 function girlHair(L, r, bunAt, line) {
@@ -961,18 +945,7 @@ function child(spec) {
     ], [-0.46, 0.2, -0.46, 0.46, 0.82, 0.46], 46, 0.01);
   }
   let bun = null;
-  if (C.beard) { // a white moustache over the mouth and a short round beard along the jaw
-    // (laid on the front of the face, found from the skull: wrapped round the jaw it read as a collar)
-    const fz = (x, y) => frontOf(skull, x, y) || 0.2, mz = fz(0.05, 0.125) + 0.006, bz = fz(0, 0.05);
-    part(head, [{ f: union(blend(0.02,
-      ellipsoid(0, 0.045, bz - 0.035, 0.115, 0.072, 0.06),                                                       // the beard, on the chin
-      mirror(ellipsoid(0.1, 0.08, fz(0.1, 0.08) - 0.04, 0.05, 0.06, 0.045))),                                       // along the cheeks
-      mirror(turned(ellipsoid(0.048, 0.126, mz, 0.06, 0.023, 0.024), 0, 0.42, -0.32, 0.048, 0.126, mz))),           // the moustache, bent back round the lip
-      color: C.beard, kind: 0 }],
-      [-0.2, -0.04, 0.0, 0.2, 0.18, 0.28], 44, 0.015, { ao: 0.25 });
-  }
   if (fluffy) addLocks(hair, (L) => boyHair(L, r));
-  else if (C.hairStyle === 'old') addLocks(hair, (L) => oldHair(L, r));
   else {
     const bunAt = C.hat ? new THREE.Vector3(-0.02, 0.45, -0.3) : new THREE.Vector3(-0.02, 0.555, -0.17); // (under a hat it sits low at the back)
     addLocks(hair, (L) => girlHair(L, r, bunAt, line));
@@ -1045,7 +1018,7 @@ function child(spec) {
   return { pocketPose: C.pocketPose || 'side', root, body, chest, legs, knees, arms, elbows, hands, head, hair, bun, pack, skirt, face, dims, sway, own, winter: !!C.winter, kid: true };
 }
 
-/** Changing clothes: move whatever was added to one child's joints since it was built (a rod, a bouquet, a flower in the hair) onto another's. */
+/** Changing clothes: move whatever was added to one child's joints since it was built (a rod, a tool) onto another's. */
 export function moveAttachments(from, to) {
   const joints = (k) => [k.root, k.body, k.chest, k.head, k.hair, ...k.legs, ...k.knees, ...k.arms, ...k.elbows, ...k.hands];
   const a = joints(from), b = joints(to);

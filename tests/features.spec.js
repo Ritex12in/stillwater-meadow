@@ -1,6 +1,6 @@
 // End-to-end checks of the main features, driven through the real key bindings.
 import { test, expect } from './harness.js';
-import { open, step, teleport, actions, activity, press, toastText, noErrors } from './helpers.js';
+import { open, step, teleport, actions, activity, press, pickFlowers, toastText, noErrors } from './helpers.js';
 
 const side = (page) => page.evaluate(() => { const d = window.__meadow.geo.dockDir; return { x: d.z, z: -d.x }; });
 
@@ -57,41 +57,19 @@ test('fishing punishes reeling non-stop: the line snaps', async ({ page }) => {
   noErrors(errors);
 });
 
-test('the skipper trades his rod for a full bouquet of three kinds, not before', async ({ page }) => {
+test('a fishing rod is made at the workbench, of three logs and a rope; without one nothing is cast', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#11');
   await step(page, 0.5);
-  const p = await page.evaluate(() => window.__meadow.geo.dockAt(5, 0));
-  const s = await side(page);
+  const cmd = (line) => page.evaluate((l) => window.__meadow.command(l), line), have = (id) => page.evaluate((q) => window.__meadow.pack.count('item', q), id);
+  const p = await page.evaluate(() => window.__meadow.geo.dockAt(5, 0)), s = await side(page);
   await teleport(page, p.x, p.z, s.x, s.z);
   await step(page, 0.4);
   expect((await actions(page)).map((a) => a.id)).not.toContain('fish-cast');
-  // (three kinds, chosen once: the three with the most flowers about)
-  const kinds = await page.evaluate(() => { const by = {}; for (const f of window.__meadow.flowers()) if (f.shown) by[f.kind] = (by[f.kind] || 0) + 1; return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => +k); });
-  // four of each kind; a pick that does not take (a flower where you cannot quite stand, an animal nudging you aside) is tried again on the next
-  const stems = () => page.evaluate(() => window.__meadow.pack.count('flower'));
-  const tried = new Set();
-  for (let k = 0, tries = 0; k < 12 && tries < 40; tries++) {
-    const f = await page.evaluate(([want, skip]) => {
-      const m = window.__meadow, all = m.flowers().filter((it) => it.shown && !skip.includes(it.id));
-      return all.filter((it) => it.kind === want).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0];
-    }, [kinds[Math.floor(k / 4)], [...tried]]);
-    tried.add(f.id);
-    const before = await stems();
-    await teleport(page, f.x + 0.4, f.z);
-    await press(page, 'KeyG', 0.7);
-    if ((await stems()) > before) k++;
-  }
-  expect(await stems(), 'twelve stems picked').toBe(12);
-  expect(await page.evaluate(() => window.__meadow.pack.tie()), 'tied into a bouquet in the backpack').toBe(true);
-  const bp = await page.evaluate(() => window.__meadow.BOARD_POINT);
-  await teleport(page, bp.x, bp.z);
-  await press(page, 'KeyG', 0.5);
-  // (when it fails now and then, say why: what the skipper said, and what was offered)
-  const why = await page.evaluate(() => ({ toast: document.getElementById('toast').textContent, actions: window.__meadow.actions().map((a) => a.id), pack: JSON.stringify(window.__meadow.pack.items ? window.__meadow.pack.items() : '') }));
-  const gotRod = await page.evaluate(() => window.__meadow.rod().rod);
-  if (!gotRod) console.log('ROD TRADE FAILED: ' + JSON.stringify(why)); // (the harness drops an expectation's own message)
-  expect(gotRod).toBe(true);
-  await teleport(page, p.x, p.z, s.x, s.z);
+  await cmd('item wood 5'); await cmd('item rope 2');
+  const r = await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/systems/recipes.js')), R = await import(url), q = R.recipeOf('rod'); return { at: q.at, cost: q.cost, hidden: !!q.hidden(), made: q.made(), again: !!q.hidden() }; });
+  expect(r).toEqual({ at: 'bench', cost: { wood: 3, rope: 1 }, hidden: false, made: true, again: true });
+  expect(await page.evaluate(() => window.__meadow.pack.count('rod'))).toBe(1);
+  expect(await have('wood'), 'the bench takes the cost, not the rod itself').toBe(5);
   await step(page, 0.4);
   expect((await actions(page)).map((a) => a.id)).toContain('fish-cast');
   noErrors(errors);
@@ -111,46 +89,45 @@ test('campfire: light it and the animals gather round; logs can be sat on', asyn
   noErrors(errors);
 });
 
-test('flowers: pick a few and leave the bouquet on the bench', async ({ page }) => {
+test('flowers give seeds for the new land: they count among what the rocket brings', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#11');
   await step(page, 1.5);
-  // (a dog that stands by may nudge you aside, and that pick does not take: then the next flower)
-  const picked = () => page.evaluate(() => window.__meadow.pack.count('flower')), tried = [];
-  while ((await picked()) < 3 && tried.length < 12) {
-    const f = await page.evaluate((skip) => {
-      const m = window.__meadow;
-      return m.flowers().filter((it) => it.shown && !skip.includes(it.id)).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0];
-    }, tried);
-    tried.push(f.id);
-    await teleport(page, f.x + 0.4, f.z);
-    await press(page, 'KeyG', 0.8);
-  }
-  expect(await page.evaluate(() => window.__meadow.pack.count('flower')), 'flowers in the backpack').toBe(3);
-  expect(await page.evaluate(() => window.__meadow.pack.tie()), 'tied into a bouquet in the backpack').toBe(true);
-  const b = await page.evaluate(() => window.__meadow.geo.bench());
-  await teleport(page, b.x + Math.sin(b.rot) * 1.3, b.z + Math.cos(b.rot) * 1.3);
-  await press(page, 'KeyG', 0.3);
-  expect((await page.evaluate(() => window.__meadow.store.benchBouquet)).length, 'flowers on the bench').toBe(3);
-  // with none in reach G says which can be picked, and where
+  await pickFlowers(page, 3);
+  expect(await page.evaluate(() => window.__meadow.pack.view().filter((it) => it && it.type === 'flower').length), 'they lie in the backpack').toBeGreaterThan(0);
+  await page.keyboard.press('KeyI'); await step(page, 0.2);
+  await expect(page.locator('#packGrid .slot.full[title*="seeds"]').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  // with none in reach G says which have seeds, and where
   await page.evaluate(() => { const m = window.__meadow, p = m.player, near = () => m.flowers().some((f) => f.shown && Math.hypot(f.x - p.x, f.z - p.z) < 3); p.x = m.spawn.x; p.z = m.spawn.z; for (let n = 0; n < 80 && (n < 1 || near()); n++) { p.x += 1.2; for (let i = 0; i < 6; i++) m.tick(1 / 30); } });
-  await press(page, 'KeyG', 0.3); expect(await toastText(page)).toContain('Only the tall flowers can be picked');
+  await press(page, 'KeyG', 0.3); expect(await toastText(page)).toContain('Only the tall flowers have seeds');
   noErrors(errors);
 });
 
-test('ducks come for bread, leaving ripples, and do not get stuck afterwards', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&season=summer', '#11');
+test('a tamed dog smells ore and marks it on the map, gets on a machine with you and off again; beside it the night is warmer', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=summer', '#12');
   await step(page, 0.5);
-  const p = await page.evaluate(() => window.__meadow.geo.dockAt(5, 0));
-  const s = await side(page);
-  await teleport(page, p.x, p.z, s.x, s.z);
-  for (let i = 0; i < 6; i++) await press(page, 'KeyB', 3);
-  // they swim to the bread leaving ripples behind them (none showed, f960691 to a21e73e: a comment had hidden the line)
-  let rippling = 0;
-  for (let i = 0; i < 10; i++) { await step(page, 0.5); rippling = Math.max(rippling, await page.evaluate(() => window.__meadow.ripples().showing)); }
-  expect(rippling, 'ripples on the water').toBeGreaterThan(0);
-  await step(page, 15);
-  const st = await page.evaluate(() => { const { ducks, crumbs } = window.__meadow.ducks(); return { chasing: ducks.filter((d) => d.chasing).length, crumbs: crumbs.length }; });
-  expect(st.chasing).toBe(0);
+  const found = await page.evaluate(async () => {
+    const all = performance.getEntriesByType('resource').map((e) => e.name), mod = (n) => import(all.find((u) => u.includes('/src/' + n)));
+    const [V, T, N] = await Promise.all(['world/veins.js', 'systems/taken.js', 'systems/needs.js'].map(mod)), m = window.__meadow, P = m.player, dog = m.animals[0];
+    const near = (r) => V.veinsNear(P.x, P.z, r), v = near(2500).find((q) => { for (let a = 0; a < 6.28; a += 0.4) { const x = q.x + Math.cos(a) * 70, z = q.z + Math.sin(a) * 70; if ([0, 4, 8].every((d) => m.geo.walkable(x + d, z))) { q.by = { x, z }; return true; } } return false; });
+    if (!v) return null;
+    const { by } = v; m.travelTo(by.x, by.z); for (let i = 0; i < 10; i++) m.tick(1 / 30);
+    const before = T.taken.known.length, cold = N.heatAt(P.x, P.z);
+    m.animals.forEach((a) => { a.x = P.x + 60; a.z = P.z + 60; }); Object.assign(dog, { tamed: true, name: 'Biscuit', state: 'follow', timer: 60, x: P.x + 1.5, z: P.z, goal: null });
+    const warm = N.heatAt(P.x, P.z);
+    for (let i = 0; i < 1000 && T.taken.known.length === before; i++) { m.tick(1 / 30); // (it takes its time: nothing in the first 20 s)
+      dog.state = 'follow'; dog.timer = 60; }
+    return { before, now: T.taken.known.length, said: document.getElementById('toast').textContent, cold, warm };
+  });
+  expect(found, 'a vein somewhere about').not.toBeNull();
+  expect(found.now, 'one find').toBe(found.before + 1); expect(found.said).toContain('Biscuit has a scent');
+  expect(found.warm - found.cold, 'warmer beside it').toBeGreaterThanOrEqual(7);
+  const ride = (line) => page.evaluate((l) => window.__meadow.command(l), line), dog = () => page.evaluate(() => { const m = window.__meadow, a = m.animals[0]; return { aboard: !!a.aboard, seen: a.root.visible, far: Math.hypot(a.x - m.player.x, a.z - m.player.z) }; });
+  await page.evaluate(() => { const m = window.__meadow, a = m.animals[0]; a.x = m.player.x + 1.5; a.z = m.player.z; a.state = 'follow'; a.timer = 60; });
+  await ride('ride buggy'); await step(page, 0.5);
+  expect(await dog(), 'on the machine with you').toMatchObject({ aboard: true, seen: false });
+  await press(page, 'KeyE', 2);
+  const off = await dog(); expect(off).toMatchObject({ aboard: false, seen: true }); expect(off.far, 'and down beside you').toBeLessThan(6);
   noErrors(errors);
 });
 
@@ -175,7 +152,7 @@ test('dogs following you fan out instead of overlapping', async ({ page }) => {
 test('feeding a dog fish tames it: then you name it, pet it, and it greets you after a reload', async ({ page }) => {
   const errors = await open(page, 'weather=clear');
   await step(page, 0.5);
-  await page.evaluate(() => { const p = window.__meadow.pack; p.add('fish', 'perch', 20); p.add('fish', 'carp', 40); });
+  await page.evaluate(() => { window.__meadow.pack.add('item', 'bread'); });
   // the others stay at home, out of the way, so T always means this dog
   const dog = await page.evaluate(() => {
     const [a, ...rest] = window.__meadow.animals;
@@ -185,14 +162,14 @@ test('feeding a dog fish tames it: then you name it, pet it, and it greets you a
   await teleport(page, dog.x + 1.2, dog.z);
   await step(page, 0.2);
   expect((await actions(page)).find((a) => a.id === 'pet-untamed'), 'not yours yet, so no petting').toBeTruthy();
-  // the first fish: the best you have (the carp, worth 3); now you know it loves perch
+  // a loaf of bread is worth 1; now you know it loves perch
   await press(page, 'KeyT', 0.3);
   let pet = (await page.evaluate(() => window.__meadow.pets()))[0];
-  expect(pet.trust).toBe(3);
+  expect(pet.trust).toBe(1); expect(await page.evaluate(() => window.__meadow.pack.count('item', 'bread')), 'the loaf is eaten').toBe(0);
   expect(pet.favKnown, 'favourite revealed').toBe(true);
   expect(pet.tamed, 'not yet tamed').toBe(false);
-  // it's chewing for a minute; after that, its favourite (perch, worth 2 x 2) wins it over
-  await step(page, 61);
+  // it's chewing for some seconds; after that, its favourite (perch, worth 2 x 2) wins it over
+  await step(page, 13); await page.evaluate(() => { window.__meadow.pack.add('fish', 'perch', 20); });
   const d = await page.evaluate(() => { const a = window.__meadow.animals[0]; return { x: a.x, z: a.z }; });
   await teleport(page, d.x + 1.2, d.z);
   await step(page, 0.2);
@@ -252,73 +229,12 @@ test('an untamed cat runs from you, but eats a thrown fish if you keep still at 
   noErrors(errors);
 });
 
-test('the boat tour goes all the way round and you can step off at the jetty', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&season=summer');
-  await step(page, 0.5);
-  const bp = await page.evaluate(() => window.__meadow.BOARD_POINT);
-  await teleport(page, bp.x, bp.z);
-  await press(page, 'KeyE', 4);
-  expect(await page.evaluate(() => window.__meadow.ferry.state)).toBe('touring');
-  await page.keyboard.down('KeyW'); await step(page, 1); await page.keyboard.up('KeyW');
-  expect(await activity(page)).toBe('sit');
-  await step(page, 120);
-  expect(await page.evaluate(() => window.__meadow.ferry.state)).toBe('docked');
-  await press(page, 'KeyE', 1.5);
-  expect(await activity(page)).toBe('free');
-  expect(await page.evaluate(() => window.__meadow.geo.onDock(window.__meadow.player.x, window.__meadow.player.z))).toBe(true);
-  noErrors(errors);
-});
-
 test('stargazing: lie down at night and see a shooting star', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#23');
   await step(page, 1);
   await press(page, 'KeyZ', 15);
   expect(await activity(page)).toBe('lie');
   expect(await toastText(page)).toContain('shooting star');
-  noErrors(errors);
-});
-
-test('winter: a snowman, and the skating dance on the ice with her', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&season=winter&seed=15', '#16'); // (world 1's home has a mild winter: no snow to build with)
-  await step(page, 0.5);
-  const m = (fn) => page.evaluate(fn);
-  expect(await m(() => window.__meadow.snowman().visible)).toBe(true);
-  // out on the ice, hand in hand (she follows you onto it)
-  await m(() => { const w = window.__meadow, f = w.friendSt; w.player.x = f.x + 1; w.player.z = f.z; });
-  await press(page, 'KeyX', 1);
-  const ice = await m(() => window.__meadow.geo.lakePoint(1.9, 0.5)); // (well out on the home lake)
-  await page.evaluate((p) => { const w = window.__meadow, f = w.friendSt, me = w.player; me.x = p.x; me.z = p.z; me.slide = null; me.rot = 2.5; f.x = p.x - 0.6; f.z = p.z; }, ice); // (both at once: left more than 45 m behind for a frame, she lets go of your hand)
-  await step(page, 1.5);
-  expect(await m(() => window.__meadow.geo.walkable(window.__meadow.friendSt.x, window.__meadow.friendSt.z))).toBe(true);
-  await press(page, 'KeyK', 0.5);
-  expect(await activity(page)).toBe('dance');
-  // the whole dance: both stay on the ice throughout, in each part in turn
-  const parts = new Set();
-  for (let t = 0; t < 61; t += 2) {
-    await step(page, 2);
-    const v = await m(() => { const w = window.__meadow, f = w.friendSt; return { d: w.dance(), on: w.geo.walkable(w.player.x, w.player.z) && w.geo.walkable(f.x, f.z), gap: Math.hypot(f.x - w.player.x, f.z - w.player.z) }; });
-    if (!v.d) break;
-    parts.add(v.d.part);
-    expect(v.on).toBe(true);
-    for (const [k, gap] of Object.entries(v.d.contacts)) if (k !== 'heads') expect(gap).toBeLessThan(0.05); // held hands touch
-    expect(v.gap).toBeGreaterThan(0.6);  // never inside each other
-  }
-  expect([...parts].sort()).toEqual(['close', 'dip', 'embrace', 'meet', 'side by side', 'twirl']);
-  await step(page, 3);
-  expect(await activity(page)).toBe('free');
-  expect(await m(() => window.__meadow.friendSt.together)).toBe(true);
-  // again, cut short by walking away
-  await press(page, 'KeyK', 5);
-  expect(await activity(page)).toBe('dance');
-  await page.keyboard.down('KeyW'); await step(page, 1); await page.keyboard.up('KeyW');
-  expect(await activity(page)).toBe('free');
-  // and once more, ended by the thaw: you both get back to the shore
-  await press(page, 'KeyK', 5);
-  expect(await activity(page)).toBe('dance');
-  await m(() => { window.__meadow.seasonState.ice = 0.5; });
-  await step(page, 20);
-  expect(await activity(page)).toBe('free');
-  expect(await m(() => { const w = window.__meadow, f = w.friendSt; return w.geo.walkable(w.player.x, w.player.z) && w.geo.walkable(f.x, f.z); })).toBe(true);
   noErrors(errors);
 });
 

@@ -1,5 +1,5 @@
 // The backpack's contents: SLOTS slots, each empty or holding one item, and after them the BELT more of
-// your belt. What you carry lives here and nowhere else (goods, tools, the rod, fish, flowers, bouquets),
+// your belt. What you carry lives here and nowhere else (goods, tools, the rod, fish, seeds),
 // kept in the save as `store.pack`, for the world you are in (a new world begins with an empty one).
 //
 // On the belt hangs gear (kinds marked `gear`: tools, the tent, lanterns, the rod, the flask), as long as
@@ -9,8 +9,7 @@
 // An item is `{ uid, type, key, n, list }`: its kind (`type`, from the table of kinds below), what
 // sets it apart from others of its kind (`key`: a flower's kind, a fish's species), how many
 // (`n`), and, for things that differ one from another, one entry each (`list`: a flower's colour,
-// a fish's length). Items of one type and key stack up to that type's `max`. A bouquet carries the
-// flowers it was tied from in `list` (as "#colour:kind", the form the bench and the skipper read).
+// a fish's length). Items of one type and key stack up to that type's `max`.
 //
 // Items keep their slot; nothing moves on its own. One item may be held in the hand (`store.hand`,
 // its uid). Everything that changes the pack calls the listeners, so the grid, the HUD and the
@@ -101,7 +100,7 @@ export function takeMany(type, key, n = 1) {
   if (left < n) changed();
   return n - left;
 }
-/** Put in a whole item that does not stack (a bouquet): `{ type, key, list }`. Returns it, or null if there is no room. */
+/** Put in a whole item that does not stack (a tool): `{ type, key, list }`. Returns it, or null if there is no room. */
 export function addItem(item) {
   const s = slots(), at = placeFor(s, item.type);
   if (at < 0) return null;
@@ -125,7 +124,7 @@ export function take(type, key, pick) {
   changed();
   return { key: it.key, unit };
 }
-/** Take a whole item out by its uid (a bouquet given away). Returns it, or null. */
+/** Take a whole item out by its uid. Returns it, or null. */
 export function removeItem(uid) {
   const s = slots(), at = s.findIndex((q) => q && q.uid === uid);
   if (at < 0) return null;

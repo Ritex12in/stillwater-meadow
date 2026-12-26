@@ -45,7 +45,7 @@ source file; `node apply.mjs plants/e-plants.mjs`, run in that folder, puts them
   touched and were not run again, so they come first. With `npm run dev` running, in Git Bash, one at a time by any part of
   its name: `MEADOW_RUNNER=1 MEADOW_WORKERS=1 node tests/run.mjs "seasons by place"`.
   - Seasons and weather: `seasons by place`, `the year does not turn`, `weather moves over the land`, `U3.` (cloud shade)
-  - Plants and country: `biomes:`, `nature:`, `the wilds are furnished`, `flowers to pick grow`, `flowers: pick a few`,
+  - Plants and country: `biomes:`, `nature:`, `the wilds are furnished`, `flowers to pick grow`, `flowers give seeds`,
     `without the nature models`
   - Water, ground and moves: `U7.`, `M3.`, `1. the rest of the moods` (footprints), `climbing`, `at the speed command`
 - **Not timed:** the breaking waves and the glowing sea, a frame with a whale up, the clouds round a volcano since they were
@@ -76,8 +76,6 @@ In [endless-world.md](endless-world.md), under the heading named.
   head. Nothing is built. Same heading.
 - **A world with places in it:** how big regions are, whether settlements have people, wide rivers, sailing a boat of your own.
   "Decisions not yet answered by the owner".
-- **What the fixed seasons took away:** the snowman by the home lake never appears in play, and the pike's hint names an
-  autumn that never comes. "The year does not turn".
 - **A real phone** has never been tried. "Milestones", number 7.
 
 The short videos have a plan of their own: [shorts/PLAN.md](shorts/PLAN.md).

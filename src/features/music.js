@@ -87,11 +87,11 @@ export function initMusic() {
   const btn = document.getElementById('musicBtn'), label = document.getElementById('musicLabel');
   const sync = () => {
     btn.setAttribute('aria-pressed', String(on));
-    label.textContent = !on ? 'Music off' : audio.enabled ? 'Music on' : 'Music paused';
+    label.textContent = on && !audio.enabled ? 'Music, once the sound is on' : 'Music';
   };
   const setOn = (v) => {
     if (v && !audio.enabled) setSoundEnabled(true); // music needs sound
-    if (v && !audio.ctx) { label.textContent = 'No audio'; return; }
+    if (v && !audio.ctx) { label.textContent = 'Music: this browser gives no sound'; return; }
     on = v;
     if (on && !bus) build();
     if (bus) {

@@ -52,7 +52,6 @@ import { player, hero, buildPlayer, updatePlayer } from './characters/player.js'
 import { resetMoves, movesView, pressJump, dropFrom, MOVES } from './characters/moves.js';
 import { animals, buildAnimals, updateAnimal, separateAnimals, shakeDogs } from './characters/animals.js';
 import { registerPetting, updatePetting } from './characters/petting.js';
-import { buildBoat, updateBoat } from './characters/boat.js';
 import { activity } from './systems/activity.js';
 import { evaluateActions, bindKey } from './systems/actions.js';
 import { audio, updateBeds } from './systems/audio.js';
@@ -75,13 +74,15 @@ import { store, onSave, flush, saveSoon, landChanged, worldSeedText, lastSpot } 
 import { keep } from './systems/kept.js';
 import { initHud, updateHud, renderPrompts, setClockLabel, togglePanel, reportProblem, showFatal, toast } from './ui/hud.js';
 import { initWorldPanel, hereText } from './ui/world-panel.js';
+import { initMenu, menuView } from './ui/menu.js';
+import { initTravelLog } from './ui/travellog.js';
 import { nearestCountries } from './ui/countries.js';
 import { initConsole, runCommand, problems, typed } from './ui/console.js';
 import { initCommands } from './features/commands.js';
 import { initBackpack, backpackView } from './ui/backpack.js';
 import { initFoundPlaces, foundView } from './features/places.js';
 import { updateTarns, setTarnsLow, tarnsView, tarnsNear, tarnDepth } from './world/tarns.js';
-import { initDiscovery, discoveryView, heardOf, findsNear, showCard } from './features/discovery.js';
+import { initDiscovery, discoveryView, heardOf, showCard } from './features/discovery.js';
 import { initArrival, arrive, arrivalView } from './features/arrival.js';
 import { dayNow, daysLeft, setDays } from './systems/clock.js';
 import { initMap, mapView } from './ui/map.js';
@@ -124,7 +125,7 @@ import { initDucks, duckState } from './features/ducks.js';
 import { initWildlife, wildView } from './features/wildlife.js';
 import { initSeasons } from './features/seasons.js';
 import { initFlowers, flowerView } from './features/flowers.js';
-import { initRod, rodView } from './features/rod.js';
+import './features/rod.js';
 import { initFishing, fishingState, fishingInfo } from './features/fishing.js';
 import { initCampfire, fire } from './features/campfire.js';
 import { initStargaze } from './features/stargaze.js';
@@ -133,12 +134,8 @@ import { initMusic } from './features/music.js';
 import { initNames } from './features/names.js';
 import { initPets, petsView, fetchView } from './features/pets.js';
 import { initFriend, friendView, friend } from './features/friend.js';
-import { initEmotes, emoteState, playEmote } from './features/emotes.js';
-import { initIceDance, danceView, snowmanView } from './features/icedance.js';
-import { initDanceCam } from './features/dancecam.js';
-import { initDanceMusic } from './features/dancemusic.js';
+import { initGreeting } from './features/greeting.js';
 import { initFoley } from './features/foley.js';
-import { ferry, boatSeat, BOARD_POINT, boat } from './characters/boat.js';
 import { updateLakeLife, updateLifeLake, lifeLake, lifeStats, lifeOf } from './world/lakelife.js';
 import { seasonNow, holdPhase, settleSeason, moodsAtSpot } from './features/seasons.js';
 
@@ -198,10 +195,9 @@ buildMist(); buildSunShafts(); buildFootprints(); // (mist in the hollows, print
 let butterfliesOut = false;
 buildPollen();
 buildBirds();
-loadingStep(0.9, 'Waking the animals…'); await paint(); await figuresReady('skipper'); // (they are sculpted beside the page: characters/figures.js)
+loadingStep(0.9, 'Waking the animals…'); await paint(); await figuresReady('ginger'); // (they are sculpted beside the page: characters/figures.js)
 buildPlayer();
 buildAnimals();
-buildBoat();
 buildEffects();
 buildWeather();
 registerPetting();
@@ -217,6 +213,7 @@ initCompass();
 initPointer();
 initSettings();
 initWorldPanel();
+initMenu();
 /** Make everything ready that lies about (x, z): the ground, what grows and stands there, the water. */
 function landHere(x, z) {
   updateAnchor(0, true); // (if this is another settled lake, its jetty, fire and bench are here when you arrive)
@@ -318,7 +315,7 @@ askAll(camera); // (the shaders of all that is there by now: the browser builds 
 
 await figuresReady('girl');
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initFoundPlaces: () => initFoundPlaces((x, z) => travelTo(x, z)), initDiscovery, initArrival, initMap: () => initMap((x, z) => travelTo(x, z)), initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initWorkshop, initGather: () => initGather((x, z) => travelTo(x, z)), initMachines, initJourney: () => initJourney(bringCompanions), initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initRod, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initEmotes, initFriend, initLamp, initMeals, initSleep: () => initSleep((x, z) => travelTo(x, z)), initClothes, initNeeds, initAsteroid: () => initAsteroid(renderer), initMeteors, initObservatory: () => initObservatory(renderer), initGoals, initOmens, initWayTalk, initAround, initComeUpon, initOthers, initEnding, initRocket, initIceDance, initDanceCam, initDanceMusic, initFoley };
+const features = { initCloudSea, initFoundPlaces, initTravelLog, initDiscovery, initArrival, initMap, initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initWorkshop, initGather: () => initGather((x, z) => travelTo(x, z)), initMachines, initJourney: () => initJourney(bringCompanions), initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initGreeting, initFriend, initLamp, initMeals, initSleep: () => initSleep((x, z) => travelTo(x, z)), initClothes, initNeeds, initAsteroid: () => initAsteroid(renderer), initMeteors, initObservatory: () => initObservatory(renderer), initGoals, initOmens, initWayTalk, initAround, initComeUpon, initOthers, initEnding, initRocket, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();
@@ -568,7 +565,6 @@ export function tick(dt) {
   skyU.uTime.value = waterU.uTime.value;
   safe('weather', () => updateWeather(dt, { hour: timeCtl.hour, sunElev: solar.sunElev, center: player }));
   safe('time', () => { advanceTime(dt, player.x, player.z); applySky(); });
-  safe('boat', () => updateBoat(dt, clock.elapsed, cur.eve, cur.day));
   safe('player', () => {
     const x = player.x, z = player.z; updatePlayer(dt, updatePetting);
     // (straight on over the ball: the sheet's own straight lines bend a little)
@@ -637,7 +633,7 @@ function makeReport() {
     place: part(() => { const c = continentAt(x, z), L = latitudeAt(x, z), lake = lakesNear(x, z, 600)[0]; return { continent: c ? c.name : null, belt: beltOf(L), latitude: +L.toFixed(3), sea: +seaAt(x, z).toFixed(3), climate: m.climate(x, z), biomes: m.biomes(x, z), biome: m.biomeAt(x, z), river: !!riverNear(x, z), nearestLake: lake ? { name: lake.name, far: Math.round(Math.hypot(lake.x - x, lake.z - z)), frozen: !!lake.frozen } : null }; }),
     about: part(() => ({ landmarks: landmarksView().map((l) => ({ kind: l.kind, name: l.name, far: Math.round(Math.hypot(l.x - x, l.z - z)) })), actions: evaluateActions().map((a) => a.id) })),
     carried: part(() => ({ pack: pack.packView().filter(Boolean).map((it) => `${it.type}${it.key !== null && it.key !== undefined ? ':' + it.key : ''} x${it.n}${it.held ? ' (held)' : ''}`), glider: gliderView().has })),
-    travel: part(() => { const w = waypointsView(); return { awake: w.awake.length, tracking: w.track, placesFound: foundView().length, mapCells: mapView().cells, mapKm2: +(mapView().cells * 32 * 32 / 1e6).toFixed(2) }; }),
+    travel: part(() => { const w = waypointsView(); return { stonesRead: w.read.length, tracking: w.track, placesFound: foundView().length, mapCells: mapView().cells, mapKm2: +(mapView().cells * 32 * 32 / 1e6).toFixed(2) }; }),
     drawing: part(() => ({ fps: Math.round(quality.fps), quality: quality.level, setting: quality.setting, options: quality.opts, scale: quality.scale, pixelRatio: quality.dpr, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, ground: groundStats(), wilds: wildStats(), objects: m.objects() })),
     debug: { tickRate: clock.rate, frozen: clock.frozen, walkSpeed: clock.walk, landNumber: store.gen, typed: typed.slice(-20), problems: problems.slice() },
     machine: { screen: `${window.innerWidth}x${window.innerHeight}`, devicePixelRatio: window.devicePixelRatio, canvas: `${canvas.width}x${canvas.height}`, gpu, browser: navigator.userAgent, touch: matchMedia('(pointer: coarse)').matches, language: navigator.language },
@@ -678,7 +674,6 @@ function frame(now) {
 }
 advanceTime(0, player.x, player.z);
 applySky();
-updateBoat(0, 0, cur.eve, cur.day);
 updatePlayer(0, updatePetting);
 updateCamera(0, player);
 updateDetail(camera, camTarget);
@@ -693,24 +688,24 @@ renderNow();
 askRest();
 loadingFinished();
 quality.fast = true; // tune quickly while the start screen is up
-loadingDone((how) => { quality.fast = false; if (!how.plain) arrive(how); if (landChanged) setTimeout(() => { toast('The world has changed since you were last here: a round planet 80 km about, with lands and seas of its own. Your map, places and waystones start afresh; what you carry and your journals are kept.', 12); saveSoon(); }, 6500); }); // (after the welcome's own line)
+loadingDone((how) => { quality.fast = false; if (!how.plain) arrive(how); if (landChanged) setTimeout(() => { toast('The world has changed since you were last here: a round planet 80 km about, with lands and seas of its own. Your map, places and survey stones start afresh; what you carry and your journals are kept.', 12); saveSoon(); }, 6500); }); // (after the welcome's own line)
 requestAnimationFrame(frame);
 
 // A small handle for automated tests and the debug panel.
 window.__meadow = {
-  get undergrowth() { return world.undergrowth; }, trees: () => treeSpots, get shrine() { return world.shrine; }, get shrineStands() { return world.shrineStands; }, blockedAt: (x, z) => obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r), tick, player, animals, activity, wx, timeCtl, seasonState, store, ferry, boatSeat, BOARD_POINT, camState, fire, quality, audio, moonDir, sunDir, solar, rng, get renderer() { return renderer; },
+  get undergrowth() { return world.undergrowth; }, trees: () => treeSpots, get shrine() { return world.shrine; }, get shrineStands() { return world.shrineStands; }, blockedAt: (x, z) => obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r), tick, player, animals, activity, wx, timeCtl, seasonState, store, camState, fire, quality, audio, moonDir, sunDir, solar, rng, get renderer() { return renderer; },
   actions: () => evaluateActions().map((a) => ({ id: a.id, key: a.key, label: a.label(), disabled: !!(a.disabled && a.disabled()) })),
-  fishing: fishingState, fishingInfo, ducks: duckState, season: seasonNow, photoSaves: photoSaveCount, flowers: flowerView, rod: rodView, pets: petsView, fetch: fetchView, friend: friendView, get friendSt() { return friend && friend.st; }, dance: danceView, snowman: snowmanView, emote: playEmote, emoteState, toast,
+  fishing: fishingState, fishingInfo, ducks: duckState, season: seasonNow, photoSaves: photoSaveCount, flowers: flowerView, pets: petsView, fetch: fetchView, friend: friendView, get friendSt() { return friend && friend.st; }, toast,
   geo: { get lakePoint() { return lakePoint; }, lakeT, riverNear, walkable, dockAt, dockDir, onDock, FIRE_SPOT, BENCH_SPOT, height, heightAt, bench: () => seats.find((s) => s.name === 'bench') }, // (lakePoint: whichever lake the landmarks stand at)
   seed: WORLD.seed,
   backpack: backpackView,
   found: foundView, landmarks: landmarksView,
   /** The backpack's contents and the ways to change them (systems/pack.js). */
-  pack: { view: pack.packView, add: pack.add, addItem: pack.addItem, take: pack.take, count: pack.count, hold: pack.hold, held: pack.held, fish: () => pack.units('fish').map((u) => ({ id: u.key, cm: u.unit })), tie: (kinds) => world.tieBouquet(kinds) },
+  pack: { view: pack.packView, add: pack.add, addItem: pack.addItem, take: pack.take, count: pack.count, hold: pack.hold, held: pack.held, fish: () => pack.units('fish').map((u) => ({ id: u.key, cm: u.unit })) },
   compass: compassView,
   /** The map (ui/map.js): how it stands, and what of the land is explored. */
   get map() { return mapView(); },
-  /** Waystones (features/waypoints.js): those awake, the points you can travel to, those asleep about you; and a way to travel to a point. */
+  /** Survey stones (features/waypoints.js, survey.js): those read, the points you can travel to, those not read about you; and a way to travel to a point. */
   get waypoints() { return waypointsView(); }, travelToPoint, track,
   journey: { start: startJourney, get view() { return journeyView(); }, points: journeyPoints, stop: stopJourney, skip: skipJourney, moment: journeyMoment },
   /** Jumping, climbing, sliding, gliding (characters/moves.js): how it stands, and Space. */
@@ -731,7 +726,7 @@ window.__meadow = {
   life: () => Object.assign({ lake: lifeLake.id }, lifeStats),
   lakeLife: (id) => { const L = lakesNear(player.x, player.z, 6000).find((q) => q.id === id); if (!L) return null; const l = lifeOf(L); return { reeds: l.reeds.length, heads: l.heads.length, pads: l.pads.length, blooms: l.blooms.length, key: JSON.stringify([l.reeds, l.pads].map((list) => list.map((it) => [it.x, it.z, it.s]))) }; },
   /** The landmarks: which lake they stand at, what it has, the settled lakes about, and a way to send them to one. */
-  anchor: anchorId, get kit() { return Object.assign({}, KIT); }, settled: settledAbout, boatShown: () => boat.visible,
+  anchor: anchorId, get kit() { return Object.assign({}, KIT); }, settled: settledAbout,
   moveAnchor: (id) => { const L = lakesNear(player.x, player.z, 6000).find((q) => q.id === id); return !!L && moveAnchor(L); },
   /** What the scene holds besides the ground's own pooled tiles (which fill up once and are then reused), and the lists things are registered in. */
   // (the biomes' buildings are left out: each kind's copies are made the first time one is needed, then reused)
@@ -754,7 +749,7 @@ window.__meadow = {
   camView, // (step D: how far the camera has come to rest)
   /** Arriving (features/arrival.js), and the days (systems/clock.js). */
   arrival: { view: arrivalView, arrive }, days: { get now() { return dayNow(); }, get left() { return daysLeft(); }, set: setDays },
-  herd: { view: herdView, at: herdAt }, whales: { view: whaleView, call: callWhale, coast: whaleCoast }, stag: { view: stagView, call: callStag, country: stagCountry }, butterflies: butterflyView, critters: critterView, mist: mistView, sunShafts: sunShaftsView, shore: shoreView, footprints: footprintsView, heightHaze: heightHazeView, tarns: { view: tarnsView, near: tarnsNear, depth: tarnDepth }, discovery: { view: discoveryView, heard: heardOf, findsNear, card: showCard }, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
+  herd: { view: herdView, at: herdAt }, whales: { view: whaleView, call: callWhale, coast: whaleCoast }, stag: { view: stagView, call: callStag, country: stagCountry }, butterflies: butterflyView, critters: critterView, mist: mistView, sunShafts: sunShaftsView, shore: shoreView, footprints: footprintsView, heightHaze: heightHazeView, tarns: { view: tarnsView, near: tarnsNear, depth: tarnDepth }, discovery: { view: discoveryView, heard: heardOf, card: showCard }, menu: menuView, rare: (x, z) => rareAt(x, z), rareNear: (x, z, r) => rarePlacesNear(x, z, r), held: () => solar.held || 0, grade: () => ({ on: post.grade, sat: post.sat, con: post.con, lift: '#' + post.lift.getHexString(), gain: '#' + post.gain.getHexString(), mote: '#' + moteC.getHexString() }), grass: grassView, ripples: rippleView,
   wilds: { stats: wildStats, beyond: farWoodsStats, growBeyond: updateFarWoods, settle: settleWilds, square: growSquare, rocks: (ix, iz) => growRocks(ix, iz, growSquare(ix, iz)), logs: (ix, iz) => growLogs(ix, iz, growSquare(ix, iz)), small: (ix, iz) => growSmall(ix, iz, growSquare(ix, iz)), middle: (ix, iz) => { const t = growSquare(ix, iz); return growMiddle(ix, iz, t, growRocks(ix, iz, t)); }, middleView: middleLayerView, pathside: pathsideView, picks: growPicks, picksNear, biome: growBiome,
     /** The small things to come upon (world/curios.js): those about you, one square's, the nearest of a kind, the kinds and their triangles. */
     curios: curiosView, curio: curioOf, nearestCurio, curioKinds: CURIO_KINDS, curioTris },

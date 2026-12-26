@@ -36,17 +36,18 @@ test('by finger: what can be done stands in words at the right thumb, one tap do
     expect(near.stick, 'no stick under a pinch').toBe(false); expect(near.dist, 'closer').toBeLessThan(was.dist * 0.6); expect(Math.abs(near.yaw - was.yaw), 'the view does not turn').toBeLessThan(0.01); expect(Math.hypot(then.x - was.x, then.z - was.z), 'nor does he walk').toBeLessThan(0.3);
     clock += 2; await two([80, 640], [320, 640], [8, -44], [-50, 0]); const go = await eye(); await step(p, 1); const gone = await eye(); expect(go.stick, 'the stick is up').toBe(true); expect(go.dist, 'as far as before').toBeCloseTo(then.dist, 5); expect(Math.abs(go.yaw - near.yaw), 'the view turns').toBeGreaterThan(0.1); expect(Math.hypot(gone.x - go.x, gone.z - go.z), 'and he walks').toBeGreaterThan(0.5);
     await send('touchEnd', [null, [270, 640]]); const minus = await p.locator('#zoomOut').evaluate((b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await send('touchStart', [[88, 596], minus]); expect((await eye()).dist, 'one touch, one step back').toBeCloseTo(then.dist * 1.25, 4); await send('touchEnd', []); await step(p, 0.3); expect((await eye()).dist).toBeCloseTo(then.dist * 1.25, 4);
-    // the menu says what it opens; beside it is out of it; Settings has its ×
-    await p.tap('.toolbar [data-panel=menuPanel]'); expect(await wrong(p, '#menuPanel .tool')).toEqual([]); expect(await p.locator('#menuPanel .tool').evaluateAll((L) => L.filter((b) => b.innerText.trim().length < 3).length), 'bars with a letter only').toBe(0);
-    await p.touchscreen.tap(60, 760); expect(await shut(p, 'menuPanel')).toBe(true);
-    await p.tap('.toolbar [data-panel=settingsPanel]'); await p.tap('#settingsPanel .close'); expect(await shut(p, 'settingsPanel')).toBe(true);
+    // the menu says what it opens, and fills the glass; every page of it has its way back, and × and Continue are out of it
+    await p.tap('.toolbar [data-menu=""]'); expect(await wrong(p, '#menuPanel button')).toEqual([]); expect(await p.locator('#gmList button').evaluateAll((L) => L.filter((b) => b.getBoundingClientRect().height < 44).length), 'high enough for a finger').toBe(0);
+    await p.setViewportSize(LIE); await step(p, 0.2); expect(await wrong(p, '#menuPanel button'), 'sideways').toEqual([]); await p.setViewportSize(UP); await step(p, 0.2);
+    await p.tap('#gmList .gm-on'); expect(await shut(p, 'menuPanel')).toBe(true);
+    await p.tap('.toolbar [data-menu=settings]'); expect(await shut(p, 'menuSettings')).toBe(false); await p.tap('#menuPanel .gm-close'); expect(await shut(p, 'menuPanel')).toBe(true);
     // a slip on "New world" is not the end of this one
-    await p.tap('.toolbar [data-panel=worldPanel]'); await p.tap('#seedNew'); await expect(p.locator('#seedNew')).toHaveText('Leave this one?'); await p.touchscreen.tap(60, 760); expect(await shut(p, 'worldPanel')).toBe(true);
+    await p.tap('.toolbar [data-menu=""]'); await p.tap('#gmList [data-page=world]'); await p.tap('#seedNew'); await expect(p.locator('#seedNew')).toHaveText('Leave this one?'); await p.tap('#menuWorld .gm-back'); expect(await shut(p, 'menuWorld')).toBe(true); await p.tap('#menuPanel .gm-close'); expect(await shut(p, 'menuPanel')).toBe(true);
     // setting something down
     await cmd(p, 'build bench'); await step(p, 0.5); expect(await wrong(p, '.wk-place .btn')).toEqual([]);
     await p.setViewportSize(LIE); await step(p, 0.3); expect(await wrong(p, '.wk-place .btn'), 'sideways').toEqual([]); await p.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }))); await step(p, 0.3);
     // sideways: the backpack has its words beside the things
-    await p.tap('.toolbar [data-panel=menuPanel]'); await p.tap('#menuPanel [data-panel=backpack]'); await p.tap('#packGrid .slot.full'); expect(await wrong(p, '#packInfo .btn')).toEqual([]); await p.tap('#backpack .close'); expect(await shut(p, 'backpack')).toBe(true);
+    await p.tap('.toolbar [data-menu=""]'); await p.tap('#menuPanel [data-panel=backpack]'); await p.tap('#packGrid .slot.full'); expect(await wrong(p, '#packInfo .btn')).toEqual([]); await p.tap('#backpack .close'); expect(await shut(p, 'backpack')).toBe(true);
     // the rocket's sections are touched by their names, and what is to be pressed is in view, both ways
     await cmd(p, 'time 11'); await cmd(p, 'rocket 3');
     await p.evaluate(() => { const P = window.__meadow.player, q = window.__meadow.built().find((k) => k.kind === 'pad'); window.__meadow.travelTo(q.x + Math.sin(q.rot || 0) * 9, q.z + Math.cos(q.rot || 0) * 9); P.rot = Math.atan2(q.x - P.x, q.z - P.z); }); await step(p, 1);

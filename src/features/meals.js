@@ -265,7 +265,7 @@ export function initMeals() {
     if (n) { const r = menu()[+n[1] - 1]; if (r) cook(r); } else if (e.code === 'KeyR') DO.wood(); else if (e.code === 'KeyX') { if (!F.now) DO.out(); } else if (e.code === 'Escape') { if (!F.now) leaveFire(); } else return;
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
-  for (const id of ['backpack', 'mapPanel', 'settingsPanel', 'menuPanel', 'journal', 'controls']) onPanel(id, (open) => { if (open) leaveFire(); });
+  for (const id of ['backpack', 'mapPanel', 'menuPanel', 'journal', 'controls']) onPanel(id, (open) => { if (open) leaveFire(); });
   window.addEventListener('resize', () => { if (F.open) { F.key = ''; render(); lookOn(); } }); // (a telephone that is turned: you were not in the picture then)
 
   registerAction({ id: 'campfire-leave', key: 'KeyE', keyLabel: 'E', score: () => 2000, available: () => F.open && !F.now, label: () => (player.seat && !F.sat ? 'Done' : 'Get up'), run: leaveFire });

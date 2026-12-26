@@ -1,6 +1,6 @@
 // Off the ground (characters/moves.js): jumping, falling and landing, climbing, sliding, gliding.
 import { test, expect } from './harness.js';
-import { open, step, still, actions, noErrors } from './helpers.js';
+import { open, step, press, still, actions, noErrors } from './helpers.js';
 
 const T = (page, n) => page.evaluate((n) => { for (let i = 0; i < n; i++) window.__meadow.tick(1 / 60); }, n);
 const moves = (page) => page.evaluate(() => { const m = window.__meadow, v = m.moves; return { mode: v.mode, vy: v.vy, speed: v.speed, heavy: v.heavy, rolling: v.rolling, landing: v.landing, act: m.activity.current, y: m.player.y, x: m.player.x, z: m.player.z }; });
@@ -69,7 +69,7 @@ test('jumping and falling: Space jumps about a metre, a running jump carries you
   noErrors(errors);
 });
 
-test('climbing, sliding and gliding: push into a steep face to take hold and climb it; Space jumps off; you slide down a face you land on; the glider opens in the air, sinks slowly, turns and folds; it is found by a high place', async ({ page }) => {
+test('climbing, sliding and gliding: push into a steep face to take hold and climb it; Space jumps off; you slide down a face you land on; the glider opens in the air, sinks slowly, turns and folds', async ({ page }) => {
   const errors = await open(page, 'weather=clear&glider=1');
   await still(page);
   await step(page, 1);
@@ -143,10 +143,6 @@ test('climbing, sliding and gliding: push into a steep face to take hold and cli
   expect(end.ok).toBe(true);
   expect(end.act).toBe('free');
   expect(end.open).toBe(false);
-  // where the glider lies for a player without one: by a high place on home's continent
-  const spot = await page.evaluate(() => window.__meadow.glider.spot);
-  expect(spot, 'it lies somewhere').toBeTruthy();
-  expect(['cairn', 'windmill', 'circle', 'castle', 'waystone']).toContain(spot.kind);
   noErrors(errors);
 });
 
@@ -168,7 +164,7 @@ const findStep = (page) => page.evaluate(() => {
   return null;
 });
 
-test('over the top, and finding the glider: a climb ends in a heave onto the level above; without the glider a long fall tells you where it lies and tracks it; you take it there, and then it opens', async ({ page }) => {
+test('over the top, and making the glider: a climb ends in a heave onto the level above; without the glider a long fall tells you what one is made of; you make it at a workbench, and then it opens', async ({ page }) => {
   const errors = await open(page, 'weather=clear');
   await still(page);
   await step(page, 1);
@@ -188,31 +184,38 @@ test('over the top, and finding the glider: a climb ends in a heave onto the lev
   expect(await page.evaluate(() => { const m = window.__meadow; return m.geo.walkable(m.player.x, m.player.z); })).toBe(true);
   expect(up.pose, 'the pose is over').toBe(-1);
 
-  // no glider yet: Space in the air does nothing; a long fall says where it lies, and tracks it
-  const g = await page.evaluate(() => window.__meadow.glider);
-  expect(g.has).toBe(false);
-  expect(g.spot, 'it lies somewhere').toBeTruthy();
-  expect(await page.evaluate((s) => window.__meadow.geo.walkable(s.x, s.z), g.spot), 'where you can stand').toBe(true);
+  // no glider yet: Space in the air does nothing; a long fall says what one takes
+  expect(await page.evaluate(() => window.__meadow.glider.has)).toBe(false);
   await page.evaluate(() => { const m = window.__meadow; m.travelTo(m.spawn.x + 14, m.spawn.z + 14); });
   await step(page, 0.3);
   await page.evaluate(() => window.__meadow.dropFrom(16)); // (from more than 18 m you faint: tests/needs.spec.js)
   await T(page, 30);
   expect(await page.evaluate(() => window.__meadow.jump()), 'nothing to open').toBe(false);
   await page.evaluate(() => { const m = window.__meadow; let n = 0; while ((m.moves.mode || m.moves.rolling) && n++ < 900) m.tick(1 / 60); });
-  const tr = await page.evaluate(() => window.__meadow.waypoints.track);
-  expect(tr && tr.id, 'tracked').toBe('glider');
-  expect(await page.locator('#toast').textContent()).toContain('glider');
-  // go to it and take it
-  await T(page, 90);
-  await page.evaluate((s) => { window.__meadow.travelTo(s.x + 1.2, s.z, s.x, s.z); }, g.spot);
-  await step(page, 1.2);
-  expect(await page.evaluate(() => window.__meadow.glider.shown), 'it lies there to be seen').toBe(true);
-  expect((await actions(page)).map((a) => a.id)).toContain('glider-take');
-  await page.keyboard.press('KeyE');
+  expect(await page.evaluate(() => window.__meadow.waypoints.track), 'nothing to be found, so nothing tracked').toBeNull();
+  expect(await page.locator('#toast').textContent()).toMatch(/make a glider, at a workbench/);
+  // make one at a workbench: it takes an hour there, you take it from the bench, and are told how it flies
+  await page.evaluate(() => { const m = window.__meadow; for (const c of ['item cloth 3', 'item plank 4', 'item rope 2', 'build bench now']) m.command(c); const P = m.player, it = m.store.built.filter((q) => q.kind === 'bench').pop(); P.x = it.x + Math.sin(it.rot) * 1.2; P.z = it.z + Math.cos(it.rot) * 1.2; P.rot = it.rot + Math.PI; });
+  await step(page, 0.5);
+  await press(page, 'KeyE', 0.4);
+  await page.click('#workPanel .wk-tile[data-id="glider"]');
+  await page.click('#workPanel [data-do="make"]');
   await step(page, 0.3);
-  const got = await page.evaluate(() => ({ has: window.__meadow.glider.has, track: window.__meadow.waypoints.track, kept: !!window.__meadow.store.glider }));
-  expect(got).toEqual({ has: true, track: null, kept: true });
-  expect((await actions(page)).map((a) => a.id)).not.toContain('glider-take');
+  const bench = () => page.evaluate(() => { const m = window.__meadow, it = m.store.built.filter((q) => q.kind === 'bench').pop(); return { left: ['cloth', 'plank', 'rope'].map((id) => m.pack.count('item', id)), jobs: it.jobs.map((j) => j.r), has: m.glider.has }; });
+  expect(await bench(), 'paid for, and in the making').toEqual({ left: [0, 0, 0], jobs: ['glider'], has: false });
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__meadow.command('finish'));
+  await step(page, 0.4);
+  expect(await bench(), 'done, and waiting on the bench').toEqual({ left: [0, 0, 0], jobs: [], has: false });
+  await press(page, 'KeyE', 0.2);
+  expect(await page.evaluate(() => ({ has: window.__meadow.glider.has, kept: !!window.__meadow.store.glider })), 'taken').toEqual({ has: true, kept: true });
+  await step(page, 3);
+  expect(await page.locator('#toast').textContent(), 'and how it flies').toMatch(/^The glider is yours\. In the air, press Space/);
+  await press(page, 'KeyE', 0.4);
+  await expect(page.locator('#workPanel'), 'back at the bench').toBeVisible();
+  await expect(page.locator('#workPanel .wk-tile[data-id="glider"]'), 'you have one: it is not offered again').toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await step(page, 0.3);
   // and now it opens
   await page.evaluate(() => window.__meadow.dropFrom(15));
   await T(page, 12);

@@ -126,7 +126,7 @@ export function poseExtras(k, o) {
   }
 }
 
-/** A gesture laid over the pose: 'wave', 'cheer' or 'dance', eased in by `amt`, at clock `t`. */
+/** A gesture laid over the pose: 'wave' or 'cheer', eased in by `amt`, at clock `t`. */
 export function gesture(k, name, amt, t) {
   if (amt < 0.001) { k.elbows[0].rotation.z = k.elbows[1].rotation.z = 0; return; }
   const w = amt;
@@ -141,15 +141,6 @@ export function gesture(k, name, amt, t) {
     k.legs.forEach((l) => { l.rotation.x = lerp(l.rotation.x, 0.1 - hop * 0.25, w); });
     k.knees.forEach((kn) => { kn.rotation.x = lerp(kn.rotation.x, hop * 0.5, w); });
     k.head.rotation.x = lerp(k.head.rotation.x, -0.18, w);
-  } else if (name === 'dance') {
-    const b = Math.sin(t * 6), b2 = Math.sin(t * 3);
-    k.body.position.y += Math.abs(b) * 0.05 * w;
-    k.body.rotation.z = lerp(k.body.rotation.z, b2 * 0.13, w);
-    k.chest.rotation.y = lerp(k.chest.rotation.y, b2 * 0.4, w);
-    k.arms.forEach((a, i) => { const sd = i ? 1 : -1; a.rotation.x = lerp(a.rotation.x, -1.5 + sd * b2 * 0.9, w); a.rotation.y *= 1 - w; a.rotation.z = lerp(a.rotation.z, sd * 0.35, w); k.elbows[i].rotation.set(lerp(k.elbows[i].rotation.x, -1.0, w), 0, 0); });
-    k.legs.forEach((l, i) => { l.rotation.x = lerp(l.rotation.x, (i ? 1 : -1) * b * 0.22, w); l.rotation.z = lerp(l.rotation.z, (i ? 1 : -1) * 0.08, w); });
-    k.knees.forEach((kn, i) => { kn.rotation.x = lerp(kn.rotation.x, Math.max(0, (i ? 1 : -1) * b) * 0.55, w); });
-    k.head.rotation.z = lerp(k.head.rotation.z, -b2 * 0.14, w);
   }
 }
 

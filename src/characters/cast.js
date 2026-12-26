@@ -13,5 +13,5 @@ export const PETS = {
   ginger: { fur: '#e8a35a', belly: '#fbf2e4', patch: '#c9783a', eye: '#6f9a3a' },
 };
 export const CAST = {};
-for (const name of ['boy', 'girl', 'skipper', 'boyWinter', 'girlWinter']) CAST[name] = () => makeKid(KIDS[name]);
+for (const name of ['boy', 'girl', 'boyWinter', 'girlWinter']) CAST[name] = () => makeKid(KIDS[name]);
 for (const name in PETS) CAST[name] = () => (PETS[name].fur ? makeCat : makeDog)(PETS[name]);

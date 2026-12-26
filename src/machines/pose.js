@@ -1,7 +1,7 @@
 // How you sit in a machine: hands on what they hold, feet on what they stand on. (Laid over characters/kidpose.js, as every pose is.)
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/math.js';
-import { reach } from '../characters/couple.js';
+import { reach } from '../characters/reach.js';
 
 const T = new THREE.Vector3(), H = new THREE.Vector3();
 /** Put foot `i` of figure `k` where `target` (an Object3D, or a place in the world) is: the hip and the knee bend for it. */

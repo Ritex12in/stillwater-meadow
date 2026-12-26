@@ -10,7 +10,7 @@ import { world } from '../core/state.js';
 import { std, weatherize } from '../core/materials.js';
 import { redOf } from '../core/bare.js';
 import { hero } from '../characters/player.js';
-import { reach } from '../characters/couple.js';
+import { reach } from '../characters/reach.js';
 import { Shape } from '../world/curioshapes.js';
 import { voice, noise } from '../systems/audio.js';
 import { iconOf } from '../systems/items.js';

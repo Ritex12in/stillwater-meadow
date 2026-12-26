@@ -1,5 +1,5 @@
 // Exploring: places found and gone back to, postcards, your own camp and lanterns, skating, the
-// the flower journal, the view distance, and the characters.
+// the view distance, and the characters.
 import { test, expect } from './harness.js';
 import { open, step, teleport, press, actions, noErrors } from './helpers.js';
 import { SPOTS } from './spots.js';
@@ -11,8 +11,8 @@ const nearestSite = (page, kind) => page.evaluate(async (kind) => {
   return s ? { x: s.x, z: s.z, y: s.y, id: s.id } : null;
 }, kind);
 
-test('places: coming to one finds it, the journal lists it, you can go back from there, and a photo there is a card in the album for its kind', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&season=summer&freetravel=1', '#12'); // (freetravel: the lists that take you anywhere at once, which play does without)
+test('places: coming to one finds it, the travel log lists it, and a photo there is a card in the album for its kind', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=summer', '#12');
   await step(page, 1.2);
   expect((await page.evaluate(() => window.__meadow.found())).map((f) => f.kind), 'the home lake, found as you start').toContain('lake');
   const c = await nearestSite(page, 'castle');
@@ -21,16 +21,14 @@ test('places: coming to one finds it, the journal lists it, you can go back from
   const found = await page.evaluate(() => window.__meadow.found());
   expect(found.some((f) => f.kind === 'castle'), 'the castle found').toBe(true);
   expect(await page.evaluate(() => window.__meadow.landmarks().some((l) => l.kind === 'castle')), 'and standing there').toBe(true);
-  // go home, then back to it from the journal
+  // at home the travel log has it; and it takes nobody anywhere
   await page.evaluate(() => { const m = window.__meadow; m.travelTo(m.spawn.x, m.spawn.z); for (let i = 0; i < 5; i++) m.tick(1 / 30); });
   await page.keyboard.press('KeyJ');
   await step(page, 0.2);
   const row = page.locator('#placeList li', { hasText: 'Castle' }).first();
-  await row.locator('button', { hasText: 'Go' }).click();
-  await step(page, 0.5);
-  const at = await page.evaluate(() => ({ x: window.__meadow.player.x, z: window.__meadow.player.z }));
-  expect(Math.hypot(at.x - c.x, at.z - c.z), 'back at the castle').toBeLessThan(40);
+  await expect(row).toBeVisible(); expect(await page.locator('#placeList button').count()).toBe(0);
   await page.keyboard.press('Escape');
+  await page.evaluate((c) => { const m = window.__meadow; m.travelTo(c.x + 30, c.z); for (let i = 0; i < 15; i++) m.tick(1 / 30); }, c);
   // a photo here is the castle's card in the album
   await page.keyboard.press('KeyP');
   await step(page, 0.3);
@@ -103,19 +101,9 @@ test('skating: on a frozen lake you gather speed and glide on after you let go',
 });
 
 
-test('the flower journal keeps each kind you pick, and where; the view distance setting draws less land when near', async ({ page }) => {
+test('the view distance setting draws less land when near', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#11');
   await step(page, 1.2);
-  const f = await page.evaluate(() => { const m = window.__meadow; return m.flowers().filter((it) => it.shown).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0]; });
-  await teleport(page, f.x + 0.4, f.z);
-  await step(page, 0.6); // (what is near you is looked for a few times a second)
-  await press(page, 'KeyG', 0.8);
-  const fj = await page.evaluate(() => window.__meadow.store.flowerJournal);
-  expect(Object.keys(fj).length).toBe(1);
-  expect(Object.values(fj)[0].where).toBe('the meadows');
-  await page.keyboard.press('KeyJ');
-  await expect(page.locator('#flowerList li.got')).toHaveCount(1);
-  await page.keyboard.press('Escape');
   const tiles = async (v) => page.evaluate((v) => { const m = window.__meadow; m.quality.opts.view = v; for (let i = 0; i < 5; i++) m.tick(1 / 30); m.ground.settle(m.player.x, m.player.z); return m.ground.stats().shown; }, v);
   const far = await tiles(2), mid = await tiles(1), near = await tiles(0);
   expect(near).toBeLessThan(mid);
@@ -127,7 +115,7 @@ test('the characters: you and your friend are the sculpted children; there is no
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   await page.waitForFunction(() => window.__meadow.characters().friendShown, null, { timeout: 60000 });
   expect((await page.evaluate(() => window.__meadow.characters())).heroShown).toBe(true);
-  await page.locator('[data-panel="settingsPanel"]').evaluate((el) => el.click()); // (clicked in the page: the software renderer's frames here take many seconds, and a real click waits on them)
+  await page.locator('[data-menu="settings"]').evaluate((el) => el.click()); // (clicked in the page: the software renderer's frames here take many seconds, and a real click waits on them)
   expect(await page.locator('#charYou').count(), 'no character list in Settings').toBe(0);
   noErrors(errors);
 });

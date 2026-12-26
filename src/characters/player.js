@@ -77,7 +77,7 @@ const nearestSeat = () => {
 function registerSeatActions() {
   registerAction({
     id: 'stand', key: 'KeyE', keyLabel: 'E',
-    available: () => activity.is('sit') && player.seat && !player.seat.boat,
+    available: () => activity.is('sit') && player.seat,
     label: () => 'Stand up', score: () => 1000, run: standUp,
   });
   registerAction({
@@ -93,7 +93,6 @@ function registerSeatActions() {
 let wasOnIce = false;
 let rescued = false;
 export function updatePlayer(dt, petting) {
-  if (activity.within('dance')) return; // the dance moves and poses you
   const input = moveInput();
   // on a journey (features/journey.js), it carries you; false once it has ended
   if (player.ride && player.ride(dt, input)) { poseHero(dt); return; }
@@ -109,9 +108,8 @@ export function updatePlayer(dt, petting) {
   if (player.seat) {
     const seat = player.seat;
     const hx = seat.x - Math.sin(seat.rot) * 0.1, hz = seat.z - Math.cos(seat.rot) * 0.1;
-    const follow = seat.boat && player.sitAmt > 0.7 ? 30 : 8; // ride along snugly once seated on the boat
-    player.x = damp(player.x, hx, follow, dt);
-    player.z = damp(player.z, hz, follow, dt);
+    player.x = damp(player.x, hx, 8, dt);
+    player.z = damp(player.z, hz, 8, dt);
     player.y = damp(player.y, seat.baseY, 12, dt);
     player.rot = turnTo(player.rot, seat.rot, dt * 6);
     player.move = damp(player.move, 0, 8, dt);

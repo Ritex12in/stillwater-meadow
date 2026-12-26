@@ -1,10 +1,10 @@
-// The World popover: how it is where you stand (the time of the year, the belt, the weather), and this world's
-// seed. (Its pickers for the time, the weather and the season, and its lists that took you anywhere, were
+// "This world", a page of the menu (ui/menu.js): how it is where you stand (the time of the year, the belt, the weather), this
+// world's name (its seed), the way to another, and starting over. (Its pickers for the time, the weather and the season, and its lists that took you anywhere, were
 // debugging tools: they are commands now, ui/console.js and features/commands.js.)
 import { wx } from '../systems/weather.js';
 import { seasonState } from '../core/state.js';
 import { phaseName } from '../core/year.js';
-import { worldSeed, worldSeedText, seedOf, randomSeed, goToWorld, worldAddress } from '../systems/save.js';
+import { worldSeed, worldSeedText, seedOf, randomSeed, goToWorld, worldAddress, beginAgain, resetSave } from '../systems/save.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -22,13 +22,13 @@ function initSeed() {
   const fresh = $('seedNew'), word = fresh.textContent; let sure = -1e9;
   fresh.addEventListener('click', () => {
     const now = performance.now(); if (now - sure < 350) return;
-    if (now - sure > 6000) { sure = now; fresh.textContent = 'Leave this one?'; say(`This world is kept: its seed, ${worldSeedText}, brings you back.`); setTimeout(() => { fresh.textContent = word; }, 6000); return; }
+    if (now - sure > 6000) { sure = now; fresh.textContent = 'Leave this one?'; say(`Press once more to go. This world is kept: its name, ${worldSeedText}, brings you back.`); setTimeout(() => { fresh.textContent = word; }, 6000); return; }
     let s; do { s = randomSeed(); } while (s === worldSeed); goToWorld(String(s), true);
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const s = seedOf(input.value);
-    if (!s) { say('Type a seed: any word, phrase or number.'); return; }
+    if (!s) { say('Type a name: any word, phrase or number.'); return; }
     if (s.seed === worldSeed) { say('You are in that world.'); return; }
     goToWorld(s.text);
   });
@@ -50,6 +50,8 @@ export function hereText() {
 
 export function initWorldPanel() {
   initSeed();
-  const here = $('hereNow'), panel = $('worldPanel');
-  if (here) { const say = () => { if (!panel.hidden) here.textContent = hereText(); }; setInterval(say, 2000); new MutationObserver(say).observe(panel, { attributes: true, attributeFilter: ['hidden'] }); }
+  const sure = $('resetConfirm'), ask = (yes) => { sure.hidden = !yes; $('resetBtn').hidden = yes; if (yes) sure.scrollIntoView({ block: 'nearest' }); };
+  $('resetBtn').addEventListener('click', () => ask(true)); $('resetNo').addEventListener('click', () => ask(false)); $('againYes').addEventListener('click', beginAgain); $('resetYes').addEventListener('click', resetSave);
+  const here = $('hereNow'), panel = $('menuWorld');
+  if (here) { const say = () => { if (!panel.hidden) here.textContent = hereText(); else ask(false); }; setInterval(say, 2000); new MutationObserver(say).observe(panel, { attributes: true, attributeFilter: ['hidden'] }); }
 }

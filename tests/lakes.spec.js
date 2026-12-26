@@ -113,7 +113,7 @@ test('every lake has its own reeds and lilies, and the ducks and the heron are a
   expect(home.drawn.lake).toBe('home');
   expect(home.drawn.reeds).toBeGreaterThanOrEqual(home.own.reeds);
   expect(home.drawn.dropped).toBe(0);
-  // go to a pond with lilies: the ducks are on its water, and bread is on offer
+  // go to a pond with lilies: the ducks are on its water
   const pond = a.filter((L) => L.pads > 5)[0];
   const there = await page.evaluate((id) => {
     const m = window.__meadow, g = m.geo; m.visitLake(id);

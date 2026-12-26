@@ -15,7 +15,6 @@ import { treeSpots } from '../world/vegetation.js';
 import { landUnder } from '../world/terrain.js';
 import { aloft } from '../world/aloft.js';
 import { railBy } from '../world/pathside.js';
-import { boat, ferry, inRoof } from '../characters/boat.js';
 
 export const camTarget = new THREE.Vector3();
 const want = new THREE.Vector3();
@@ -44,22 +43,10 @@ export const camView = () => ({ rest, still, dist });
 export const cameraWalls = [];
 /** The top of what lies at a spot: the land, or the water over it (the sea stands higher on the tides of the last weeks). */
 const topOf = (x, z) => Math.max(heightAt(x, z), seaLift() > 0 && seaAt(x, z) > 0.3 ? 0.05 + seaLift() : 0.05);
-/** What the camera cannot go through: what is built, the ground, the boat's roof. */
+/** What the camera cannot go through: what is built, and the ground. */
 function solid(x, y, z) {
   for (const w of cameraWalls) if (w(x, y, z, camTarget)) return true;
-  return y < topOf(x, z) + 0.35 || inRoof(x, y, z);
-}
-/**
- * Round the lake with the skipper: from behind, the roof and the skipper stand before you, so the view goes round to your side, over the open water, where you, the boat, the shore and the way ahead are
- * in the picture, and it turns as the boat turns. Touch it, and it is yours until the next time.
- */
-let tour = null;
-function withSkipper(dt) {
-  if (ferry.state !== 'boarding' && ferry.state !== 'touring') { tour = null; return; }
-  const head = boat.rotation.y; if (!tour) tour = { head, last: camState.yaw, yours: false, side: angDiff(head, Math.atan2(ferry.mid.x - boat.position.x, ferry.mid.z - boat.position.z)) > 0 ? -1 : 1 };
-  if (Math.abs(angDiff(tour.last, camState.yaw)) > 1e-4) tour.yours = true;
-  if (!tour.yours) { camState.yaw += angDiff(tour.head, head); camState.yaw += angDiff(camState.yaw, head + Math.PI + tour.side * 1.2) * (1 - Math.exp(-dt * 1.1)); }
-  tour.head = head; tour.last = camState.yaw;
+  return y < topOf(x, z) + 0.35;
 }
 /** The crowns of the kinds of tree, at scale 1 (m): how far out four fifths of the leaves lie, and how high they begin. Measured on the models; a bare tree has none. */
 const CROWN = { pine: [1.2, 2.2], slimpine: [2.4, 2.7], common: [1.3, 2.6], maple: [3.4, 1.9], birch: [2.1, 2.3], blossom: [2.1, 1.5], bonsai: [2.1, 1.5], normal: [2.9, 2.3], giant: [4, 2.5], willow: [3.3, 1.2], oak: [5.8, 2.3], japanesemaple: [2.4, 1.8], cloudpine: [3.7, 1.9], baobab: [3.7, 5.3], acacia: [4.1, 5], wisteria: [4.7, 2.3], bamboo: [3.2, 4], deadtree: [0, 0] };
@@ -150,7 +137,7 @@ export function updateCamera(dt, focus) {
   for (const h of hooks.camera) if (h(dt, camTarget)) { handled = true; break; }
   if (handled) { openLeaves(0, 0, 0, 0); return; } // (a picture of something else: no window in the leaves toward you)
   if (rideCam.on) { rideView(dt, focus); comingDown(dt, camState.yaw); openLeaves(focus.x, focus.y + 1, focus.z, Math.max(2, rideCam.dist * 0.24)); return; }
-  openLeaves(focus.x, focus.y + 0.75, focus.z, 1.9); withSkipper(dt);
+  openLeaves(focus.x, focus.y + 0.75, focus.z, 1.9);
   camTarget.set(focus.x, focus.y + 1.3, focus.z);
   // resting: still, and the camera left alone, for a while
   const key = camState.yaw.toFixed(4) + ',' + camState.pitch.toFixed(4) + ',' + camState.dist.toFixed(3);

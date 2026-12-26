@@ -13,7 +13,7 @@ const again = async (page, address) => {
   await page.goto(address);
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
 };
-const world = (page) => page.evaluate(() => ({ seed: window.__meadow.seed, shown: document.getElementById('seedNo').textContent, bench: window.__meadow.store.benchBouquet || null }));
+const world = (page) => page.evaluate(() => ({ seed: window.__meadow.seed, shown: document.getElementById('seedNo').textContent, seeds: window.__meadow.pack.count('flower') }));
 
 test('a new player gets a world of their own, kept in the save; any text is a seed; each world keeps its own places, and an old save is world 1', async ({ page }) => {
   const errors = await visit(page, '/?weather=clear&season=summer#11');
@@ -21,29 +21,24 @@ test('a new player gets a world of their own, kept in the save; any text is a se
   expect(mine.seed, 'a world picked at random, not the first one').toBeGreaterThan(1);
   expect(mine.seed).toBeLessThanOrEqual(4294967295);
   expect(mine.shown, 'its number is shown').toBe(String(mine.seed));
-  // leave a bouquet on the home bench in this world
+  // gather some seeds in this world: the backpack belongs to the world
   await step(page, 1.5);
   await pickFlowers(page, 3);
-  expect(await page.evaluate(() => window.__meadow.pack.tie()), 'tied into a bouquet in the backpack').toBe(true);
-  const b = await page.evaluate(() => window.__meadow.geo.bench());
-  await teleport(page, b.x + Math.sin(b.rot) * 1.3, b.z + Math.cos(b.rot) * 1.3);
-  await press(page, 'KeyG', 0.3);
-  expect((await world(page)).bench, 'left on the bench').not.toBeNull();
-  // the same world on coming back, with the bouquet where it was left
+  // the same world on coming back, with what you gathered in it
   await again(page, '/?weather=clear#11');
   const back = await world(page);
   expect(back.seed).toBe(mine.seed);
-  expect(back.bench).not.toBeNull();
-  // a link to another world takes you there: its bench is empty, and it is the world you are in from now on
+  expect(back.seeds).toBe(3);
+  // a link to another world takes you there: nothing gathered yet, and it is the world you are in from now on
   await again(page, '/?weather=clear&seed=7#11');
-  expect(await world(page)).toEqual({ seed: 7, shown: '7', bench: null });
+  expect(await world(page)).toEqual({ seed: 7, shown: '7', seeds: 0 });
   await again(page, '/?weather=clear#11');
   expect((await world(page)).seed, 'the last world played').toBe(7);
-  // back to your own world by its number: the bouquet is still on its bench
+  // back to your own world by its number: the seeds are still there
   await again(page, `/?weather=clear&seed=${mine.seed}#11`);
   const home = await world(page);
   expect(home.seed).toBe(mine.seed);
-  expect(home.bench).toEqual(back.bench);
+  expect(home.seeds).toBe(3);
   // an empty seed is ignored: you stay in the world you were in
   await again(page, '/?weather=clear&seed=%20#11');
   expect((await world(page)).seed).toBe(mine.seed);
@@ -61,17 +56,17 @@ test('a new player gets a world of their own, kept in the save; any text is a se
   expect(await land(), 'other text, other land').not.toBe(cherry);
   // a number with leading zeros is that number
   await again(page, '/?weather=clear&seed=007#11');
-  expect(await world(page)).toEqual({ seed: 7, shown: '7', bench: null });
+  expect(await world(page)).toEqual({ seed: 7, shown: '7', seeds: 0 });
   // a save from before worlds had numbers is world 1, with its places
   await page.evaluate(() => {
-    localStorage.setItem('stillwater-meadow', JSON.stringify({ version: 2, lastVisit: Date.now() - 1000, settings: {}, journal: {}, benchBouquet: ['#ffffff:0', '#f6d65a:1', '#f19cb7:2'] }));
+    localStorage.setItem('stillwater-meadow', JSON.stringify({ version: 2, lastVisit: Date.now() - 1000, settings: {}, journal: {}, creel: [{ id: 'perch', cm: 20 }] }));
     Storage.prototype.setItem = function () {}; // (this page must not write its own save over the old one as it goes)
   });
   await page.goto('/?weather=clear#11');
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
   const old = await world(page);
   expect(old.seed).toBe(1);
-  expect(old.bench).toEqual(['#ffffff:0', '#f6d65a:1', '#f19cb7:2']);
+  expect(await page.evaluate(() => window.__meadow.pack.fish().length), 'with what it held').toBe(1);
   noErrors(errors);
 });
 
@@ -130,17 +125,16 @@ test('the backpack holds what you carry in slots, and the compass points true: n
   noErrors(errors);
 });
 
-test('an older save moves what you carried into the backpack: the rod, the fish from the creel, the pine cones', async ({ page }) => {
+test('an older save moves what you carried into the backpack: the rod and the fish from the creel', async ({ page }) => {
   const errors = await visit(page, '/?seed=1&weather=clear#12');
   await page.evaluate(() => {
-    localStorage.setItem('stillwater-meadow', JSON.stringify({ version: 2, seed: 1, lastVisit: Date.now() - 1000, settings: {}, journal: { perch: { n: 2, best: 24 } }, creel: [{ id: 'perch', cm: 20 }, { id: 'carp', cm: 41 }, { id: 'perch', cm: 24 }], cones: 3 }));
+    localStorage.setItem('stillwater-meadow', JSON.stringify({ version: 2, seed: 1, lastVisit: Date.now() - 1000, settings: {}, journal: { perch: { n: 2, best: 24 } }, creel: [{ id: 'perch', cm: 20 }, { id: 'carp', cm: 41 }, { id: 'perch', cm: 24 }] }));
     Storage.prototype.setItem = function () {}; // (this page must not write its own save over the old one as it goes)
   });
   await page.reload({ timeout: 150000 }); // (as long as open() allows: in software drawing a reload builds the world again in 25 to 35 s)
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
   const got = await page.evaluate(() => window.__meadow.pack.view().filter(Boolean).map((it) => `${it.type}:${it.key || ''}:${it.n}:${(it.list || []).join('/')}`));
-  expect(got.slice(0, 3)).toEqual(['fish:perch:2:20/24', 'fish:carp:1:41', 'cone::3:']); expect(got.slice(3).sort(), 'and on the belt the rod and the camp kit everyone is given').toEqual(['lantern::8:', 'rod::1:', 'tent::1:']);
-  expect(await page.evaluate(() => window.__meadow.rod())).toMatchObject({ rod: true, cones: 3 });
+  expect(got.slice(0, 2)).toEqual(['fish:perch:2:20/24', 'fish:carp:1:41']); expect(got.slice(2).sort(), 'and on the belt the rod and the camp kit everyone is given').toEqual(['lantern::8:', 'rod::1:', 'tent::1:']);
   noErrors(errors);
 });
 
@@ -157,10 +151,10 @@ test('a world from before the land changed: its map, places, waystones, tracking
   });
   await page.reload({ timeout: 150000 });
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
-  const got = await page.evaluate(() => { const m = window.__meadow, s = m.store; for (let i = 0; i < 45; i++) m.tick(1 / 30); return { gen: s.gen, found: m.found().map((f) => f.id), awake: m.waypoints.awake.length, track: m.waypoints.track, camp: s.camp || null, lanterns: (s.lanterns || []).length, cells: m.map.cells, pack: m.pack.view().filter(Boolean).map((it) => `${it.type}:${it.n}`), free: m.pack.view().slice(0, 24).filter((it) => !it).length, journal: s.journal, far: Math.hypot(m.player.x - m.spawn.x, m.player.z - m.spawn.z) }; });
+  const got = await page.evaluate(() => { const m = window.__meadow, s = m.store; for (let i = 0; i < 45; i++) m.tick(1 / 30); return { gen: s.gen, found: m.found().map((f) => f.id), read: m.waypoints.read.length, track: m.waypoints.track, camp: s.camp || null, lanterns: (s.lanterns || []).length, cells: m.map.cells, pack: m.pack.view().filter(Boolean).map((it) => `${it.type}:${it.n}`), free: m.pack.view().slice(0, 24).filter((it) => !it).length, journal: s.journal, far: Math.hypot(m.player.x - m.spawn.x, m.player.z - m.spawn.z) }; });
   expect(got.gen, 'the number of the land is kept from now on').toBeGreaterThanOrEqual(2);
   expect(got.found, 'only what you find afresh (the home lake, where you now stand)').toEqual(['lake:home']);
-  expect(got.awake).toBe(0);
+  expect(got.read).toBe(0);
   expect(got.track).toBeNull();
   expect(got.camp).toBeNull();
   expect(got.lanterns).toBe(0);
@@ -174,33 +168,16 @@ test('a world from before the land changed: its map, places, waystones, tracking
   noErrors(errors);
 });
 
-test('flowers go into the backpack: tie them into a bouquet there with the mouse, hold it, give it; a full backpack takes no more', async ({ page }) => {
+test('flower seeds go into the backpack, 32 of a kind to a stack; a full backpack takes no more', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#11');
   await step(page, 1.5);
   const nearest = (skip = []) => page.evaluate((skip) => { const m = window.__meadow; return m.flowers().filter((it) => it.shown && !skip.includes(it.id)).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0]; }, skip);
-  await pickFlowers(page, 4);
-  // open the backpack, choose the flowers, tie a mixed bouquet
-  await page.keyboard.press('KeyI');
-  await step(page, 0.2);
-  await page.locator('#packGrid .slot.full:not([title="Tent"]):not([title="Lantern"])').first().click(); // (the flowers: past the tent and lanterns)
-  await page.locator('#packInfo button', { hasText: 'Tie a mixed bouquet' }).click();
-  const after = await page.evaluate(() => ({ flowers: window.__meadow.pack.count('flower'), held: window.__meadow.pack.held() }));
-  expect(after.flowers, 'all four went into it').toBe(0);
-  expect(after.held.type).toBe('bouquet');
-  expect(after.held.list.length).toBe(4);
-  await expect(page.locator('#packGrid .slot.held')).toHaveCount(1);
-  await page.keyboard.press('Escape');
-  // give it: it leaves the backpack and lies on the bench
-  const b = await page.evaluate(() => window.__meadow.geo.bench());
-  await teleport(page, b.x + Math.sin(b.rot) * 1.3, b.z + Math.cos(b.rot) * 1.3);
-  await press(page, 'KeyG', 0.3);
-  expect(await page.evaluate(() => ({ bench: (window.__meadow.store.benchBouquet || []).length, left: window.__meadow.pack.view().filter(Boolean).filter((it) => it.type !== 'tent' && it.type !== 'lantern').length }))).toEqual({ bench: 4, left: 0 });
   // a stack holds 32 flowers of a kind; a full backpack takes no more, and says so
   const full = await page.evaluate(() => {
     const p = window.__meadow.pack;
     for (let i = 0; i < 40; i++) p.add('flower', 0, '#ffffff');
-    const stacks = p.view().filter((it) => it && it.type === 'flower').map((it) => it.n);
-    for (let k = 0; k < 30; k++) p.add('cone');
+    const stacks = p.view().filter((it) => it && it.type === 'flower' && it.key === 0).map((it) => it.n);
+    for (let k = 0; k < 30; k++) p.addItem({ type: 'fish', key: 'k' + k, n: 1, list: [20] });
     while (p.add('rod'));
     while (p.add('flower', 0, '#ffffff')); // (and the last stack of flowers)
     return { stacks, filled: p.view().every(Boolean), flowers: p.count('flower') };

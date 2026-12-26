@@ -29,7 +29,9 @@ export const yearNow = () => (YEAR_FROM + gone / DAYS) % 1;
 export const yearSeen = () => (typeof seasonState.yearHeld === 'number' ? seasonState.yearHeld : yearNow());
 /** The moon's phase (0 to 1): 0 new, 0.5 full. */
 export const moonNow = () => (MOON_FROM + gone / MONTH) % 1;
+/** Who may let the clock stand (the menu: ui/menu.js): `fn()` is asked at every step, so it cannot stay stopped by mistake. */
+let stands = () => false; export const clockStandsWhile = (fn) => { stands = fn; };
 /** Let the clock run on by some seconds of play. */
-export const runClock = (dt) => { gone += dt / DAY; };
+export const runClock = (dt) => { if (!stands()) gone += dt / DAY; };
 /** Put the clock to a moment (debug, and a new beginning). */
 export const setDays = (d) => { gone = Math.max(0, d); };

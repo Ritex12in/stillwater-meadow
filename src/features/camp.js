@@ -3,7 +3,7 @@
 // before it and a log to sit on, kept in this world (one camp to a world: pitch it again and it moves). There you cook,
 // sleep and are warm (features/campfire.js, meals.js, sleep.js), and there you wake after a faint, if it is near.
 // Set lanterns down as you go, to mark a trail: they glow at night; walk up to one to pick it up
-// again. The camp is on the compass and in the journal, and you can go back to it from there.
+// again. The camp is on the compass and in the travel log.
 import * as THREE from 'three';
 import { scene, camera } from '../core/render.js';
 import { walkable, onIce, onDock, heightAt, slopeAt, nearReserved, trailDist } from '../core/shape.js';
@@ -104,7 +104,7 @@ export function initCamp() {
     const n = itsWood(); store.camp = keep(s); saveSoon(); showCamp(); lightFire(campFire, true);
     if (tracked()?.id === 'camp') track({ ...tracked(), x: s.x, z: s.z }); // (what leads you to your camp leads to the new one)
     for (let i = 0; i < 4; i++) setTimeout(() => burst(s.x, s.z, i ? { range: 40, vol: 0.4, type: 'bandpass', freq: 700 + i * 90, q: 5, attack: 0.002, release: 0.07 } : { range: 40, vol: 0.3, type: 'lowpass', freq: 900, attack: 0.05, release: 0.35 }), i * 190); // (the canvas thrown over, the pegs knocked in)
-    toast(`You pitch your tent${n ? `, and its fire burns on ${n} of your wood` : ''}. Your camp is on the compass and in your journal. You need not take it down: pitch it anew wherever you are.`, 6);
+    toast(`You pitch your tent${n ? `, and its fire burns on ${n} of your wood` : ''}. Your camp is on the compass and in your travel log. You need not take it down: pitch it anew wherever you are.`, 6);
   };
   // lanterns
   const pool = [];

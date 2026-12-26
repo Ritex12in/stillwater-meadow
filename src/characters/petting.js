@@ -4,7 +4,7 @@ import { damp, turnTo, rnd } from '../core/math.js';
 import { walkable, groundAt } from '../core/shape.js';
 import { hooks } from '../core/state.js';
 import { player, hero } from './player.js';
-import { reach } from './couple.js';
+import { reach } from './reach.js';
 import { animals } from './animals.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';

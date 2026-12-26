@@ -13,7 +13,8 @@ import { player } from '../characters/player.js';
 import { climbNow } from '../characters/moves.js';
 import { toast } from './hud.js';
 import { store } from '../systems/save.js';
-import { asleepNear, tracked } from '../features/waypoints.js';
+import { unreadNear, tracked } from '../features/waypoints.js';
+import { surveyMarks } from '../features/survey.js';
 
 const $ = (id) => document.getElementById(id);
 const SPAN = 180;  // degrees of horizon across the strip
@@ -41,8 +42,9 @@ export function marksFrom(x, z) {
   if (T && Math.hypot(T.x - x, T.z - z) > 12) out.push({ key: 'track', name: T.name, x: T.x, z: T.z, kind: 'track' });
   const shrine = shrineSitesNear(x, z, 2500)[0];
   if (shrine && Math.hypot(shrine.x - x, shrine.z - z) > 30) out.push({ key: 'shrine:' + shrine.id, name: shrine.name, x: shrine.x, z: shrine.z, kind: 'shrine' });
-  const stone = asleepNear(x, z, 1500)[0]; // (a waystone still to wake)
-  if (stone && !(T && T.id === stone.id) && Math.hypot(stone.x - x, stone.z - z) > 12) out.push({ key: 'way:' + stone.id, name: 'Waystone', x: stone.x, z: stone.z, kind: 'waystone' });
+  for (const m of surveyMarks(x, z)) if (!(T && wayFrom(T.x, T.z, m.x, m.z).far < 15)) out.push(m); // (what a stone you have read tells of the land about you)
+  const stone = unreadNear(x, z, 1500)[0]; // (a survey stone still to read)
+  if (stone && !(T && T.id === stone.id) && Math.hypot(stone.x - x, stone.z - z) > 12) out.push({ key: 'way:' + stone.id, name: 'Survey stone', x: stone.x, z: stone.z, kind: 'waystone' });
   for (const L of lakesNear(x, z, 1500)) {
     if (out.length >= MARKS) break;
     if (L === HOME || Math.hypot(L.x - x, L.z - z) < L.R0 * 2) continue;

@@ -114,7 +114,7 @@ function callOff() {
 }
 /** Nobody walks off now, and nothing lies over the picture (nor hides it, as photo mode does). */
 function hold() {
-  if (run.locked) return; leavePhoto(); leaveFire(); run.locked = activity.enter('dialog'); if (telescopeOpen()) closeTelescope(); for (const p of document.querySelectorAll('.panel:not([hidden]), .popover:not([hidden])')) togglePanel(p.id, false); document.body.classList.add('ending-now'); if (document.pointerLockElement) document.exitPointerLock();
+  if (run.locked) return; leavePhoto(); leaveFire(); run.locked = activity.enter('dialog'); if (telescopeOpen()) closeTelescope(); for (const p of document.querySelectorAll('.panel:not([hidden])')) togglePanel(p.id, false); document.body.classList.add('ending-now'); if (document.pointerLockElement) document.exitPointerLock();
 }
 function step(dt) {
   const R = run, P = R.plan; if (R.at !== 'coming' && !R.chosen && !struck()) { callOff(); return; }
@@ -162,8 +162,8 @@ function tale() {
   rows.push(['What you made', things.length ? cap(few(things, 5)) : 'A fire, now and then']);
   rows.push(['Of the rocket', r.done.length ? `${r.done.length} of its ${PARTS.length} parts: ${few(PARTS.filter((p) => r.done.includes(p.id)).map((p) => p.name.toLowerCase()), 4)}` : 'Not a part of it stood yet']);
   if (short.length && !r.ready) rows.push(['Never found', cap(few(short, 5))]);
-  const books = [...(A.fish ? [some(A.fish, 'kind of fish', 'kinds of fish')] : []), ...(A.flowers ? [some(A.flowers, 'flower')] : []), ...(A.finds ? [some(A.finds, 'small find')] : [])]; if (books.length) rows.push(['In your journal', cap(list(books))]);
-  return `<h2>${esc(head)}</h2><dl>${rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl><div class="en-do"><button type="button" class="en-go" data-do="again">Begin this world again</button><button type="button" class="en-more" data-do="other">Another world</button></div><p class="en-small">Again: the same land, on its first morning. You keep your journal, and what you know.</p>`;
+  if (A.fish) rows.push(['Fish you caught', cap(some(A.fish, 'kind', 'kinds'))]);
+  return `<h2>${esc(head)}</h2><dl>${rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl><div class="en-do"><button type="button" class="en-go" data-do="again">Begin this world again</button><button type="button" class="en-more" data-do="other">Another world</button></div><p class="en-small">Again: the same land, on its first morning. You keep your album, and what you know.</p>`;
 }
 function lastPage() {
   const R = run; R.at = 'page'; cover().classList.add('told'); page.querySelector('.en-light').style.cssText = 'opacity:1;background-color:#05060b'; useOpening({ covering: true, step() {}, ready() {} }); dark(); hush(true, 0.5);
@@ -194,7 +194,7 @@ function embers(canvas) {
 
 /** The switch in the settings: whether there is a rock at all. */
 function rockSwitch() {
-  const at = $('fishingMode'); if (!at || $('rockMode')) return; const row = document.createElement('label'), sel = document.createElement('select'); sel.id = 'rockMode'; sel.innerHTML = `<option value="on">Strikes on day ${DAYS}</option><option value="off">No asteroid</option>`; row.append('The rock ', sel); at.closest('label').after(row);
+  const at = $('playOptions'); if (!at || $('rockMode')) return; const row = document.createElement('label'), sel = document.createElement('select'); sel.id = 'rockMode'; sel.innerHTML = `<option value="on">Strikes on day ${DAYS}</option><option value="off">No asteroid</option>`; row.append('The asteroid ', sel); at.append(row);
   // (a world that has gone on past its day in the calm mode cannot have it back)
   const sync = () => { sel.value = noRock() ? 'off' : 'on'; sel.options[0].disabled = noRock() && daysGone() >= STRIKE; }; sync(); sel.addEventListener('focus', sync); onDoom((what) => { if (what === 'calm') sync(); });
   sel.addEventListener('change', () => { setNoRock(sel.value === 'off'); toast(noRock() ? 'No asteroid: the days go on without an end.' : `The rock is there again. It strikes on day ${DAYS}.`, 5); });

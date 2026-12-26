@@ -1,4 +1,4 @@
-// The figures, worked out beside the page. To sculpt you, your friend, the skipper and the pets takes the better part of ten seconds (core/sculpt.js), and your warm clothes
+// The figures, worked out beside the page. To sculpt you, your friend and the pets takes the better part of ten seconds (core/sculpt.js), and your warm clothes
 // later (features/clothes.js) halted the game for five. A helper (core/beside.js) does it beforehand: it builds each figure by the page's own code, and sends over what its
 // sculptures came to (core/noted.js). What has not come when the page wants it, the page sculpts itself.
 import { HANDS, early, helper } from '../core/beside.js';

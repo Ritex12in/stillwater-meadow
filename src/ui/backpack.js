@@ -17,7 +17,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const nameOf = (it) => { const k = kindOf(it.type); return typeof k.name === 'function' ? k.name(it) : k.name; };
 const iconOf = (it) => { const k = kindOf(it.type); return typeof k.icon === 'function' ? k.icon(it) : k.icon || ''; };
 const detailOf = (it) => { const k = kindOf(it.type); return k.detail ? k.detail(it) : ''; };
-/** Extra buttons for the chosen item: [{ label, run }] (features add them, e.g. tying flowers into a bouquet). With `sure` (its words then) one asks once more before it runs. */
+/** Extra buttons for the chosen item: [{ label, run }] (features add them). With `sure` (its words then) one asks once more before it runs. */
 const actionsFor = [];
 export const packActions = (fn) => actionsFor.push(fn);
 

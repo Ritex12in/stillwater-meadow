@@ -1,4 +1,4 @@
-// Journeys: to a waystone (asleep or not), home or your camp, not at once but along the trails, skating at
+// Journeys: to a survey stone (read or not), home or your camp, not at once but along the trails, skating at
 // speed, the camera filming it (the owner, 2026-12-03: "instead of teleporting player can now go through walkable path
 // with cinematic camera movement not by walking but with skate or other mode with good speed. teleport will also be an
 // option"; then "also give actions and animations"; then, after trying it, "i wanted for all", "camera movement need

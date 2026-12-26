@@ -61,7 +61,7 @@ src/
   opening/           the first screen and the story: your planet turning, drawn by a worker
   core/              the planet and its land: plates, climate, the ball laid flat, heights, rivers, lakes, trails; materials, shared state
   world/             what is drawn: ground, water, sky, woods, grass, buildings, veins, the asteroid, the rocket
-  characters/        you, your friend, cats, dogs, deer, the skipper: bodies, poses, moves
+  characters/        you, your friend, cats, dogs, deer: bodies, poses, moves
   systems/           the clock, needs, items and recipes, building, riding, the asteroid's numbers, weather, camera, sound, saving, graphics levels
   machines/          every way to travel: how it moves, looks and sounds
   features/          what you can do: gather, make, cook, sleep, fish, tame, glide, take photos, launch

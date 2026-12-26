@@ -7,7 +7,7 @@ export const world = {};
 /** Circular blockers the player and animals are pushed out of: { x, z, r }. */
 export const obstacles = [];
 
-/** Places to sit: { name, x, z, baseY, top, rot, standOff, standTo?, boat? }. */
+/** Places to sit: { name, x, z, baseY, top, rot, standOff, standTo? }. */
 export const seats = [];
 
 /** Season state written by the seasons feature, read by weather, water and creatures. */

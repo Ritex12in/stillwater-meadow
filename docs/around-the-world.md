@@ -34,7 +34,7 @@ one 2 km off 157 m, so high mountains still show from there. From a pole to the 
 - **Latitude** runs from 0° at the equator to 90° at the poles, north and south. One degree is 222 m.
 - **Longitude** runs 180° east and west of home, which lies at 0°. At the equator a degree is 222 m as well; the lines meet at the poles.
 - **Latitude tells you the climate, longitude tells you the hour.** Each 15° east is one hour later.
-- The compass, the map and the journal show it ("34° N, 12° E"), so a place can be written down and found again.
+- The compass and the map show it ("34° N, 12° E"), so a place can be written down and found again.
 
 ### Land, climate and seasons: as on Earth
 
@@ -99,7 +99,7 @@ the player's flat position. They still do. The ball is laid flat once and for al
 | 46 to 65 | Heavy loads and fuel; the first rocket sections stand | jet | as big as the moon; quakes, high tides |
 | 66 to 80 | The last parts, a test firing, the launch | supersonic plane | it fills the sky; days turn red |
 
-- **Launch early if you are ready.** What you bring (animals, seeds, friends, the journal) is counted at the end.
+- **Launch early if you are ready.** What you bring (animals, seeds, friends) is counted at the end.
 - **If day 80 comes first**, you watch it fall. You may then try the same world again or take a new one.
 - **A calm mode without the asteroid**, for those who only want to wander.
 
@@ -172,9 +172,10 @@ because it would make all of this pointless. The stones stay as marks on the map
 | Stays | Changes | Goes or waits |
 |---|---|---|
 | The look, trees, grass, water, weather, animals, castles, trails | Map: a globe you turn, with its grid | Endless land |
-| The children, the friend who travels with you, pets | Clock: 20-minute days, not the real time | Travelling at once by waystone |
-| Backpack, journal, compass, camp, fishing, glider, saves by seed | Backpack: materials, a belt for your gear, storage chests | The story of the swapped bodies (waits) |
+| The children, the friend who travels with you, pets | Clock: 20-minute days, not the real time | Travelling at once, by waystone or by the map |
+| Backpack, compass, camp, fishing, saves by seed | Backpack: materials, a belt for your gear, storage chests; the journal: a travel log | The story of the swapped bodies (waits) |
 | Graphics levels from Low to Ultra | Harbours: you sail yourself; seasons and weather: as on Earth | Seasons fixed by place |
+| Stargazing, photo mode, rare animals, skating along trails | Rod and glider: made at the workbench, in every world. Waystones: survey stones, which show ore, water and shelter about them. Flowers: seeds for the new land. Pets: tamed with a fish or two; they come along, keep you warm at night, and a dog smells ore | Boat rides with the skipper, the snowman and the dance on the ice, bread for the ducks, waving by number keys, bouquets, pine cones (26 December 2026) |
 
 The live site keeps showing Stillwater Meadow until the owner says otherwise. The new game grows on a branch of its own,
 `around-the-world`, made from `next`.
@@ -201,7 +202,7 @@ The riskiest things come first. Each step ends with something to play or look at
 
 Step 10 so far (26 December 2026): somebody who had never seen the game played its first four days and kept a diary; what they stumbled over is mended. They had a sailing boat
 on day 4, where the reckoning on paper (`tools/planet/pace.mjs`, for somebody who finds the game out) allows until day 8. Since then each world has as many continents as its seed gives, with
-some of what the rocket takes only over the sea, and the game has been gone through by finger in the browser's telephone view, upright and sideways (not yet on a telephone). Next: players who come in at the middle of the journey, and at its end.
+some of what the rocket takes only over the sea, and the game has been gone through by finger in the browser's telephone view, upright and sideways (not yet on a telephone). Then the old game was gone through: what had no part in the journey went out or was given one (section 6), and there is a game menu. Next: players who come in at the middle of the journey, and at its end.
 
 ## 8. What could go wrong
 

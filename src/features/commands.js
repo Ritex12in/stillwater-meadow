@@ -8,12 +8,12 @@
 //   tp <x> <z> | tp home      go to a spot
 //   goto                      the kinds of country and things there are to go to, and how far each is
 //   goto <kind>               go to the nearest: a kind of country (desert, swamp, snow ...), or
-//                             waystone, cairn, castle (any building), glider, lake; or a small thing
+//                             stone (a survey stone), cairn, castle (any building), lake; or a small thing
 //                             to come upon (hives, well, igloo ... within 1500 m; "curio" for any of them)
 //   lakes | lake <n>          the lakes about you; go to one of them
 //   give <item> [n] | take <item>     glider, rod, tent, lantern, cone
 //   map | map <km>            show the map of the land within 3 km of you, or that far about you
-//   wake | wake <km>          wake the waystones: within 3 km, or that far about you
+//   read | read <km>          the survey stones read: within 3 km, or that far about you (not what they show)
 //   speed <x>                 how fast you walk and run, times x
 //   tick rate <x> | tick freeze | tick unfreeze | tick step [n]     how fast the game runs: faster or
 //                             slower than real time, stopped, or stepped on by sixtieths of a second
@@ -42,11 +42,10 @@ import { store, saveSoon, worldSeedText, seedOf, goToWorld } from '../systems/sa
 import { keep } from '../systems/kept.js';
 import { wayFrom, spotOf, placeAt } from '../core/fold.js';
 import { whereText } from '../ui/compass.js';
-import { placeName, setWaystoneAwake } from '../world/landmarks.js';
-import { isAwake } from './waypoints.js';
+import { placeName, setStonesRead } from '../world/landmarks.js';
+import { isRead, stonesRead } from './waypoints.js';
 import { add as addToPack, count as countInPack, takeAll, kindOf } from '../systems/pack.js';
 import { reveal, CELL } from '../systems/explored.js';
-import { gliderView } from './glider.js';
 import { hereText } from '../ui/world-panel.js';
 import { nearestCurio } from '../world/wilds.js';
 import { callWhale } from './whales.js';
@@ -114,8 +113,8 @@ export function initCommands({ go, visitLake, report }) {
 
   // the nearest of a kind of thing: { name, x, z, faceX, faceZ } or null
   const nearest = (kind) => {
+    if (kind === 'stone') kind = 'waystone';
     const x = player.x, z = player.z;
-    if (kind === 'glider') { const s = gliderView().spot; return s && { name: 'the glider, by the ' + s.name, x: s.x + 1.2, z: s.z, faceX: s.x, faceZ: s.z }; }
     if (kind === 'lake') { const L = lakesNear(x, z, 3000).filter((q) => Math.hypot(q.x - x, q.z - z) > q.rmax + 20)[0]; return L && { name: L.name, lake: L.id }; }
     if (SITES.includes(kind) && !['grotto', 'volcano'].includes(kind)) { const s = sitesNear(x, z, 6000, kind).filter((q) => Math.hypot(q.x - x, q.z - z) > 12)[0]; if (!s) return null; if (kind === 'heart') { const L = heartLayout(s); return { name: placeName(s), x: L.view.x, z: L.view.z, faceX: L.fall.x, faceZ: L.fall.z }; } /* (a heart: to its front door, looking up at the fall) */ const r = (s.out || 2) + 3, d = Math.hypot(x - s.x, z - s.z) || 1; return { name: placeName(s), x: s.x + (x - s.x) / d * r, z: s.z + (z - s.z) / d * r, faceX: s.x, faceZ: s.z }; }
     if (kind === 'curio' || CURIO_KINDS.includes(kind)) { const q = nearestCurio(x, z, kind === 'curio' ? null : kind); if (!q) return null; const r = q.r + 4; return { name: CURIOS[q.kind].name, x: q.x + Math.sin(q.ry) * r, z: q.z + Math.cos(q.ry) * r, faceX: q.x, faceZ: q.z }; } // (to its front)
@@ -124,7 +123,7 @@ export function initCommands({ go, visitLake, report }) {
   };
   registerCommand('goto', 'goto (lists what there is) | goto <kind>', (a) => {
     const kind = (a[0] || '').toLowerCase();
-    if (!kind) return [...nearestCountries(player.x, player.z).map((c) => `${c.id.padEnd(10)} ${c.name} · ${c.far === null ? 'none in this world' : far(c.far)}`), 'also: ' + ['lake', 'glider', ...SITES.filter((s) => !['grotto', 'volcano'].includes(s))].join(' '), 'small things: curio (any) ' + CURIO_KINDS.join(' ')];
+    if (!kind) return [...nearestCountries(player.x, player.z).map((c) => `${c.id.padEnd(10)} ${c.name} · ${c.far === null ? 'none in this world' : far(c.far)}`), 'also: ' + ['lake', ...SITES.filter((s) => !['grotto', 'volcano'].includes(s))].join(' ').replace('waystone', 'stone'), 'small things: curio (any) ' + CURIO_KINDS.join(' ')];
     const t = nearest(kind);
     if (!t) return `Nothing of that kind within reach: ${kind}.`;
     if (t.lake) visitLake(t.lake); else go(t.x, t.z, t.faceX, t.faceZ);
@@ -144,7 +143,7 @@ export function initCommands({ go, visitLake, report }) {
   });
 
   // things to carry: the glider (kept apart from the backpack), and what the backpack holds one kind to a stack
-  const ITEMS = { rod: 'the fishing rod', tent: 'a tent', lantern: 'lanterns', cone: 'pine cones' };
+  const ITEMS = { rod: 'the fishing rod', tent: 'a tent', lantern: 'lanterns' };
   const itemsHelp = 'glider ' + Object.keys(ITEMS).join(' ');
   registerCommand('give', `give <item> [how many]: ${itemsHelp}`, (a) => {
     const it = (a[0] || '').toLowerCase(), n = Math.max(1, Math.min(99, Math.floor(+a[1]) || 1));
@@ -158,7 +157,7 @@ export function initCommands({ go, visitLake, report }) {
   });
   registerCommand('take', `take <item>: ${itemsHelp} (all of it)`, (a) => {
     const it = (a[0] || '').toLowerCase();
-    if (it === 'glider') { delete store.glider; saveSoon(); return 'The glider is gone (it lies where it lay).'; }
+    if (it === 'glider') { delete store.glider; saveSoon(); return 'The glider is gone.'; }
     if (!ITEMS[it]) return `take <item>: ${itemsHelp}`;
     const had = countInPack(it);
     takeAll(it); saveSoon();
@@ -174,18 +173,11 @@ export function initCommands({ go, visitLake, report }) {
     return `${(n * CELL * CELL / 1e6).toFixed(1)} km² more of the map shown. Open it with M.`;
   });
 
-  // waystones: woken without going to them
-  const wake = (x, z, r) => {
-    const list = Array.isArray(store.waypoints) ? store.waypoints : (store.waypoints = []);
-    let stones = 0;
-    for (const s of sitesNear(x, z, r, 'waystone')) if (!isAwake(s.id)) { list.push(keep({ id: s.id, name: placeName(s), x: s.x, z: s.z })); stones++; }
-    saveSoon(); setWaystoneAwake(isAwake);
-    return `${stones} ${stones === 1 ? 'waystone' : 'waystones'} woken.`;
-  };
-  registerCommand('wake', 'wake (within 3 km) | wake <km>: the waystones there', (a) => {
-    const v = (a[0] || '').toLowerCase();
-    if (v && !(+v > 0)) return 'wake | wake <km>';
-    return wake(player.x, player.z, Math.min(+v > 0 ? +v : 3, 12) * 1000);
+  // survey stones: read without going to them
+  registerCommand('read', 'read (within 3 km) | read <km>: the survey stones there, without what they show', (a) => {
+    if (a[0] && !(+a[0] > 0)) return 'read | read <km>';
+    const list = stonesRead(), was = list.length; for (const s of sitesNear(player.x, player.z, Math.min(+a[0] || 3, 12) * 1000, 'waystone')) if (!isRead(s.id)) list.push(keep({ id: s.id, name: placeName(s), x: s.x, z: s.z }));
+    saveSoon(); setStonesRead(isRead); return `${list.length - was} survey ${list.length - was === 1 ? 'stone' : 'stones'} read.`;
   });
 
   // how fast you go, and how fast the game runs

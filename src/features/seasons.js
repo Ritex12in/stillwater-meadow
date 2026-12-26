@@ -23,7 +23,6 @@ import { cur } from '../systems/time.js';
 import { makeFalling } from '../world/particles.js';
 import { aloft } from '../world/aloft.js';
 import { COVER, updateSnowMap } from '../world/snowmap.js';
-import { ferry } from '../characters/boat.js';
 import { player } from '../characters/player.js';
 import { toast } from '../ui/hud.js';
 
@@ -173,7 +172,7 @@ function readHere(x, z) {
   // (from one night's strength to the next by degrees, the day through: it is always night somewhere)
   const night = daysGone() + 0.8, n = Math.floor(night), strong = hash(n, 77) + (hash(n + 1, 77) - hash(n, 77)) * smooth(0, 1, night - n), edge = 68 - 16 * strong * strong * strong;
   st.auroraHere = smooth(edge - 9, edge, L * 90) * (1 - smooth(80, 87, L * 90)) * (0.35 + 0.65 * strong);
-  // the snowman and the home lake's skating go by the home lake
+  // (at the home lake)
   st.homeWinter = chillNow(lakeChill(HOME), st.season, yearOf(HOME)) > 0.47;
 }
 
@@ -250,8 +249,8 @@ export function initSeasons() {
     if (cardsOf !== st.season) { cardsOf = st.season; if (world.refreshFarTrees) world.refreshFarTrees(); }
     lookIn += dt;
     if (lookIn > 0.25) { if (now - turnedAt < TURN + 1) turnTrees(lookIn); lookIn = 0; bareU.value = roundTrees().some((it) => it.bare || it.worn) ? 1 : 0; } // (four times a second will do for so slow a change: each writes all the colours to the graphics card)
-    // the home lake freezes and thaws slowly, and only while the boat is safely moored
-    const homeIce = iceFrom(lakeChill(HOME), st.lagged, yearOf(HOME)), iceTarget = ferry.state === 'docked' ? homeIce : Math.min(homeIce, 0.2);
+    // the home lake freezes and thaws slowly
+    const iceTarget = iceFrom(lakeChill(HOME), st.lagged, yearOf(HOME));
     st.ice = clamp(st.ice + Math.sign(iceTarget - st.ice) * (dt / 25), Math.min(st.ice, iceTarget), Math.max(st.ice, iceTarget));
     st.bugs = damp(st.bugs, here.bugs, 0.5, dt); seasonU.value[1] = damp(seasonU.value[1], drought, 0.5, dt);
     const g = world.grassMat.color, gr = world.terrain.material.color, G = here.grass, E = here.ground;

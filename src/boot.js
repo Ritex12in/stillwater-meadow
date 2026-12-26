@@ -26,7 +26,7 @@ const planetOf = (seed, port, open) => new Promise((done) => {
 let opening = null;
 if (navigator.webdriver && !query.has('opening')) document.getElementById('opening').remove(); // (a test's browser goes straight in)
 else { opening = (await import('./opening/opening.js')).startOpening(); useOpening(opening); window.__opening = opening; }
-const alone = query.has('landhere') || query.has('settlements'), figures = ['boy', 'puppy', 'piebald', 'golden', 'calico', 'grey', 'black', 'ginger', 'skipper', 'girl']; // (in the order the page builds them: main.js)
+const alone = query.has('landhere') || query.has('settlements'), figures = ['boy', 'puppy', 'piebald', 'golden', 'calico', 'grey', 'black', 'ginger', 'girl']; // (in the order the page builds them: main.js)
 if (store.needs && store.needs.clothes) figures.push('boyWinter', 'girlWinter');
 let land = null; if (HANDS > 1 && !alone) { askFigures(figures); land = helper(); }
 const models = import('./core/assets.js').then((m) => m.loadKit()); models.catch(() => {}); // (main.js waits for them, and sees what went wrong)

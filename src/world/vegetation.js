@@ -105,7 +105,7 @@ export function buildGrass() {
 
 /**
  * The meadow pack's flower clumps (CC0) standing in for the five hand-built kinds, in the order
- * daisy, tulip, poppy, lavender, allium; `colour` is what a picked one adds to the bouquet.
+ * daisy, tulip, poppy, lavender, allium; `colour` is the colour of its seeds' little picture.
  */
 const MEADOW_FLOWERS = [
   { model: 'Flower_2_Clump', colour: col('#f3d36a'), name: 'Yellow cosmos' },
@@ -135,7 +135,7 @@ const PATCHES = field(0.12, 40), TINTS = field(0.15, 41); // (where a kind of fl
 /** How many kinds of flower there are to pick (two more, 5 and 6, come with the nature kit). */
 export const flowerKinds = () => (kit ? FLOWER_KINDS.length + 2 : FLOWER_KINDS.length);
 /**
- * Give a flower to pick its kind, its colour (what it adds to a bouquet) and its height. Kinds
+ * Give a flower to pick its kind, its colour and its height. Kinds
  * grow in patches with a few strays among them; `drift`, if given, is the kind of the drift the
  * flower stands in. `a`, `b` and `c` are three random numbers of the flower's own.
  */
@@ -144,7 +144,7 @@ export function dressFlower(f, drift, a, b, c) {
   const patch = Math.floor(noise1(PATCHES, f.x, f.z) * kinds * 1.6) % kinds;
   f.kind = drift !== undefined ? drift % kinds : a < 0.7 ? patch : Math.floor(b * kinds) % kinds;
   if (KIT_FLOWER_COLOURS[f.kind]) f.color = KIT_FLOWER_COLOURS[f.kind];
-  else if (hasMeadow()) f.color = MEADOW_FLOWERS[f.kind].colour; // the clump's own colour, for the bouquet
+  else if (hasMeadow()) f.color = MEADOW_FLOWERS[f.kind].colour; // the clump's own colour
   else f.color = b < 0.8 ? PETALS[Math.floor(noise1(TINTS, f.x, f.z) * PETALS.length) % PETALS.length] : PETALS[Math.floor(c * PETALS.length) % PETALS.length];
   f.sy = f.s * (0.75 + 0.6 * c);
   return f;

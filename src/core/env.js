@@ -5,5 +5,5 @@ export const coarsePointer = matchMedia('(pointer: coarse)').matches;
 export const say = (withKeys, withFinger) => (coarsePointer ? withFinger : withKeys);
 export const query = new URLSearchParams(location.search);
 export const debug = query.has('debug');
-/** Going anywhere at once from the lists (the World popover's places and countries, the journal's Go): for testing and filming. In play you travel between waystones. */
+/** Going anywhere at once (typed commands, the tests): for testing and filming. In play nobody is carried anywhere. */
 export const freeTravel = debug || query.has('freetravel');

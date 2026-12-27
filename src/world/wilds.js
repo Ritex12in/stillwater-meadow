@@ -81,13 +81,15 @@ export const standing = (trees) => { const cut = trees.length ? cutIn('t' + tree
 const picked = (b) => { const cut = b.cell && cutIn('b' + b.cell); return !!cut && cut.has(b.k); }, BERRIES = ['berry', 'berrySnow'];
 /** Can this bush of a square's be picked: drawn, and ripe? */
 const ripe = (q, b, k) => !picked(b) && !underCurio(q.curio, b) && !onBuilt(b, k);
+/** How wide a cluster of glowing crystals is at its foot, and from what size on it is in your way. */
+const GLOW = 0.34, STOPS = 0.75;
 /** A boulder as it is now: whole, smaller, or null when it is gone. */
 function asLeft(r) {
   const all = stoneIn(r), n = all ? leftOf(nameOf('r', r), all) : 0; if (n === all) return r; if (n <= 0) return null;
   if (!r.less || r.less.n !== n) { const f = 0.5 + (0.5 * n) / all; r.less = Object.assign({}, r, { of: r, n, s: r.s * f, sx: r.sx * f, sy: r.sy * f, sz: r.sz * f, y: r.y + r.s * 0.25 * (1 - f), m16: undefined, block: undefined, less: undefined }); }
   return r.less;
 }
-/** What stands within `r` metres of a spot (its own breadth besides) and can be felled, broken or picked: `{ sort: 'tree' | 'rock' | 'berry', id, it, x, z, d }`. */
+/** What stands within `r` metres of a spot (its own breadth besides) and can be felled, broken or picked: `{ sort: 'tree' | 'rock' | 'berry', id, it, x, z, d }`; and, though it cannot, a glowing crystal of the enchanted wood ('glow'). */
 export function takeables(x, z, r) {
   const out = [], put = (sort, id, it, wide) => { const d = Math.hypot(it.x - x, it.z - z); if (d < r + wide) out.push({ sort, id: nameOf(id, it), it, x: it.x, z: it.z, d }); };
   squares.forEach((q) => {
@@ -95,6 +97,7 @@ export function takeables(x, z, r) {
     for (const t of standing(q.trees)) put('tree', 't', t, (t.br || 0.32) * t.s);
     for (const k of q.rocks) { const w = stoneIn(k) ? asLeft(k) : null; if (w) put('rock', 'r', w, w.s * 0.95); }
     if (q.close && q.middle) for (const k of BERRIES) for (const b of q.middle[k]) if (ripe(q, b, k)) put('berry', 'b', b, 0.6 * b.s);
+    if (q.biome) q.biome.crystals.forEach((c, k) => put('glow', 'c', Object.assign(c, { cell: q.ix + ':' + q.iz, k }), GLOW * c.s));
   });
   return out;
 }
@@ -136,6 +139,7 @@ function setRocks() {
   rockBlocks = []; const none = world.setWildRocks ? world.setWildRocks(rocks) : 0; // (its shape is picked there the first time, and with it how wide it is)
   for (const r of rocks) if (r.s > (r.k >= 20 && r.k < 1000 ? 0.6 : 0.45)) { // (scree you walk over; any other as high as your knee is in the way: you walked into it, and it was all about you like green glass)
      const b = r.block || (r.block = { x: r.x, z: r.z, r: r.s * (r.wide || 0.95) }); obstacles.push(b); rockBlocks.push(b); }
+  squares.forEach((q) => { if (q.near && q.biome) for (const c of q.biome.crystals) if (c.s > STOPS) { const b = c.block || (c.block = { x: c.x, z: c.z, r: GLOW * c.s }); obstacles.push(b); rockBlocks.push(b); } });
   rockCount = rocks.length;
   return none;
 }
@@ -211,6 +215,7 @@ export function growSquare(ix, iz) {
     const slope = slopeOf(x, z); if (slope > 0.62 || rockAmt(h, slope, felt) > 0.3) continue; // (not on rock, cliffs or the high peaks: the same test the grass and the ground's texture use)
     if (onSaved(x, z)) continue; // (nor on a camp or a lantern you have set down, nor on what you have built)
     const t = dressTree(q, h, felt, coldAt(x, z, h, base), biomesAt(x, z, h, base));
+    if (underVein(x, z, 1.2 + 2 * (t.br || 0.32) * t.s)) continue; // (nor with its roots on a vein: copper lay under the roots of a giant)
     t.copse = q.copse; t.amid = q.from === 'wood' && q.copse < 0.3; t.cell = c.id; t.k = q.k; if (q.from !== 'wood') t.from = q.from; // (from: for hidesDome, and tools/tree-map.mjs; amid: well inside a wood, core/materials.js lodSet)
     trees.push(t);
   }

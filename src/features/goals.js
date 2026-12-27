@@ -35,7 +35,7 @@ import { needs, raised, here, calm } from '../systems/needs.js';
 import { doom, noRock } from '../systems/doom.js';
 import { cur, timeCtl, solar, formatHour } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
-import { VEINS, VEIN_CELL, veinOf, veinKnown } from '../world/veins.js';
+import { VEINS, VEIN_CELL, veinOf, veinKnown, doorOf } from '../world/veins.js';
 import { askFinds } from '../world/landahead.js';
 import { nearestBerries } from '../world/wilds.js';
 import { aloft, swift } from '../world/aloft.js';
@@ -242,7 +242,7 @@ function hear(key, v) { const h = taken.heard[key]; if (h && (h.id === v.id || (
 function seek(key) {
   const by = veinBy(key); if (by === undefined) return null; const L = landOf(key), S = L && spotOf(placeAt(L.lat, L.lon)); let best = null, least = Infinity;
   for (const v of [by, taken.heard[key], ...taken.known.filter((q) => q.good === key)]) { const f = v && leftOf(v.id, v.all) > 0 ? fetching(v) : Infinity; if (f < least) { least = f; best = v; } }
-  const is = (v) => { hear(key, v); return { x: v.x, z: v.z, name: ITEM[key].name, key, vein: v.id, all: v.all }; }; if (best && (!L || least < (S ? fetching(S) : L.far) + 1500)) return is(best); if (!L) return null;
+  const is = (v) => { hear(key, v); return { ...doorOf(v), name: ITEM[key].name, key, vein: v.id, all: v.all }; }; if (best && (!L || least < (S ? fetching(S) : L.far) + 1500)) return is(best); if (!L) return null;
   const find = findIn(key, L, worth), land = outAt(L.lat, L.lon + PLANET.home.lon); if (find) return is(find);
   if (find === null || (L.far < 400 && !by && hunts[key].over)) { const B = barren[key] || (barren[key] = []); if (!B.some((q) => dot(q, land) > EMPTY)) B.push(land); } // (you have come, or it has been looked over from afar, and there is none: on to the next country)
   return country(key);

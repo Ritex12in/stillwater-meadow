@@ -21,7 +21,7 @@ import { recipe } from '../systems/recipes.js';
 import { onQualityChange } from '../systems/quality.js';
 import { dust, placeRule, standsBy } from '../systems/build.js';
 import { taken, leftOf, takeFrom, cut, growBack, woodIn, stoneIn, berriesIn } from '../systems/taken.js';
-import { VEINS, VEIN_GOODS, VEIN_CELL, veinOf, veinsNear, nearestVein } from '../world/veins.js';
+import { VEINS, VEIN_GOODS, VEIN_CELL, veinOf, veinsNear, nearestVein, doorOf } from '../world/veins.js';
 import { updateVeins, setVeinsLow, struck, blocksOf, refreshVeins, veinsView, STAYS } from '../world/veinview.js';
 import { takeables } from '../world/wilds.js';
 import { curiosNear } from '../world/curios.js';
@@ -106,6 +106,7 @@ function inReach() {
   if (player.move < 3.4) for (const q of kerbNear(player.x, player.z, REACH + 0.4)) { const id = q.id || (q.id = kerbId(q)), r = 0.36 * q.s; put({ sort: 'kerb', id, good: 'stone', all: KERB, left: leftOf(id, KERB), x: q.x, z: q.z, r, d: Math.hypot(q.x - player.x, q.z - player.z) - r, of: q }); }
   if (player.move < 3.4) for (const t of takeables(player.x, player.z, REACH)) { // (not while you run through a wood)
     if (t.sort === 'berry') { const n = berriesIn(t.it); put({ sort: 'berry', id: t.id, good: 'berries', all: n, left: n, x: t.x, z: t.z, r: 0.6 * t.it.s, d: t.d - 0.6 * t.it.s, of: t.it }); continue; }
+    if (t.sort === 'glow') { if (!(store.goals && store.goals.had && store.goals.had.crystal)) put({ sort: 'glow', id: t.id, good: 'glow', all: 1, left: 1, x: t.x, z: t.z, r: 0.34 * t.it.s, d: t.d - 0.34 * t.it.s, of: t.it }); continue; } // (it says what it is, till you have had a true one in your hand)
     const tree = t.sort === 'tree', whole = t.it.of || t.it, all = tree ? woodIn(t.it) : stoneIn(whole), r = tree ? (t.it.br || 0.32) * t.it.s : wideOf(t.it);
     put({ sort: t.sort, id: t.id, good: tree ? 'wood' : 'stone', all, left: leftOf(t.id, all), x: t.x, z: t.z, r, d: t.d - r, of: t.it });
   }
@@ -113,7 +114,7 @@ function inReach() {
   for (const h of taken.heaps) { const d = Math.hypot(h.x - player.x, h.z - player.z); if (d < 1.7) put({ sort: 'heap', id: 'heap', good: h.type + ':' + h.key, all: h.n, left: h.n, x: h.x, z: h.z, r: 0.2, d: d - 0.2, of: h }); }
   return out;
 }
-const FIRST = { vein: 1.2, heap: 1.0, gift: 0.8, berry: 0.6, rock: 0, tree: 0, kerb: -0.4, face: -0.8 }, STRICT = { tree: 1, rock: 1, kerb: 1, face: 1 }; // (a vein before the boulder beside it; strict: you must look at it)
+const FIRST = { vein: 1.2, heap: 1.0, gift: 0.8, berry: 0.6, rock: 0, tree: 0, kerb: -0.4, face: -0.8, glow: -1.4 }, STRICT = { tree: 1, rock: 1, kerb: 1, face: 1, glow: 1 }; // (a vein before the boulder beside it; strict: you must look at it)
 /** What you took last, and how long ago (s): of a boulder and a tree side by side, the one you are at just now. */
 let lately = '', since = 99;
 /** Bare rock, no grass on it nor snow nor sand: as the land is drawn (world/tilefill.js), steep enough that nothing grows there. */
@@ -144,7 +145,7 @@ function choose(only) {
 }
 /** Why it cannot be taken just now, or null: it wants steel, or there is no room. */
 function whyNot(t) {
-  if (t.sort === 'heap') return null; if (t.left <= 0) return `No ${low(nameOf(t.good))} is left here`; const H = HOW[t.good];
+  if (t.sort === 'heap') return null; if (t.sort === 'glow') return 'Soft as sugar, and only pretty: crystal comes out of caves'; if (t.left <= 0) return `No ${low(nameOf(t.good))} is left here`; const H = HOW[t.good];
   if (H && H.hard) { const it = best(H.work); if (!it || TOOL[it.key].grade < 2) return `${nameOf(t.good)}: it takes a steel ${H.work}`; }
   return room(t.good) > 0 ? null : 'Your backpack is full';
 }
@@ -337,7 +338,7 @@ export function initGather(travelTo) {
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyE' && !typing(e)) eDown = true; }, true); window.addEventListener('keyup', (e) => { if (e.code === 'KeyE') eDown = false; }, true); window.addEventListener('blur', () => { eDown = false; });
   registerAction({
     id: 'gather', key: 'KeyE', keyLabel: 'E', sort: () => (target ? target.sort : ''), icon: () => (target && HOW[target.good] ? TOOL_ICON[HOW[target.good].work] : null), available: () => !!target && activity.free && onFoot(), label: () => label(target), disabled: () => !!whyNot(target),
-    score: () => (target.left <= 0 ? -50 : beforeBench(target) ? 41 : { vein: 3, heap: 2.5, gift: 2, berry: 1, rock: -2, tree: -2, kerb: -2.4, face: -4 }[target.sort] - target.d + (isAsked('gather', target.sort) ? 1.5 : 0)), run: () => begin(target),
+    score: () => (target.left <= 0 ? -50 : beforeBench(target) ? 41 : { vein: 3, heap: 2.5, gift: 2, berry: 1, rock: -2, tree: -2, kerb: -2.4, face: -4, glow: -6 }[target.sort] - target.d + (isAsked('gather', target.sort) ? 1.5 : 0)), run: () => begin(target),
   });
   registerAction({ id: 'gather-stop', key: 'KeyE', keyLabel: 'E', available: () => !!W && activity.is('work'), label: () => (W.t.sort === 'face' ? 'Stop' : `Stop (${W.t.left} left)`), score: () => 50, run: () => { if (!W || (!W.got && W.time < 1.2)) return; /* (pressed twice at the start, as if each press were one stroke) */ if (W.p > HIT) W.last = true; else stop(); } });
   bindKey('KeyQ', nextTool);
@@ -363,7 +364,7 @@ export function initGather(travelTo) {
   // the veins you have found, on the map until they are used up: a stone in the good's own colour, a leaf for what grows
   const GROWS = 'M8 14.500V9C4.500 8.700 3 6.200 3 2.500c3 0.200 5 1.800 5 4.200 0-2.400 2-4 5-4.200 0 3.700-1.500 6.200-5 6.500', STONE = 'M5 2.500h6l3 4.500-6 7-6-7z';
   const INK = { iron: '#e58a5c', coal: '#aab2bd', oil: '#a5a8e0', copper: '#63d0b0', titanium: '#d5e4f4', sulphur: '#f4e04e', obsidian: '#ab97da', sand: '#f0d9a0', clay: '#d99a6c', bauxite: '#ee6f55', rubber: '#8fd06a', grain: '#f2c14e', flax: '#8fb2ff', ice: '#a8ecff', crystal: '#e29bff' };
-  markOnMap(() => knownVeins().filter((v) => v.left > 0).map((v) => ({ id: `vein:${v.id}`, kind: 'vein', name: nameOf(v.good), x: v.x, z: v.z, icon: /rubber|grain|flax/.test(v.good) ? GROWS : STONE, ink: INK[v.good], what: `${v.left} ${low(nameOf(v.good))} left in it` })));
+  markOnMap(() => knownVeins().filter((v) => v.left > 0).map((v) => ({ id: `vein:${v.id}`, kind: 'vein', name: nameOf(v.good), ...doorOf(v), icon: /rubber|grain|flax/.test(v.good) ? GROWS : STONE, ink: INK[v.good], what: `${v.left} ${low(nameOf(v.good))} left in it` })));
 
   registerCommand('item', 'item <id> [how many]: anything gathered or made, or a tool (without an id: their names)', (a) => {
     const id = a[0] || ''; if (!ITEM[id] && !TOOL[id]) return [`Items: ${Object.keys(ITEM).join(', ')}`, `Tools: ${Object.keys(TOOL).join(', ')}`];

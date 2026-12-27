@@ -205,6 +205,21 @@ test('what you stand before is there to be used: ore from the edge of its mound,
   noErrors(errors);
 });
 
+test('the crystals of the enchanted wood are only pretty, and say so till you have had a true one; the big ones stand in your way; and no tree stands with its roots on a vein', async ({ page }) => {
+  const errors = await start(page); await page.evaluate(() => { const m = window.__meadow; m.travelTo(m.spawn.x, m.spawn.z); });
+  const at = await page.evaluate(async () => {
+    const get = (f) => import(performance.getEntriesByType('resource').map((r) => r.name).find((n) => n.includes('/src/' + f))), S = await get('core/shape.js'), W = await get('world/wilds.js'), m = window.__meadow, P = m.player;
+    let best = null; for (let r = 200; r < 9000 && !best; r += 120) for (let k = 0; k < 40 && !best; k++) { const x = m.spawn.x + Math.sin(k / 40 * 6.2832) * r, z = m.spawn.z + Math.cos(k / 40 * 6.2832) * r; if (S.biomesAt(x, z, S.height(x, z)).enchanted > 0.8 && S.walkable(x, z)) best = { x, z }; } if (!best) return null;
+    m.travelTo(best.x, best.z); for (let i = 0; i < 20; i++) m.tick(1 / 30); const all = W.takeables(P.x, P.z, 90).filter((t) => t.sort === 'glow' && t.it.s > 0.9 && S.walkable(t.x, t.z) && S.slopeAt(t.x, t.z) < 0.4).sort((a, b) => a.d - b.d);
+    for (const t of all) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, x = t.x + Math.sin(a) * 1.5, z = t.z + Math.cos(a) * 1.5; if (S.walkable(x, z) && !m.blockedAt(x, z)) return { x, z, tx: t.x, tz: t.z, s: t.it.s, n: all.length }; } return null;
+  });
+  expect(at, 'a big glowing crystal to stand before').toBeTruthy(); expect(await page.evaluate((q) => window.__meadow.blockedAt(q.tx, q.tz), at), 'you cannot walk through it').toBeTruthy();
+  const look = async () => { await page.evaluate((q) => { const P = window.__meadow.player; P.x = q.x; P.z = q.z; P.rot = Math.atan2(q.tx - q.x, q.tz - q.z); }, at); await step(page, 0.4); return (await gather(page)).target; };
+  let t = await look(); expect(t.sort).toBe('glow'); expect(t.label).toBe('Soft as sugar, and only pretty: crystal comes out of caves'); await press(page, 'KeyE', 1.5); expect(await activity(page)).toBe('free'); expect(await have(page, 'crystal')).toBe(0);
+  await cmd(page, 'item crystal 1'); await step(page, 0.5); t = await look(); expect(!t || t.sort !== 'glow', 'and is not spoken of any more').toBe(true);
+  noErrors(errors);
+});
+
 test('just off your bicycle at an ore, E is for the ore; and once you have dug, and stand by it again, it is for the bicycle', async ({ page }) => {
   const errors = await start(page), e = async () => ((await actions(page)).find((a) => a.key === 'KeyE') || {}).label || ''; await cmd(page, 'need calm on'); await cmd(page, 'vein bauxite'); await step(page, 1);
   expect(await page.evaluate(() => { const m = window.__meadow, P = m.player, v = m.gather.veins.near.filter((q) => q.good === 'bauxite').sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0]; for (let k = 0; k < 24; k++) { const a = k * 0.262, x = v.x + Math.sin(a) * 4.4, z = v.z + Math.cos(a) * 4.4; if (m.geo.walkable(x, z) && !m.blockedAt(x, z)) { m.travelTo(x, z, v.x, v.z); return true; } } return false; }), 'by the mound').toBe(true);

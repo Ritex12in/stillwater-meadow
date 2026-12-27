@@ -134,7 +134,7 @@ function setOf(good) {
   return k;
 }
 /** What a vein has in your way: [x, z, r] in its own frame, or nothing (you walk through a stand of grain). */
-const IN_WAY = { oil: [[0, 0, 2.0]], sand: [[0, -0.6, 1.9], [-2.1, 0.2, 0.9], [2.1, 0.2, 0.9]], grain: [], flax: [], rubber: [[-1.35, 0.35, 0.4], [1.3, 0.55, 0.4], [0.05, -1.35, 0.42]], clay: [[0, -0.6, 1.5], [-1.4, -0.4, 1.0], [1.4, -0.4, 1.0]], coal: [[0, -0.5, 1.7], [-1.5, -0.2, 1.05], [1.5, -0.2, 1.05], [0, -1.55, 1.3], [-1.7, -1.1, 1.05], [1.7, -1.1, 1.05]], crystal: [[0, -0.9, 1.9], [-1.4, 0.65, 0.65], [1.45, 0.6, 0.65]] };
+const IN_WAY = { oil: [[0, 0, 2.0]], sand: [[0, -0.6, 1.9], [-2.1, 0.2, 0.9], [2.1, 0.2, 0.9]], grain: [], flax: [], rubber: [[-1.35, 0.35, 0.4], [1.3, 0.55, 0.4], [0.05, -1.35, 0.42]], clay: [[0, -0.6, 1.5], [-1.4, -0.4, 1.0], [1.4, -0.4, 1.0]], coal: [[0, -0.5, 1.7], [-1.5, -0.2, 1.05], [1.5, -0.2, 1.05], [0, -1.55, 1.3], [-1.7, -1.1, 1.05], [1.7, -1.1, 1.05]], crystal: [[0, -2.1, 1.95], [-2.45, 0.6, 1.02], [2.45, 0.6, 1.02], [-2.4, -0.9, 1.25], [2.4, -0.9, 1.25]] }; // (the hollow of the cave is open: you step in)
 export const STAYS = new Set(['clay', 'coal', 'crystal', 'rubber']); // (the bank, the cave and the trees stand there when all is taken; where another vein was you can walk)
 export const blocksOf = (v) => { const c = Math.cos(v.ry), n = Math.sin(v.ry); return (IN_WAY[v.good] || [[0, 0, VEINS[v.good].r * 0.66]]).map(([x, z, r]) => ({ x: v.x + (x * c + z * n) * v.s, z: v.z + (z * c - x * n) * v.s, r: r * v.s })); };
 
@@ -224,7 +224,7 @@ function setFar(list) {
     const own = (v.seed % 997) / 997, full = share(v), top = v.y + VEINS[v.good].tall * v.s;
     if (full > 0) put(v.x, top + 0.35, v.z, GLINT[v.good], 0, own, 1);
     if (v.good === 'sulphur') for (let k = 0, n = low ? PUFFS_LOW : PUFFS; k < n; k++) put(v.x, v.y + 0.55, v.z, '#f7f5e6', 1, own + k / n, 1.25);
-    if (v.good === 'crystal' && full > 0) for (let k = 0; k < (low ? 2 : 6); k++) put(v.x + Math.sin(v.ry) * 1.3, v.y + 1.1, v.z + Math.cos(v.ry) * 1.3, k % 2 ? '#c9a4ff' : '#9fb4ff', 2, own + k * 0.17, 0.2);
+    if (v.good === 'crystal' && full > 0) for (let k = 0; k < (low ? 2 : 6); k++) put(v.x + Math.sin(v.ry) * 1.9, v.y + 1.1, v.z + Math.cos(v.ry) * 1.9, k % 2 ? '#c9a4ff' : '#9fb4ff', 2, own + k * 0.17, 0.2);
   }
   if (at && world.ripeBushes) for (const b of world.ripeBushes(at.x, at.z)) put(b.x, b.y + 1.1 * b.s + 0.35, b.z, '#ff7f8c', -1, Math.abs(Math.sin(b.x * 1.7 + b.z * 2.3)), 0.95); // (a first-time player went up to four green bushes, and gave up: 2026-12-27)
   const g = dots.mesh.geometry; g.instanceCount = n; dots.mesh.visible = n > 0; for (const k of ['aAt', 'aTint', 'aHow']) g.attributes[k].needsUpdate = true;

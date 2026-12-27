@@ -388,21 +388,39 @@ export const DIGS = {
     S.bits(bits);
   },
 
-  /** The mouth of a cave between great dark stones, with crystals that glow in it. */
+  /**
+   * A cave you can step into: a hollow under an arch of rock, dark, its walls lit by the crystals that grow in it. Some break out of the rock at its mouth, on top and behind, so that it is known from every side.
+   * (It was a mossy boulder with a slit: a player went up to it from behind and did not know what it was.)
+   */
   crystal(S) {
-    S.wear = ROCK; S.heap(3.1, 2.5, 2.35, (x, y, z) => mix('#5f5a62', '#8b8790', y * 0.4 + hash(Math.round(x * 2), Math.round(z * 2)) * 0.3), { at: [0, 0, -1.0], rings: 5, sides: 17, rough: 0.2, skirt: 1.1, form: (q) => (1 - q ** 2.6) ** 0.9, reach: (a) => 1 - 0.87 * smooth(0.5, 0.9, Math.sin(a)) }); // (it keeps out of the hollow)
-    // the hollow, dark, with the crystals' light on its walls
-    S.add(new THREE.CylinderGeometry(0.75, 1.18, 2.0, S.low ? 7 : 12, 3, true, Math.PI / 2, Math.PI).translate(0, 0.9, 0), (x, y, z) => mix('#6a51a8', '#141019', smooth(-0.1, 1.15, y) + (z > -0.35 ? 0.35 : 0)), [0, 0, 0.62], undefined, [1, 1, 1.05], { sheet: true, foot: false, jit: 0.2, wear: ore(0.8) });
-    S.add(new THREE.CircleGeometry(1.3, 10).rotateX(-Math.PI / 2), '#3d315c', [0, 0.05, 0.55], undefined, 1, { foot: false, wear: ore(0.6) });
-    for (const [x, y, z, w, h, d, ry, rz, c] of [[-1.35, 0.55, 0.75, 0.95, 2.5, 1.0, 0.25, 0.1, '#6d6871'], [1.4, 0.5, 0.7, 1.05, 2.3, 0.95, -0.3, -0.09, '#7b7680'], [-0.2, 2.05, 0.55, 2.5, 0.75, 1.25, 0.05, 0.05, '#837e88'], [0.1, 2.12, -0.5, 2.3, 0.75, 1.1, 0.3, 0.03, '#77727c'], [0.95, 2.45, 0.1, 1.2, 0.7, 1.0, 0.5, -0.12, '#6f6a73'], [-2.15, 0.1, 0.5, 0.95, 1.2, 0.9, 0.5, 0.2, '#77727b'], [2.2, 0.05, 0.35, 0.85, 1.05, 0.9, -0.4, -0.2, '#8a858d'], [-0.95, 0.0, 1.55, 0.55, 0.5, 0.5, 0.2, 0, '#7a757e'], [1.15, -0.02, 1.5, 0.45, 0.4, 0.45, 0.9, 0, '#6b666f']]) S.stone(w * 1.15, h * 1.1, d * 1.15, c, [x, y, z], [0, ry, rz]);
-    if (!S.low) for (let k = 0; k < 16; k++) { const a = S.r(0, TAU), d = S.r(0.2, 0.62); S.ball(S.r(0.12, 0.24), 0, k % 2 ? '#6f8f4a' : '#86a558', [Math.cos(a) * 3.0 * d, 2.3 * (1 - d ** 2.6) ** 0.9 - 0.03, -1.0 + Math.sin(a) * 2.4 * d * (Math.sin(a) > 0.5 ? 0.5 : 1)], [1.3, 0.45, 1.2], undefined, { foot: false, wear: TURF }); } // (moss)
-    const bits = [], n = S.low ? 11 : 25, VIOLET = ['#b59cf6', '#9a78ee', '#d7c8ff', '#7f5fe0', '#e6b8ff'];
-    for (let i = 0; i < n; i++) {
-      const deep = i < n * 0.62, a = deep ? S.r(-0.05, Math.PI + 0.05) : S.r(-0.2, Math.PI + 0.2), d = deep ? S.r(0.55, 0.98) : S.r(1.15, 1.75), x = Math.cos(a) * d, z = 0.6 + (deep ? -Math.sin(a) * d * 0.75 : Math.sin(a) * d * 0.55 + 0.25), h = (deep ? S.r(0.55, 1.35) : S.r(0.28, 0.62)) * (S.low ? 1.15 : 1), r = h * S.r(0.12, 0.17), c = VIOLET[i % 5];
-      if (!deep && Math.abs(x) > 0.75 && z < 1.35) continue;
-      bits.push([h + S.r(0, 0.9), (t) => S.piece(t, [x, -0.05, z], () => S.lit(() => S.prism(r, h, S.low ? 4 : 6, (px, py) => mix(c, '#f6f0ff', smooth(0.45, 1, py / h) * 0.6), [x, 0, z], [Math.sin(a) * (deep ? 0.32 : 0.45), a, -Math.cos(a) * (deep ? 0.4 : 0.5) + (deep ? 0.75 * Math.cos(a) : 0)], { jit: 0.3 })))]);
-    }
-    if (!S.low) for (const [x, h] of [[-0.45, 0.6], [0.15, 0.8], [0.6, 0.5]]) bits.push([h + 0.4, (t) => S.piece(t, [x, 1.85, 0.35], () => S.lit(() => S.prism(h * 0.13, h, 6, VIOLET[Math.round(h * 10) % 5], [x, 1.9, 0.35], [Math.PI, 0, 0.1], { jit: 0.3 })))]); // (some hang)
+    S.wear = ROCK; const VIOLET = ['#b59cf6', '#9a78ee', '#d7c8ff', '#7f5fe0', '#e6b8ff'], N = S.low ? 9 : 19;
+    // the rock is one skin: from the end of the hollow out to its mouth, round the rim, and over the outside to the ground behind. A row of it: [half its width, its height, how far out]
+    const SKIN = [[0.05, 0.1, -1.6], [0.8, 1.3, -1.5], [1.2, 2.0, -0.85], [1.32, 2.3, 0.1], [1.38, 2.45, 1.05], [1.62, 2.75, 1.8], [2.2, 3.1, 1.95], [2.9, 3.6, 1.25], [3.55, 3.95, 0.1], [3.75, 3.65, -1.05], [3.25, 2.95, -2.2], [2.15, 1.9, -3.1], [0.05, 0.1, -3.5]].filter((_, i) => !S.low || ![1, 4, 7, 11].includes(i)), P = [], out = [];
+    SKIN.forEach(([w, h, z], i) => {
+      const side = z > 1.4 || w > 1.5, end = i === 0 || i === SKIN.length - 1;
+      for (let k = 0; k <= N; k++) {
+        const a = -0.13 + (k / N) * (Math.PI + 0.26), own = 1 + (hash(i * 7 + 3, k * 5) - 0.5) * (side ? 0.24 : 0.15), hump = side ? 1 + 0.11 * Math.sin(a * 3 + 0.8) : 1;
+        P.push(Math.cos(a) * w * own, Math.sin(a) * h * own * hump - (k === 0 || k === N ? 0.6 : 0), z + (end ? 0 : (hash(i * 3, k * 11 + 1) - 0.5) * (side ? 0.55 : 0.2)));
+      }
+    });
+    const at = (i, k) => { const j = (i * (N + 1) + k) * 3; return [P[j], P[j + 1], P[j + 2]]; };
+    /** How high the rock is at (x, z), seen from above: what lies on it, and what grows out of it, begins there. */
+    const roof = (x, z) => { const o = SKIN.filter(([w, , q]) => w > 2 || q < -2.5); let i = 0; while (i < o.length - 2 && z < o[i + 1][2]) i++; const k = clamp((o[i][2] - z) / (o[i][2] - o[i + 1][2]), 0, 1), w = lerp(o[i][0], o[i + 1][0], k), h = lerp(o[i][1], o[i + 1][1], k), a = Math.acos(clamp(x / w, -1, 1)); return Math.sin(a) * h * (1 + 0.11 * Math.sin(a * 3 + 0.8)); };
+    for (let i = 0; i < SKIN.length - 1; i++) for (let k = 0; k < N; k++) { const a = at(i, k), b = at(i + 1, k), c = at(i + 1, k + 1), d = at(i, k + 1); if ((i + k) % 2) out.push(...a, ...b, ...c, ...a, ...c, ...d); else out.push(...a, ...b, ...d, ...b, ...c, ...d); }
+    const hollow = (x, y, z) => z > -1.95 && z < 1.4 && (x / 1.66) ** 2 + (y / 2.95) ** 2 < 1, dark = ore(0.8);
+    S.add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(out, 3)), (x, y, z) => (hollow(x, y, z) ? mix('#7355c0', '#151020', smooth(0.1, 2.0, y) + smooth(0.5, 1.5, z) * 0.3) : mix('#5f5a62', '#8b8790', y * 0.22 + hash(Math.round(x * 2), Math.round(z * 2)) * 0.3)), undefined, undefined, 1, { jit: 0.18, wear: (x, y, z) => (hollow(x, y, z) ? dark : ROCK) });
+    { const g = new THREE.CircleGeometry(1.4, S.low ? 9 : 17).rotateX(-Math.PI / 2), q = g.attributes.position; for (let i = 1; i < q.count; i++) { const k = 0.8 + 0.3 * hash((i - 1) % (q.count - 2), 77); q.setX(i, q.getX(i) * k); q.setZ(i, q.getZ(i) * k); } S.add(g, (x, y, z) => mix('#6a4fb0', '#241d33', smooth(-0.9, 1.0, z)), [0, 0.05, -0.12], undefined, [1, 1, 1.05], { foot: false, wear: ore(0.7) }); }
+    for (const [x, y, z, w, h, d, ry, c] of [[-1.98, 0.5, 1.8, 1.25, 2.1, 1.15, 0.3, '#6d6871'], [2.05, 0.4, 1.75, 1.4, 1.75, 1.2, -0.4, '#7b7680'], [-0.55, 3.0, 1.55, 2.3, 0.9, 1.3, 0.1, '#837e88'], [1.25, 2.72, 1.7, 1.3, 1.0, 1.0, 0.6, '#6f6a73'], [-3.2, 0.3, 0.9, 1.4, 1.6, 1.4, 0.5, '#77727b'], [3.35, 0.2, 0.6, 1.2, 1.3, 1.3, -0.4, '#8a858d'], [0.95, roof(0.95, -0.5) - 0.1, -0.5, 1.9, 1.1, 1.7, 0.4, '#77727c'], [-1.5, roof(-1.5, -0.9) - 0.1, -0.9, 2.0, 1.2, 1.9, 1.1, '#7a757e'], [-1.2, 0, 2.75, 0.6, 0.45, 0.55, 0.2, '#7a757e'], [1.35, -0.02, 2.9, 0.7, 0.5, 0.6, 0.9, '#6b666f']].slice(0, S.low ? 8 : 10)) S.stone(w, h, d, c, [x, y, z], [0, ry, 0]);
+    // what is taken: crystals, each from its own foot, a share of them at a stroke; the ones that stand outside go last
+    const bits = [], grow = (when, [x, y, z], [dx, dy, dz], h, thick, sides) => {
+      const l = Math.hypot(dx, dy, dz), c = VIOLET[bits.length % 5], r = h * thick; bits.push([when, (t) => S.piece(t, [x, y, z], () => S.lit(() => S.prism(r, h, sides, (px, py) => mix(c, '#f6f0ff', smooth(0.45, 1, py / h) * 0.6), [x, y, z], [Math.acos(dy / l), Math.atan2(dx, dz), 0], { jit: 0.3 })))]);
+    }, SIDES = S.low ? 4 : 6;
+    for (let i = 0, n = S.low ? 7 : 15; i < n; i++) { const a = ((i + 0.5 + S.r(-0.3, 0.3)) / n) * Math.PI, k = i % 2 ? S.r(0.82, 1) : S.r(0.55, 0.8), deep = Math.sin(a), h = (0.45 + 0.85 * deep * S.r(0.6, 1.15) + S.r(0, 0.25)) * (S.low ? 1.15 : 1); grow(1 + h, [Math.cos(a) * 1.12 * k, -0.05, 0.75 - deep * 2.0 * k], [-Math.cos(a) * S.r(-0.1, 0.4), 1, S.r(0.05, 0.35)], h, S.r(0.12, 0.17), SIDES); }
+    if (!S.low) for (const [x, z, h] of [[-0.6, 0.9, 0.55], [0.35, 0.55, 0.85], [0.75, -0.3, 0.6], [-0.35, -0.5, 0.75]]) grow(1.4 + h, [x, 2.28 - 0.3 * Math.abs(x), z], [x * 0.2, -1, 0.1], h, 0.14, SIDES); // (some hang)
+    // a stand of them: the tallest in the middle, the others leaning away from it
+    const stand = (when, [x, y, z], [dx, dy, dz], h, n) => { grow(when, [x, y, z], [dx, dy, dz], h, 0.15, SIDES); for (let i = 1, m = S.low ? Math.ceil(n / 2) : n; i < m; i++) { const a = (i / (m - 1)) * TAU + S.r(-0.4, 0.4), k = S.r(0.42, 0.72), off = h * 0.13; grow(when - 0.05 * i, [x + Math.cos(a) * off, y, z + Math.sin(a) * off], [dx + Math.cos(a) * 0.55, dy, dz + Math.sin(a) * 0.55], h * k, S.r(0.14, 0.18), SIDES); } };
+    stand(0.9, [-1.72, -0.05, 2.3], [-0.3, 1, 0.42], 1.7, 6); stand(0.8, [1.82, -0.05, 2.25], [0.42, 1, 0.38], 1.35, 5); stand(0.7, [-2.95, 0.3, 1.55], [-0.6, 0.8, 0.5], 0.9, 4);
+    const on = (x, z, k = 0.35) => [x, roof(x, z) - k, z]; stand(0.5, on(1.45, 0.75), [0.4, 0.9, 0.5], 1.25, 4); stand(0.4, on(-1.95, -1.4), [-0.55, 0.9, -0.35], 1.6, 5); stand(0.3, on(1.15, -2.35), [0.3, 0.7, -0.7], 1.45, 5); stand(0.2, on(2.9, -1.3), [0.9, 0.6, -0.4], 1.2, 4); stand(0.1, [-1.5, 0.35, -2.95], [-0.4, 0.7, -0.75], 1.15, 4);
     S.bits(bits);
   },
 };

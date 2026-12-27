@@ -19,7 +19,7 @@ import { taken, leftOf } from '../systems/taken.js';
 import { ITEM } from '../systems/items.js';
 import { addShelter } from '../systems/needs.js';
 import { dayNow } from '../systems/clock.js';
-import { VEIN_CELL, veinOf } from '../world/veins.js';
+import { VEIN_CELL, veinOf, doorOf } from '../world/veins.js';
 import { aloft, swift } from '../world/aloft.js';
 import { placeName, setStonesRead } from '../world/landmarks.js';
 import { toast, togglePanel } from '../ui/hud.js';
@@ -80,7 +80,7 @@ function finish(found) {
 export function surveyMarks(x, z) {
   if (!stonesRead().some((s) => Math.hypot(s.x - x, s.z - z) < ABOUT)) return [];
   const near = (list) => list.map((q) => [Math.hypot(q.x - x, q.z - z), q]).filter(([d]) => d > 25 && d < ABOUT).sort((a, b) => a[0] - b[0]).map(([, q]) => q), out = [], had = new Set();
-  for (const v of near(taken.known)) if (had.size < 2 && !had.has(v.good) && leftOf(v.id, v.all) > 0) { had.add(v.good); out.push({ key: 'vein:' + v.id, name: ITEM[v.good].name, x: v.x, z: v.z, kind: 'vein' }); }
+  for (const v of near(taken.known)) if (had.size < 2 && !had.has(v.good) && leftOf(v.id, v.all) > 0) { had.add(v.good); out.push({ key: 'vein:' + v.id, name: ITEM[v.good].name, ...doorOf(v), kind: 'vein' }); }
   for (const kind of ['water', 'shelter']) { const q = near(others().filter((o) => o.kind === kind))[0]; if (q) out.push({ key: q.id, name: kind === 'water' ? 'Water' : q.name, x: q.x, z: q.z, kind: kind === 'water' ? 'lake' : kind }); }
   return out;
 }

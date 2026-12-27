@@ -18,7 +18,7 @@ const TAU = Math.PI * 2;
 /**
  * The kinds. `name`: what the thing in the land is called; `r`: the ground it takes (m); `often`: how many cells in a hundred have one, in the country it is at home in; `steep`: the steepest it
  * may stand (rise over run, across it); `lean`: 0 it stands upright .. 1 it lies along the ground; `face`: what its front looks to; `hill`: it would rather stand on a slope;
- * `level`: it lies level, whatever the ground does; `tall`: how high it stands (m: where its glint and the count go).
+ * `level`: it lies level, whatever the ground does; `tall`: how high it stands (m: where its glint and the count go); `door`: how far before its middle you stand to get at it (m), where it has one side only that you want.
  */
 export const VEINS = {
   iron: { name: 'An iron vein', looks: 'beds of rusty red stone', r: 3.0, often: 0.27, steep: 0.34, lean: 0.8, tall: 1.9 },
@@ -35,7 +35,7 @@ export const VEINS = {
   grain: { name: 'Wild grain', looks: 'a golden stand, as high as your chest', r: 3.7, often: 0.24, steep: 0.24, lean: 1, tall: 1.2 },
   flax: { name: 'Wild flax', looks: 'thin stalks with sky-blue flowers', r: 3.3, often: 0.24, steep: 0.24, lean: 1, tall: 0.9 },
   ice: { name: 'Clean ice', looks: 'clear blue blocks, heaved up out of the snow', r: 2.9, often: 0.26, steep: 0.34, lean: 0.8, tall: 1.9 },
-  crystal: { name: 'A crystal cave', looks: 'a dark cave with violet points in it', r: 3.2, often: 0.3, steep: 0.75, lean: 0.25, tall: 2.5, face: 'down', hill: true },
+  crystal: { name: 'A crystal cave', looks: 'an arch of rock with violet crystals growing out of it', r: 4.1, often: 0.3, steep: 0.75, lean: 0.25, tall: 4.3, face: 'down', hill: true, door: 3.7 },
 };
 /** Every good that lies in veins. */
 export const VEIN_GOODS = Object.keys(VEINS);
@@ -137,6 +137,11 @@ export function veinsNear(x, z, r) {
 }
 /** Is a spot on a vein's ground (and `pad` metres about it)? Asked of every tree and plant, so quick; a vein keeps well within its own cell, so only that one is looked at. */
 export function underVein(x, z, pad = 1.2) { const v = veinOf(Math.floor(x / VEIN_CELL), Math.floor(z / VEIN_CELL)); return !!v && (v.x - x) ** 2 + (v.z - z) ** 2 < (v.r + pad) ** 2; }
+/** Where you go to get at a vein, `{ x, z }`: before the mouth of a cave, else to its middle. `v`: the vein, or what is kept of it (`x`, `z`). */
+export function doorOf(v) {
+  const q = v.ry === undefined ? veinOf(Math.floor(v.x / VEIN_CELL), Math.floor(v.z / VEIN_CELL)) : v, out = q ? VEINS[q.good].door : 0;
+  return out ? { x: q.x + Math.sin(q.ry) * out * q.s, z: q.z + Math.cos(q.ry) * out * q.s } : { x: v.x, z: v.z };
+}
 /** The nearest vein of a good, looking `rings` cells about (5 is a kilometre), or null. `ok(v)`: which will do. */
 export function nearestVein(x, z, good, rings = 5, ok = () => true) {
   const c0 = Math.floor(x / VEIN_CELL), d0 = Math.floor(z / VEIN_CELL); let best = null, bd = Infinity;

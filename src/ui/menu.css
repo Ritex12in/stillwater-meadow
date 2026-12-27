@@ -97,7 +97,13 @@ body:has(#menuPanel:not([hidden])) .toast { z-index: 21; }
 .log-made li { display: inline; }
 .log-made li + li::before { content: ", "; }
 .log-made .none { font: 500 13px/1.4 var(--font-ui); color: var(--ink-soft); }
-.panel.log .heard li { grid-template-columns: minmax(0, 1fr) auto; font-style: normal; }
+.panel.log .heard li { display: block; padding: 0; font-style: normal; }
+.panel.log .heard li:not(:has(*)) { padding: 8px 10px; }
+.panel.log .heard button { appearance: none; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 0.2s; }
+.panel.log .heard button:hover { background: rgba(255, 255, 255, 0.06); }
+.panel.log .heard button:disabled { cursor: default; background: none; }
+.panel.log .heard .way { display: block; color: var(--sun); font-weight: 600; }
+.panel.log .heard button:disabled .way { color: var(--ink-soft); }
 .panel.log .heard .for { display: block; font-weight: 500; color: var(--ink-soft); font-size: 12px; }
 @media (max-width: 471px) { .log-way div:last-child { grid-column: 1 / -1; } } /* (two and one: the one takes the whole line) */
-@media (max-width: 420px) { .panel.log .heard li { grid-template-columns: minmax(0, 1fr); gap: 2px; } .panel.log .heard .st { text-align: left; } }
+@media (max-width: 420px) { .panel.log .heard button { grid-template-columns: minmax(0, 1fr); gap: 2px; } .panel.log .heard .st { text-align: left; } }

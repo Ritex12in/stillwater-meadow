@@ -72,6 +72,26 @@ const speedOf = (it, r, t) => (r.power ? powerAt(it.x, it.z, t, it) : 1);
 /** Hours of work a station has yet, at full speed. */
 export const hoursOf = (it) => (it.jobs || []).reduce((h, j) => { const r = recipeOf(j.r); return h + (r ? (j.n - 1) * r.hours + j.left : 0); }, 0);
 const doneAt = (it) => !!it.out && Object.keys(it.out).length > 0;
+/** How many hours ahead the wind is asked for; and what it was found to do for each station: `sum[h]` is the work done by the end of hour h from `at` (in hours at full speed). */
+const AHEAD = 120, NEVER = 999, ahead = new Map();
+/** The work a station gets done by hour h from when the wind was asked (hours not asked for yet are asked for now). */
+function doneBy(a, it, h) {
+  const { sum } = a, top = Math.min(AHEAD, Math.ceil(h)), i = Math.min(top, Math.floor(h));
+  while (sum.length <= top) { const p = powerAt(it.x, it.z, (a.at + (sum.length - 0.5) / 24) * DAY, it); sum.push(sum[sum.length - 1] + (p < 0.01 ? 0 : p)); }
+  return i >= top ? sum[top] : sum[i] + (sum[i + 1] - sum[i]) * (h - i);
+}
+/**
+ * In how many hours a station has `work` hours of its work done: where that takes power, as the wind will blow in that time (gone through by the hour, as the work itself is: tick). By the wind of the
+ * moment "24 h" in the morning had become 39 by the next, and nobody could say why. (999: no wind for days.)
+ */
+function till(it, work) {
+  if (!wantsPower(it) || !(work > 0)) return work; const now = daysGone(), n = built().length; let a = ahead.get(it.id); if (!a || a.n !== n || now < a.at || now - a.at > 0.02) ahead.set(it.id, (a = { at: now, n, sum: [0] }));
+  const past = (now - a.at) * 24, had = doneBy(a, it, past), want = had + work; let h = Math.floor(past); while (h < AHEAD && doneBy(a, it, h + 1) < want) h++;
+  if (h >= AHEAD) { const mean = (doneBy(a, it, AHEAD) - had) / (AHEAD - past); return mean < 0.01 ? NEVER : Math.min(NEVER, work / mean); }
+  const from = Math.max(past, h), was = doneBy(a, it, from), gain = doneBy(a, it, h + 1) - was; return Math.max(0, from - past + (gain > 1e-6 ? (want - was) / gain * (h + 1 - from) : 0));
+}
+/** The same for work that is not ordered yet: in how many hours it would be done there. */
+export const wouldTake = (it, work) => { const was = it.jobs, r = recipes(it.kind).find((q) => q.power); if (!r) return work; it.jobs = [{ r: r.id, n: 1, left: 0 }]; const h = till(it, work + (was || []).reduce((s, j) => { const q = recipeOf(j.r); return s + (q ? (j.n - 1) * q.hours + j.left : 0); }, 0)); it.jobs = was; return h; };
 /** Let a station work for so many hours; gives what jobs were finished in them. */
 function work(it, hours, t) {
   const over = [];
@@ -198,10 +218,10 @@ export function fetchFrom(it) {
 const tidy = (it) => { if (it.bare && !it.jobs.length && !doneAt(it)) takeDown(it, { force: true, free: true, quiet: true }); };
 /** Hours as you would say them: "20 min", "2.5 h", "14 h". */
 export { hoursText };
-/** How a station stands: `{ job (its recipe), n, k (0..1 of this making), hours (of all its work, at the speed it has now; Infinity while it stands still), speed, done }`. */
+/** How a station stands: `{ job (its recipe), n, k (0..1 of this making), hours (till all its work is done), speed (just now), done }`. */
 export function stateOf(it) {
   const j = it.jobs && it.jobs[0], r = j ? recipeOf(j.r) : null, speed = r ? speedOf(it, r) : 0;
-  return { job: r, n: j ? j.n : 0, k: r ? 1 - j.left / r.hours : 0, hours: r ? hoursOf(it) / Math.max(1e-9, speed) : 0, speed, done: doneAt(it) };
+  return { job: r, n: j ? j.n : 0, k: r ? 1 - j.left / r.hours : 0, hours: r ? till(it, hoursOf(it)) : 0, speed, done: doneAt(it) };
 }
 
 // ───────────── what the stations are, and what is seen and heard of them ─────────────
@@ -211,7 +231,7 @@ const label = (it) => {
   const s = stateOf(it); return !s.job ? name : `${name}: ${s.job.name.toLowerCase()}, ${s.speed < 0.01 ? 'waits for power' : hoursText(s.hours)}`;
 };
 Object.assign(stationRules, {
-  fresh: () => ({ jobs: [], out: {} }), tick, label, can: () => true,
+  fresh: () => ({ jobs: [], out: {} }), tick, label, till, can: () => true,
   use: (it) => { if (doneAt(it)) fetchFrom(it); else panel.open(it); },
   keeps: (it) => (it.jobs && it.jobs.length ? 'It is at work: let it finish, or take the work off it' : doneAt(it) ? 'Something lies there still: take it first' : null),
 });
@@ -287,7 +307,7 @@ const busy = (it) => !!it.jobs && it.jobs.length > 0, yardName = (list) => (list
 function yardTells(list) {
   const n = new Map(), said = [], [it] = list, K = builtKind(it.kind), at = list.find(busy), s = at && stateOf(at); for (const q of list) { const k = builtKind(q.kind).name.toLowerCase(); n.set(k, (n.get(k) || 0) + 1); }
   if (list.length > 1) said.push([...n].map(([k, m]) => (m > 1 ? `${m} ${k.replace(/y$/, 'ie')}s` : k)).join(', '));
-  if (list.some(doneAt)) said.push('something lies ready there'); else if (s) said.push(s.speed < 0.01 ? 'it waits for power' : `at work: ${s.job.name.toLowerCase()}, ${hoursText(s.hours)}`);
+  if (list.some(doneAt)) said.push('something lies ready there'); else if (s) said.push(s.hours >= NEVER || (s.speed < 0.01 && !s.job.power) ? 'it waits for power' : `at work: ${s.job.name.toLowerCase()}, ${hoursText(s.hours)}`);
   if (!said.length) said.push(it.slots ? `${it.slots.filter(Boolean).length} of ${SLOTS} places are full` : K.power ? 'it makes power' : 'nothing to do yet');
   const t = said.join(' · '); return t[0].toUpperCase() + t.slice(1);
 }
@@ -306,7 +326,7 @@ let begun = false;
 export function initWorkshop() {
   if (begun) return; begun = true;
   roundShow((camera) => { beginPuffs(camera); eye = camera.position; mouth = null; }, () => { endPuffs(); glowing = mouth; }); fires.addGlow(() => glowing); initBuild(); // (the smoke and the sparks of all stations are laid anew each frame, round their showing)
-  panel = initWorkshopPanel({ quicker, showSea: () => !!goals.showSea && goals.showSea(), showLand: (id) => !!goals.showLand && goals.showLand(id), makings: () => (goals.makings ? goals.makings() : 1), JOBS, MOST, order, cancelJob, fetchFrom, stateOf, hoursOf, hoursText, madeText, costHere, mostOf, whyNot, canAt, stationsFor, stationName, powerAt, gustAt, whereLies, wayTo: (p) => (goals.wayText ? goals.wayText(p) : '') });
+  panel = initWorkshopPanel({ quicker, showSea: () => !!goals.showSea && goals.showSea(), showLand: (id) => !!goals.showLand && goals.showLand(id), makings: () => (goals.makings ? goals.makings() : 1), JOBS, MOST, order, cancelJob, fetchFrom, stateOf, hoursOf, wouldTake, hoursText, madeText, costHere, mostOf, whyNot, canAt, stationsFor, stationName, powerAt, gustAt, whereLies, wayTo: (p) => (goals.wayText ? goals.wayText(p) : '') });
   initMarks();
   // what is done on a fire is fetched there
   const readyHere = () => builtNear(player.x, player.z, 2.6, (it) => it.bare && doneAt(it))[0] || null;

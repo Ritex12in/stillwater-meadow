@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { TAU, mulberry32, smooth, damp, angDiff, clamp } from '../core/math.js';
 import { HOME, continentAt, landName } from '../core/shape.js';
 import { say } from '../core/env.js';
-import { PLANET, placeOf, latLon } from '../core/fold.js';
+import { PLANET, placeOf, latLon, wayFrom } from '../core/fold.js';
 import { BALL } from '../core/measures.js';
 import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
@@ -18,7 +18,7 @@ import { doom, noRock } from '../systems/doom.js';
 import { iconOf, ITEM } from '../systems/items.js';
 import { quality } from '../systems/quality.js';
 import { drawRock, FILLS } from '../world/asteroid.js';
-import { markGoal, goalDone, landOf, everHad, FAR } from '../features/goals.js';
+import { markGoal, goalDone, landOf, landSpot, showLand, wayText, everHad, FAR } from '../features/goals.js';
 import { chime } from '../features/waypoints.js';
 import { globeChart } from './globemap.js';
 import { mapEye, outAt, outTo, between } from './mapsheet.js';
@@ -63,7 +63,7 @@ function wanted() { const own = continentAt(HOME.x, HOME.z); return Object.keys(
 const underSun = () => outAt(-TILT * Math.cos(TAU * yearSeen()), latLon(player.x, player.z).lon + (NOON - timeCtl.hour) * 15);
 function makeGlobe() {
   chart = globeChart(quality.opts.grass < 0.65 ? 512 : 1024); eye = mapEye(); lands = wanted(); D.globe.prepend(chart.canvas); aim = -1; aimT = 0; hand = false; const p = latLon(HOME.x, HOME.z); lat = p.lat; lon = p.lon;
-  D.list.replaceChildren(...lands.map((q, i) => { const li = el('li'), b = el('button'); b.type = 'button'; b.innerHTML = iconOf(q.key); const text = el('span'); text.append(el('b', '', q.name), el('i', '', `${q.from}, ${(q.far / 1000).toFixed(q.far < 9500 ? 1 : 0)}\u00a0km`)); b.append(text); b.classList.toggle('got', everHad(q.key)); b.addEventListener('click', () => { aim = i; aimT = 0; hand = true; }); li.append(b); return li; }));
+  D.list.replaceChildren(...lands.map((q, i) => { const li = el('li'), b = el('button'); b.type = 'button'; b.innerHTML = iconOf(q.key); const text = el('span'); text.append(el('b', '', q.name), el('i', '', `${q.from}, ${(q.far / 1000).toFixed(q.far < 9500 ? 1 : 0)}\u00a0km`)); b.append(text); b.classList.toggle('got', everHad(q.key)); b.addEventListener('click', () => { aim = i; aimT = 0; hand = true; go(); }); li.append(b); return li; }));
   D.pins.replaceChildren(...lands.map((q) => { const e = el('div', 'tele-pin'); e.innerHTML = iconOf(q.key); return e; }), el('div', 'tele-pin home'));
 }
 function drawGlobe(dt) {
@@ -90,11 +90,15 @@ function build() {
   D.go.addEventListener('click', next); D.back.addEventListener('click', close);
   window.addEventListener('keydown', (e) => {
     if (!on) return; e.stopImmediatePropagation(); if (e.repeat) return; const k = e.code;
-    if (k === 'Escape' || k === 'KeyQ') { e.preventDefault(); close(); } else if (k === 'KeyE' || k === 'Enter' || k === 'Space') { e.preventDefault(); next(); } else if (page === 1 && lands && (k === 'ArrowDown' || k === 'ArrowRight' || k === 'KeyS' || k === 'KeyD')) { hand = true; aimT = 0; aim = (aim + 1) % lands.length; } else if (page === 1 && lands && (k === 'ArrowUp' || k === 'ArrowLeft' || k === 'KeyW' || k === 'KeyA')) { hand = true; aimT = 0; aim = (aim - 1 + lands.length) % lands.length; }
+    if (k === 'Escape' || k === 'KeyQ') { e.preventDefault(); close(); } else if (k === 'KeyE' || k === 'Enter' || k === 'Space') { e.preventDefault(); next(); } else if (page === 1 && lands && (k === 'ArrowDown' || k === 'ArrowRight' || k === 'KeyS' || k === 'KeyD')) { hand = true; aimT = 0; aim = (aim + 1) % lands.length; go(); } else if (page === 1 && lands && (k === 'ArrowUp' || k === 'ArrowLeft' || k === 'KeyW' || k === 'KeyA')) { hand = true; aimT = 0; aim = (aim - 1 + lands.length) % lands.length; go(); }
   }, true);
 }
+/** The thing on the keeper's list that you have chosen yourself, or null. */
+const picked = () => (page === 1 && hand && lands && lands[aim]) || null;
+/** What the one button does: on to the globe; there it puts what you have chosen on the compass, or lets you go. */
+function go() { D.go.textContent = page === 0 ? 'Where to begin' : picked() ? 'Show me the way' : first ? 'Then I had better begin' : 'Done'; const q = picked(); if (q) landSpot(q.key); /* (the land about you is looked over for it) */ D.list.childNodes.forEach((li, i) => li.classList.toggle('on', i === aim)); }
 function show(n) {
-  page = n; t = 0; told = -1; D.pages.forEach((p, i) => p.classList.toggle('on', i === n)); D.go.textContent = n ? (first ? 'Then I had better begin' : 'Done') : 'Where to begin'; D.back.hidden = first && !n;
+  page = n; t = 0; told = -1; D.pages.forEach((p, i) => p.classList.toggle('on', i === n)); go(); D.back.hidden = first && !n;
   if (!n) { D.days.textContent = count(); D.line.textContent = first ? '' : state(); D.pages[0].classList.toggle('first', first); }
   else D.said.textContent = noRock() ? 'The keeper marked on this globe where everything is found.' : first ? 'The keeper had begun a list. It is all here, on this planet, but it lies far apart, and what you have at home will not do.' : 'The keeper\'s globe. What you have held is ticked.';
 }
@@ -104,7 +108,10 @@ export function lookThrough(list = false) {
   on = true; first = !goalDone('scope') && !noRock(); document.body.classList.add('looking'); box.hidden = false; void box.offsetWidth; box.classList.add('open');
   const px = Math.round(Math.min(900, D.field.clientWidth * Math.min(2, window.devicePixelRatio || 1)) || 700); D.field.width = D.field.height = px; drawIn = 0; makeGlobe(); show(noRock() || list ? 1 : 0); chime(294); return true;
 }
-function next() { if (page === 0) show(1); else close(); }
+function next() {
+  if (page === 0) { show(1); return; } const q = picked(), was = goalDone('scope'); close(); if (!q || !showLand(q.key)) return;
+  const w = landSpot(q.key), near = w && w.vein && wayFrom(player.x, player.z, w.x, w.z).far < q.far - 700; if (was && w) toast(`${q.name}: ${near ? 'there is some nearer than the keeper knew, ' : ''}${wayText(w).replace(/^T/, 't')}. It is on your compass.`, 6);
+}
 function close() {
   if (!on) return; on = false; box.classList.remove('open'); document.body.classList.remove('looking'); activity.leave('dialog'); const c = chart; chart = null; setTimeout(() => { box.hidden = !on; if (c) c.end(); }, 500);
   if (target) { target.dispose(); target = null; }

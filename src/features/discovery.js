@@ -10,10 +10,10 @@ import { likeAt } from '../core/lodes.js';
 import { rareAt, moistAt, dryOf, seaAt, continentAt, domeSite } from '../core/shape.js';
 import { store, saveSoon } from '../systems/save.js';
 import { ITEM } from '../systems/items.js';
-import { taken, leftOf } from '../systems/taken.js';
+import { taken } from '../systems/taken.js';
 import { player } from '../characters/player.js';
 import { onPanel } from '../ui/hud.js';
-import { FAR, landOf, everHad, goalDone, goalNow, wayText } from './goals.js';
+import { FAR, landOf, landSpot, ledTo, showLand, showGoal, everHad, goalDone, goalNow, wayText } from './goals.js';
 
 // ───────────── the name card ─────────────
 export const COUNTRY_NAMES = { meadow: 'Mild meadow', plains: 'Verdant plains', lush: 'Lush woods', heath: 'Golden heath', savanna: 'Acacia savanna', snow: 'Snowy highlands', tundra: 'Aurora tundra', cliffs: 'Windy cliffs', desert: 'Golden desert', swamp: 'Mystic swamp', enchanted: 'Enchanted wood', volcanic: 'Volcanic country', coast: 'Coast and sea', grove: 'Blossom grove' };
@@ -89,27 +89,33 @@ function noteSeen(dt) {
 const NEAR = { iron: 'from old rock', coal: 'from the lowlands', flax: 'from grassland' };
 /**
  * What the travel log has heard of, from where you stand: the old dome, as long as nobody has looked through its telescope; and for each thing the journey wants
- * and you have never held, the nearest vein you know of, or else the nearest country rich in it. What the goal at hand asks for first, then the nearest; five at most.
+ * and you have never held, where to go for it: the same place the goals and the compass have (goals.js landSpot), and as long as the land about you is being looked over, or from another spot than
+ * yours, the nearest country rich in it. What the goal at hand asks for first, then the nearest; five at most.
  */
 export function heardOf(x = player.x, z = player.z) {
   const out = [], now = (goalNow() || {}).id || '', dome = domeSite();
   if (dome && !goalDone('scope')) out.push({ what: 'place', kind: 'dome', first: /^(dome|scope)$/.test(now), far: wayFrom(x, z, dome.x, dome.z).far, name: 'An old dome on a hill', from: 'somebody watched the stars there', x: dome.x, z: dome.z });
   for (const [key, from] of [...Object.entries(NEAR), ...Object.entries(FAR)]) {
-    if (!ITEM[key] || everHad(key)) continue; let at = null, far = Infinity, known = false;
-    for (const k of taken.known) if (k.good === key && leftOf(k.id, k.all) > 0) { const d = wayFrom(x, z, k.x, k.z).far; if (d < far) { far = d; at = k; known = true; } }
-    if (!at) { const L = landOf(key, x, z); if (!L) continue; at = spotOf(placeAt(L.lat, L.lon)); far = L.far; }
-    out.push({ what: 'land', kind: key, first: now === key || now === 'land-' + key, far, name: ITEM[key].name, from: known ? 'you have seen where it lies' : from, x: at.x, z: at.z });
+    if (!ITEM[key] || everHad(key)) continue; let at = x === player.x && z === player.z ? landSpot(key) : null;
+    if (!at) { const L = landOf(key, x, z); if (!L) continue; at = spotOf(placeAt(L.lat, L.lon)); }
+    out.push({ what: 'land', kind: key, first: now === key || now === 'land-' + key, far: wayFrom(x, z, at.x, at.z).far, name: ITEM[key].name, from: at.vein && taken.known.some((k) => k.id === at.vein) ? 'you have seen where it lies' : from, x: at.x, z: at.z });
   }
-  return out.sort((a, b) => b.first - a.first || a.far - b.far).slice(0, 5).map((h) => ({ what: h.what, kind: h.kind, name: h.name, from: h.from, way: wayText(h), text: `${h.name}, ${h.from}. ${wayText(h)}` }));
+  return out.sort((a, b) => b.first - a.first || a.far - b.far).slice(0, 5).map((h) => ({ what: h.what, kind: h.kind, name: h.name, from: h.from, way: wayText(h), led: ledTo(h.what === 'land' ? h.kind : 'dome') || (h.what === 'place' && ledTo('scope')), text: `${h.name}, ${h.from}. ${wayText(h)}` }));
 }
-function fillLog() {
-  const box = document.getElementById('heardList'); if (!box) return; const list = heardOf(), el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
-  box.replaceChildren(...(list.length ? list.map((h) => { const li = el('li', 'got ' + h.what, ''), nm = el('span', 'nm', h.name); nm.append(el('span', 'for', h.from)); li.append(nm, el('span', 'st', h.way)); return li; }) : [el('li', '', 'You have held all that the journey asks for.')]));
+let told = '', fillIn = 0;
+/** The rows of the log. Each is a button that puts its place on the compass; looked over again while the log lies open (the land about you is still being looked through when you open it). */
+function fillLog(open) {
+  const box = document.getElementById('heardList'); if (!box) return; const list = heardOf(), key = JSON.stringify(list); if (!open && key === told) return; told = key; const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+  box.replaceChildren(...(list.length ? list.map((h) => {
+    const li = el('li', `got ${h.what}`, ''), b = el('button', '', ''), nm = el('span', 'nm', h.name), st = el('span', 'st', h.way); b.type = 'button'; nm.append(el('span', 'for', h.from)); st.append(el('span', 'way', h.led ? 'Shown on the compass' : 'Show me the way')); b.append(nm, st); b.disabled = h.led;
+    b.addEventListener('click', () => { if (h.what === 'land') showLand(h.kind); else showGoal(goalDone('dome') ? 'scope' : 'dome'); fillLog(); }); li.append(b); return li;
+  }) : [el('li', '', 'You have held all that the journey asks for.')]));
 }
 
 export function initDiscovery() {
-  hooks.frame.push((dt) => { updateCard(dt); noteSeen(dt); });
-  onPanel('journal', (open) => { if (open) fillLog(); });
+  const log = document.getElementById('journal');
+  hooks.frame.push((dt) => { updateCard(dt); noteSeen(dt); if (log && !log.hidden && (fillIn -= dt) <= 0) { fillIn = 0.7; fillLog(); } });
+  onPanel('journal', (open) => { if (open) fillLog(true); });
 }
 /** For tests: the card showing (or null), and what has been seen of this world. */
 export const discoveryView = () => ({ card: shownNow && Object.assign({}, shownNow), here, seen: JSON.parse(JSON.stringify(seenHere())) });

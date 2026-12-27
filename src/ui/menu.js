@@ -16,6 +16,7 @@ import { noRock } from '../systems/doom.js';
 import { worldSeedText } from '../systems/save.js';
 import { goalNow } from '../features/goals.js';
 import { togglePanel, onPanel, anyPanelOpen } from './hud.js';
+import { telescopeOpen } from './telescope.js';
 
 const $ = (id) => document.getElementById(id);
 const PAGES = { settings: 'menuSettings', world: 'menuWorld' };
@@ -69,7 +70,7 @@ function step(by) {
 }
 
 export function initMenu() {
-  box = $('menuPanel'); clockStandsWhile(() => (menuOpen() && !['ride', 'rest', 'launch'].some((a) => activity.within(a))) || reading());
+  box = $('menuPanel'); clockStandsWhile(() => (menuOpen() && !['ride', 'rest', 'launch'].some((a) => activity.within(a))) || reading() || telescopeOpen());
   onPanel('menuPanel', (on) => { if (on) fill(); });
   new MutationObserver(() => { if (box.hidden) turnTo(''); }).observe(box, { attributes: true, attributeFilter: ['hidden'] }); // (another screen that takes its place hides it without a word)
   document.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', () => { openMenu(b.dataset.menu); }));

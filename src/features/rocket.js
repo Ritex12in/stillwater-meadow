@@ -34,6 +34,8 @@ import { registerCommand } from '../ui/console.js';
 import { toast } from '../ui/hud.js';
 import { markOnMap } from '../ui/map.js';
 import { showCard } from './discovery.js';
+import { friend, friendNear } from './friend.js';
+import { soon } from './omens.js';
 import { addGoal, comeBy, landSpot } from './goals.js';
 import { longAt } from './workshop.js';
 import { SECTIONS, PLACES, girth, RocketModel, rocketU, rocketMat, chalkU, farGeo, balloonGeo, sectionModel, readyAhead } from '../world/rocketmodel.js';
@@ -50,7 +52,7 @@ export const PARTS = [
   { id: 'engine', name: 'Engine', says: 'Try it out before you trust it. The first tries often fail.', cost: { titaniumbar: 30, copperbar: 15, steel: 10, gear: 4 }, hours: 12, after: ['hull'] },
   { id: 'shield', name: 'Heat shield', says: 'Tiles of black glass: no fire can hurt them.', cost: { brick: 60, obsidian: 20 }, hours: 8, after: ['hull'] },
   { id: 'guidance', name: 'Guidance', says: 'The nose, with all that finds the way.', cost: { circuit: 8, wire: 10 }, hours: 6, after: ['hull'] },
-  { id: 'cabin', name: 'Cabin and suits', says: 'Two seats behind a round window, two suits, and food for the way.', cost: { glass: 12, cloth: 16, seal: 8, ration: 10 }, hours: 8, after: ['hull'] },
+  { id: 'cabin', name: 'Cabin and suits', says: 'Two seats behind a round window, two suits, food for the way, and room on the floor for the animals that follow you.', cost: { glass: 12, cloth: 16, seal: 8, ration: 10 }, hours: 8, after: ['hull'] },
   { id: 'fuel', name: 'Cold fuel', says: 'So cold that frost grows on the plates. It goes in last.', cost: { hydrogen: 60, oxygen: 30, fuel: 20 }, hours: 4, after: ['tanks', 'engine', 'shield', 'guidance', 'cabin'] },
 ];
 export const partOf = (id) => PARTS.find((p) => p.id === id);
@@ -237,7 +239,8 @@ function burnTest(dt, t) {
   if (T.step === 3 && T.t >= T.end) {
     T.step = 4; const r = mine();
     if (T.bad) { if (T.roar) T.roar.stop(0.1); bang(S.x, S.z, 1); S.shaking = clamp(1.4 - S.near / 200, 0, 1.4); F.spray(from.x, from.y + 1, from.z, 60, 9, [1, 0.6, 0.22]); for (let i = 0; i < 34; i++) { const a = Math.random() * TAU, v = 2 + Math.random() * 7; F.cloud(from.x + Math.cos(a) * 1.4, from.y + 0.5 + Math.random() * 2, from.z + Math.sin(a) * 1.4, Math.cos(a) * v, 1.5 + Math.random() * 4, Math.sin(a) * v, 4 + Math.random() * 5, 0.6, 1.4 + Math.random() * 2.2, i < 12 ? 0.9 : 0.2, 0.16 + Math.random() * 0.2, 1.1); } }
-    else { r.good++; saveSoon(); toast(r.good === 1 ? 'It burns as it should. The engine can be trusted.' : 'It burns as it should.', 6); setTimeout(() => bell([659.25, 783.99, 1046.5], 0.12), 900); }
+    const wrong = T.bad; if (friendNear(30)) soon(wrong ? 6 : 3, () => { if (!wrong) friend.st.cheerT = 3; friend.say(wrong ? (r.tries === 1 ? 'It went wrong. So now we laugh, and do it again.' : 'Again! It cannot go wrong for ever.') : r.good === 1 ? 'It works! Did you hear that? It works!' : 'It still works. I could listen to it all day.', 5, wrong ? 'worried' : 'wow'); });
+    if (!wrong) { r.good++; saveSoon(); toast(r.good === 1 ? 'It burns as it should. The engine can be trusted.' : 'It burns as it should.', 6); setTimeout(() => bell([659.25, 783.99, 1046.5], 0.12), 900); }
   }
   if (T.step === 4 && T.t > T.end + (T.bad ? 4.2 : 1.5)) { const bad = T.bad; T = null; goBack(); if (bad) lostDay('The engine burst a pipe.'); }
 }

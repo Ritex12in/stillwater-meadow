@@ -130,7 +130,7 @@ test('workshop: what lies in a chest is at hand for what is made near it', async
   await page.click('#workPanel .wk-tile[data-id="steel"]');
   await expect(page.locator('#workPanel .wk-what'), 'what is missing says where it is made').toContainText('Build one');
   await press(page, 'Escape', 0.3); await page.evaluate(() => { const m = window.__meadow, P = m.player, X = P.x, Z = P.z, ok = (x, z) => { for (let a = 0; a < 6.3; a += 0.5) for (const r of [0, 1.2, 2.4]) if (!m.geo.walkable(x + Math.sin(a) * r, z + Math.cos(a) * r) || m.blockedAt(x + Math.sin(a) * r, z + Math.cos(a) * r)) return false; return true; }; for (let r = 46; r < 220; r += 2) for (let a = 0; a < 6.28; a += 0.2) { const x = X + Math.sin(a) * r, z = Z + Math.cos(a) * r; if (ok(x, z)) { P.slide = null; P.x = x; P.z = z; return; } } }); await step(page, 0.5);
-  await press(page, 'KeyN', 0.4); await page.click('#workPanel [data-do="tab"][data-id="part"]'); await page.click('#workPanel .wk-tile[data-id="rope"]'); await expect(page.locator('#workPanel .wk-by'), 'too far off to be at hand: it says what lies there, and the way').toHaveText(/\d flax of it in your chest\. .*\d+ m\./);
+  await press(page, 'KeyN', 0.4); await page.click('#workPanel [data-do="tab"][data-id="part"]'); await page.click('#workPanel .wk-tile[data-id="rope"]'); await expect(page.locator('#workPanel .wk-by'), 'too far off to be at hand: it says what lies there, and the way').toHaveText(/^All it lacks lies in your chest: \d flax\. .*\d+ m\.$/);
   noErrors(errors);
 });
 
@@ -167,6 +167,13 @@ test('workshop: the splitter stands still without power, and works with a windmi
   await setItDown(page);
   for (let i = 0; i < 10 && (await standing(page))[0].jobs.length; i++) await hours(page, 12); // (the wind is as it is: it takes the time it takes)
   expect((await standing(page))[0].out).toEqual({ hydrogen: 2, oxygen: 1 });
+  // what it says of the hours to come is what it takes, whatever the wind does in them (the wind of the moment was taken for all of them)
+  await give(page, { ice: 60 }); await goTo(page, 'splitter'); await press(page, 'KeyE', 0.4); if (await page.evaluate(() => Object.keys(window.__meadow.store.built[0].out).length)) await press(page, 'KeyE', 0.4);
+  await page.evaluate(async () => { const [W, R] = await window.__mod('features/workshop.js', 'systems/recipes.js'), it = window.__meadow.store.built[0]; const no = W.order('split', 20, it); if (no) throw new Error(no); return R.recipeOf('split').id; });
+  const state = () => page.evaluate(async () => { const [W, B] = await window.__mod('features/workshop.js', 'systems/build.js'), it = window.__meadow.store.built[0], s = W.stateOf(it); return { hours: s.hours, now: W.hoursOf(it) / Math.max(1e-9, s.speed), n: s.n, coming: B.coming('hydrogen').h }; });
+  const said = await state(); let took = 0; expect(said.coming, 'and the page of the goals says the same').toBeCloseTo(said.hours, 1);
+  while (took < 200 && (await state()).n) { await hours(page, 1); took++; }
+  expect(Math.abs(took - said.hours), `it said ${said.hours.toFixed(1)} h (by the wind of that moment it would have been ${said.now.toFixed(1)}) and took ${took}`).toBeLessThan(Math.max(1.6, said.hours * 0.08));
   noErrors(errors);
 });
 

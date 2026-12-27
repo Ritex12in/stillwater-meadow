@@ -97,6 +97,31 @@ test('the old dome on the hill: a path leads there; through its telescope you se
   noErrors(errors);
 });
 
+test('what comes after leads to its place too; and when all else waits or is done, once round the world', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'goal furnace'); await step(page, 5); const goal = () => page.evaluate(() => window.__meadow.goals.now), track = () => from(page, 'features/waypoints.js', (m) => m.tracked() && m.tracked().id);
+  await press(page, 'KeyO', 1.5); const coal = page.locator('.g-next li').filter({ hasText: 'Find coal' }).locator('button'); await expect(coal).toContainText('Show me the way'); await expect(coal).toContainText(/To the .*, \d/); await coal.click(); await expect(coal).toContainText('Shown on the compass'); await expect(coal).toBeDisabled();
+  expect(await track()).toBe('goal:coal'); await expect(page.locator('#goalsBody .g-way .btn'), 'the first one can be had back').toHaveText('Show me the way'); await press(page, 'KeyO', 0.5); await step(page, 2); expect(await track(), 'and it stays').toBe('goal:coal');
+  // the last thing of all: the voyage the book is named after
+  await cmd(page, 'goal launch'); await step(page, 1); expect(((await goal()) || {}).id, 'nothing to fly with yet').not.toBe('round'); await cmd(page, 'ride jet'); await step(page, 1); await cmd(page, 'ride off'); await step(page, 1);
+  await press(page, 'KeyO', 1); await expect(page.locator('#goalsPanel .g-now')).toContainText('Go once round the world'); await expect(page.locator('#goalsPanel .g-now')).toContainText('with the jet it takes less than one'); await press(page, 'KeyO', 0.5);
+  await page.evaluate(() => { window.__meadow.store.round.done.push({ way: 'east', from: '', to: '', days: 0.2, on: 1 }); }); await step(page, 1.5); expect(await page.evaluate(() => window.__meadow.goals.all.find((g) => g.id === 'round').done)).toBe(true); noErrors(errors);
+});
+
+test('where a find lies: one place on every page while a mark leads there; the travel log and the keeper\'s globe put it on the compass', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'goal furnace'); await step(page, 5);
+  const marked = () => from(page, 'features/waypoints.js', (m) => m.tracked() && { id: m.tracked().id, x: Math.round(m.tracked().x), z: Math.round(m.tracked().z) }), spot = () => from(page, 'features/goals.js', (m) => { const s = m.landSpot('iron'); return { x: Math.round(s.x), z: Math.round(s.z), way: m.wayText(s) }; });
+  await press(page, 'KeyO', 1); await expect(page.locator('#goalsPanel .g-now')).toContainText('A star of light hangs over every find'); await page.locator('#goalsBody .g-way .btn').click(); await expect(page.locator('#goalsBody .g-way .btn')).toHaveText('Shown on the compass'); await press(page, 'KeyO', 0.5);
+  const at = await marked(); expect(at.id).toBe('goal:iron');
+  // from somewhere else another vein may be nearer: the place stays the one you are being led to, on the page of goals, in the log and in the workshop
+  await page.evaluate(() => { const m = window.__meadow, p = m.player; m.command(`tp ${Math.round(p.x - 240)} ${Math.round(p.z + 200)}`); }); await step(page, 6); const now = await spot(), on = await marked(); expect(now).toMatchObject({ x: on.x, z: on.z });
+  await press(page, 'KeyJ', 2.5); const rows = page.locator('#heardList li'); await expect(rows.first()).toContainText('Iron ore'); await expect(rows.first()).toContainText(now.way); await expect(rows.first()).toContainText('Shown on the compass'); await expect(rows.first().locator('button')).toBeDisabled();
+  const gone = () => from(page, 'systems/clock.js', (m) => m.daysGone()), second = rows.nth(1).locator('button'), name = await second.locator('.nm').evaluate((e) => e.firstChild.textContent); await second.click(); await step(page, 1); await expect(second).toContainText('Shown on the compass'); expect((await marked()).id, name).toMatch(/^land:/); await press(page, 'KeyJ', 0.5);
+  // through the telescope: choose a thing, and the one button shows the way; the days stand still meanwhile
+  await cmd(page, 'scope'); await step(page, 0.5); const was = await gone(); await page.keyboard.press('Enter'); await step(page, 2); expect(await gone(), 'the days stand still').toBe(was); const go = page.locator('.tele-foot .op-go'); await expect(go).not.toHaveText('Show me the way');
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await expect(go).toHaveText('Show me the way'); const chosen = await from(page, 'ui/telescope.js', (m) => { const v = m.telescopeView(); return v.lands[v.aim].key; }); await expect(page.locator('.tele-page.on li.on')).toHaveCount(1); await page.keyboard.press('Enter'); await step(page, 1);
+  expect(await from(page, 'ui/telescope.js', (m) => m.telescopeOpen())).toBe(false); expect((await marked()).id).toBe('land:' + chosen); noErrors(errors);
+});
+
 test('a piece of it falls: near you but not on you, and leaves iron', async ({ page }) => {
   const errors = await open(page, 'weather=clear', ''); await live(page); await cmd(page, 'doom 40 12'); await step(page, 0.3); await cmd(page, 'meteor'); await step(page, 9);
   const c = await page.evaluate(async () => { const m = window.__meadow, M = await window.mod('world/meteors.js'), c = M.cratersNear(m.player.x, m.player.z, 400)[0]; return c && { far: c.far, iron: c.iron, smoking: c.smoking }; });

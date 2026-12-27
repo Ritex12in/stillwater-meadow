@@ -12,11 +12,11 @@ import { coarsePointer } from '../core/env.js';
 import { clamp } from '../core/math.js';
 import { player } from '../characters/player.js';
 import { bindKey, isAsked } from '../systems/actions.js';
-import { store } from '../systems/save.js';
+import { store, saveSoon } from '../systems/save.js';
 import { onPack, packSlots, kindOf, removeItem, add, addItem, addMany, count, SLOTS, BELT } from '../systems/pack.js';
 import { ITEM, iconOf, nameOf, costText } from '../systems/items.js';
 import { recipes, recipeOf, madeBy, costOf, rawOf } from '../systems/recipes.js';
-import { HAND, builtNear, builtOf, builtKind, builtById, onBuilt, onPlacing, atHand, shortOf, laidBy, inHand, takeDown, startPlacing, stopPlacing, putHere, turnIt, intoSlots, changed, modelOf } from '../systems/build.js';
+import { HAND, builtNear, builtOf, builtKind, builtById, onBuilt, onPlacing, atHand, shortOf, laidBy, inHand, tillDone, takeDown, startPlacing, stopPlacing, putHere, turnIt, intoSlots, changed, modelOf } from '../systems/build.js';
 import { kindOf as machineOf, ride, getOff } from '../systems/ride.js';
 import { togglePanel, onPanel, toast } from './hud.js';
 import { ARROWS, beside, typing } from './cells.js';
@@ -98,7 +98,7 @@ export function faceOf(r) {
 const SORTS = [['station', 'Build'], ['part', 'Parts'], ['tool', 'Tools'], ['food', 'Food'], ['machine', 'Machines'], ['rocket', 'Rocket']], BIG = new Set(['station', 'machine', 'rocket']);
 /** The order in which a yard is best built up, for "next". */
 const FIRST = ['bench', 'furnace', 'chest', 'machineshop', 'still', 'lab', 'windmill', 'splitter'];
-let box = null, at = null, coming = null, loose = false, tab = 'station', chosen = null, aim = null, inTabs = false, late = 0, led = null; // (led: the goal's thing at which the panel has opened by itself; loose: the station's list was opened from the big panel, not beside it)
+let box = null, at = null, coming = null, loose = false, tab = 'station', chosen = null, inTabs = false, late = 0, led = null; // (led: the goal's thing at which the panel has opened by itself; loose: the station's list was opened from the big panel, not beside it)
 const open = () => !!box && !box.hidden;
 const part = (cls) => box.querySelector('.' + cls);
 const raws = new Map();
@@ -116,12 +116,12 @@ const goals = () => recipes().find((r) => isAsked('make', r.id) && !r.hidden() &
  */
 function nextUp() {
   const g = goals(); if (g) return [g, GOAL];
-  const a = aim && recipeOf(aim); if (a && !a.hidden() && !owned(a) && (a.sort === 'machine' || !a.blocked())) return [a, 'You chose'];
+  const a = store.aim && recipeOf(store.aim); if (a && !a.hidden() && !owned(a) && (a.sort === 'machine' || !a.blocked())) return [a, 'You chose'];
   const yard = FIRST.map(recipeOf).find((r) => r && !r.hidden() && !owned(r)), quick = !yard && recipeOf(W.quicker()); if (quick) return [quick, 'A faster way'];
   return [yard || listOf('rocket').find((r) => !r.blocked()) || null, 'Next'];
 }
 const nextBig = () => nextUp()[0], GOAL = 'For your goal';
-const goesOn = (q) => (q.h ? `${W.stateOf(q.at).speed < 0.01 ? 'It waits for power' : `${W.hoursText(q.h)} to go`}` : `Ready: take it from the ${W.stationName(q.at.kind)}`);
+const goesOn = (q) => (q.h ? `${q.h >= 999 ? 'It waits for power' : `${W.hoursText(q.h)} to go`}` : `Ready: take it from the ${W.stationName(q.at.kind)}`);
 const pic = (html) => `<span class="pic">${html}</span>`;
 const kbd = (k) => (coarsePointer ? '' : `<kbd>${k}</kbd>`);
 
@@ -159,13 +159,14 @@ function drawWhat() {
   const c = W.costHere(r, 1), short = shortOf(c), lacks = Object.keys(short), why = W.whyNot(r, 1, at), away = !at && !W.canAt(r), big = BIG.has(r.sort), one = big || r.sort === 'tool' || !r.gives;
   const per = r.gives ? Object.values(r.gives) : [1], most = one ? 0 : W.mostOf(r), said = (n) => per.map((k) => k * n).join(' + ');
   const how = [r.at === 'hand' ? 'By hand' : r.at === 'fire' ? 'At a fire' : `At the ${W.stationName(r.at)}`, r.hours ? `${W.hoursText(r.hours)}${per[0] > 1 && !one ? ` for ${said(1)}` : ''}` : '', r.power ? 'needs power' : ''].filter(Boolean).join(' · ');
-  const all = most > 1 ? ` · ${said(most)}${r.hours ? ` in ${W.hoursText((most * r.hours) / Math.max(1, at ? 1 : W.stationsFor(r).length))}` : ''}` : ''; // (how long it takes is known before the click)
+  const maker = r.power && (at || W.stationsFor(r)[0]), load = (most * r.hours) / Math.max(1, at ? 1 : W.stationsFor(r).length), long = maker ? W.wouldTake(maker, load) : load; // (as the wind will blow; while it does not at all, as if it did)
+  const all = most > 1 ? ` · ${said(most)}${r.hours ? ` in ${W.hoursText(long < 999 ? long : load)}` : ''}` : ''; // (how long it takes is known before the click)
   const other = away && r.at !== 'fire' ? builtOf(r.at).map((it) => Math.hypot(it.x - player.x, it.z - player.z)).sort((a, b) => a - b)[0] : 0;
-  const raw = Object.keys(r.cost).some((id) => madeBy(id)) ? rawly(r) : null, on = one ? inHand(r) : null, afloat = !!r.shore && !!r.blocked(), by = lacks.length && !on ? laidBy(short) : null;
+  const raw = Object.keys(r.cost).some((id) => madeBy(id)) ? rawly(r) : null, on = one ? inHand(r) : null, afloat = !!r.shore && !!r.blocked(), by = lacks.length && !on ? laidBy(short) : null, nowhere = by ? lacks.filter((id) => !(by.has[id] >= short[id])) : lacks; // (nowhere: what lies in no chest of yours either)
   set(q, `${pic(faceOf(r))}<div><h3>${esc(r.name)}</h3><p>${esc(r.says)}</p>${r.place ? '' : `<p class="how">${esc(how)}</p>`}</div>
     <div class="wide"><div class="wk-costs">${Object.entries(c).map(([id, n]) => { const h = atHand(id); return `<button type="button" class="wk-cost${h < n && !on ? ' lacks' : ''}" data-do="ask" data-id="${id}" title="${esc(nameOf(id))}">${pic(iconOf(id))}${h < n && !on ? `${h} / ${n}` : n}<small>${esc(nameOf(id).toLowerCase())}</small></button>`; }).join('')}</div>
-    ${on ? `<p class="wk-on">One is in the making. ${esc(goesOn(on))}.</p>` : lacks.length ? `<ul class="wk-from">${lacks.slice(0, 4).map((id) => `<li><b>${short[id]} ${esc(nameOf(id).toLowerCase())}</b> &nbsp;${fromWhere(id)}</li>`).join('')}</ul>` : ''}
-    ${by ? `<p class="wk-by">${esc(costText(by.has))} of it in your chest. ${esc(W.wayTo(by.it))}.</p>` : ''}
+    ${on ? `<p class="wk-on">One is in the making. ${esc(goesOn(on))}.</p>` : nowhere.length ? `<ul class="wk-from">${nowhere.slice(0, 4).map((id) => `<li><b>${short[id]} ${esc(nameOf(id).toLowerCase())}</b> &nbsp;${fromWhere(id)}</li>`).join('')}</ul>` : ''}
+    ${by ? `<p class="wk-by">${nowhere.length ? `${esc(costText(by.has))} of it in your chest${by.n > 1 ? 's' : ''}` : `All it lacks lies in your chest${by.n > 1 ? 's' : ''}: ${esc(costText(by.has))}`}. ${esc(W.wayTo(by.it))}.</p>` : ''}
     ${raw ? `<div class="wk-raw">From the land ${Object.entries(raw.raw).map(([id, n]) => `<span title="${esc(nameOf(id))}. ${esc((ITEM[id] || {}).says || '')}">${pic(iconOf(id))}${n}</span>`).join('')}${raw.hours ? `<em>${W.hoursText(raw.hours + (r.hours || 0))} of work in all</em>` : ''}</div>` : ''}
     <div class="wk-do">${afloat ? '<button type="button" class="btn primary" data-do="shore">Show me the way</button>' : r.place ? `<button type="button" class="btn primary" data-do="make" data-n="1"${why ? ' disabled' : ''}>Set it down${kbd('Enter')}</button>`
     : one ? `<button type="button" class="btn primary" data-do="make" data-n="1"${why ? ' disabled' : ''}>Make it${kbd('Enter')}</button>`
@@ -204,21 +205,23 @@ function drawJobs() {
   set(q, !at ? by.sort((a, b) => (a.bare ? 1 : 0) - (b.bare ? 1 : 0) || (a.id || 1e9) - (b.id || 1e9)).map(stationCell).join('') : !at.jobs ? '' : `${out ? `<div class="wk-job done">${pic(out.face)}<span>${esc(out.text)}</span><button type="button" class="btn primary" data-do="fetch" data-it="${at.id}">Take</button></div>` : ''}${at.jobs.map((j, i) => jobRow(at, j, i)).join('')}` || '<p class="wk-none">Nothing to do yet.</p>');
   for (const row of q.querySelectorAll('[data-i]:not(button)')) { // (how far each is: not part of the text above, so that its buttons stay)
     const it = builtById(+row.dataset.it), i = +row.dataset.i, j = it && it.jobs[i], r = j && recipeOf(j.r); if (!r) continue;
-    const s = W.stateOf(it), k = i ? 0 : ((j.did || 0) + s.k) / ((j.did || 0) + j.n), h = (j.n - 1) * r.hours + j.left;
+    const s = W.stateOf(it), k = i ? 0 : ((j.did || 0) + s.k) / ((j.did || 0) + j.n), h = (j.n - 1) * r.hours + j.left, before = it.jobs.slice(0, i).reduce((a, b) => { const q = recipeOf(b.r); return a + (q ? (b.n - 1) * q.hours + b.left : 0); }, 0), long = tillDone(it, before + h) - (before ? tillDone(it, before) : 0);
     const bar = row.querySelector('i'); if (bar) bar.style.width = `${(k * 100).toFixed(1)}%`; else row.style.setProperty('--k', `${(k * 100).toFixed(1)}%`);
-    row.querySelector('.tm').textContent = !i && s.speed < 0.01 ? 'no power' : W.hoursText(h / (i ? 1 : s.speed));
+    row.querySelector('.tm').textContent = !i && s.hours >= 999 ? 'no power' : W.hoursText(long);
   }
 }
 function draw() {
   if (!open()) return;
   const near = at ? [] : builtNear(player.x, player.z, HAND, (it) => !it.bare && !!it.jobs);
   part('title').textContent = at ? builtKind(at.kind).name : 'Workshop';
-  part('sum').textContent = at ? (at.kind === 'splitter' ? `Power ${Math.round(Math.min(1, W.powerAt(at.x, at.z, undefined, at)) * 100)}%` : '') : near.length ? '' : 'By hand'; // (what stands by you has its own lines below)
+  part('sum').textContent = at ? (at.kind === 'splitter' ? `Power ${Math.round(W.powerAt(at.x, at.z, undefined, at) * 100)}%` : '') : near.length ? '' : 'By hand'; // (what stands by you has its own lines below)
   part('down').hidden = !at || !!at.bare; part('back').hidden = !at || !loose; box.classList.toggle('one', !!at);
   drawNext(); drawTabs(); const anew = drawList(); drawWhat(); drawJobs();
   if (anew) { const c = part('wk-list').querySelector('.chosen'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'nearest' }); } // (last of all: the more there is to say of it, the less room the list has)
 }
-const pick = (id) => { chosen = id; inTabs = false; const r = recipeOf(id); if (r && !at && BIG.has(r.sort)) aim = id; };
+/** The bigger thing you want: it goes into the save. */
+function aimAt(id) { if ((store.aim || null) === id) return; store.aim = id; saveSoon(); }
+const pick = (id) => { chosen = id; inTabs = false; const r = recipeOf(id); if (r && !at && BIG.has(r.sort)) aimAt(id); };
 function make(n) {
   const r = recipeOf(chosen); if (!r) return; const why = W.whyNot(r, n, at); if (why) { toast(`${why}.`); return; }
   if (r.place) { togglePanel('workPanel', false); if (ride.on && getOff() !== true) return; startPlacing(r.place); return; } // (from a bicycle you get off for it)
@@ -260,7 +263,7 @@ function keysHere(e) {
   return false;
 }
 /** It opens at what the goal asks for: the first time, and whenever that can be made now; else where you left it. (It opened at the tab used last, the rocket's, while the goal was an axe of stone.) */
-function toGoal() { const r = goals(); if (!r || (r.id === led && W.whyNot(r))) return; led = r.id; tab = r.sort; chosen = r.id; aim = BIG.has(r.sort) ? r.id : null; }
+function toGoal() { const r = goals(); if (!r || (r.id === led && W.whyNot(r))) return; led = r.id; tab = r.sort; chosen = r.id; aimAt(BIG.has(r.sort) ? r.id : null); }
 /** The mouse is let go when a panel opens, and Tab begins in it. */
 function hold(q, open) { if (open) { if (document.pointerLockElement) document.exitPointerLock(); q.focus({ preventScroll: true }); } else if (q.contains(document.activeElement)) document.activeElement.blur(); }
 function buildPanel() {
@@ -349,4 +352,4 @@ export function initWorkshopPanel(logic) {
   return { open: openAt, chest: openChest, at: () => (open() ? at : chestOpen() ? chest : null) };
 }
 /** For tests: what the panel shows. */
-export const panelView = () => ({ open: open(), at: at && at.kind, tab, chosen, aim, next: open() && !at && nextBig() ? nextBig().id : null, why: open() && !at ? nextUp()[1] : '', tiles: open() ? [...part('wk-list').querySelectorAll('.wk-tile')].map((b) => ({ id: b.dataset.id, ok: b.classList.contains('ok') })) : [], jobs: open() ? part('wk-jobs').textContent : '', shots: [...shots].map(([id, s]) => [id, !!s]) });
+export const panelView = () => ({ open: open(), at: at && at.kind, tab, chosen, aim: store.aim || null, next: open() && !at && nextBig() ? nextBig().id : null, why: open() && !at ? nextUp()[1] : '', tiles: open() ? [...part('wk-list').querySelectorAll('.wk-tile')].map((b) => ({ id: b.dataset.id, ok: b.classList.contains('ok') })) : [], jobs: open() ? part('wk-jobs').textContent : '', shots: [...shots].map(([id, s]) => [id, !!s]) });

@@ -140,7 +140,8 @@ export function initCampfire() {
     available: () => activity.free && look(),
     label: () => (burns(near) ? atFire.label(near) : `Light ${near.name}`),
     // right at the stone ring the fire wins over the nearby log seats (what has been made there and waits to be taken comes first: features/workshop.js, 45)
-    score: () => (d < near.r + 0.53 ? 38 : -d),
+    // (and one that is out does so from anywhere about it, when it is dark or there is snow: you have come to light it)
+    score: () => (d < near.r + 0.53 ? 38 : !burns(near) && (cur.day < 0.6 || wx.cover > 0.2) ? 20 : -d),
     run: () => { if (!look()) return; if (burns(near)) atFire.run(near); else lightFire(near); },
   });
 

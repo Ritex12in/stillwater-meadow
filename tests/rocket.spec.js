@@ -105,7 +105,8 @@ test('rocket: an engine that fails costs a day and what mends it, and once it ha
   await ask(page, 'tryEngine', { bad: true }); await tried(page); expect(await rocket(page)).toMatchObject({ tries: 2, broken: true }); expect(await ask(page, 'tryEngine')).toBe('The engine has to be mended first');
   await give(page, { copperbar: 2, titaniumbar: 1 }); expect(await ask(page, 'mendEngine')).toBeNull(); expect(await have(page, 'copperbar', 'titaniumbar')).toEqual([0, 0]);
   // the third is good, and costs nothing but its fuel
-  from = await day(page); expect(await ask(page, 'tryEngine', { bad: false })).toBeNull(); await tried(page); expect(await rocket(page)).toMatchObject({ tries: 3, good: 1, broken: false, trying: false }); expect(await day(page)).toBeLessThan(from + 0.05);
+  await page.evaluate(async () => { const [F] = await window.__mod('features/friend.js'), p = window.__meadow.player; Object.assign(F.friend.st, { x: p.x + 1.5, z: p.z + 1.5, together: true, met: true }); });
+  from = await day(page); expect(await ask(page, 'tryEngine', { bad: false })).toBeNull(); await tried(page); expect(await rocket(page)).toMatchObject({ tries: 3, good: 1, broken: false, trying: false }); expect(await day(page)).toBeLessThan(from + 0.05); await step(page, 3.5); expect(await page.locator('#bubble').textContent(), 'your friend beside you has heard it').toContain('It works!');
   // away, and luck is as bad as it can be: this engine burns all the same
   await cmd(page, 'rocket 8'); const unlucky = () => page.evaluate(async () => { const [L] = await window.__mod('features/launch.js'), was = Math.random; Math.random = () => 0; try { L.launch(); } finally { Math.random = was; } });
   const hurry = () => page.evaluate(async () => (await window.__mod('features/launch.js'))[0].launchView().skip());

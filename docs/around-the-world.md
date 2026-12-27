@@ -217,6 +217,15 @@ snow fills them (`world/footprints.js`). The ice of a lake and of the river that
 player had taken blue ice with blocky white patches for open water with floes). A trail through the snow is a pale line from afar, no dark crack, and stones under snow are grey. C calls your friend: who hears
 you comes, and from farther off you are told where they are.
 
+What the one at sea lacked was the way: three pages gave three places for the same ore, and what was over the sea was called "to the south". Now a find has one place on every page as long as a mark leads there
+(`landSpot` in `features/goals.js`), and the goals' page, the cards of what comes after, the travel log and the keeper's globe put it on the compass with one button; a star of light hangs over every find, and the
+game says so. The workshop reckons the hours of what works by the wind by the wind of the hours to come (`till` in `features/workshop.js`; the splitter's "24 h" had become 39), adds up what lies in all the chests
+within 45 m, and keeps the machine you chose over a reload. E digs from two steps off. Beside a fire that is out you are offered the fire before the log, in the dark and in snow. For the hours in which the rocket's parts
+are in the making and nothing needs you there is a last goal: once round the world. The swamp's pools lie in the ground, with a rim of mud and duckweed (`world/pools.js`; they had been stiff blue discs that hung up to
+0.8 m over the grass), and the stone steps of a trail lie
+along the hillside, whichever way the trail crosses it (`world/trailstones.js`; they stood out of steep slopes like blades). On the way down to the world after "Continue" the cloud comes towards you and goes by; it
+was one flat white, for as long as a busy computer took.
+
 ## 8. What could go wrong
 
 - **A seam where two faces meet, or a jump when a square changes.** Step 1 exists to find out. For the ground's height and climate there

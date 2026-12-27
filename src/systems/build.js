@@ -37,7 +37,9 @@ import { packSlots, freePlaces, SLOTS } from './pack.js';
 // ───────────── kinds ─────────────
 const kinds = new Map();
 /** What every station does that has nothing of its own to say about it: features/workshop.js puts it in here (its jobs, and what E is for beside it). */
-export const stationRules = { use: null, label: null, can: null, tick: null, fresh: null, keeps: null };
+export const stationRules = { use: null, label: null, can: null, tick: null, fresh: null, keeps: null, till: null };
+/** In how many hours from now a station has so many hours of its work done (features/workshop.js: with what works by the wind, as the wind will blow). */
+export const tillDone = (it, h) => (stationRules.till && h > 0 ? stationRules.till(it, h) : h);
 /**
  * A kind of thing that can be built:
  *   name, says      what it is called, and a line about it
@@ -115,13 +117,17 @@ const inSlots = (slots, id) => { let n = 0; for (const q of slots) if (isOf(q, i
 export const atHand = (id, x = player.x, z = player.z) => chestsNear(x, z).reduce((n, c) => n + inSlots(c.slots, id), have(id));
 /** What of a cost is not at hand: `{ id: how many }`, empty if all is. */
 export const shortOf = (cost, x = player.x, z = player.z) => Object.fromEntries(Object.entries(cost).map(([id, n]) => [id, n - atHand(id, x, z)]).filter(([, n]) => n > 0));
-/** What of a cost lies in a chest of yours too far off to be at hand: `{ it: the chest, has: { id: how many }, far (m) }`, the one with the most kinds of it, the nearest of these; or null. */
+/** What of a cost lies in chests of yours too far off to be at hand: `{ it: the chest, has: { id: how many }, far (m), n (chests) }`: the one with the most kinds of it, the nearest of these, and those that stand about it; or null. (Of three chests side by side only one was told of, and planks that lay in the next were said to be missing.) */
 export function laidBy(cost) {
   let best = null;
   for (const it of store.built) {
     if (!Array.isArray(it.slots) || Math.hypot(it.x - player.x, it.z - player.z) <= HAND) continue;
     const has = {}; for (const id in cost) { const n = Math.min(cost[id], inSlots(it.slots, id)); if (n > 0) has[id] = n; }
-    const k = Object.keys(has).length; if (!k) continue; const { far } = wayFrom(player.x, player.z, it.x, it.z); if (!best || k > best.k || (k === best.k && far < best.far)) best = { it, has, far, k };
+    const k = Object.keys(has).length; if (!k) continue; const { far } = wayFrom(player.x, player.z, it.x, it.z); if (!best || k > best.k || (k === best.k && far < best.far)) best = { it, has, far, k, n: 1 };
+  }
+  if (best) for (const it of store.built) {
+    if (it === best.it || !Array.isArray(it.slots) || Math.hypot(it.x - best.it.x, it.z - best.it.z) > 45 || Math.hypot(it.x - player.x, it.z - player.z) <= HAND) continue;
+    let more = 0; for (const id in cost) { const n = Math.min(cost[id] - (best.has[id] || 0), inSlots(it.slots, id)); if (n > 0) { best.has[id] = (best.has[id] || 0) + n; more = 1; } } best.n += more;
   }
   return best;
 }
@@ -132,12 +138,12 @@ export function inHand(r) {
     if (!it.jobs) continue; if (it.out && (it.out['*' + r.id] || Object.keys(r.gives || {}).some((id) => it.out[id] > 0))) return { at: it, h: 0 };
     let h = 0; for (const j of it.jobs) { const q = recipeOf(j.r); if (!q) continue; h += (j.n - 1) * q.hours + j.left; if (q === r) { if (!best || h < best.h) best = { at: it, h: Math.max(h, 0.05) }; break; } }
   }
-  return best;
+  if (best) best.h = tillDone(best.at, best.h); return best;
 }
 /** How much of an item lies done at your stations, how much more is in the making there, and in how many hours the last of that is done: `{ done, more, h }`. */
 export function coming(id) {
   let done = 0, more = 0, h = 0;
-  for (const it of store.built) { if (!it.jobs) continue; done += (it.out && it.out[id]) || 0; let t = 0; for (const j of it.jobs) { const r = recipeOf(j.r); if (!r) continue; t += (j.n - 1) * r.hours + (j.left === undefined ? r.hours : j.left); if (r.gives && r.gives[id]) { more += j.n * r.gives[id]; h = Math.max(h, t); } } }
+  for (const it of store.built) { if (!it.jobs) continue; done += (it.out && it.out[id]) || 0; let t = 0; for (const j of it.jobs) { const r = recipeOf(j.r); if (!r) continue; t += (j.n - 1) * r.hours + (j.left === undefined ? r.hours : j.left); if (r.gives && r.gives[id]) { more += j.n * r.gives[id]; h = Math.max(h, tillDone(it, t)); } } }
   return { done, more, h };
 }
 /** Take a cost from the backpack first, then from the chests: all of it, or nothing (false). */

@@ -37,12 +37,13 @@ import { wx } from '../systems/weather.js';
 import { VEINS, VEIN_CELL, veinOf, veinKnown } from '../world/veins.js';
 import { aloft, swift } from '../world/aloft.js';
 import { registerCommand } from '../ui/console.js';
-import { togglePanel, onPanel } from '../ui/hud.js';
+import { togglePanel, onPanel, anyPanelOpen, toast } from '../ui/hud.js';
 import { faceOf, hang } from '../ui/workshop.js';
 import { track, tracked, chime } from './waypoints.js';
 import { wayTo } from './discovery.js';
 import { picture } from './goalpics.js';
-import { landId, overSea, wayTells } from './ways.js';
+import { landId, overSea, wayTells, GO } from './ways.js';
+import { kindOf } from '../systems/ride.js';
 
 const $ = (id) => document.getElementById(id);
 /** The parts of the page, in their order. */
@@ -184,24 +185,35 @@ function lookAhead(g) { const id = g && g.pic && g.pic.item; if (VEINS[id]) vein
 const km = (m) => (m < 95 ? `${Math.max(1, Math.round(m / 10)) * 10} m` : m < 950 ? `${Math.round(m / 50) * 50} m` : `${(m / 1000).toFixed(m < 9500 ? 1 : 0)} km`);
 /** "To the south-east, 14 km" from where you are, or ''. */
 export function wayText(t) { if (!t) return ''; const f = wayFrom(player.x, player.z, t.x, t.z).far; return f < 14 ? 'Here' : `To the ${wayTo(player.x, player.z, t.x, t.z)}${overSea(t) ? ' over the sea' : ''}, ${km(f)}`; }
+let afresh = false; // (while the mark itself is looked after: `follow`)
+/** The place of a thing of the land that a mark is leading you to, as long as something is left there; or null. */
+const marked = (key) => { const T = tracked(), w = T && told && told.id === T.id && told.w; return w && w.key === key && !(w.vein && leftOf(w.vein, w.all) <= 0) ? { ...w, x: T.x, z: T.z } : null; };
 /**
  * Where to go for a thing of the land: to the nearest vein of it, about you or among those you have come upon; else to the nearest country rich in it. `{ x, z, name, key, vein (its id) or land (the country, as a way out of the ball) }`;
  * null if there is none, or as long as the land about you is still being looked over: better nothing for a second or two than something that is not so.
+ * While a mark leads you to one, that is the place, whoever asks. (Every page said what was nearest at the moment, and the compass went on to where it had been: a player had three places for the same ore, 2026-12-27.)
  */
-export function landSpot(key) {
+export const landSpot = (key) => (!afresh && marked(key)) || seek(key);
+/** The nearest country rich in a thing, as a place to go to; or null. */
+const country = (key) => { const L = landOf(key), s = L && spotOf(placeAt(L.lat, L.lon)); return s && { x: s.x, z: s.z, name: ITEM[key].name, key, land: outAt(L.lat, L.lon + PLANET.home.lon) }; };
+function seek(key) {
   const by = veinBy(key); if (by === undefined) return null; const L = landOf(key); let best = null, near = Infinity;
   for (const v of [by, ...taken.known.filter((q) => q.good === key && leftOf(q.id, q.all) > 0)]) { const f = v ? wayFrom(player.x, player.z, v.x, v.z).far : Infinity; if (f < near) { near = f; best = v; } }
   if (best && (!L || near < L.far + 1500)) return { x: best.x, z: best.z, name: VEINS[key].name, key, vein: best.id, all: best.all }; if (!L) return null;
   const land = outAt(L.lat, L.lon + PLANET.home.lon);
   if (L.far < 400 && !by && hunts[key].over) { const B = barren[key] || (barren[key] = []); if (!B.some((q) => dot(q, land) > EMPTY)) B.push(land); } // (you have come, and there is none: on to the next country)
-  const s = spotOf(placeAt(L.lat, L.lon)); return { x: s.x, z: s.z, name: ITEM[key].name, key, land };
+  return country(key);
 }
 let led = null, after = 0, told = null; // (the goal's mark as it was last; how many looks more it is followed when you have come to it, which ends a mark: features/waypoints.js; and what it stands on: { id, w (as `where` gave it), far (how far that was) })
 const farTo = (p) => wayFrom(player.x, player.z, p.x, p.z).far;
 /** Mark the nearest shore of the sea where a boat can lie. False if there is none. */
 export function showSea() { const q = seaShore(player.x, player.z); if (q) track({ id: 'sea', name: 'The sea', x: q.x, z: q.z }); return !!q; }
 /** Mark where a thing of the land is to be had, as the page of goals does it. False if there is none. */
-export function showLand(key) { const w = landSpot(key); if (w) { const g = forLand(key); mark(g, w); led = tracked(); after = 30; } return !!w; }
+export function showLand(key) { if (marked(key)) return true; const w = landSpot(key) || country(key); if (w) { mark(forLand(key), w); led = tracked(); after = 30; } return !!w; } // (while the land about you is still being looked over: to the country, and on from there: follow)
+/** Mark where a goal leads. False if that is nowhere just now. */
+export function showGoal(id) { const g = list.find((q) => q.id === id), w = g && placeFor(g); if (w) { mark(g, w); led = tracked(); after = 30; } return !!w; }
+/** Does the compass lead to this thing of the land, or to this goal? */
+export const ledTo = (what) => { const T = tracked(); return !!marked(what) || (!!T && T.id === 'goal:' + what); };
 /** The mark of a thing of the land that no goal has asked for: it goes on from the country to the vein, and ends there. */
 const forLand = (key) => ({ mark: 'land:' + key, says: ITEM[key].name, where: () => landSpot(key) }), markOf = (g) => g.mark || 'goal:' + g.id;
 /** Set a goal's mark. */
@@ -215,9 +227,9 @@ function moves(w) {
 }
 /** The mark you follow goes with its goal: from the country to the vein, from the shore to the bench, also when you have come to it and the goal is not done yet; and it is gone when the goal is done. */
 function follow() {
-  const T = tracked(); if (T) { led = T; after = 30; } else if (!led || !after-- || (after === 29 && farTo(led) > 14)) { led = null; return; } // (let go of far from it: you did not want it any more)
+  const T = tracked(); if (T) { led = T; after = 30; if (told && told.id === T.id && told.w.vein && !mine().star && farTo(T) < 260 && !anyPanelOpen()) { mine().star = 1; saveSoon(); toast('A star of light hangs over every find. Walk to this one.', 6); } } else if (!led || !after-- || (after === 29 && farTo(led) > 14)) { led = null; return; } // (let go of far from it: you did not want it any more)
   const g = led.id.startsWith('land:') ? T && forLand(led.id.slice(5)) : led.id.startsWith('goal:') && list.find((q) => 'goal:' + q.id === led.id); if (!g || (!g.mark && !open(g))) { if (g && T) track(null); led = null; return; }
-  const w = g.where(); if (w && wayFrom(led.x, led.z, w.x, w.z).far > 15 && moves(w)) mark(g, w);
+  let w; afresh = true; try { w = g.where(); } finally { afresh = false; } if (w && wayFrom(led.x, led.z, w.x, w.z).far > 15 && moves(w)) mark(g, w);
 }
 /** Where a goal leads just now: where its mark stands, if you follow it. */
 const placeFor = (g) => { const T = tracked(); if (T && told && T.id === 'goal:' + g.id && told.id === T.id) return { ...told.w, x: T.x, z: T.z }; const m = made(g); return m && m.h < 1.5 ? at(m.at, `Your ${builtKind(m.at.kind).name.toLowerCase()}`) : g.where(); };
@@ -228,6 +240,8 @@ export const goalSpot = () => (now ? placeFor(now) : null);
 // ── The goals themselves ───────────────────────────────────────
 const tool = (name) => packView().some((it) => it && it.type === 'tool' && String(it.key).includes(name)), low = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const stands = (kind) => builtOf(kind).length > 0, machine = (...kinds) => (store.machines || []).some((m) => kinds.includes(m.kind));
+/** The fastest thing you have that flies, or undefined. */
+const fleet = () => ['supersonic', 'jet', 'seaplane', 'balloon'].find((k) => machine(k));
 /** How to come by the first thing that is still missing of a cost: "Cloth: made at the workbench, of 3 flax. Flax: from grassland and mild lands, to the south, 250 m." */
 export function comeBy(short, deep = 0) {
   const id = Object.keys(short)[0], it = id && ITEM[id]; if (!it) return ''; const r = madeBy(id);
@@ -303,6 +317,9 @@ function theGoals() {
   addGoal({ id: 'sail', order: over.length ? place(over[0]) - 0.2 : 420, part: 'sea', says: 'Cross the sea to another land', more: () => `${cap(names(over))}: the nearest is there. The trade winds blow west near the equator, and the westerlies bring you home.`, pic: 'globe', skip: () => !over.length, done: () => { const c = continentAt(player.x, player.z); return !!c && c.id !== land && seaAt(player.x, player.z) < 0.05 && (c.continent || far.some(([, L]) => L.land === c.id)); }, where: () => landSpot(over[0]) }); // (on its shore; and a bare islet is no land)
   addGoal({ id: 'fast', order: fly ? place(fly[0]) - 0.4 : 590, part: 'lands', says: 'Build something faster', more: () => `A balloon is made at the workbench, and goes with the wind. A buggy, a seaplane and a jet have engines: those are built in a machine shop${stands('machineshop') ? '' : ` (${costText(recipeOf('machineshop').cost)})`}. The faster you are, the more of the days are left.`, pic: 'plane', skip: () => far.every(([key]) => enough(key)), done: () => machine('buggy', 'balloon', 'seaplane', 'jet', 'supersonic') });
   far.forEach(([key]) => addGoal({ id: 'land-' + key, order: place(key), part: 'lands', says: `Bring back ${ITEM[key].name.toLowerCase()}`, more: () => ofLand(key), pic: { item: key }, of: () => [got(key), wanted(key)], done: () => enough(key), where: () => landSpot(key) }));
+  // last of all, so that it is the one to do when all the others wait: hours in which the rocket's parts are in the making and nothing needs you. (Nothing here sent anybody round the world, which the game is named after; a player who
+  // went of their own accord called it the best of all, 2026-12-27)
+  addGoal({ id: 'round', order: 790, part: 'lands', says: 'Go once round the world', more: () => { const id = fleet(), G = GO[id]; return `Straight on to the east or the west, on and on, until your own lake lies before you again. In the old novel it took eighty days${!G ? '' : G.drifts ? '; with the balloon it takes as long as the wind likes' : `; with ${kindOf(id).the} it takes ${G.air > 100 ? 'less than one' : 'about two'}`}.`; }, pic: 'globe', ready: () => !!fleet(), done: () => !!(store.round && store.round.done && store.round.done.length) });
   // as soon as you have brought what they are made of: the stations without which the rocket's parts cannot be made
   const station = (id, order, says, more, pic, after, rest) => addGoal(Object.assign({ id, order, part: 'work', says, more: () => `${more} ${lacks(id)}`, pic, offers: [`make:${id}`], ready: () => after.every((k) => !far.some(([q]) => q === k) || enough(k)), done: () => stands(id), where: () => forIt(id) }, rest));
   station('still', 501, 'Build a still', 'It cooks rubber with sulphur, for all that must be tight, and boils fuel out of oil.', { item: 'seal' }, ['copper']);
@@ -316,16 +333,20 @@ let panelOpen = false, drawn = '';
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const picOf = (g) => { const box = el('div', 'g-pic'); box.innerHTML = g.pic && g.pic.item ? `<div class="g-item">${iconOf(g.pic.item)}</div>` : g.pic && g.pic.make ? `<div class="g-item">${faceOf(recipeOf(g.pic.make))}</div>` : picture(g.pic); hang(box); return box; };
 function drawPage() {
-  const S = mine(), body = $('goalsBody'), left = list.filter((g) => g !== now && open(g)), next = [...left.filter((g) => g.ready()), ...left.filter((g) => !g.ready())], W = now && placeFor(now), way = wayText(W), long = way && wayTells(W), more = now && moreOf(now), foot = (g) => waitsFor(g) || lies(g), key = [now && now.id, more, way, long, Object.keys(S.done).length, next.slice(0, 3).map((g) => g.id + foot(g)), dayNow(), tracked() && tracked().id].join('|');
+  const S = mine(), body = $('goalsBody'), left = list.filter((g) => g !== now && open(g)), next = [...left.filter((g) => g.ready()), ...left.filter((g) => !g.ready())], W = now && placeFor(now), way = wayText(W), long = way && wayTells(W), more = now && moreOf(now), foot = (g) => waitsFor(g) || lies(g), to = (g) => (g.ready() && !waitsFor(g) ? placeFor(g) : null), key = [now && now.id, more, way, long, W && W.key, Object.keys(S.done).length, next.slice(0, 3).map((g) => g.id + (foot(g) || wayText(to(g)))), dayNow(), tracked() && tracked().id].join('|');
   $('goalsSum').textContent = noRock() ? `Day ${dayNow()}` : `Day ${dayNow()} · ${daysLeft() === 1 ? 'the last' : daysLeft() + ' left'}`;
   if (key === drawn) return; drawn = key;
   const parts = [];
   if (now) {
     const card = el('div', 'g-now'), t = el('div'), h = el('h3', '', say(now.says)); t.append(h, el('p', '', more + longWalk(W)));
-    if (W && way) { const row = el('p', 'g-way'), on = tracked() && tracked().id === 'goal:' + now.id, b = el('button', 'btn', on ? 'Shown on the compass' : 'Show me the way'); b.type = 'button'; b.disabled = !!on; b.addEventListener('click', () => { mark(now, W); follow(); drawn = ''; drawPage(); }); row.append(el('span', '', `${W.name ? `${cap(W.name)}: ${low(way)}` : way}.`), b); t.append(row); if (long) t.append(el('p', 'g-long', long)); }
+    if (W && way) { const row = el('p', 'g-way'), on = ledTo(now.id) || (W.key && ledTo(W.key)), b = el('button', 'btn', on ? 'Shown on the compass' : 'Show me the way'); b.type = 'button'; b.disabled = !!on; b.addEventListener('click', () => { mark(now, W); follow(); drawn = ''; drawPage(); }); row.append(el('span', '', `${W.name ? `${cap(W.name)}: ${low(way)}` : way}.`), b); t.append(row); if (long) t.append(el('p', 'g-long', long)); if (W.key) t.append(el('p', 'g-long', 'A star of light hangs over every find, and is seen from 300 m.')); }
     card.append(picOf(now), t); parts.push(card);
   } else parts.push(el('p', 'g-none', 'Nothing presses. Go and look round.'));
-  const soon = next.slice(0, 3); if (soon.length) { const ul = el('ul', 'g-next'); soon.forEach((g) => { const li = el('li'); li.append(picOf(g), el('span', '', say(g.says))); const what = foot(g); if (what) li.append(el('small', '', what)); ul.append(li); }); parts.push(el('h4', '', 'After that'), ul); }
+  const soon = next.slice(0, 3); if (soon.length) { const ul = el('ul', 'g-next'); soon.forEach((g) => {
+    const li = el('li'), W2 = to(g), what = foot(g) || (W2 && `${W2.name ? `${cap(W2.name)}: ${low(wayText(W2))}` : wayText(W2)}`), all = [picOf(g), el('span', '', say(g.says))]; if (what) all.push(el('small', '', what));
+    if (W2 && wayText(W2) !== 'Here') { const on = ledTo(g.id) || (W2.key && ledTo(W2.key)), b = el('button'); b.type = 'button'; b.disabled = !!on; b.append(...all, el('small', 'way', on ? 'Shown on the compass' : 'Show me the way')); b.addEventListener('click', () => { mark(g, W2); follow(); drawn = ''; drawPage(); }); li.append(b); } else li.append(...all);
+    ul.append(li);
+  }); parts.push(el('h4', '', 'After that'), ul); }
   const done = list.filter((g) => S.done[g.id]); if (done.length) { const box = el('div', 'g-done'); for (const p in PARTS) { const of = done.filter((g) => g.part === p); if (!of.length) continue; const all = list.filter((g) => g.part === p && (S.done[g.id] || !g.skip())).length, row = el('p'); row.append(el('b', '', PARTS[p]), document.createTextNode(` ${of.map((g) => say(g.says)).join(' · ')}`)); row.title = `${of.length} of ${all}`; box.append(row); } parts.push(el('h4', '', 'Done'), box); }
   body.replaceChildren(...parts);
 }
@@ -334,7 +355,7 @@ function build() {
   p.innerHTML = '<header><h2>What to do now</h2><span class="sum" id="goalsSum"></span><button type="button" class="close" aria-label="Close">×</button></header><div id="goalsBody"></div>';
   document.body.insertBefore(p, $('mapPanel')); p.querySelector('.close').addEventListener('click', () => togglePanel('goalsPanel', false));
   line = el('button', 'goal auto-hide off'); line.id = 'goalLine'; line.type = 'button'; line.title = 'What to do now (O)'; line.innerHTML = '<i aria-hidden="true"></i><span></span><kbd>O</kbd>'; line.addEventListener('click', (e) => { togglePanel('goalsPanel'); if (e.detail > 0) line.blur(); }); document.body.insertBefore(line, $('hint'));
-  onPanel('goalsPanel', (on) => { panelOpen = on; drawn = ''; if (on) { now = choose(); drawPage(); } });
+  onPanel('goalsPanel', (on) => { panelOpen = on; drawn = ''; if (on) { now = choose(); drawPage(); p.scrollTop = 0; } }); // (from its top: it opened where it had been read to)
   bindKey('KeyO', () => togglePanel('goalsPanel')); // (it is in the menu as well: index.html)
 }
 

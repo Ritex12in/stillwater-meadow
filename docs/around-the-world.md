@@ -243,6 +243,15 @@ says what there is to do: where the wind blows, how far to turn, how long the dr
 it cannot. The land where a night ends is made before the picture opens (`systems/setdown.js`). The ships at anchor are ships now (`world/ships.js`), three kinds with their rigging, lit by night: they had been boxes with a
 board for a sail, and boats went through them.
 
+The finds were grey blocks set down in a meadow. Now each is of the land it lies in: the pictures the ground wears are on its stones (`world/veinshapes.js` says what each piece is of, `world/veinview.js` draws it) in the ground's
+own colour of country and season, and the grass ends where bare rock or earth begins. Clay and coal lie in a bank worn open, with turf over it; red earth is a hummock with gullies; loose boulders and the stones of a river take the
+land's colour too. The rubber trees are grown in code like all others (`world/rubbertrees.js`), and so are the plants of the water's edge (`world/reeds.js`): bowing blades, bulrushes and lily pads, with a cheaper form on Low and at
+lakes further off. The misty valley is misty on every level; flying over a country, its light comes slowly; a castle far off has its battlements, lit windows and snow on its roofs, and in the snow its walls are cold white, no longer sand. Grain has nodding ears, flax its blue flowers and bolls.
+
+Whoever has been in no world yet is given a gentle one: iron within 1.5 km of the first camp and coal within 2.5, and by the reckoning the rocket can stand by day 57 (`GENTLE_SEEDS` in `core/goodseeds.js`, by the rule `gentle` in
+`core/seedcheck.js`; 63 of the 171 worlds that pass). A world asked for by its number is given as it is. A goal that sends you for something says what it looks like from afar ("Look for beds of rusty red stone.", `looks` in `world/veins.js`). The map's globe is
+there at once, coarse, and sharp a moment later; it had been a net of wires for five seconds.
+
 ## 8. What could go wrong
 
 - **A seam where two faces meet, or a jump when a square changes.** Step 1 exists to find out. For the ground's height and climate there

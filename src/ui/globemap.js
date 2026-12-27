@@ -86,7 +86,7 @@ export function globeChart(size = 1024) {
   canvas.addEventListener('webglcontextlost', () => { C.ready = false; C.failed = true; });
 
   /** A step of making it ready; none while the graphics card is still busy with the last one, as it has the game to draw. Ready with a coarse painting, it goes on till it has the fine one too (`whole`). Says whether there is something new to be seen. */
-  const most = Math.min(size, gl.getParameter(gl.MAX_CUBE_MAP_TEXTURE_SIZE)), sizes = most > 600 ? [most / 2, most] : [most];
+  const most = Math.min(size, gl.getParameter(gl.MAX_CUBE_MAP_TEXTURE_SIZE)), sizes = most > 600 ? [128, most / 2, most] : [128, most]; // (six small squares first: a globe in soft colours is there at once)
   const start = () => { const s = sizes.shift(); S.paint.keep = sizes.length > 0; return paintSteps(gl, S.paint, fold, lie, s, GRID, false, Math.ceil(s / 128)); };
   C.work = () => {
     if (C.whole || C.failed) return false;

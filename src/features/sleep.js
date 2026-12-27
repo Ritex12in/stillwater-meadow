@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { smooth, angDiff, turnTo } from '../core/math.js';
 import { camera } from '../core/render.js';
 import { heightAt, slopeAt, walkable, onIce, onDock, nearReserved, landNear, riverNear, seaAt, tarnDepth } from '../core/shape.js';
-import { hooks, obstacles, seasonState } from '../core/state.js';
+import { hooks, obstacles } from '../core/state.js';
 import { wayFrom, latLon, travel } from '../core/fold.js';
 import { player, hero, standUp } from '../characters/player.js';
 import { resetMoves } from '../characters/moves.js';
@@ -34,7 +34,7 @@ import { toast } from '../ui/hud.js';
 import { addFire, burns, fireNear, hoursLeft, layOn, setFire } from './campfire.js';
 import { tentNear, bedSpot, campSpot, campFire, inTent, pitchCamp } from './camp.js';
 import { stateOf, stationName } from './workshop.js';
-import { friend, friendNear, saidWith } from './friend.js';
+import { friend, friendNear, saidWith, morningWords } from './friend.js';
 import { leaveFire, byTheFire } from './meals.js';
 import { dropJourney } from './journey.js';
 import { markGoal } from './goals.js';
@@ -128,7 +128,7 @@ export async function sleep({ where = wayOfSleep(), warm = where === 'tent' && c
   const h = Math.round(N.gone), rested = needs.sleep > 0.75; if (rested || N.gone > 4) markGoal('sleep');
   toast(N.why === 'cold' && f ? 'You wake shivering: the fire is out, and the cold has crept in.' : WOKE[N.why] ? WOKE[N.why] : was.dawn && N.gone > hours - 0.6 ? (rested ? 'Morning. You slept well.' : 'Morning.') : `You slept for ${h} ${h === 1 ? 'hour' : 'hours'}.`, 4);
   if (!N.why && was.dawn) for (const fn of mornings) fn(bed);
-  if (with2 && !N.why && was.dawn) friend.say(seasonState.nameHere === 'Winter' ? 'Good morning! Is there still some fire?' : 'Good morning! I dreamt we were flying.', 4);
+  if (with2 && !N.why && was.dawn) friend.say(morningWords(), 4);
   return N.gone;
 }
 let stretch = 0;

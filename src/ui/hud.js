@@ -137,8 +137,8 @@ export function togglePanel(id, force) {
   const el = $(id);
   const open = typeof force === 'boolean' ? force : el.hidden;
   if (open) panels.forEach((_, other) => { if (other !== id && $(other).dataset.exclusive) $(other).hidden = true; });
-  el.hidden = !open;
-  panels.get(id)?.(open);
+  const was = el.hidden; el.hidden = !open;
+  panels.get(id)?.(open); if (open && was) el.scrollTop = 0; // (from its top: it opened where it had been read to)
   syncMenuButtons();
   wake();
   return open;

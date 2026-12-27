@@ -278,10 +278,12 @@ const wanted = (key) => { if (!takes) takes = rawOf(costs([...recipes('pad'), ..
 let ask = null, askAt = -9;
 const still = (key) => { if (!ask || Math.abs(clock - askAt) > 0.4) { askAt = clock; const up = (store.rocket && store.rocket.done) || []; ask = rawOf(costs([...recipes('pad').filter((r) => !up.includes(r.id.replace('rocket-', ''))), ...BUILDS.filter((id) => !(stands(id) || (id === 'windmill' && stands('waterwheel')))).map(recipeOf)]), owned()).raw; } return takes && takes[key] ? Math.ceil(ask[key] || 0) : Math.max(0, wanted(key) - (taken.got[key] || 0)); };
 const got = (key) => Math.max(0, wanted(key) - still(key)), enough = (key) => wanted(key) > 0 && still(key) <= 0;
+/** " Look for beds of rusty red stone.", or ''. */
+const lookFor = (key) => (VEINS[key] && !everHad(key) ? ` Look for ${VEINS[key].looks}.` : '');
 /** What there is to say of a far land's good. */
 function ofLand(key) {
   const L = landOf(key), c = L && countryOf(PLANET, L.lat, L.lon + PLANET.home.lon), cold = c && (c.warm + c.cold) / 2 - c.high * LAPSE < 2;
-  return `${ITEM[key].says} ${STEEL.has(key) && !have('pick-steel') ? 'Only a steel pick gets it out: make one at the workbench. ' : ''}${cold && !needs.clothes ? 'It is cold there: make warm clothes first, at the workbench. ' : ''}The rocket, and what builds it, take ${wanted(key)} of it${got(key) ? `: ${still(key)} still to bring` : ''}.`;
+  return `${ITEM[key].says}${lookFor(key)} ${STEEL.has(key) && !have('pick-steel') ? 'Only a steel pick gets it out: make one at the workbench. ' : ''}${cold && !needs.clothes ? 'It is cold there: make warm clothes first, at the workbench. ' : ''}The rocket, and what builds it, take ${wanted(key)} of it${got(key) ? `: ${still(key)} still to bring` : ''}.`;
 }
 
 /** Is there sea within some 60 m of you? */
@@ -310,10 +312,10 @@ function theGoals() {
   addGoal({ id: 'bench', order: 310, part: 'work', says: 'Build a workbench', more: () => `${byHand('N, then Build', 'The workshop, under ☰, then Build')}. ${lacks('bench')}`, pic: 'bench', offers: ['make:bench'], done: () => stands('bench') });
   addGoal({ id: 'pick', order: 320, part: 'work', says: 'Make a pick', more: () => `With a pick you get at what lies in the rock. A shovel for clay and a sickle for flax are made the same way. ${lacks('pick-stone')}`, pic: 'pick', offers: ['make:pick-stone'], done: () => tool('pick') });
   addGoal({ id: 'furnace', order: 330, part: 'work', says: 'Build a furnace', more: () => `It melts ore. ${tool('shovel') ? '' : 'Clay can be dug by hand, with a shovel twice as fast. '}${lacks('furnace')}`, pic: 'furnace', offers: ['make:furnace'], done: () => stands('furnace'), where: () => forIt('furnace') });
-  addGoal({ id: 'iron', order: 340, part: 'work', says: 'Find iron ore', more: () => `${ITEM.iron.says} Red and rusty, it shows from afar. The old survey stones tell what lies in the land about them.`, pic: { item: 'iron' }, done: () => everHad('iron'), where: () => landSpot('iron') });
-  addGoal({ id: 'coal', order: 350, part: 'work', says: 'Find coal', more: () => `${ITEM.coal.says}${stands('furnace') ? ' Your furnace can come along: take it down, and you have all of it back.' : ''}`, pic: { item: 'coal' }, done: () => everHad('coal'), where: () => landSpot('coal') });
+  addGoal({ id: 'iron', order: 340, part: 'work', says: 'Find iron ore', more: () => `${ITEM.iron.says}${lookFor('iron')} The old survey stones tell what lies in the land about them.`, pic: { item: 'iron' }, done: () => everHad('iron'), where: () => landSpot('iron') });
+  addGoal({ id: 'coal', order: 350, part: 'work', says: 'Find coal', more: () => `${ITEM.coal.says}${lookFor('coal')}${stands('furnace') ? ' Your furnace can come along: take it down, and you have all of it back.' : ''}`, pic: { item: 'coal' }, done: () => everHad('coal'), where: () => landSpot('coal') });
   addGoal({ id: 'steel', order: 360, part: 'work', says: 'Melt iron and coal into steel', more: () => `At the furnace. Every machine begins with it. ${lacks('steel')}`, pic: { item: 'steel' }, offers: ['make:steel'], done: () => everHad('steel'), where: () => theStation('furnace') });
-  addGoal({ id: 'flax', order: 370, part: 'work', says: 'Gather flax', more: () => `${ITEM.flax.says} A bicycle wants rope, a boat a sail, and you warm clothes.`, pic: { item: 'flax' }, done: () => everHad('flax'), where: () => landSpot('flax') });
+  addGoal({ id: 'flax', order: 370, part: 'work', says: 'Gather flax', more: () => `${ITEM.flax.says}${lookFor('flax')} A bicycle wants rope, a boat a sail, and you warm clothes.`, pic: { item: 'flax' }, done: () => everHad('flax'), where: () => landSpot('flax') });
   addGoal({ id: 'wheels', order: 380, part: 'work', says: 'Build a bicycle', more: () => `On a trail it is more than twice as fast as you can run. ${lacks('bicycle')}`, pic: 'wheels', offers: ['make:bicycle'], done: () => (store.machines || []).length > 0, where: () => forIt('bicycle') || theStation('bench') });
 
   // What the rocket wants from far lands, the nearest first as seen from home; and what of it lies over the sea. At least three of them lie nowhere on the land you wake in (core/seedcheck.js); only a world asked for by its name may have it all there: then nothing sends you over the sea, and a boat is just the quicker way.

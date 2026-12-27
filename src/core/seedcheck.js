@@ -10,7 +10,7 @@ import { LW, LH, CW, CH, outAt, planetOf, homesOn, settle } from './planet.js';
 import { lands, rowLat, colLon } from './globe.js';
 import { BALL } from './measures.js';
 import { GOODS, RICH, cellGoods } from './goods.js';
-import { GOOD_SEEDS } from './goodseeds.js';
+import { GOOD_SEEDS, GENTLE_SEEDS } from './goodseeds.js';
 
 const RAD = Math.PI / 180, KM = BALL * RAD / 1000; // (km to a degree)
 /** How many separate places a thing must have; how far apart they are at least (degrees); how much rich land there is within PATCH degrees of a place's middle (km2). */
@@ -147,6 +147,9 @@ export function check(P, quick = false) {
   return { lacks, counts, over, away, first, way, oil, day, land };
 }
 
+/** Is a world a gentle one, by what check() found: for somebody's first journey. */
+export const gentle = (c) => !c.lacks.length && c.day <= 57 && c.first.iron <= 1.5 && c.first.coal <= 2.5;
+
 /** What speaks against a home at a place, beyond what homesOn() has against it: the first things too far off or missing, country that should be far off and is not, and too little to cross the sea for. */
 function against(P, { found, on }, h) {
   const o = outAt(h.lat, h.lon), own = P.landOf[gridCell(h)], first = byLand(P, found, h, 7); let sum = 1.5 * Math.max(0, OVERSEA - FAR.filter((id) => !on(id, own)).length);
@@ -165,12 +168,13 @@ export function makePlanet(seed) {
 /**
  * The planet of a seed, with what it lacks for the journey (`lacks`). `open`: the seed was only picked by chance. Where this one does not pass, it picks one of those
  * known to pass, always the same one (`planet.seed` says which), so that somebody new waits for one planet too many at the most. That one is checked as well, as the rules may have changed since.
- * `known`: seeds of worlds you have been in, which are no new ones.
+ * `known`: seeds of worlds you have been in, which are no new ones. Who has been in none yet begins in a gentle one.
  */
 export function planetFor(seed, open = false, known = []) {
-  let best = null, at = 0; const another = () => { for (let k = 0; k < GOOD_SEEDS.length; k++) { const s = GOOD_SEEDS[(seed + ++at) % GOOD_SEEDS.length]; if (!known.includes(s)) return s; } return GOOD_SEEDS[(seed + at) % GOOD_SEEDS.length]; };
+  const first = open && !known.length, list = first ? GENTLE_SEEDS : GOOD_SEEDS; let best = null, at = 0;
+  const another = () => { for (let k = 0; k < list.length; k++) { const s = list[(seed + ++at) % list.length]; if (!known.includes(s)) return s; } return list[(seed + at) % list.length]; };
   for (let n = 0; n < (open ? 4 : 1); n++) {
-    const P = makePlanet(n ? another() : seed); if (!best || P.lacks.length < best.lacks.length) best = P; if (!P.lacks.length) break;
+    const P = makePlanet(n || first ? another() : seed); if (!best || P.lacks.length < best.lacks.length) best = P; if (!P.lacks.length) break;
   }
   return best;
 }

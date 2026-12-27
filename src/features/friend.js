@@ -44,6 +44,9 @@ export const saidWith = (mood, lines) => { for (const l of [].concat(lines)) moo
 const FOG = 'There you are! I could hardly see you in this fog.'; saidWith('happy', FOG);
 /** By the sun, for the stars may be hidden: is it night, and is it evening, not dawn (the sun still in the west, `cur.eve` only says that it is low)? */
 const dark = () => solar.sunElev < -10, evening = () => cur.eve > 0.5 && !dark() && timeCtl.hour > 12;
+/** What she says on waking beside you, one after the other. */
+const WAKING = ['Good morning! I dreamt we were flying.', 'Good morning! You talked in your sleep. Something about rope.', 'Good morning! One more minute. No? No.', 'Good morning! I was awake first. I counted your hiccups.', 'Good morning! An owl asked me something all night, and I did not know the answer.', 'Good morning! My hair has grass in it. Leave it, it is warm.'];
+export function morningWords() { const F = store.friend || {}, n = F.mornings = (F.mornings || 0) + 1; return wx.cover > 0.35 ? (n % 2 ? 'Good morning! Is there still some fire?' : 'Good morning! My nose is frozen. Is it still there?') : WAKING[(n - 1) % WAKING.length]; }
 /** For tests: where she is and what she is doing. */
 export const friendView = () => friend && { x: friend.st.x, z: friend.st.z, state: friend.st.state, mode: friend.st.mode, wave: friend.st.wave, together: friend.st.together,
   hold: friend.st.hold, sit: friend.st.sitAmt, ground: friend.st.ground, lie: friend.st.lie, gest: friend.st.gest, said: friend.bubbleText() };

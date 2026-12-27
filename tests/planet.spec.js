@@ -86,11 +86,12 @@ test('what lies where: every world has each thing the rocket needs, each in a co
 });
 
 test('the check of a new world: one picked by chance has all that the journey takes, and is always the same one; one asked for by its name is kept, and what it lacks is said', async () => {
-  const { check, planetFor, PLACES, FIRST, FAR, OVERSEA, DAYS } = await import('../src/core/seedcheck.js'), { GOODS } = await import('../src/core/goods.js'), { GOOD_SEEDS } = await import('../src/core/goodseeds.js');
+  const { check, gentle, planetFor, PLACES, FIRST, FAR, OVERSEA, DAYS } = await import('../src/core/seedcheck.js'), { GOODS } = await import('../src/core/goods.js'), { GOOD_SEEDS, GENTLE_SEEDS } = await import('../src/core/goodseeds.js');
   const kept = planetFor(3); expect(kept.seed).toBe(3); expect(kept.lacks.join('; '), 'world 3: all that the rocket takes lies on the land you wake in').toMatch(/^nothing to cross the sea for$/);
   expect(GOOD_SEEDS.length, 'there are many to pick from').toBeGreaterThan(150); expect(GOOD_SEEDS.includes(3), 'world 3 is none of them').toBe(false);
-  const picked = planetFor(3, true), good = check(picked); expect(picked.seed, 'picked by chance, world 3 is passed over for one known to pass, by its seed').toBe(GOOD_SEEDS[(3 + 1) % GOOD_SEEDS.length]); expect(picked.lacks, 'it has all').toEqual([]); expect(good.lacks).toEqual([]);
-  expect(planetFor(6, true).seed, 'one that passes is kept').toBe(6);
+  const picked = planetFor(3, true, [1]), good = check(picked); expect(picked.seed, 'picked by chance, world 3 is passed over for one known to pass, by its seed').toBe(GOOD_SEEDS[(3 + 1) % GOOD_SEEDS.length]); expect(picked.lacks, 'it has all').toEqual([]); expect(good.lacks).toEqual([]);
+  expect(planetFor(6, true, [1]).seed, 'one that passes is kept').toBe(6);
+  const newcomer = planetFor(3, true); expect(newcomer.seed, 'whoever has been in no world yet begins in a gentle one').toBe(GENTLE_SEEDS[(3 + 1) % GENTLE_SEEDS.length]); expect(gentle(check(newcomer))).toBe(true); expect(GENTLE_SEEDS.length).toBeGreaterThan(40); expect(GENTLE_SEEDS.every((s) => GOOD_SEEDS.includes(s))).toBe(true);
   expect(good.day, 'there is time for the rocket, and none to waste').toBeGreaterThanOrEqual(DAYS[0]); expect(good.day).toBeLessThanOrEqual(DAYS[1]);
   for (const k in FIRST) expect(good.first[k], `${k}, before you have a boat`).toBeLessThanOrEqual(FIRST[k]);
   for (const k in GOODS) expect(good.counts[k], `places with ${k}`).toBeGreaterThanOrEqual(PLACES);

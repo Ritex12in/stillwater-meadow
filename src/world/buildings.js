@@ -19,7 +19,7 @@ export function buildingMats() {
   M = {
     stone: w('#a7a296'), darkStone: w('#7d786e'), sand: w('#d9b47c'), plaster: w('#efe6d4'), wood: w('#7a5236'), darkWood: w('#4f3726'),
     red: w('#c13b2b', { flatShading: false }), slate: w('#4a5a6a'), redRoof: w('#a8452f'), tealRoof: w('#3e6b66'), thatch: w('#b89a5a'),
-    gold: std('#d9b24a', { metalness: 0.5, roughness: 0.4 }), cloth: w('#efe9dc', { side: THREE.DoubleSide }),
+    gold: weatherize(std('#d9b24a', { metalness: 0.5, roughness: 0.4 }), 'std'), cloth: w('#efe9dc', { side: THREE.DoubleSide }),
     glass: new THREE.MeshStandardMaterial({ color: '#2b3540', emissive: '#ffb45e', emissiveIntensity: 0 }), // (windows: lit at dusk)
     paper: new THREE.MeshStandardMaterial({ color: '#8a6a45', emissive: '#ffb45e', emissiveIntensity: 0.9 }), // (a pagoda's paper windows: warm by day too, as in the owner's picture of the valley; brighter at dusk)
   };

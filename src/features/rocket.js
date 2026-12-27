@@ -312,13 +312,12 @@ export function initRocket() {
   const r = mine(); if (r.was) { const w = keep(r.was); if (!thePad()) setDown('pad', w.x, w.z, w.rot || 0, { quiet: true }); delete r.was; } // (you left while you were moving it)
   onQualityChange((o) => { const low = o.grass < 0.65; if (low === S.low) return; S.low = low; S.key = ''; if (S.fire && !flight.crew && !T) { S.fire.dispose(); S.fire = null; } }); // (in the middle of a launch or a try it burns on as it began)
   onCross(() => { laid = 0; }); onBuilt((it) => { if (it.kind === 'pad') { wake(); laid = 0; } });
-  // its table, the ship and the tower are in the camera's way as walls are (with your back to it, it stood inside the hull)
+  // its table and the ship are in the camera's way as walls are (with your back to it, it stood inside the hull); the tower is not: one sees through it, and where it covers you it opens (core/materials.js)
   cameraWalls.push((x, y, z) => {
     if (S.near > 60 || !has('pad')) return false;
     const d2 = (x - S.x) ** 2 + (z - S.z) ** 2, up = y - S.y; if (d2 > 90) return false;
     if (up < PLACES.table + 0.2 && d2 < PLACES.tableR ** 2) return true;
-    if (has('hull') && !S.away && up < PLACES.top && d2 < Math.max(girth(up) + 0.35, 4.5 - 0.17 * up) ** 2) return true; // (with the fins it stands on)
-    const t = spotOn(S, ...PLACES.tower); return up < PLACES.towerTop && (x - t.x) ** 2 + (z - t.z) ** 2 < 1.2;
+    return has('hull') && !S.away && up < PLACES.top && d2 < Math.max(girth(up) + 0.35, 4.5 - 0.17 * up) ** 2; // (with the fins it stands on)
   });
   initRocketPanel({ PARTS, partOf, has, heldUp, thePad, rocketState, jobNow, hoursText, hoursToGo, daysLeft: () => (noRock() ? Infinity : doom.left), canMove, movePad, noTry, tryEngine, mendEngine, TRY, MEND, look: (id) => { if (S.look !== id) { S.look = id; wake(); } }, launch: () => startLaunch() });
   if (store.brought && !store.begun) { // (you came here in the rocket: what you had with you is unpacked. What finds no room waits in what you came in: features/landed.js)

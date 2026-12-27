@@ -222,7 +222,7 @@ function begin(kind, it, m) {
   Object.assign(ride, { on: true, kind, it, m, v: 0, vy: 0, pitch: 0, roll: 0, steer: 0, power: 0, air: false, wet: kind.home === 'water', alt: 0, t: 0, gone: 0, idle: false, stuck: 0, safe: null, said: 0, leaving: false, watch: false, doze: 0, head: player.rot, face: player.rot, fuel: it ? it.fuel || 0 : 0, per: kind.tank ? goesOn(kind) : 0, far: 0, hit: -9, aside: 1, turned: 0 });
   Object.assign(hop, { x: from.x - player.x, y: from.y - player.y, z: from.z - player.z, k: kind.bare || kind.home === 'worn' ? 0 : 1 });
   player.ride = step; player.riding = true; player.carried = !!(kind.tank || kind.wind || kind.engine); player.slide = null; player.petting = null; ride.friend = takeFriend(kind);
-  Object.assign(rideCam, { on: true, dist: 9, up: 1.4, pitch: 0.3, lead: 0, top: kind.top, turned: 0, rot: player.rot, v: 0, vy: 0, ox: 0, oy: 0, oz: 0, jolt: 0 }, kind.view);
+  Object.assign(rideCam, { on: true, back: kind.flies || kind.home === 'water' ? 0 : 0.2 + Math.max(0, ...kind.blocks.map(([, z, r]) => Math.abs(z) + r)), dist: 9, up: 1.4, pitch: 0.3, lead: 0, top: kind.top, turned: 0, rot: player.rot, v: 0, vy: 0, ox: 0, oy: 0, oz: 0, jolt: 0 }, kind.view);
   if (kind.bare) hero.root.visible = false; else if (kind.home !== 'worn') { const to = player.rot + Math.PI; rideCam.turned += angDiff(camState.yaw, to); camState.yaw += angDiff(camState.yaw, to); }
   thumb.pace = thumb.held = 0; kind.start(ride); hum(true); if (kind.keys && !told.has(kind.id)) { told.add(kind.id); toast(kind.keys, 7); } return true;
 }

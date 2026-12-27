@@ -8,7 +8,7 @@
 // E at the telescope: you look through it (ui/telescope.js), and with that the story begins in earnest.
 import * as THREE from 'three';
 import { smooth, TAU, mulberry32, damp, angDiff } from '../core/math.js';
-import { std, weatherize, glowTex } from '../core/materials.js';
+import { std, weatherize, opensToo, glowTex } from '../core/materials.js';
 import { hooks } from '../core/state.js';
 import { camera } from '../core/render.js';
 import { domeSite } from '../core/shape.js';
@@ -103,7 +103,7 @@ function* paintAll() { for (const [k, make] of [['copper', copperTex], ['night',
 function mats() {
   if (MAT) return MAT;
   const w = (o) => weatherize(std('#ffffff', { flatShading: false, ...o }), 'std');
-  MAT = { copper: w({ color: '#d3ded8', map: painted('copper', copperTex), roughness: 0.6, metalness: 0.12 }), night: std('#ffffff', { map: painted('night', nightTex), flatShading: false, roughness: 0.9, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: null, emissiveIntensity: 0 }), floor: std('#b4ab9b', { map: painted('floor', floorTex), flatShading: false, roughness: 0.85 }), chart: std('#ffffff', { map: painted('chart', chartTex), flatShading: false, side: THREE.DoubleSide }) };
+  MAT = { copper: w({ color: '#d3ded8', map: painted('copper', copperTex), roughness: 0.6, metalness: 0.12 }), night: opensToo(std('#ffffff', { map: painted('night', nightTex), flatShading: false, roughness: 0.9, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: null, emissiveIntensity: 0 })), floor: std('#b4ab9b', { map: painted('floor', floorTex), flatShading: false, roughness: 0.85 }), chart: opensToo(std('#ffffff', { map: painted('chart', chartTex), flatShading: false, side: THREE.DoubleSide })) };
   MAT.night.emissiveMap = MAT.night.map; return MAT;
 }
 

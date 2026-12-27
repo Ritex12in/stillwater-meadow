@@ -268,8 +268,8 @@ export function buildShrine(lampSpots) {
   if (!world.shrine) return;
   const R = mulberry32(60923), rr = (a, b) => a + (b - a) * R();
   const mats = {
-    red: weatherize(std('#c93a2c', { flatShading: false, roughness: 0.6 }), 'std'), dark: std('#22201f', { flatShading: false }),
-    wood: weatherize(std('#7a5236', { roughness: 0.8 }), 'std'), white: std('#f1ece0'), stone: weatherize(std('#8f918c'), 'std'),
+    red: weatherize(std('#c93a2c', { flatShading: false, roughness: 0.6 }), 'std'), dark: weatherize(std('#22201f', { flatShading: false }), 'std'),
+    wood: weatherize(std('#7a5236', { roughness: 0.8 }), 'std'), white: weatherize(std('#f1ece0'), 'std'), stone: weatherize(std('#8f918c'), 'std'),
     roof: weatherize(std('#3a4f55', { flatShading: false, roughness: 0.7, side: THREE.DoubleSide }), 'std'), gold: std('#d9b24a', { metalness: 0.5, roughness: 0.4 }), rope: std('#cdb98a'),
     light: new THREE.MeshStandardMaterial({ color: '#fff1cf', emissive: '#ffb45e', emissiveIntensity: 0 }),
   };

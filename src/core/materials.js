@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { scene } from './render.js';
 import { redOf } from './bare.js';
+import { lensU, GRAIN } from './lens.js';
 
 export const timeU = { value: 0 };                            // drives grass and reed sway
 export const windU = { value: 1 };                            // sway strength
@@ -95,6 +96,7 @@ export function weatherize(mat, mode) {
     sh.uniforms.uWet = wxU.wet;
     // how much snow lies on it: what the season gives the place where it stands, or what has fallen from the sky. The ground and the grass know theirs, spot by spot
     if (!sh.fragmentShader.includes('#define SNOW_AMOUNT')) {
+      if (mode === 'std') opensThings(sh); // (not the ground, which knows its own snow)
       sh.uniforms.tSnowLies = snowU.map; sh.uniforms.uSnowLies = snowU.at; sh.uniforms.uSnowFell = wxU.fresh;
       sh.vertexShader = 'uniform sampler2D tSnowLies;\nuniform vec3 uSnowLies;\nuniform float uSnowFell;\nvarying float vSnowOn;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
         vSnowOn = max(uSnowFell, texture2D(tSnowLies, (((mvPosition.xyz - viewMatrix[3].xyz) * mat3(viewMatrix)).xz - uSnowLies.xy) * uSnowLies.z).r);`);
@@ -588,7 +590,7 @@ export function updateDetail(camera, focus) {
       if (r.shadow) m.castShadow = Math.hypot(x - focus.x, z - focus.z) - s.radius < r.shadow;
     }
   }
-  camera.updateMatrixWorld(); { const w = windowU.value; youSeen.copy(youAt).applyMatrix4(camera.matrixWorldInverse); w.x = youSeen.x; w.y = youSeen.y; w.z = youSeen.z; }
+  camera.updateMatrixWorld(); for (const [u, at] of [[windowU, youAt], [bodyU, bodyAt]]) { youSeen.copy(at).applyMatrix4(camera.matrixWorldInverse); u.value.x = youSeen.x; u.value.y = youSeen.y; u.value.z = youSeen.z; }
   FR.setFromProjectionMatrix(FM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const l of lodSets) l.update(camera.position);
 }
@@ -671,7 +673,7 @@ export function softEdges(mat) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `#ifdef ALPHATEST
       #if __VERSION__ >= 300
         diffuseColor.a = clamp((diffuseColor.a - ALPHATEST) / max(fwidth(diffuseColor.a), 1e-4) + 0.5, 0.0, 1.0);
-        if (diffuseColor.a < 0.01) discard;
+        /*opens*/if (diffuseColor.a < 0.01) discard;
       #else
         if (diffuseColor.a < ALPHATEST) discard;
       #endif
@@ -682,29 +684,61 @@ export function softEdges(mat) {
 }
 
 /**
- * A window in the leaves. The camera stands some metres behind you, and what you take from a tree, or build beside it, you do beneath its crown: that hung before the lens, and of
- * yourself there was nothing to be seen. So the leaves between the camera and you open, as wide as you are and a little more, and so do those right before the lens.
- * xyz: where you are as the camera sees it; w: how wide the window is where you stand (m; 0: shut).
+ * What stands between the camera and you, and what stands right before the lens. The camera is some metres behind you, and what you take from a tree, or build beside it, you do beneath its crown: that hung
+ * before the lens, and of yourself there was nothing to be seen. So the leaves between the camera and you open, a round way through them as wide as you are and a good deal more, and so do those before the lens:
+ * a spray three metres off is a third of the picture (in the woods a player had nothing but leaves before them for whole walks, 2026-12-27). Trunks open the same way, but only right before the lens; their thin
+ * branches go with the leaves, or they would hang there bare.
+ * windowU: xyz: where you are as the camera sees it; w: how wide the way is (m; 0: all is shut). How far before the lens it is open: core/lens.js.
  */
 export const windowU = { value: new THREE.Vector4(0, 0, -8, 0) };
-const lensU = { value: 2 }; // (and so far before the lens they are open altogether, m)
-const youAt = new THREE.Vector3(), youSeen = new THREE.Vector3();
-/** Open the leaves toward this spot, `wide` metres round it (systems/camera.js, each frame; 0: shut, for a picture that has you not in its middle), and `lens` metres before the lens. */
-export const openLeaves = (x, y, z, wide, lens = 2) => { youAt.set(x, y, z); windowU.value.w = wide; lensU.value = lens; };
-/** Leaves, and trunks, that open so. */
+const bodyU = { value: new THREE.Vector4(0, 0, -8, 0) }; // (bodyU: the same for what is built: it opens only where it covers you from the hips up)
+const youAt = new THREE.Vector3(), bodyAt = new THREE.Vector3(), youSeen = new THREE.Vector3();
+/** Open the leaves toward this spot, `wide` metres round it (systems/camera.js, each frame; 0: shut, for a picture that has you not in its middle), and `lens` metres before the lens; trunks `bark` metres. What is built stays shut, and a figure whole: openThings, after this. */
+export const openLeaves = (x, y, z, wide, lens = 2, bark = 2) => { youAt.set(x, y, z); windowU.value.w = wide; lensU.value.set(lens, bark, 0, 0); bodyU.value.w = 0; };
+/** Open what is built (a wall, a roof, a wing, a workshop) where it covers this spot, `wide` metres round it, and `lens` metres before the lens; and let a figure go that is nearer to the lens than `figure` metres. */
+export const openThings = (x, y, z, wide, lens, figure) => { bodyAt.set(x, y, z); bodyU.value.w = wide; lensU.value.z = lens; lensU.value.w = figure; };
+/** For tests: how all this stands. */
+export const openView = () => ({ leaves: windowU.value.w, lens: lensU.value.x, bark: lensU.value.y, things: bodyU.value.w, thingsLens: lensU.value.z, figure: lensU.value.w });
+/** What is built opens so (weatherize puts it into every solid thing but the ground, and windowed takes it out again of what opens as trees do). */
+const THINGS = `
+      /*things*/if (uBody.w > 0.0 && !isOrthographic) {
+        vec3 at = -vViewPosition; float off = dot(at, at), to = dot(uBody.xyz, uBody.xyz);
+        if (off < max(to, uLens.z * uLens.z)) {
+          float away = sqrt(to), along = dot(at, uBody.xyz) / away;
+          vec3 by = at - uBody.xyz * (along / away); by.y *= by.y < 0.0 ? 1.4 : 1.0; // (less far down: a bench before your feet stays whole)
+          float open = max(smoothstep(uBody.w * 1.12, uBody.w * 0.78, length(by)) * smoothstep(away - 0.8, away - 1.4, along), smoothstep(uLens.z, uLens.z * 0.78, sqrt(off)));
+          if (open > 0.002 && ${GRAIN} < open) discard;
+        }
+      }/*things.*/`;
+function opensThings(sh) {
+  sh.uniforms.uBody = bodyU; sh.uniforms.uLens = lensU;
+  sh.fragmentShader = 'uniform vec4 uBody; uniform vec4 uLens;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + THINGS);
+}
+/** Something built that takes no weather (a chart on a wall, the painted inside of a dome) opens with the wall it hangs on. */
+export function opensToo(mat) {
+  const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey(); mat.onBeforeCompile = (sh, r) => { prev.call(mat, sh, r); opensThings(sh); }; mat.customProgramCacheKey = () => baseKey + '|things'; return mat;
+}
+/** Leaves, and trunks, that open as trees do. */
 export function windowed(mat) {
-  const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
+  const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey(), leaf = mat.alphaToCoverage;
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
-    sh.uniforms.uYou = windowU; sh.uniforms.uLens = lensU;
-    sh.fragmentShader = 'uniform vec4 uYou; uniform float uLens;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    sh.uniforms.uYou = windowU; if (!sh.uniforms.uLens) { sh.uniforms.uLens = lensU; sh.fragmentShader = 'uniform vec4 uLens;\n' + sh.fragmentShader; }
+    let f = sh.fragmentShader.replace(THINGS, '').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      float opens = 0.0; ${leaf ? '' : '// (how thin the wood is here: how fast its roundness turns, 1 / its radius)\n      float thin = 0.0;\n      #if __VERSION__ >= 300\n        thin = smoothstep(4.5, 9.0, length(fwidth(vNormal)) / max(length(fwidth(vViewPosition)), 1e-5));\n      #endif'}
       if (uYou.w > 0.0) {
-        vec3 at = -vViewPosition; float away = length(uYou.xyz), along = dot(at, uYou.xyz) / away;
-        // (how far beside your line of sight this leaf stands, had it been at your distance; it is in the way if it is nearer than you)
-        float beside = length(at - uYou.xyz * (along / away)) * away / max(along, 0.4);
-        float open = max(smoothstep(uYou.w, uYou.w * 0.74, beside) * smoothstep(away - 0.3, away - 0.9, along), smoothstep(uLens, uLens * 0.5, length(at)));
-        if (open > 0.002 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < open) discard;
-      }`);
+        vec3 at = -vViewPosition; float off = dot(at, at), to = dot(uYou.xyz, uYou.xyz);
+        if (off < max(to * 1.2, uLens.x * uLens.x)) {
+          float away = sqrt(to), along = dot(at, uYou.xyz) / away, lens = ${leaf ? 'uLens.x' : 'mix(uLens.y, max(uLens.y, uLens.x * 0.86), thin)'};
+          // (it is in the way if it is nearer than you, and no further beside the line from the lens to you than the way through is wide: as wide all along; but to what is far off, the rocket at its start, it widens from the lens on)
+          float wide = uYou.w * max(along / away, min(1.0, 8.5 / away));
+          opens = max(smoothstep(wide, wide * 0.68, length(at - uYou.xyz * (along / away))) * smoothstep(away - 0.3, away - 0.9, along), smoothstep(lens, lens * 0.55, sqrt(off)));
+        }
+      }
+      ${leaf ? '#if __VERSION__ < 300\n      ' : ''}if (opens > 0.002 && ${GRAIN} < opens) discard;${leaf ? '\n      #else\n      if (opens > 0.995) discard; // (nothing is left of it: its picture need not be looked at)\n      #endif' : ''}`);
+    // (leaves have soft edges, out of the picture's four samples: they go the same way, and no grain is seen in them)
+    if (leaf) f = f.replace('/*opens*/', `diffuseColor.a *= clamp(1.0 - opens + (${GRAIN} - 0.5) * 0.25 * min(1.0, opens * 8.0), 0.0, 1.0); `);
+    sh.fragmentShader = 'uniform vec4 uYou;\n' + f;
   };
   mat.customProgramCacheKey = () => baseKey + '|window';
   return mat;

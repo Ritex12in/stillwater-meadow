@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { TAU, damp, lerp } from '../core/math.js';
 import { makeMarks } from './marks.js';
 import { given } from '../core/noted.js';
+import { lensU, FIGURE_GLSL } from '../core/lens.js';
 import { sculpt, join, flipped, ribbon, twoForms, sphere, ellipsoid, capsule, rbox, strand, ring, tube, smin, smax, blend, union, carve, both, grow, once, mirror, turned, above, frontOf } from '../core/sculpt.js';
 
 // What a surface of the figure is, for the way it takes light (see soft): cloth, rubber and the rest 0, skin -1, hair -2.
@@ -46,7 +47,8 @@ const LIGHTS = inject(THREE.ShaderChunk.lights_fragment_begin, 'all( bvec2( dire
 function soft(m, kind = 0) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, SHADE, { uKind: { value: kind } });
-    let f = inject(inject(sh.fragmentShader, '#include <shadowmap_pars_fragment>', FAR), '#include <lights_fragment_begin>', LIGHTS, true);
+    sh.uniforms.uLens = lensU; let f = inject(inject(sh.fragmentShader, '#include <shadowmap_pars_fragment>', FAR), '#include <lights_fragment_begin>', LIGHTS, true);
+    f = inject(f, '#include <clipping_planes_fragment>', FIGURE_GLSL);
     f = inject(f, '#include <lights_fragment_end>', `
   float kFar = 1.0;
   #if NUM_DIR_LIGHTS > 0
@@ -68,7 +70,7 @@ function soft(m, kind = 0) {
       float kRim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 2.6);
       outgoingLight += diffuseColor.rgb * (kRim * 0.2 + 0.05) * vec3(1.0, 0.94, 0.88);
       gl_FragColor = vec4( outgoingLight, diffuseColor.a );`, true);
-    sh.fragmentShader = '#ifndef KID_KIND\n#define KID_KIND uKind\n#endif\nuniform float uKind;\nuniform vec3 uShade[ 3 ];\nuniform vec3 uShadeTint[ 3 ];\n' + f;
+    sh.fragmentShader = '#ifndef KID_KIND\n#define KID_KIND uKind\n#endif\nuniform float uKind;\nuniform vec4 uLens;\nuniform vec3 uShade[ 3 ];\nuniform vec3 uShadeTint[ 3 ];\n' + f;
   };
   m.customProgramCacheKey = () => 'kidsoft';
   return m;

@@ -31,7 +31,7 @@ export function buildAhead(renderer) {
     if (world && (!readyFor(material, object, sc) || dry)) { missed++; return; }
     draw(cam, sc, geometry, material, object, group);
   };
-  scene.onBeforeRender = (r, s, cam) => { before(r, s, cam); world = cam; lights = null; tend(2); if (rest) askNext(3); if (fresh.length && calm(cam)) jot(1000); };
+  scene.onBeforeRender = (r, s, cam) => { before(r, s, cam); world = cam; lights = null; tend(2); if (rest) askNext(3); };
   scene.onAfterRender = (...a) => { world = null; after(...a); };
 }
 
@@ -77,16 +77,14 @@ function ask(m, o, sc) {
 }
 
 // Kept for the next visit. Chrome forgets what it made beside the page when it is closed, and each visit waited for the same shaders again, some ten seconds. But it can be made to write them down
-// (core/gl2.js remember), which takes it some 15 ms for each, once. That is done while the opening lies over everything, and what is left then one by one in calm moments: nothing being built,
-// the eye all but still, no key or button pressed just now. What was there almost at once had been written down on an earlier visit, and is let be.
-const fresh = [], eye = [0, 0, 0, 0, 0, 0]; let start = [], jotted = 0, looked = 0, stirred = 0; // (those to be written down; those of the start, until we know whether they are; when one last was; when we last looked where the eye is; when anything last stirred)
-for (const kind of ['keydown', 'pointerdown', 'wheel']) window.addEventListener(kind, () => { stirred = performance.now(); }, { passive: true, capture: true });
+// (core/gl2.js remember), once for each, and for as long as that takes every picture stops: some 50 ms mostly, up to half a second for the largest (2026-12-27: 143 shaders, eleven seconds in all). So it is done while the opening
+// lies over everything, and what is left then one by one while a page lies over the picture and nothing has been touched for a moment, or when nothing has been touched for a minute (keepShaders). (It was done in every calm moment: on a
+// first visit the picture stopped a hundred times, once a second, while you strolled.) What was there almost at once had been written down on an earlier visit, and is let be.
+const fresh = []; let start = [], jotted = 0, stirred = 0; // (those to be written down; those of the start, until we know whether they are; when one last was; when anything was last touched)
+for (const kind of ['keydown', 'pointerdown', 'pointermove', 'wheel']) window.addEventListener(kind, () => { stirred = performance.now(); }, { passive: true, capture: true });
 function jot(ms) { const t = performance.now(); if (t - jotted < ms) return; jotted = t; const p = fresh.shift(); if (p.program !== undefined) { R.state.useProgram(null); remember(gl, p.program); } }
-function calm(cam) {
-  const t = performance.now(), s = (t - looked) / 1000;
-  if (s > 0.2) { const e = cam.matrixWorld.elements; looked = t; for (let k = 0; k < 6; k++) { const v = e[k < 3 ? 12 + k : 5 + k]; if (Math.abs(v - eye[k]) > s * (k < 3 ? 2 : 0.5)) stirred = t; eye[k] = v; } } // (faster than two metres a second, or turning)
-  return !building.size && t - stirred > 800;
-}
+/** Have one more written down, if this is a moment for it (each frame: main.js). `under()`: does a page lie over the picture? */
+export function keepShaders(under) { if (!fresh.length || building.size) return; const still = performance.now() - stirred; if (still > 60000) jot(1500); else if (still > 400 && under()) jot(400); }
 
 /** See which programs are done, for up to `ms` milliseconds. */
 function tend(ms) {

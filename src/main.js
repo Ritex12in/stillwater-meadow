@@ -5,7 +5,7 @@ import { clamp, smooth, rng } from './core/math.js';
 import { reduceMotion, debug } from './core/env.js';
 import { scene, camera, canvas, createRenderer } from './core/render.js';
 import './core/walk.js'; // (what is hidden or stands still is not reckoned anew for every picture)
-import { buildAhead, askAll, rehearse, shadersReady, askRest, tendShaders, shadersView } from './core/ahead.js';
+import { buildAhead, askAll, rehearse, shadersReady, askRest, tendShaders, keepShaders, shadersView } from './core/ahead.js';
 import { timeU, updateDetail, neonU, gustU, leafU, snowLitU, wxU } from './core/materials.js';
 import { forms } from './core/sculpt.js';
 import { rareAt, rarePlacesNear, lakeT, lakePoint, walkable, dockAt, dockDir, onDock, FIRE_SPOT, SPAWN, WORLD, height, rawHeight, heightAt, shrineSitesNear, coldAt, moistAt, snowCold, dryOf, lushOf, snowOf, groveAt, lakesNear, groundAt, kitOf, KIT, BENCH_SPOT, HOME, landNear, riverNear, slopeAt, continentAt, latitudeAt, beltOf, seaAt } from './core/shape.js';
@@ -71,7 +71,7 @@ import { biomesAt, biomeAt } from './core/biome.js';
 import { initPost, resizePost, renderFrame, lastPicture, post } from './systems/post.js';
 import { store, onSave, flush, saveSoon, landChanged, worldSeedText, lastSpot } from './systems/save.js';
 import { keep } from './systems/kept.js';
-import { initHud, updateHud, renderPrompts, setClockLabel, togglePanel, reportProblem, showFatal, toast } from './ui/hud.js';
+import { initHud, updateHud, renderPrompts, setClockLabel, togglePanel, anyPanelOpen, reportProblem, showFatal, toast } from './ui/hud.js';
 import { initWorldPanel, hereText } from './ui/world-panel.js';
 import { initMenu, menuView } from './ui/menu.js';
 import { initTravelLog } from './ui/travellog.js';
@@ -701,7 +701,7 @@ function frame(now) {
   updatePathside(camera.position.x, camera.position.z); // (fences and lantern posts along the trails)
   updateTrailStones(camera.position.x, camera.position.z);
   updateLakeLife(camera.position.x, camera.position.z);
-  renderNow();
+  renderNow(); keepShaders(anyPanelOpen);
   requestAnimationFrame(frame);
 }
 advanceTime(0, player.x, player.z);

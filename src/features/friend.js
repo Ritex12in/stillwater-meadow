@@ -34,7 +34,7 @@ import { fenceAhead } from '../world/pathside.js';
 import { fireNear } from './campfire.js';
 import { wave } from './greeting.js';
 
-const WALK = 1.7, RUN = 5.6, GREET = 4.2, TALK = 3.4, SHOW = 95, POSE = 60, SIDE = 0.62, FIRE_R = 2.5;
+const WALK = 1.7, RUN = 5.6, GREET = 4.2, TALK = 3.4, SHOW = 95, POSE = 60, SIDE = 0.62, FIRE_R = 2.5, CALL = 16; // (CALL: from so far off she comes when you ask her along)
 
 export let friend = null;
 /** Poses to lay over hers, once hers is set (eating, shivering): `fn(kid, dt, t)`. And what else she may have to say when you talk to her: `fn()` gives a line, or null; the first there is comes before all others. */
@@ -128,7 +128,7 @@ export function initFriend() {
   });
   registerAction({
     id: 'friend-walk', key: 'KeyX', keyLabel: 'X', score: () => 3, light: () => st.together,
-    available: () => activity.free && (st.together || dist() < TALK),
+    available: () => activity.free && (st.together || dist() < CALL), quiet: () => !st.together && dist() >= TALK,
     label: () => (st.together ? 'Walk on your own' : 'Walk together, hand in hand'),
     run: () => { st.together = !st.together; st.met = true; say(st.together ? 'Yes, let\'s!' : 'See you around!', 3); if (!st.together) { st.state = 'idle'; st.timer = 3; st.waveT = 1.8; } },
   });

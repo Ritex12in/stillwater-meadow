@@ -234,6 +234,10 @@ test('while a panel lies over the world its keys wait, and what they would do is
   await expect(page.locator('.prompts')).toHaveCSS('opacity', '0');
   await press(page, 'KeyE', 0.4);
   expect(await activity(page), 'nothing happens behind the panel').toBe('free');
+  // (nor by the mouse: an offer that nobody saw lay over the backpack's "Eat", and took its click)
+  await page.evaluate(() => { for (let i = 0; i < 6; i++) window.__meadow.pack.add('item', 'berries'); }); await step(page, 0.3); await page.locator('#packGrid .slot.full').first().click(); await page.waitForTimeout(400);
+  const taken = await page.evaluate(() => { const out = []; for (const b of document.querySelectorAll('.prompts *, .goal, .compass, .dial')) { const r = b.getBoundingClientRect(); if (r.width < 2) continue; const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); if (e && (e === b || b.contains(e)) && !e.closest('.panel')) out.push(b.className); } return { out, eat: [...document.querySelectorAll('#packInfo button')].map((b) => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return b === e || b.contains(e); }) }; });
+  expect(taken.out, 'nothing behind the page takes a click').toEqual([]); expect(taken.eat.length).toBeGreaterThan(0); expect(taken.eat.every(Boolean), 'every button of the backpack takes its own').toBe(true);
   await press(page, 'KeyI', 0.4);
   await expect(page.locator('#backpack')).toBeHidden();
   await press(page, 'KeyE', 0.4);

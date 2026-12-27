@@ -111,6 +111,16 @@ test('needs: a meal at the fire, and a drink out of your hands at the shore', as
   noErrors(errors);
 });
 
+test('needs: water offers itself to whoever has never drunk, thirsty or not; on the jetty you stay on its planks and drink out of a pail', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need all 1');
+  const far = await page.evaluate(() => { const m = window.__meadow, g = m.geo; let best = null; for (let s = 0.4; s < 0.98; s += 0.02) for (const w of [-0.9, 0, 0.9]) { const p = g.dockAt(s, w); if (g.onDock(p.x, p.z) && g.walkable(p.x, p.z)) best = p; } const o = g.dockAt(0, 0); return best && { x: best.x, z: best.z, fx: best.x - o.x, fz: best.z - o.z }; });
+  await teleport(page, far.x, far.z, far.fx, far.fz); await page.evaluate((q) => { window.__meadow.player.rot = Math.atan2(q.fx, q.fz); }, far); await step(page, 1);
+  expect((await actions(page)).map((a) => a.id), 'nobody has to be thirsty first').toContain('drink'); await press(page, 'KeyE', 1.2);
+  const on = await page.evaluate(() => { const m = window.__meadow, p = m.player; return { dock: m.geo.onDock(p.x, p.z), y: p.y, planks: m.geo.height(p.x, p.z) }; }); expect(on.dock, 'they stand on the planks').toBe(true); expect(on.y).toBeGreaterThan(0.3);
+  await step(page, 5); expect(await activity(page)).toBe('free'); await cmd(page, 'need all 1'); await step(page, 1); expect((await actions(page)).map((a) => a.id), 'who has drunk is asked again only when thirsty').not.toContain('drink');
+  noErrors(errors);
+});
+
 test('needs: sleep passes the night in a few seconds, and the rock comes on meanwhile', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '');
   await hourOf(page, 22);

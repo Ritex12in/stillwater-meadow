@@ -69,6 +69,17 @@ test('jumping and falling: Space jumps about a metre, a running jump carries you
   noErrors(errors);
 });
 
+test('at the edge of the water: walk at it aslant and you go on along the shore; walk straight at it and you stand there, and your legs with you', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await still(page);
+  /** A spot on the lake's shore (away from the jetty), the way to the water and the way along. */
+  const shore = await page.evaluate(() => { const m = window.__meadow, g = m.geo; for (let a = 0.6; a < 6; a += 0.2) { let last = null; for (let t = 1.3; t > 0.95; t -= 0.004) { const p = g.lakePoint(a, t); if (!g.walkable(p.x, p.z) || g.onDock(p.x, p.z)) break; last = p; } if (!last) continue; const d = Math.hypot(m.home.x - last.x, m.home.z - last.z), ix = (m.home.x - last.x) / d, iz = (m.home.z - last.z) / d, e = g.lakePoint(a + 0.25, 1.03), f = Math.hypot(e.x - last.x, e.z - last.z); const clear = [0.05, 0.1, 0.15, 0.2].every((q) => { const p = g.lakePoint(a + q, 1.08); return g.walkable(p.x, p.z) && !m.blockedAt(p.x, p.z) && !g.onDock(p.x, p.z); }); if (clear) return { x: last.x - ix * 0.4, z: last.z - iz * 0.4, ix, iz, ax: (e.x - last.x) / f, az: (e.z - last.z) / f }; } return null; });
+  expect(shore, 'a clear stretch of shore').not.toBe(null);
+  const walk = async (fx, fz, secs) => { await page.evaluate(([s, fx, fz]) => { const m = window.__meadow, p = m.player; p.x = s.x; p.z = s.z; p.slide = null; m.camState.yaw = Math.atan2(-fx, -fz); }, [shore, fx, fz]); await T(page, 5); await page.keyboard.down('KeyW'); await T(page, 60); const a = await page.evaluate(() => ({ x: window.__meadow.player.x, z: window.__meadow.player.z })); await T(page, 60 * secs); const b = await page.evaluate(() => { const p = window.__meadow.player; return { x: p.x, z: p.z, move: p.move, dry: window.__meadow.geo.walkable(p.x, p.z) }; }); await page.keyboard.up('KeyW'); await T(page, 20); return { far: Math.hypot(b.x - a.x, b.z - a.z), move: b.move, dry: b.dry }; };
+  const aslant = await walk(shore.ix * 0.6 + shore.ax * 0.8, shore.iz * 0.6 + shore.az * 0.8, 2); expect(aslant.far, 'two seconds along the water').toBeGreaterThan(2.5); expect(aslant.dry).toBe(true); expect(aslant.move, 'walking').toBeGreaterThan(1.2);
+  const straight = await walk(shore.ix, shore.iz, 2); expect(straight.dry).toBe(true); expect(straight.move, 'the legs go no faster than you do').toBeLessThan(straight.far / 2 + 0.8);
+  noErrors(errors);
+});
+
 test('climbing: where a face stops you and you push along it, neither up nor down, you take hold of it all the same', async ({ page }) => {
   const errors = await open(page, 'weather=clear'); await still(page); await step(page, 1); const f = await findFace(page); expect(f, 'a steep face within 4 km of home').toBeTruthy();
   // nooks by it: standing there, no step gets you on, and the way you push lies along the face

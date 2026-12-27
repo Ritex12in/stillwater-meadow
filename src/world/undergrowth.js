@@ -5,9 +5,10 @@
 // their shapes, a full one and a cheaper Low one each, and draws them from slots, as world/kitplants.js draws the kit's.
 import * as THREE from 'three';
 import { mulberry32 } from '../core/math.js';
-import { weatherize, addWind, bothSides, slotSet, softEdges, underSnow } from '../core/materials.js';
+import { weatherize, addWind, bothSides, slotSet, softEdges, underSnow, cutoutDepth } from '../core/materials.js';
 import { kit } from '../core/assets.js';
 import { heathSprays } from './heathsprays.js';
+import { berryBush, berrySprays, bushLook } from './berrybush.js';
 import { reedClump } from './reeds.js';
 import { world } from '../core/state.js';
 
@@ -21,25 +22,6 @@ function builder() {
   const mix = (a, b, t) => a.map((q, i) => q + (b[i] - q) * t);
   return {
     v, mix,
-    /** A lumpy lobe: an icosahedron, its corners pushed in and out, coloured from `lo` at its foot to `hi` at its top. */
-    lobe(cx, cy, cz, r, sy, lo, hi, R, detail = 0) {
-      const g = new THREE.IcosahedronGeometry(r, detail), p = g.attributes.position, base = pos.length / 3, seen = new Map();
-      const ix = g.index ? g.index.array : null, n = p.count;
-      for (let i = 0; i < n; i++) {
-        const key = p.getX(i).toFixed(3) + ',' + p.getY(i).toFixed(3) + ',' + p.getZ(i).toFixed(3);
-        let j = seen.get(key);
-        if (j === undefined) {
-          const k = 0.8 + R() * 0.4, y = p.getY(i) * sy * k;
-          j = v(cx + p.getX(i) * k, Math.max(0, cy + y), cz + p.getZ(i) * k, mix(lo, hi, Math.min(1, Math.max(0, (cy + y) / (cy + r * sy)))));
-          seen.set(key, j);
-        }
-        if (!ix) idx.push(j);
-        else seen.set('i' + i, j);
-      }
-      if (ix) for (let t = 0; t < ix.length; t++) idx.push(seen.get('i' + ix[t]));
-      g.dispose();
-      return base;
-    },
     /** A blade or stem: a strip from (x0, z0) up `h`, `w` wide at its foot, leaning `lean` toward `a`. */
     blade(x0, z0, y0, h, w, a, lean, c0, c1, segs = 2) {
       const ca = Math.cos(a), sa = Math.sin(a);
@@ -66,17 +48,6 @@ function builder() {
         prev = row;
       }
     },
-    /** A leaf: a small boat of two triangles out of `p` along `d`, lit as the roundness it sits on (its normal `n`). */
-    leaf(p, d, n, long, wide, c0, c1) {
-      const s = [d[1] * n[2] - d[2] * n[1], d[2] * n[0] - d[0] * n[2], d[0] * n[1] - d[1] * n[0]], k = wide / 2 / (Math.hypot(...s) || 1), at = (along, side, up) => p.map((q, i) => q + d[i] * along + s[i] * k * side + n[i] * up);
-      const root = v(...p, c0, n), a = v(...at(long * 0.48, 1, long * 0.1), mix(c0, c1, 0.7), n), b = v(...at(long * 0.48, -1, long * 0.1), mix(c0, c1, 0.7), n), tip = v(...at(long, 0, 0), c1, n);
-      idx.push(root, a, tip, root, tip, b);
-    },
-    /** A small bead (a berry, a seed head): an octahedron. */
-    bead(x, y, z, r, c) {
-      const t = v(x, y + r, z, c), b = v(x, y - r, z, c.map((q) => q * 0.7)), s = [v(x + r, y, z, c), v(x, y, z + r, c), v(x - r, y, z, c), v(x, y, z - r, c)];
-      for (let i = 0; i < 4; i++) { idx.push(t, s[i], s[(i + 1) % 4]); idx.push(b, s[(i + 1) % 4], s[i]); }
-    },
     build() {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -101,35 +72,6 @@ function heather(low) {
   else { ring(3, 0.03, 0.5, 0.46, 0.02, 0); ring(6, 0.17, 0.46, 0.4, 0.13, 0.3); ring(7, 0.3, 0.4, 0.28, 0.17, 0.4); }
   return B.build();
 }
-/**
- * A berry bush: leaves about a few dark lobes, and red berries by twos and threes among them; `snowy`, white on its top; `bare`, picked of them. Full 5 lobes, 210 leaves
- * and 15 berries, Low 3, 34 and 6. (It was lobes alone, smooth and dark, and its berries hung in the air beside them: the first thing the game sends you to.)
- */
-function berryBush(low, snowy, bare = false) {
-  const B = builder(), R = mulberry32(snowy ? 0xBE77 : 0xBE11), n = low ? 3 : 5, tall = 0.85, lobes = [], white = C('#eef2f8');
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + R(), d = i === 0 ? 0 : 0.27 + R() * 0.13, o = { x: Math.cos(a) * d, y: (i === 0 ? 0.42 : 0.28) + R() * 0.08, z: Math.sin(a) * d, r: (low ? 0.36 : 0.3) + R() * 0.08 };
-    lobes.push(o); B.lobe(o.x, o.y, o.z, o.r * (low ? 0.84 : 0.74), tall, C('#142210'), snowy ? C('#a4b0ae') : C('#26401b'), R);
-  }
-  /** A spot on the outside of it: on a lobe, in no other. */
-  const outside = (least, most) => {
-    for (let k = 0; k < 40; k++) {
-      const o = lobes[Math.floor(R() * n)], y = least + R() * (most - least), a = R() * TAU, q = Math.sqrt(1 - y * y), u = [Math.cos(a) * q, y, Math.sin(a) * q], p = [o.x + u[0] * o.r, o.y + u[1] * o.r * tall, o.z + u[2] * o.r];
-      if (p[1] > 0.05 && !lobes.some((w) => w !== o && (p[0] - w.x) ** 2 + ((p[1] - w.y) / tall) ** 2 + (p[2] - w.z) ** 2 < (w.r * 0.93) ** 2)) return { p, u };
-    }
-    return null;
-  };
-  for (let i = 0, m = low ? 34 : 210; i < m; i++) {
-    const at = outside(-0.45, 1); if (!at) continue;
-    const { p, u } = at, a = R() * TAU, e = [Math.cos(a), R() - 0.35, Math.sin(a)], on = e[0] * u[0] + e[1] * u[1] + e[2] * u[2], d = e.map((q, j) => (q - u[j] * on) * 0.9 + u[j] * 0.3), k = 1 / Math.hypot(...d), f = 0.82 + R() * 0.36, h = Math.min(1, p[1] / 0.75), lie = snowy ? Math.min(1, Math.max(0, u[1] * 1.8 - 0.35)) : 0;
-    const long = (low ? 0.27 : 0.16) + R() * 0.07; B.leaf(p.map((q, j) => q - u[j] * 0.05), d.map((q) => q * k), u, long, long * 0.66, B.mix(C('#27421d').map((q) => q * f), white, lie * 0.8), B.mix(B.mix(C('#3f6a2c'), C('#6f9f48'), h).map((q) => q * f), white, lie));
-  }
-  for (let i = 0, m = bare ? 0 : low ? 3 : 6; i < m; i++) {
-    const at = outside(-0.1, 0.8); if (!at) continue;
-    for (let j = 0, some = low ? 2 : 2 + (i % 2); j < some; j++) { const a = (j / some) * TAU + i, r = 0.036 + R() * 0.01; B.bead(at.p[0] + at.u[0] * 0.05 + Math.cos(a) * 0.036, at.p[1] + at.u[1] * 0.05 - 0.015 * j, at.p[2] + at.u[2] * 0.05 + Math.sin(a) * 0.036, r, C(R() < 0.75 ? '#d4222c' : '#ee4b3c')); }
-  }
-  return B.build();
-}
 /** A dry shrub: forked grey twigs with small silver-green leaves, some of its sprays all but bare. Full 8 cards, Low 3. (It was a tuft of dark blades.) */
 function dryShrub(low) {
   const B = builder(), ring = ringOf(B, mulberry32(0xD5B1), 2, low ? 1 : 2);
@@ -149,10 +91,10 @@ function snowGrass(low) {
 /** The kinds: their shapes (full, Low), how many can be drawn at once, how much they sway, and whether they cast shadows. */
 const KINDS = {
   heather: { make: heather, cap: 1000, wind: 0.16, cast: false, painted: true, snow: 'sinks' },
-  berry: { make: (low) => berryBush(low, false), cap: 260, wind: 0.04, cast: true },
-  berrySnow: { make: (low) => berryBush(low, true), cap: 260, wind: 0.03, cast: true },
-  berryBare: { make: (low) => berryBush(low, false, true), cap: 60, wind: 0.04, cast: true },
-  berrySnowBare: { make: (low) => berryBush(low, true, true), cap: 60, wind: 0.03, cast: true },
+  berry: { make: (low) => berryBush(low), cap: 200, wind: 0.05, cast: true, berries: true }, // (in the snow the same plant: the snow lies on it by itself)
+  berrySnow: { make: (low) => berryBush(low), cap: 200, wind: 0.05, cast: true, berries: true },
+  berryBare: { make: (low) => berryBush(low, true), cap: 60, wind: 0.05, cast: true, berries: true },
+  berrySnowBare: { make: (low) => berryBush(low, true), cap: 60, wind: 0.05, cast: true, berries: true },
   shrub: { make: dryShrub, cap: 700, wind: 0.1, cast: false, painted: true },
   snowgrass: { make: snowGrass, cap: 900, wind: 0.25, cast: false },
   reeds: { make: reedClump, cap: 600, wind: 0.12, cast: false, snow: 'straw' },
@@ -169,24 +111,25 @@ let sets = null, low = false, last = null;
 /** Make the slots (once). */
 export function buildMiddleLayer() {
   sets = {};
-  const sprays = (kit && kit.tex.heath_sprays) || heathSprays(), leafy = (K) => softEdges(weatherize(keepsLeaves(bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true, map: sprays, alphaTest: 0.42 }), K.wind, FADE))), 'lam'));
+  const sprays = (kit && kit.tex.heath_sprays) || heathSprays(), berries = (kit && kit.tex.berry_sprays) || berrySprays(), painted = (K, map) => weatherize(keepsLeaves(bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true, map, alphaTest: 0.42 }), K.wind, FADE))), 'lam');
+  const leafy = (K) => softEdges(K.berries ? bushLook(painted(K, berries)) : painted(K, sprays)), bushMat = leafy(KINDS.berry), bushDepth = cutoutDepth(berries, 0.42);
   for (const [k, K] of Object.entries(KINDS)) {
     K.full = K.make(false); K.low = K.make(true);
-    const thin = () => bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), K.wind, FADE)), mat = K.painted ? leafy(K) : K.snow === 'straw' ? thin() : weatherize(thin(), 'lam'); // (what stands out of the snow as straw is not white with it)
+    const thin = () => bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), K.wind, FADE)), mat = K.berries ? bushMat : K.painted ? leafy(K) : K.snow === 'straw' ? thin() : weatherize(thin(), 'lam'); // (what stands out of the snow as straw is not white with it)
     if (K.snow) underSnow(mat, K.snow);
-    sets[k] = slotSet([K.full], mat, K.cap, { cast: K.cast, colored: true });
+    sets[k] = slotSet([K.full], mat, K.cap, { cast: K.cast, colored: true, depthMat: K.berries ? bushDepth : undefined });
   }
   world.setMiddleLayer = setMiddleLayer;
 }
 /**
  * Draw these items: { heather: [...], berry: [...], ... }, each { x, y, z, s, ry, color?, keep }. On Low only half are
- * drawn (those whose `keep` is under 0.5). Returns how many found no slot (should be 0).
+ * drawn (those whose `keep` is under 0.5), but every berry bush: it can be picked. Returns how many found no slot (should be 0).
  */
 export function setMiddleLayer(lists) {
   if (!sets) return 0;
   last = lists;
   let dropped = 0;
-  for (const k in sets) { sets[k].setItems(lists[k] || [], (it) => (low && it.keep > 0.5 ? -1 : 0)); dropped += sets[k].dropped; }
+  for (const k in sets) { sets[k].setItems(lists[k] || [], (it) => (low && it.keep > 0.5 && !KINDS[k].berries ? -1 : 0)); dropped += sets[k].dropped; }
   return dropped;
 }
 /** The graphics level changed: Low draws the cheaper shapes, and half as many. */

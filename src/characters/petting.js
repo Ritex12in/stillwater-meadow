@@ -159,7 +159,7 @@ export function registerPetting() {
     run: () => { const n = nearestAnimal(); if (n) startPet(n.a); },
   });
   registerAction({
-    id: 'pet-untamed', key: 'KeyF', keyLabel: 'F', score: () => -50,
+    id: 'pet-untamed', key: 'KeyF', keyLabel: 'F', score: () => -95, // (whatever F can do comes before what it cannot: a strange dog behind you kept you from your supper)
     available: () => activity.free && !nearestAnimal() && nearestAnimal(false),
     disabled: () => true,
     label: () => 'Not tame yet: try a fish (T)',

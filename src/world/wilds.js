@@ -69,7 +69,7 @@ world.refreshFarTrees = () => { stale = true; };
 let gone = false, smallStale = false;
 /** Something has been built, or taken down: no small plant grows where it stands, so they are set out again. */
 world.refreshSmall = () => { smallStale = true; };
-const BROAD = { bushes: 0.75, berry: 0.6, berrySnow: 0.6, shrub: 0.6, heather: 0.4 }, onBuilt = (it, k) => !!world.taken && world.taken(it.x, it.z, BROAD[k] ? BROAD[k] * (it.s || 1) : 0); // (a bush keeps off by its own breadth: one before a furnace hid its mouth)
+const BROAD = { bushes: 0.75, berry: 0.8, berrySnow: 0.8, shrub: 0.6, heather: 0.4 }, onBuilt = (it, k) => !!world.taken && world.taken(it.x, it.z, BROAD[k] ? BROAD[k] * (it.s || 1) : 0); // (a bush keeps off by its own breadth: one before a furnace hid its mouth)
 /** Ground kept clear for something built, or a vein's own (world/veins.js): nothing else grows there. */
 const clearingAt = (x, z, strand) => openGround(x, z, strand) || underVein(x, z), curioOff = (x, z) => onSaved(x, z) || underVein(x, z, 3.5);
 // What you have taken (systems/taken.js, features/gather.js): a felled tree is left out of all that is handed on until it has grown again, a boulder is smaller by what was broken off
@@ -78,7 +78,9 @@ let worn = false;
 onTaken((id, what) => { if (id[0] === 't') { if (what !== 'left') gone = true; } else if (id[0] === 'r') worn = true; else if (id[0] === 'b') smallStale = true; });
 /** Those of a square's trees that stand. */
 export const standing = (trees) => { const cut = trees.length ? cutIn('t' + trees[0].cell) : undefined; return cut ? trees.filter((t) => !cut.has(t.k)) : trees; };
-const picked = (b) => { const cut = b.cell && cutIn('b' + b.cell); return !!cut && cut.has(b.k); };
+const picked = (b) => { const cut = b.cell && cutIn('b' + b.cell); return !!cut && cut.has(b.k); }, BERRIES = ['berry', 'berrySnow'];
+/** Can this bush of a square's be picked: drawn, and ripe? */
+const ripe = (q, b, k) => !picked(b) && !underCurio(q.curio, b) && !onBuilt(b, k);
 /** A boulder as it is now: whole, smaller, or null when it is gone. */
 function asLeft(r) {
   const all = stoneIn(r), n = all ? leftOf(nameOf('r', r), all) : 0; if (n === all) return r; if (n <= 0) return null;
@@ -92,9 +94,27 @@ export function takeables(x, z, r) {
     if (!q.near || away(q, x, z) > r + 3) return;
     for (const t of standing(q.trees)) put('tree', 't', t, (t.br || 0.32) * t.s);
     for (const k of q.rocks) { const w = stoneIn(k) ? asLeft(k) : null; if (w) put('rock', 'r', w, w.s * 0.95); }
-    if (q.close && q.middle) for (const k of ['berry', 'berrySnow']) for (const b of q.middle[k]) if (!picked(b) && !underCurio(q.curio, b) && !onBuilt(b, k)) put('berry', 'b', b, 0.3);
+    if (q.close && q.middle) for (const k of BERRIES) for (const b of q.middle[k]) if (ripe(q, b, k)) put('berry', 'b', b, 0.6 * b.s);
   });
   return out;
+}
+/** The bushes with ripe berries close about a spot, the nearest first, one for each thicket: where a glint hangs over them (world/veinview.js). */
+world.ripeBushes = (x, z, most = 14) => {
+  const all = [], out = [], far = (b) => (b.x - x) ** 2 + (b.z - z) ** 2; squares.forEach((q) => { if (q.close && q.middle) for (const k of BERRIES) for (const b of q.middle[k]) if (ripe(q, b, k)) all.push(b); });
+  for (const b of all.sort((a, c) => far(a) - far(c))) if (out.length < most && !out.some((o) => (o.x - b.x) ** 2 + (o.z - b.z) ** 2 < 81)) out.push(b);
+  return out;
+};
+let hunt = null; // (the search for the nearest of them: from where, how many squares there were, those still to be looked through, the best so far)
+/** The nearest bush with ripe berries within some 230 m of a spot, or null; undefined as long as that is not known: the squares are gone through from the nearest on, and at most four of them grown each time one asks. */
+export function nearestBerries(x, z) {
+  if (!kit) return null; const best = hunt && hunt.best;
+  if (!hunt || (hunt.x - x) ** 2 + (hunt.z - z) ** 2 > 1600 || (best ? picked(best) : hunt.of !== squares.size)) hunt = { x, z, of: squares.size, best: null, d: Infinity, list: [...squares.values()].map((q) => [away(q, x, z), q]).sort((a, b) => b[0] - a[0]) };
+  for (let grown = 0; hunt.list.length && grown < 4;) {
+    const [far, q] = hunt.list.pop(); if (far >= hunt.d) { hunt.list.length = 0; break; }
+    if (!q.middle) { grown++; q.middle = growMiddle(q.ix, q.iz, q.trees, q.rocks || growRocks(q.ix, q.iz, q.trees)); }
+    for (const k of BERRIES) for (const b of q.middle[k]) { const d = Math.hypot(b.x - x, b.z - z); if (d < hunt.d && ripe(q, b, k)) { hunt.d = d; hunt.best = b; } }
+  }
+  return hunt.list.length ? undefined : hunt.best;
 }
 /** Set out the boulders of the squares near you: drawn, and (the bigger ones) in the way. Returns how many found no slot. */
 function setRocks() {
@@ -342,9 +362,10 @@ export function growMiddle(ix, iz, trees = [], rocks = []) {
     const h = height(x, z);
     return rockAmt(h, slopeOf(x, z), feltAt(x, z, h)) < 0.35 || (!!HARDY[k] && slopeOf(x, z) < 0.75);
   };
-  const SIZE = { heather: [1.0, 1.7], berry: [0.7, 1.15], berrySnow: [0.7, 1.15], shrub: [0.6, 1.2], snowgrass: [0.9, 1.6], reeds: [0.75, 1.3], bushes: [0.55, 0.95], ferns: [0.7, 1.2] };
+  const SIZE = { heather: [1.0, 1.7], berry: [0.95, 1.3], berrySnow: [0.95, 1.3], shrub: [0.6, 1.2], snowgrass: [0.9, 1.6], reeds: [0.75, 1.3], bushes: [0.55, 0.95], ferns: [0.7, 1.2] };
   const put = (k, x, z) => {
     const [a, b] = SIZE[k], y = height(x, z) - (k === 'reeds' ? 0.08 : 0.04), s = r(a, b), ry = r(0, TAU) + c.yaw, tint = F(), keep = F();
+    if (BERRIES.includes(k) && out[k].some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < 1.7)) return; // (each stands for itself: a dozen in a heap were one dark clump)
     if (k === 'bushes') out.bushes.push({ x, z, y: y - 0.01, s, ry, color: BUSH_GREENS[Math.floor(tint * BUSH_GREENS.length)], flowers: keep < 0.2 });
     else if (k === 'ferns') out.ferns.push({ x, z, y, s, ry });
     else out[k].push(Object.assign({ x, z, y, s, ry, keep, color: col('#ffffff').multiplyScalar(0.82 + tint * 0.32) }, k[0] === 'b' ? { cell: c.id, k: Math.floor(lot(x, z, 3, 41, 7) * 1e7) } : null)); // (a berry bush has a name, to be picked by)
@@ -590,12 +611,17 @@ export function updateWilds(cx, cz, all = false) {
       if (q.middle) for (const k in q.middle) { const to = all4[k] || mid[k]; for (const it of q.middle[k]) if (!underCurio(q.curio, it) && !onBuilt(it, k) && !sunk(q, it)) (picked(it) ? mid[k + 'Bare'] : to).push(it); }
       if (q.biome) for (const it of q.biome.fringe) if (!onBuilt(it, 'reeds')) mid.reeds.push(it);
     });
+    // no flower stands in a berry bush: its berries were lost among the daisies
+    const bushes = new Map(), each = (x0, z0, r, fn) => { for (let i = Math.floor((x0 - r) / 2); i <= Math.floor((x0 + r) / 2); i++) for (let j = Math.floor((z0 - r) / 2); j <= Math.floor((z0 + r) / 2); j++) fn(i * 65536 + j); };
+    for (const k of ['berry', 'berrySnow', 'berryBare', 'berrySnowBare']) for (const b of mid[k]) each(b.x, b.z, 0.95 * b.s, (at) => { const l = bushes.get(at); if (l) l.push(b); else bushes.set(at, [b]); });
+    const inBush = (f) => { const l = bushes.get(Math.floor(f.x / 2) * 65536 + Math.floor(f.z / 2)); return !!l && l.some((b) => (b.x - f.x) ** 2 + (b.z - f.z) ** 2 < (0.95 * b.s) ** 2); };
+    all4.flowers = all4.flowers.filter((f) => !inBush(f));
     smallCount = all4.bushes.length + all4.ferns.length + all4.shrooms.length + all4.clover.length + all4.flowers.length;
     middleCount = Object.values(mid).reduce((a, l) => a + l.length, 0);
     lostSmall = (world.setWildUndergrowth ? world.setWildUndergrowth(all4) : 0) + (world.setWildFlowers ? world.setWildFlowers(all4.flowers) : 0) + (world.setMiddleLayer ? world.setMiddleLayer(mid) : 0);
     // the flowers to pick: features/flowers.js keeps them, and says which are drawn
     const picks = [];
-    squares.forEach((q) => { if (q.close && q.picks) for (const f of q.picks) if (!underCurio(q.curio, f) && !onBuilt(f)) picks.push(f); });
+    squares.forEach((q) => { if (q.close && q.picks) for (const f of q.picks) if (!underCurio(q.curio, f) && !onBuilt(f) && !inBush(f)) picks.push(f); });
     pickCount = picks.length;
     world.picks = picks;
     if (world.setPicks) world.setPicks(picks);

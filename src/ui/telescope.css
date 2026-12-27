@@ -42,7 +42,7 @@
 .globe ul b { font: 700 14px/1.3 var(--ui); }
 .globe ul button.got b::after { content: " ✓"; color: var(--brass); }
 .globe ul i { font: 500 12px/1.35 var(--ui); font-style: normal; color: var(--dim); }
-body.looking .hud, body.looking .prompts, body.looking .goal, body.looking .hint, body.looking .compass { opacity: 0 !important; pointer-events: none; }
+body.looking .hud, body.looking .prompts, body.looking .goal, body.looking .hint, body.looking .compass { opacity: 0 !important; visibility: hidden; pointer-events: none; }
 @media (max-width: 860px) { .tele-page:not(.globe) .tele-words { width: auto; right: 24px; bottom: 124px; } .tele-ring { top: 38%; } }
 /* a telephone held upright: the globe over the list, which a finger moves where it is too long for the glass, and the two buttons side by side under it */
 @media (max-width: 860px) and (orientation: portrait) {

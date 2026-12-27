@@ -44,7 +44,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 body.quiet:not(.under-way) .auto-hide, body.quiet .auto-hide:not(.compass, .goal) { opacity: 0; pointer-events: none; transition: opacity 0.8s ease; } /* (while you are on your way, the way stays: ui/hud.js) */
 body.quiet .brand { opacity: 0.9; } /* (at half its strength nobody could read the hour against leaves or a bright sky) */
 /* on a journey (features/journey.js) the view is the film's: only the prompts stay */
-body.journeying .auto-hide, body.journeying .brand, body.arriving .auto-hide, body.arriving .brand, body.arriving .prompts { opacity: 0; pointer-events: none; transition: opacity 0.8s; }
+body.journeying .auto-hide, body.journeying .brand, body.arriving .auto-hide, body.arriving .brand, body.arriving .prompts { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.8s, visibility 0s 0.8s; }
 body.arriving :is(.pad, .zoom), body.journeying .zoom { visibility: hidden; }
 
 /* ── title ── */
@@ -109,8 +109,9 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border-radius
 .confirm { padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); display: grid; gap: 10px; font-size: 13px; }
 
 .panel { box-sizing: border-box; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(540px, calc(100vw - 32px)); max-height: calc(100% - 140px); overflow: auto; padding: 18px 20px 20px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
-/* while a panel is open, what lies round it keeps out of its way */
-body:has(.panel:not([hidden])) :is(.prompts, .dial, .goal, .hint, .compass, .region-card) { opacity: 0 !important; pointer-events: none !important; transition: opacity 0.2s ease; }
+/* while a panel is open, what lies round it keeps out of its way (hidden, not only seen through: an offer nobody saw lay over the backpack's "Eat", and took the click) */
+body:has(.panel:not([hidden])) :is(.prompts, .dial, .goal, .hint, .compass, .region-card) { opacity: 0 !important; visibility: hidden; pointer-events: none !important; transition: opacity 0.2s ease, visibility 0s 0.2s; }
+body:has(.panel:not([hidden])) .prompts * { pointer-events: none; }
 body:has(.panel:not([hidden])) :is(.pad, .zoom) { visibility: hidden; }
 @media (max-width: 860px), (max-height: 520px) { body:has(.panel:not([hidden])) :is(.brand, .toolbar) { visibility: hidden; } } /* (half of the day, and of a button, looked out from under the page) */
 .panel header { display: flex; align-items: baseline; gap: 12px; }

@@ -133,7 +133,7 @@ function step(dt) {
     if (!K.own) s.head = player.rot;
     if (K.tank) {
       const had = s.fuel, use = K.tank * K.cruise / K.range * (s.idle ? 0.12 : 0.15 + 0.85 * s.power) * (s.power > 0 || s.air ? 1 : 0); s.fuel = Math.max(0, s.fuel - use * dt);
-      if (!K.wind) { const g = goesOn(K); if (use > 0 && Math.abs(s.v) > 4) s.per = damp(s.per, clamp(Math.abs(s.v) / use, 0.5 * g, 1.6 * g), 0.04, dt); s.far = s.fuel * s.per; } // (how far that still takes you, as you have gone this last half minute)
+      if (!K.wind) { const g = goesOn(K); if (use > 0 && Math.abs(s.v) > (s.air ? 0.7 * K.cruise : 4) && Math.abs(s.vy) < 1.5) s.per = damp(s.per, clamp(Math.abs(s.v) / use, 0.6 * g, 1.3 * g), 0.025, dt); s.far = s.fuel * s.per; } // (how far that still takes you, as you have gone this last minute. A take-off and a climb do not count: 107 km had become 92 and then 117)
       if (had > 0 && !s.fuel) toast(`${K.name}: out of ${K.burnt || 'fuel'}.${s.air ? ' It holds just long enough to come down.' : ''}`, 5);
     }
     // (the view turns with the machine: systems/camera.js brings it round a little later)

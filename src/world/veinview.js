@@ -1,6 +1,6 @@
 // How what lies in the ground looks (where it lies: world/veins.js; its shapes: world/veinshapes.js). Near you each kind is drawn with one instanced mesh a part, made the
 // first time one comes near, and coming up out of the ground with distance as the other things of the wild do. A vein is seen to be taken: its pieces go one
-// after another as the share left in it falls (`aLeft`). From further off, to 330 m, a glint in the good's own colour says that something is there, a plume of steam stands
+// after another as the share left in it falls (`aLeft`). From further off, to 330 m, a glint in the good's own colour says that something is there (over a bush with ripe berries, too, as far as those are drawn), a plume of steam stands
 // over a sulphur vent, motes hang about a crystal cave.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
@@ -10,7 +10,7 @@ import { onRefold } from '../core/fold.js';
 import { obstacles, world } from '../core/state.js';
 import { std, weatherize, bothSides, neonAtNight, timeU, camU, windU, windWayU } from '../core/materials.js';
 import { cur } from '../systems/time.js';
-import { leftOf } from '../systems/taken.js';
+import { leftOf, onTaken } from '../systems/taken.js';
 import { kit } from '../core/assets.js';
 import { moistAt, dryOf, coldAt, snowCold, snowOf, biomesAt, groveAt } from '../core/shape.js';
 import { treadGrass } from './grassfield.js';
@@ -196,12 +196,12 @@ const DOTS = 170, PUFFS = 9, PUFFS_LOW = 4, dots = { at: new Float32Array(DOTS *
 function makeDots() {
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   for (const [k, n] of [['aAt', 'at'], ['aTint', 'tint'], ['aHow', 'how']]) g.setAttribute(k, new THREE.InstancedBufferAttribute(dots[n], 3));
-  // (aHow: what it is, 0 a glint, 1 steam, 2 a mote; its own moment; its size. The colours are laid on as light where the alpha is 0, and as mist where it is not)
+  // (aHow: what it is, 0 a glint, -1 one that shows from close by too, 1 steam, 2 a mote; its own moment; its size. The colours are laid on as light where the alpha is 0, and as mist where it is not)
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uTime: timeU, uCam: camU, uWind: windU, uWay: windWayU, uLight: lightU, ...bendU },
     vertexShader: BEND_GLSL + `attribute vec3 aAt; attribute vec3 aTint; attribute vec3 aHow; uniform float uTime; uniform vec3 uCam, uWay; uniform float uWind; varying vec2 vP; varying vec4 vC; varying float vKind;
       void main() {
         vP = position.xy; vKind = aHow.x; vec3 at = aAt; float d = distance(at.xz, uCam.xz), own = aHow.y, size = aHow.z, a = 1.0 - smoothstep(${(FAR - 50).toFixed(1)}, ${FAR.toFixed(1)}, d);
-        if (aHow.x < 0.5) { float w = uTime * 0.9 + own * 40.0; a *= (0.25 + 0.75 * pow(0.5 + 0.5 * sin(w), 3.0)) * smoothstep(6.0, 26.0, d); size *= 0.5 + d * 0.021; }
+        if (aHow.x < 0.5) { float w = uTime * 0.9 + own * 40.0; a *= (0.25 + 0.75 * pow(0.5 + 0.5 * sin(w), 3.0)) * (aHow.x < -0.5 ? smoothstep(1.5, 6.0, d) : smoothstep(6.0, 26.0, d)); size *= 0.5 + d * 0.021; }
         else if (aHow.x < 1.5) { float t = fract(uTime * 0.07 + own); at.y += t * 10.5; at.xz += uWay.xy * t * t * (1.6 + 3.0 * uWind) + vec2(sin(own * 50.0 + uTime * 0.7), cos(own * 31.0 + uTime * 0.6)) * 0.45 * t; size *= (0.42 + 2.7 * t) * (1.0 + d * 0.0022); a *= 0.62 * smoothstep(0.0, 0.08, t) * (1.0 - t) * (1.0 - 0.2 * t); }
         else { float t = uTime * 0.23 + own * 30.0; at += vec3(sin(t * 1.3 + own * 9.0) * 1.5, 0.5 + 0.8 * sin(t * 0.9 + own * 21.0), cos(t + own * 17.0) * 1.1); a *= 0.35 + 0.65 * pow(0.5 + 0.5 * sin(t * 5.0), 3.0); size *= 1.0 + d * 0.006; }
         vC = vec4(aTint, a); vec4 p = bent(viewMatrix * vec4(at, 1.0)); p.xy += position.xy * size; gl_Position = projectionMatrix * p; if (a < 0.004) gl_Position = vec4(0.0, 0.0, 2.0, 0.0);
@@ -226,12 +226,13 @@ function setFar(list) {
     if (v.good === 'sulphur') for (let k = 0, n = low ? PUFFS_LOW : PUFFS; k < n; k++) put(v.x, v.y + 0.55, v.z, '#f7f5e6', 1, own + k / n, 1.25);
     if (v.good === 'crystal' && full > 0) for (let k = 0; k < (low ? 2 : 6); k++) put(v.x + Math.sin(v.ry) * 1.3, v.y + 1.1, v.z + Math.cos(v.ry) * 1.3, k % 2 ? '#c9a4ff' : '#9fb4ff', 2, own + k * 0.17, 0.2);
   }
+  if (at && world.ripeBushes) for (const b of world.ripeBushes(at.x, at.z)) put(b.x, b.y + 1.1 * b.s + 0.35, b.z, '#ff7f8c', -1, Math.abs(Math.sin(b.x * 1.7 + b.z * 2.3)), 0.95); // (a first-time player went up to four green bushes, and gave up: 2026-12-27)
   const g = dots.mesh.geometry; g.instanceCount = n; dots.mesh.visible = n > 0; for (const k of ['aAt', 'aTint', 'aHow']) g.attributes[k].needsUpdate = true;
 }
 
 // ───────────── each frame ─────────────
 let at = null, waiting = [], far = [], stale = true;
-onRefold(() => { at = null; });
+onRefold(() => { at = null; }); onTaken((id) => { if (id[0] === 'b') stale = true; });
 /** The veins are to be laid out again (one was used up, or stands again after a new beginning). */
 export const refreshVeins = () => { at = null; shown = []; };
 /** Keep the veins round a spot: work out the cells that have come within reach (the nearest first, for about a millisecond), and show what is near. */

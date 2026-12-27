@@ -105,7 +105,7 @@ function inReach() {
   }
   if (player.move < 3.4) for (const q of kerbNear(player.x, player.z, REACH + 0.4)) { const id = q.id || (q.id = kerbId(q)), r = 0.36 * q.s; put({ sort: 'kerb', id, good: 'stone', all: KERB, left: leftOf(id, KERB), x: q.x, z: q.z, r, d: Math.hypot(q.x - player.x, q.z - player.z) - r, of: q }); }
   if (player.move < 3.4) for (const t of takeables(player.x, player.z, REACH)) { // (not while you run through a wood)
-    if (t.sort === 'berry') { const n = berriesIn(t.it); put({ sort: 'berry', id: t.id, good: 'berries', all: n, left: n, x: t.x, z: t.z, r: 0.3, d: t.d - 0.3, of: t.it }); continue; }
+    if (t.sort === 'berry') { const n = berriesIn(t.it); put({ sort: 'berry', id: t.id, good: 'berries', all: n, left: n, x: t.x, z: t.z, r: 0.6 * t.it.s, d: t.d - 0.6 * t.it.s, of: t.it }); continue; }
     const tree = t.sort === 'tree', whole = t.it.of || t.it, all = tree ? woodIn(t.it) : stoneIn(whole), r = tree ? (t.it.br || 0.32) * t.it.s : wideOf(t.it);
     put({ sort: t.sort, id: t.id, good: tree ? 'wood' : 'stone', all, left: leftOf(t.id, all), x: t.x, z: t.z, r, d: t.d - r, of: t.it });
   }
@@ -193,7 +193,7 @@ function fell(t, id) {
 }
 function pickBerries(t) {
   const n = Math.min(room('berries'), t.left); if (n <= 0) { full(); return; }
-  give('berries', n); gained('berries', n); cut(t.id); player.pickT = 0.6; sound('pick', t.x, t.z); rises(t.x, heightAt(t.x, t.z) + 0.9, t.z, 'berries', `+${n}`); saveSoon(); target = null; lookIn = 0.3;
+  give('berries', n); gained('berries', n); cut(t.id); player.pickT = 0.6; sound('pick', t.x, t.z); rises(t.x, heightAt(t.x, t.z) + 1.2, t.z, 'berries', `+${n}`); saveSoon(); target = null; lookIn = 0.3;
 }
 
 /** What lay there for whoever comes by. */

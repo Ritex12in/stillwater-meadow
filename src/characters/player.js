@@ -159,15 +159,14 @@ export function updatePlayer(dt, petting) {
   }
   player.vx = 0; player.vz = 0;
   if (mag > 0.05 && !(player.slide && player.slide.rescue)) {
-    const nx = player.x + dx * speed * dt, nz = player.z + dz * speed * dt;
-    if (walkable(nx, player.z)) player.x = nx;
-    if (walkable(player.x, nz)) player.z = nz;
+    const x0 = player.x, z0 = player.z; goAlong(dx, dz, speed * dt);
     const p = { x: player.x, z: player.z };
     pushOut(p, 0.3);
     if (walkable(p.x, p.z)) { player.x = p.x; player.z = p.z; }
-    player.rot = turnTo(player.rot, Math.atan2(dx, dz), dt * 9);
+    const ox = player.x - x0, oz = player.z - z0; if (dt > 0) got = Math.min(1, (Math.hypot(ox, oz) / (speed * dt)) * 1.1); // (how much of what you want to go you do: against water, a steep face or a trunk the legs do not run on)
+    player.rot = turnTo(player.rot, got > 0.3 ? Math.atan2(ox, oz) : Math.atan2(dx, dz), dt * 9);
   }
-  if (!(player.slide && player.slide.rescue)) player.move = damp(player.move, mag > 0.05 ? speed : player.slide && player.slide.walk ? 2.6 : 0, 8, dt);
+  if (!(player.slide && player.slide.rescue)) player.move = damp(player.move, mag > 0.05 ? speed * got : player.slide && player.slide.walk ? 2.6 : 0, 8, dt);
   const floor = player.slide ? player.slide.minY : -99;
   // (the height follows the ground: closely over a slope, whatever the speed, so you neither sink into a hill climbing it nor float
   // over it going down (at the `speed` command's 10 a fixed rate fell 0.8 m behind up a slope and 0.5 m above one going down);
@@ -184,6 +183,16 @@ export function updatePlayer(dt, petting) {
   player.y = slope && stood ? Math.min(Math.max(eased, gy - 0.03), gy + 0.03) : Math.max(eased, gy - 0.03);
   poseHero(dt);
 }
+
+/** `d` metres on toward (dx, dz). Where the land ends there (water, a steep face), along its edge, the slower the more that leads aside; straight against it you stand. */
+function goAlong(dx, dz, d) {
+  if (walkable(player.x + dx * d, player.z + dz * d)) { player.x += dx * d; player.z += dz * d; return; }
+  for (const a of ASIDE) for (const s of [side, -side]) {
+    const c = Math.cos(a), n = Math.sin(a) * s, x = player.x + (dx * c + dz * n) * d * c, z = player.z + (dz * c - dx * n) * d * c;
+    if (walkable(x, z)) { player.x = x; player.z = z; side = s; return; }
+  }
+}
+const ASIDE = [0.3, 0.6, 0.9, 1.2]; let side = 1, got = 1; // (which way round you went last; how much of the way you got)
 
 export function poseHero(dt) {
   const sa = player.sitAmt;

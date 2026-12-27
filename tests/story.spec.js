@@ -1,7 +1,7 @@
 // The story of the 80 days: the rock in the sky and what it does (systems/doom.js, world/asteroid.js, world/meteors.js), the
 // old observatory (world/observatory.js, ui/telescope.js), what to do now (features/goals.js), and the end (features/ending.js).
 import { test, expect } from './harness.js';
-import { open as go, step, press, noErrors } from './helpers.js';
+import { open as go, step, press, actions, noErrors } from './helpers.js';
 
 /** Into the world, in Low (what is tested here is the same in every quality, and it is there sooner), with a way to the game's own modules in the page: `mod('core/shape.js')`. (By the address each was loaded from: a server that has seen a file change adds a mark to it, and the plain address would be a second copy.) */
 const open = async (page, query, hash) => {
@@ -54,6 +54,18 @@ test('what to do now: one line at a time, done by doing it, and a page of it on 
   // the night is ticked off by having slept, not by feeling less tired
   const slept = () => from(page, 'features/goals.js', (m) => m.goalDone('sleep')); for (const v of [0.4, 0.9]) { await page.evaluate((v) => { window.__meadow.store.needs.sleep = v; }, v); await step(page, 0.7); } expect(await slept()).toBe(false);
   await page.evaluate(async () => { const S = await window.mod('features/sleep.js'); let over = false; S.sleep({ where: null, hours: 5 }).then(() => { over = true; }); for (let i = 0; i < 400 && !over; i++) { window.__meadow.tick(1 / 20); if (i % 10 === 0) await new Promise((q) => setTimeout(q, 0)); } }); expect(await slept(), 'after five hours of sleep').toBe(true);
+  noErrors(errors);
+});
+
+test('something to eat: the first goal leads to a bush full of berries, with a glint over it and no flower in it; picked, its glint is gone and the way leads to the next one', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await live(page); await step(page, 9);
+  const bush = () => page.evaluate(async () => { const m = window.__meadow, W = await window.mod('world/wilds.js'), { world } = await window.mod('core/state.js'); let b; for (let i = 0; i < 200 && (b = W.nearestBerries(m.player.x, m.player.z)) === undefined; i++); const p = b && { x: b.x, z: b.z, s: b.s }; return b && { ...p, glint: world.ripeBushes(b.x, b.z).some((q) => q.x === b.x && q.z === b.z), flowers: (world.picks || []).filter((f) => Math.hypot(f.x - b.x, f.z - b.z) < 0.9 * b.s).length }; });
+  const first = await bush(); expect(first, 'there are some within a few minutes of the start').toBeTruthy();
+  await press(page, 'KeyO', 1); await expect(page.locator('#goalsPanel .g-now')).toContainText('with a glint over them'); await page.locator('#goalsBody .g-way .btn').click(); await step(page, 0.5);
+  const mark = await from(page, 'features/waypoints.js', (m) => { const t = m.tracked(); return t && { id: t.id, name: t.name, x: t.x, z: t.z }; }); expect(mark).toMatchObject({ id: 'goal:eat', name: 'Berries' }); expect(Math.hypot(mark.x - first.x, mark.z - first.z)).toBeLessThan(1); await press(page, 'KeyO', 0.5);
+  await cmd(page, `tp ${first.x + 1.3} ${first.z}`); await page.evaluate(() => { window.__meadow.player.rot = -Math.PI / 2; }); await step(page, 2); expect(await bush()).toMatchObject({ x: first.x, z: first.z, glint: true, flowers: 0 });
+  expect((await actions(page)).map((a) => a.label)).toContain('Pick the berries'); await press(page, 'KeyE', 1.5); expect(await page.evaluate(() => window.__meadow.pack.count('item', 'berries'))).toBeGreaterThan(0);
+  const next = await bush(); expect(next && Math.hypot(next.x - first.x, next.z - first.z), 'another one').toBeGreaterThan(1); expect(await from(page, 'core/state.js', (m, b) => m.world.ripeBushes(b.x, b.z).some((q) => Math.hypot(q.x - b.x, q.z - b.z) < 0.1), first), 'nothing glints over a bare bush').toBe(false);
   noErrors(errors);
 });
 

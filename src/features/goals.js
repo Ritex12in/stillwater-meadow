@@ -36,6 +36,7 @@ import { doom, noRock } from '../systems/doom.js';
 import { cur, timeCtl, solar } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
 import { VEINS, VEIN_CELL, veinOf, veinKnown } from '../world/veins.js';
+import { nearestBerries } from '../world/wilds.js';
 import { aloft, swift } from '../world/aloft.js';
 import { registerCommand } from '../ui/console.js';
 import { togglePanel, onPanel, anyPanelOpen, toast } from '../ui/hud.js';
@@ -182,7 +183,7 @@ function hunt(dt) {
   }
 }
 /** What a goal will ask of the land is looked for ahead of it, so that it is known when you ask. */
-function lookAhead(g) { const id = g && g.pic && g.pic.item; if (VEINS[id]) veinBy(id); else if (g && g.offers && g.offers[0].startsWith('make:')) forIt(g.offers[0].slice(5)); }
+function lookAhead(g) { const id = g && g.pic && g.pic.item; if (VEINS[id]) veinBy(id); else if (g && g.id === 'eat') nearestBerries(player.x, player.z); else if (g && g.offers && g.offers[0].startsWith('make:')) forIt(g.offers[0].slice(5)); }
 const km = (m) => (m < 95 ? `${Math.max(1, Math.round(m / 10)) * 10} m` : m < 950 ? `${Math.round(m / 50) * 50} m` : `${(m / 1000).toFixed(m < 9500 ? 1 : 0)} km`);
 /** "To the south-east, 14 km" from where you are, or ''. */
 export function wayText(t) { if (!t) return ''; const f = wayFrom(player.x, player.z, t.x, t.z).far; return f < 14 ? 'Here' : `To the ${wayTo(player.x, player.z, t.x, t.z)}${overSea(t) ? ' over the sea' : ''}, ${km(f)}`; }
@@ -300,7 +301,7 @@ const inView = () => doom.on && doom.dir.y > 0.02 && (cur.stars > 0.25 || doom.s
 const itsWay = () => wayTo(player.x, player.z, player.x + doom.dir.x * 60, player.z + doom.dir.z * 60);
 const names = (keys) => { const n = keys.map((k) => ITEM[k].name.toLowerCase()); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0]; }, cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 function theGoals() {
-  addGoal({ id: 'eat', order: 110, says: 'Find something to eat', more: `Berries grow on the bushes where the woods end, and there are fish in the lake. Once you are hungry, ${byHand('F eats what you carry', 'you can eat what you carry')}.`, pic: 'berries', skip: calm, offers: ['eat', 'gather:berry', 'gather:gift', 'fish-cast'], done: () => raised.food !== undefined || ['berries', 'fish', 'cooked', 'bread', 'soup', 'ration'].some((id) => have(id) > 0) });
+  addGoal({ id: 'eat', order: 110, says: 'Find something to eat', more: `Berries grow where the woods end, on the bushes with a glint over them. Once you are hungry, ${byHand('F eats what you carry', 'you can eat what you carry')}.`, pic: 'berries', skip: calm, offers: ['eat', 'gather:berry', 'gather:gift', 'fish-cast'], done: () => raised.food !== undefined || ['berries', 'fish', 'cooked', 'bread', 'soup', 'ration'].some((id) => have(id) > 0), where: () => { const b = nearestBerries(player.x, player.z); return b ? { x: b.x, z: b.z, name: 'Berries', key: 'berries' } : null; } });
   addGoal({ id: 'drink', order: 120, says: 'Drink from the lake', more: 'Any lake or river will do. Stand at the edge of it.', pic: 'water', skip: calm, offers: ['drink', 'drink-flask'], done: () => raised.water !== undefined });
   addGoal({ id: 'axe', order: 130, says: 'Make a stone axe', more: () => `Break branches off a tree and pieces off a boulder${byHand(': E, close by them. Then N shows', ', close by them. Then the workshop, under ☰, shows')} what you can make. ${lacks('axe-stone')}`, pic: 'axe', offers: ['gather:tree', 'gather:rock', 'gather:kerb', 'make:axe-stone'], done: () => tool('axe') });
   addGoal({ id: 'fire', order: 140, says: 'Light a fire', more: 'There is a ring of stones for it by the lake. A fire keeps the cold off, and cooks what you catch.', pic: 'fire', offers: ['campfire'], done: () => here.fire > 14 });

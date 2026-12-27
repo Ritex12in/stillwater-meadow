@@ -31,7 +31,7 @@ import { wayTo } from './discovery.js';
 const LANTERNS = 24; // the most that can stand in a world at once
 const svg = (b) => `<svg viewBox="0 0 24 24" aria-hidden="true">${b}</svg>`;
 itemKind('tent', { name: 'Tent', gear: true, icon: () => svg('<path d="M3 20 L12 4 L21 20 Z" fill="#d8a457"/><path d="M12 4 L12 20 M9 20 L12 13 L15 20" stroke="#7a5236" stroke-width="1.2" fill="#6b4a2e"/>'), detail: () => tentSays() });
-itemKind('lantern', { name: 'Lantern', max: 24, gear: true, icon: () => svg('<rect x="9" y="7" width="6" height="9" rx="1" fill="#ffd27a" stroke="#4f3726" stroke-width="1.2"/><path d="M8 7 L16 7 L12 4 Z M10 16 L14 16 L14 19 L10 19 Z" fill="#4f3726"/>'), detail: (it) => `${it.n}. Set them down to mark a trail; they glow at night.` });
+itemKind('lantern', { name: 'Lantern', max: 24, gear: true, icon: () => svg('<rect x="9" y="7" width="6" height="9" rx="1" fill="#ffd27a" stroke="#4f3726" stroke-width="1.2"/><path d="M8 7 L16 7 L12 4 Z M10 16 L14 16 L14 19 L10 19 Z" fill="#4f3726"/>'), detail: () => 'Set them down to mark a trail: they glow at night.' });
 
 // ── The camp ───────────────────────────────────────────────────
 /** What of your wood its fire takes when you pitch it (with none, it burns on twigs), and how far off your camp stands now. */

@@ -264,6 +264,11 @@ in the top of the rocket (`opening/`, `features/landed.js`). It stays where it c
 whoever lives there comes running. The seeds you picked or brought along can be sown: a bed before you, sprouts the next day, ripe after three, flowers, grain and flax (`features/sowing.js`). The travel log has the planets you left
 (`systems/flown.js`).
 
+The first thing the game asks for could not be found. A first-time player went up to four green shrubs, and gave up: a berry bush was a dark clump as high as your ankle, lost among the daisies. Now it is breast high, with red clusters that
+one makes out from across a meadow, in the snow too (`world/berrybush.js`); a glint hangs over each that is ripe, no flower stands in it, and the first goal shows the way there. Water offers itself to whoever has never drunk. On the jetty you
+drink out of a pail and stay on its planks. Along the edge of water you go on when you walk at it aslant, and your legs stand still when you do. Your friend comes when you ask her from up to 16 m. Behind an open page lay the offers of the world,
+unseen, and one took the click meant for "Eat". The clouds of High are the same in shape, without the dots they were strewn with.
+
 ## 8. What could go wrong
 
 - **A seam where two faces meet, or a jump when a square changes.** Step 1 exists to find out. For the ground's height and climate there

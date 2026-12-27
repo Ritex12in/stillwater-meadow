@@ -21,7 +21,7 @@ import { comeClose, goBack, inTheWay } from '../systems/closeup.js';
 import { camState } from '../systems/input.js';
 import { needs, NEEDS, WAKE_AT, COSY, play, busy, advance, here, lookAbout, newWeather, veil, setFaint, faint, fainted, havensNear, setCalm, hurry, lasts } from '../systems/needs.js';
 import { hoursToSpare } from '../systems/doom.js';
-import { afloatBy, boatTo, ride } from '../systems/ride.js';
+import { afloatBy, boatTo, ride, bringAlong } from '../systems/ride.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep } from '../systems/kept.js';
 import { timeCtl, wrap24, solar } from '../systems/time.js';
@@ -264,13 +264,14 @@ const overSea = (a, b) => { for (let i = 1; i < 24; i++) if (seaAt(a.x + ((b.x -
 async function fall(why) {
   const riding = activity.within('ride'); if (riding && !player.putDown) return false; // (it waits till you are down, then)
   leavePhoto(); // (or you wake with the camera elsewhere and nothing to be seen on the screen)
-  if (activity.within('journey')) dropJourney(); leaveFire(); if (player.seat) standUp(); let from = keep({ x: player.x, z: player.z }), place = null, words = '', lit = false; const her = friendSpot() && friend.st, how = !her ? '' : riding && ride.friend ? (ride.kind.helm ? 'helm' : ride.kind.flies ? 'stick' : 'hand') : her.together ? 'hand' : friendNear(30) ? 'near' : overSea(her, player) ? 'sea' : 'land'; // (kept: it stays that spot on the ball, however far you are carried)
+  if (activity.within('journey')) dropJourney(); leaveFire(); if (player.seat) standUp(); let from = keep({ x: player.x, z: player.z }), place = null, words = '', lit = false, brought = ''; const her = friendSpot() && friend.st, how = !her ? '' : riding && ride.friend ? (ride.kind.helm ? 'helm' : ride.kind.flies ? 'stick' : 'hand') : her.together ? 'hand' : friendNear(30) ? 'near' : overSea(her, player) ? 'sea' : 'land'; // (kept: it stays that spot on the ball, however far you are carried)
   if (!riding) comeClose({ dist: 3.4, pitch: 0.5, rate: 1.1 }); hero.face.flash('sleepy', 4); const down = onDock(from.x, from.z) ? player.rot : wayDown(from.x, from.z, player.rot);
   // (at the wheel: the eyes close, and it comes to stand by itself meanwhile)
   const wentDown = riding ? { secs: 2.2, each: (k) => { hero.face.flash('sleepy', 0.4); veil.set(smooth(0.1, 0.9, k) - 0.2 * Math.exp(-(((k - 0.55) / 0.08) ** 2)), ''); }, done: () => { player.putDown(); from = keep({ x: player.x, z: player.z }); } } : { secs: 2.7, each: (k, dt) => { player.rot = turnTo(player.rot, down, dt * 4); if (k > 0.22) player.asleep = true; hero.face.flash(k < 0.22 ? 'worried' : 'sleepy', 0.4); veil.set(smooth(0.3, 1, k) - 0.16 * Math.exp(-(((k - 0.62) / 0.07) ** 2)), ''); } }; // (the eyes fall to, open once more, and close)
   const gone = { secs: 0.05, done: () => {
     resetMoves(); place = wakingPlace(from.x, from.z); advance(FAINT, { asleep: true, least: 0 }); for (const k of NEEDS) needs[k] = Math.max(needs[k], k === why ? 0.5 : WAKE_AT); needs.wet = 0; // (what you fell for has been seen to: somebody gave you to drink)
     const far = wayFrom(from.x, from.z, place.x, place.z).far; if ((far > 60 || riding) && travelTo) travelTo(place.x, place.z); else { player.x = place.x; player.z = place.z; player.slide = null; }
+    if (her && place.kind !== 'stray' && far > 40) brought = bringAlong(from, place);
     newWeather(); goBack(9); player.asleep = true; player.lieAmt = 1; lit = !!place.fire && wx.storm < 0.55; words = `${!lit ? (place.kind === 'camp' ? 'You wake in your camp.' : place.kind === 'stray' ? 'Somebody has carried you to dry ground.' : place.fire ? 'You wake at home.' : 'You wake at ' + place.name + '.') : place.kind === 'stray' ? 'Somebody has laid you by a fire.' : place.kind === 'camp' ? 'You wake by your fire.' : 'You wake by the fire.'} Six hours are gone.`;
   } };
   let set = false;
@@ -283,7 +284,7 @@ async function fall(why) {
   } };
   const open = { secs: 2.6, each: (k) => { player.asleep = k < 0.55; hero.face.flash(k < 0.55 ? 'sleepy' : 'think', 0.4); veil.set(1 - smooth(0, 0.34, k) + 0.62 * Math.exp(-(((k - 0.45) / 0.08) ** 2)), ''); }, done: () => { player.asleep = false; veil.set(0, ''); } };
   const ok = await play([wentDown, gone, read, wait(0.1), open], { riding }); if (!ok) { goBack(); return false; }
-  if (her && friendNear(9)) friend.say(`${FOUND[how]} ${NOW[why === 'warmth' && !lit ? 'cold' : why] || NOW.fall}`, 7.5, 'worried');
+  if (her && friendNear(9)) friend.say(`${FOUND[how]} ${NOW[why === 'warmth' && !lit ? 'cold' : why] || NOW.fall}${brought ? ` Your ${brought} is here too.` : ''}`, 7.5, 'worried');
   saveSoon(); fainted({ why, hours: FAINT, from, to: { x: player.x, z: player.z } }); return true;
 }
 

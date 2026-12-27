@@ -253,9 +253,21 @@ export function getOff(now = false) {
   if (!ride.on) return false; const ok = canLeave(); if (ok !== true && !now) { toast(ok, 3); return ok; }
   const s = ride, K = s.kind, it = s.it; if (K.bare) return flyOff();
   if (K.home === 'worn') { if (s.v > 2.5 && !now) { s.leaving = true; return true; } end(); s.it = replace(it, { fuel: s.fuel }); return true; }
-  const seat = K.seats[0]; seated(seat, s); const sx = player.x + at.x, sz = player.z + at.z, sy = player.y + (seat.stand ? at.y : Math.max(0, seat.y - 0.3)), mine = replace(it, { x: player.x, z: player.z, rot: player.rot, fuel: s.fuel });
+  const seat = K.seats[0]; seated(seat, s); const sx = player.x + at.x, sz = player.z + at.z, sy = player.y + (seat.stand ? at.y : Math.max(0, seat.y - 0.3)), from = { x: player.x, z: player.z }, rolls = rollsTo(K, player.x, player.z), mine = replace(it, { ...(rolls || from), rot: player.rot, fuel: s.fuel });
   block(mine.id); const wet = K.home === 'water', p = (wet ? ashore(K, player.x, player.z, player.rot) : stepOff(sx, sz, Math.max(5, K.wide || 0), player.y)) || landFrom(sx, sz) || landNear(sx, sz), old = { x: player.x, z: player.z }, low = (wet && waterAt(old.x, old.z)) || 0;
-  end(); lay(shown.get(mine.id)); player.x = sx; player.z = sz; player.y = Math.max(sy, groundAt(sx, sz)); const d = Math.hypot(p.x - sx, p.z - sz); if (d > (wet ? 4.5 : 8)) wadeTo(p.x, p.z, wet ? low - 0.4 : -99); else player.slide = { x: p.x, z: p.z, minY: -99 }; left = { id: mine.id, t: 30 }; saveSoon(); return true;
+  end(); { const e = shown.get(mine.id); if (rolls && e) { const far = Math.hypot(rolls.x - from.x, rolls.z - from.z); e.roll = { ...from, t: 0, T: 0.6 + far / 5 }; if (!now && far > 1.5) toast(`${K.the[0].toUpperCase()}${K.the.slice(1)} rolls down to where it can stand.`, 4); } lay(e); } player.x = sx; player.z = sz; player.y = Math.max(sy, groundAt(sx, sz)); const d = Math.hypot(p.x - sx, p.z - sz); if (d > (wet ? 4.5 : 8)) wadeTo(p.x, p.z, wet ? low - 0.4 : -99); else player.slide = { x: p.x, z: p.z, minY: -99 }; left = { id: mine.id, t: 30 }; saveSoon(); return true;
+}
+/** Where something on wheels comes to rest that is left on a steep slope: straight down it, until the ground is all but level; or null, if it may stay where it is, or there is no such place within forty metres. */
+function rollsTo(K, x, z) {
+  if (K.home !== 'ground') return null; const e = 0.8, r = Math.max(...K.blocks.map(([, , q]) => q)), free = () => walkable(x, z) && waterAt(x, z) === null && !obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + r + 0.2);
+  const tilt = () => { const a = (heightAt(x + e, z) - heightAt(x - e, z)) / (2 * e), b = (heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e); return [a, b, Math.hypot(a, b)]; }; let [a, b, s] = tilt(); if (s < 0.5) return null;
+  for (let i = 0; i < 80 && s > 0.02; i++) { x -= (a / s) * 0.5; z -= (b / s) * 0.5; [a, b, s] = tilt(); if (s < 0.3 && free()) return { x, z }; }
+  return null;
+}
+/** What you fell from, or beside, comes along to where you wake, if it goes on wheels: your friend brings it. What it is called, or ''. */
+export function bringAlong(from, to) {
+  const by = (it) => { const K = kinds.get(it.kind); return K && K.home === 'ground' && !K.flies ? Math.hypot(it.x - from.x, it.z - from.z) : Infinity; }, it = list().filter((q) => by(q) < 40).sort((p, q) => by(p) - by(q))[0], p = it && groundFor(it.kind, to.x, to.z, 3, 34); if (!p) return '';
+  const e = shown.get(it.id); if (e) away(e); replace(it, { x: p.x, z: p.z, rot: p.rot }); saveSoon(); soon = 0; return kinds.get(it.kind).name.toLowerCase();
 }
 /** You faint at the wheel (features/sleep.js): it comes to stand by itself, on the nearest land or in the water by the nearest shore, and you are off it. */
 player.putDown = () => {
@@ -309,9 +321,9 @@ function outOfWater(e) {
   let p = nearestShore(it.x, it.z); if (!walkable(p.x, p.z)) p = landNear(it.x, it.z); if (!walkable(p.x, p.z)) return;
   const seen = !e.wet && Math.hypot(it.x - player.x, it.z - player.z) < 200; e.wet = true; replace(it, { x: p.x, z: p.z }); saveSoon(); if (seen) toast(`${K.the[0].toUpperCase()}${K.the.slice(1)} was coming to stand in the water. It is on the shore now.`, 5);
 }
-/** Put a parked one where it stands: on the ground as it slopes, or on the water. */
+/** Put a parked one where it stands: on the ground as it slopes, or on the water; one that rolls down a slope, where it has got to. */
 function lay(e) {
-  if (!e || (ride.on && ride.it && ride.it.id === e.it.id)) return; outOfWater(e); const { it, K, m } = e, r = it.rot || 0, c = Math.cos(r), n = Math.sin(r), g = m.g;
+  if (!e || (ride.on && ride.it && ride.it.id === e.it.id)) return; outOfWater(e); const { K, m } = e, R = e.roll, k = R && Math.min(1, R.t / R.T), it = R ? Object.assign({}, e.it, { x: R.x + (e.it.x - R.x) * k * k * (3 - 2 * k), z: R.z + (e.it.z - R.z) * k * k * (3 - 2 * k) }) : e.it, r = it.rot || 0, c = Math.cos(r), n = Math.sin(r), g = m.g;
   if (K.home === 'water') { const w = e.lv = waterAt(it.x, it.z); e.y = w === null ? Math.max(0, groundAt(it.x, it.z)) : w - (K.sink || 0); g.rotation.set(0, r, 0); } else {
     const L = K.base || 0.6, f = groundAt(it.x + n * L, it.z + c * L), b = groundAt(it.x - n * L, it.z - c * L), W = K.track || 0.4, l = groundAt(it.x + c * W, it.z - n * W), q = groundAt(it.x - c * W, it.z + n * W);
     e.y = K.track ? (f + b + l + q) / 4 : Math.max((f + b) / 2, groundAt(it.x, it.z) - 0.05); g.rotation.set(-Math.atan2(f - b, 2 * L), r, K.lean || (K.track ? Math.atan2(l - q, 2 * W) : 0));
@@ -323,6 +335,7 @@ function wake(it) { const K = kinds.get(it.kind), m = K.make(); if (K.rims) m.ri
 function away(e) { unblock(e.it.id); scene.remove(e.m.g); e.m.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); shown.delete(e.it.id); }
 let soon = 0;
 function parked(dt, t) {
+  for (const e of shown.values()) if (e.roll) { e.roll.t += dt; if (e.roll.t >= e.roll.T) e.roll = null; lay(e); }
   soon -= dt;
   if (soon <= 0) {
     soon = 0.5; const mine = ride.on && ride.it ? ride.it.id : -1;

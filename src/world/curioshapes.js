@@ -418,10 +418,17 @@ export const SHAPES = {
   /** A painter's easel, the picture on it nearly done, and nobody there. */
   easel(S) {
     for (const x of [-1, 1]) S.stick([x * 0.42, 0, 0.18], [x * 0.09, 1.72, -0.12], 0.022, 0.018, 4, WOOD); S.stick([0, 0, -0.72], [0, 1.68, -0.14], 0.022, 0.018, 4, WOOD); S.box(0.82, 0.04, 0.1, WOOD, [0, 0.76, 0.1]);
-    // the picture: a sky, far hills, a field in flower
-    const nx = S.low ? 4 : 10, ny = S.low ? 4 : 8; S.within([0, 0.8, 0.075], [-0.17, 0, 0], 1, () => {
+    // the picture: a sky with two clouds in it and a small orange dot high up, far hills, a wood, a field in flower that is not finished (features/comeupon.js tells of both)
+    const nx = S.low ? 7 : 22, ny = S.low ? 6 : 16; S.within([0, 0.8, 0.075], [-0.17, 0, 0], 1, () => {
       S.box(0.9, 0.66, 0.025, CREAM, [0, 0.33, -0.016]);
-      S.sheet(nx, ny, (u, v) => [lerp(-0.42, 0.42, u), lerp(0.03, 0.63, v), 0.002], (i, j) => { const u = (i + 0.5) / nx, v = (j + 0.5) / ny, hill = 0.46 + 0.1 * Math.sin(u * 6 + 0.6); if (v > hill + 0.14) return v > 0.85 ? '#6fa3d8' : (i + j) % 5 === 0 ? '#eef3f5' : '#9cc4e4'; if (v > hill) return '#7c93b0'; if (v > 0.32) return '#7fa35a'; return (i * 3 + j * 5) % 4 === 0 ? '#d8574a' : (i + j * 2) % 3 === 0 ? '#e9c34a' : '#6d9a48'; });
+      S.sheet(nx, ny, (u, v) => [lerp(-0.42, 0.42, u), lerp(0.03, 0.63, v), 0.002], (i, j) => {
+        const u = (i + 0.5) / nx, v = (j + 0.5) / ny, dab = Math.sin(i * 12.9 + j * 7.3) * 0.5 + 0.5, far = 0.5 + 0.09 * Math.sin(u * 6 + 0.6) + 0.03 * Math.sin(u * 17), near = 0.38 + 0.04 * Math.sin(u * 5 + 2);
+        if (i === Math.floor(0.7 * nx) && j === Math.floor(0.84 * ny)) return '#ff7a1c';
+        if (v > far) { const cloud = Math.max(1 - Math.hypot((u - 0.27) / 0.17, (v - 0.79) / 0.07), 1 - Math.hypot((u - 0.52) / 0.12, (v - 0.68) / 0.045)); return cloud > 0 ? (cloud > 0.45 ? '#fbf8ef' : '#dfeaf2') : v > 0.86 ? (dab > 0.5 ? '#5f97d2' : '#6ba1d8') : v > 0.72 ? (dab > 0.5 ? '#7fb0de' : '#8bb8e2') : dab > 0.5 ? '#a9cce8' : '#b9d6ea'; }
+        if (v > near) return v > far - 0.06 ? '#8d9fc0' : dab > 0.6 ? '#6f86a6' : '#7890ad'; if (v > near - 0.07) return dab > 0.5 ? '#3f6b45' : '#4f7d4a';
+        if (u > 0.74 && v < 0.2 + 0.1 * Math.sin(u * 9)) return dab > 0.7 ? '#e9dcc0' : '#f3e8d2'; // (bare canvas still)
+        return dab > 0.86 ? '#e9c34a' : dab > 0.72 ? '#d8574a' : dab > 0.62 ? '#f4efe2' : dab > 0.3 ? '#6d9a48' : '#7fae54';
+      });
     });
     S.within([0.25, 0, 0.95], [0, 0.3, 0], 1, () => { S.post(0.19, 0.18, 0.05, S.low ? 7 : 10, CUT, [0, 0.42, 0]); for (let k = 0; k < 3; k++) { const a = (k / 3) * TAU; S.stick([Math.cos(a) * 0.21, 0, Math.sin(a) * 0.21], [Math.cos(a) * 0.1, 0.43, Math.sin(a) * 0.1], 0.02, 0.022, 4, DARK_WOOD); } });
     S.within([0.92, 0, 0.35], [0, -0.35, 0], 1, () => { S.box(0.46, 0.12, 0.32, DARK_WOOD, [0, 0.06, 0]); const c = [RED, GOLD, BLUE, GREEN, CREAM, '#8a62b0']; for (let k = 0; k < (S.low ? 3 : 6); k++) S.box(0.06, 0.02, 0.1, c[k], [-0.17 + k * 0.068, 0.128, 0.02]); S.box(0.46, 0.02, 0.32, WOOD, [0, 0.27, -0.17], [-1.2, 0, 0]); });

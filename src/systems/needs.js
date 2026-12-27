@@ -93,6 +93,8 @@ export function lasts(h, least) {
   } return ahead.is;
 }
 let ahead = { key: '', is: null };
+/** In how many hours you faint for want of this, going on as you do now, with the hour one lasts at nothing (at most `most`). */
+export function faintsIn(k, most = 14) { const n = Object.assign({}, needs), e = { ...here, asleep: false, work: Math.max(1, here.work) }; for (let t = 0; t < most; t += 0.25) { live(n, 0.25, e); if (n[k] <= 0) return t + 0.25 + LAST_OUT; } return most; }
 /** What each need is at for how fast you go, and the least of them. */
 export const lowest = () => { let k = NEEDS[0]; for (const q of NEEDS) if (needs[q] < needs[k]) k = q; return k; };
 /** How fast you go for all that: 1, down to 0.6, by the one you have least of. */

@@ -59,6 +59,13 @@ test('needs: ashore after a cold night on the water you put on your warm clothes
   noErrors(errors);
 });
 
+test('needs: whoever walks on while eating has done with it: the bite is swallowed, and off you go', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need all 0.9'); await cmd(page, 'need food 0.3'); await cmd(page, 'item berries 1'); await step(page, 0.5);
+  await press(page, 'KeyF', 0.2); const at = () => page.evaluate(() => { const m = window.__meadow; return { x: m.player.x, z: m.player.z, busy: m.activity.current, food: m.needs.needs.food }; }), a = await at(); expect(a.busy).toBe('rest');
+  await page.keyboard.down('KeyW'); await step(page, 1.2); const b = await at(); expect(b.busy, 'done after a second').toBe('free'); expect(b.food, 'and it is eaten').toBeGreaterThan(a.food + 0.02); await step(page, 1); const c = await at(); await page.keyboard.up('KeyW'); expect(Math.hypot(c.x - a.x, c.z - a.z), 'on your way').toBeGreaterThan(2);
+  noErrors(errors);
+});
+
 test('needs: a key pressed while you still eat is answered when you have done', async ({ page }) => {
   const errors = await open(page, 'weather=clear', ''); await hourOf(page, 22); await cmd(page, 'need sleep 0.3'); await cmd(page, 'need food 0.4'); await cmd(page, 'item berries 1'); await step(page, 0.2); const day = await page.evaluate(() => window.__meadow.days.now);
   await pitch(page); await press(page, 'KeyF', 0.4); expect(await activity(page), 'you are eating').toBe('rest'); await page.keyboard.press('KeyZ'); await step(page, 18);
@@ -150,6 +157,21 @@ test('needs: sleep passes the night in a few seconds, and the rock comes on mean
   expect((await needs(page)).sleep).toBeGreaterThan(0.9);
   expect(after.slice(0, 2), 'another day, and one less left').toEqual([before[0] + 1, before[1] - 1]);
   expect((before[2] - after[2]) * 24, 'the hours the rock has come nearer by').toBeGreaterThan(9);
+  noErrors(errors);
+});
+
+test('needs: a bicycle left on a steep slope rolls down to where it can stand; and when you faint, what you rode comes home with you, and she says so', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '');
+  await page.evaluate(() => { const h = window.__meadow.geo.heightAt; window.steep = (x, z) => Math.hypot(h(x + 0.8, z) - h(x - 0.8, z), h(x, z + 0.8) - h(x, z - 0.8)) / 1.6; });
+  const spot = await page.evaluate(() => { const { geo, spawn: s } = window.__meadow; for (let r = 30; r < 1200; r += 10) for (let k = 0; k < 36; k++) { const x = s.x + Math.sin(k / 36 * 6.2832) * r, z = s.z + Math.cos(k / 36 * 6.2832) * r, q = window.steep(x, z); if (q > 0.62 && q < 0.95 && geo.walkable(x, z) && geo.heightAt(x, z) > 3) return { x, z, q }; } return null; }); expect(spot, 'a steep slope to stand on').toBeTruthy();
+  const bike = () => page.evaluate(() => { const m = window.__meadow, b = m.store.machines.filter((q) => q.kind === 'bicycle').pop(); return { x: b.x, z: b.z, slope: window.steep(b.x, b.z), off: Math.hypot(b.x - m.player.x, b.z - m.player.z) }; });
+  await teleport(page, spot.x, spot.z); await step(page, 0.5); await cmd(page, 'ride bicycle'); await step(page, 1.5); await press(page, 'KeyE', 0.4); const said = await toastText(page); await step(page, 12); const b = await bike();
+  expect(b.slope, 'where it has rolled to').toBeLessThan(0.36); expect(b.off, 'and that is not far').toBeLessThan(45); if (b.off > 4) expect(said).toContain('rolls down to where it can stand');
+  // a faint three hundred metres from home, beside it
+  const from = await page.evaluate(() => { const m = window.__meadow, s = m.spawn; for (let r = 300; r < 700; r += 20) for (let k = 0; k < 24; k++) { const x = s.x + Math.sin(k / 24 * 6.2832) * r, z = s.z + Math.cos(k / 24 * 6.2832) * r; if (m.geo.walkable(x, z) && window.steep(x, z) < 0.2 && m.geo.heightAt(x, z) > 2) return [x, z]; } return null; });
+  await page.evaluate(([x, z]) => window.__meadow.travelTo(x, z), from); await step(page, 1); await cmd(page, 'ride bicycle'); await step(page, 1); await cmd(page, 'ride off'); await step(page, 1); expect((await bike()).off).toBeLessThan(4);
+  await cmd(page, 'need all 0.8'); await cmd(page, 'need food 0'); await live(page, 1.15); expect(await activity(page)).toBe('rest'); await step(page, 13); expect(await activity(page)).toBe('free');
+  const at = await page.evaluate((f) => Math.hypot(window.__meadow.player.x - f[0], window.__meadow.player.z - f[1]), from); expect(at, 'carried home').toBeGreaterThan(60); expect((await bike()).off, 'and the bicycle stands there').toBeLessThan(40);
   noErrors(errors);
 });
 

@@ -16,7 +16,7 @@ import { activity } from '../systems/activity.js';
 import { registerAction, moving, isAsked, holdsUp } from '../systems/actions.js';
 import { say } from '../core/env.js';
 import { burst } from '../systems/audio.js';
-import { needs, wants, eat, drink, play, busy, advance, beat, calm, here, veil } from '../systems/needs.js';
+import { needs, wants, eat, drink, play, busy, advance, beat, calm, here, veil, hurry } from '../systems/needs.js';
 import { daysGone } from '../systems/clock.js';
 import { ride } from '../systems/ride.js';
 import { ITEM, have, give, room, pay, canPay, amount, iconOf, countsAs } from '../systems/items.js';
@@ -24,7 +24,7 @@ import { wx } from '../systems/weather.js';
 import { recipe, recipes, recipeOf } from '../systems/recipes.js';
 import { itemKind, count, has, add, take, roomFor, changed } from '../systems/pack.js';
 import { comeClose, goBack, viewFrom, inTheWay, closeView } from '../systems/closeup.js';
-import { camState } from '../systems/input.js';
+import { camState, moveInput } from '../systems/input.js';
 import { store, saveSoon } from '../systems/save.js';
 import { makeBite, makeCooking } from '../world/dishes.js';
 import { spawnRipple } from '../world/effects.js';
@@ -117,6 +117,8 @@ const gulp = () => sound({ type: 'bandpass', freq: 330 + rnd() * 80, q: 7, attac
 const chew = (k, n) => { const q = k * n; return smooth(0.15, 0.5, q % 1) * (1 - smooth(0.66, 0.95, q % 1)); };
 /** What she says of each food, the first time. */
 const LIKES = { soup: 'That goes down to my toes. So warm.', cooked: 'Crisp outside and soft inside. You are getting good at this.', bread: 'Who needs butter?', berries: 'My fingers are all red.', ration: 'It keeps for ever, and tastes of it. Thank you.' };
+/** Whoever is on their way takes a bite and goes on: the last of it is swallowed as soon as a step is asked for. (W was held for three seconds, and nothing moved.) */
+const onYourWay = (k) => { if (k > 0.25 && !player.riding && moveInput().mag > 0.2) hurry(); };
 const said = {};
 /** A word from her on such a thing: each line once before any comes again, and none within four minutes of the last. */
 function remark(on, lines) {
@@ -131,7 +133,7 @@ export async function eatNow(id = nextFood()) {
   const done = await play([{
     secs: 0.9 * n + 0.3,
     each: (k, dt) => {
-      const q = Math.floor(k * n); P.kind = 'eat'; P.amt = damp(P.amt, 1, 10, dt); P.up = chew(k, n); P.her = hers ? chew(Math.max(0, k - 0.07), n) : 0; P.bite = mine; P.hers = hers;
+      onYourWay(k); const q = Math.min(n - 1, Math.floor(k * n)); P.kind = 'eat'; P.amt = damp(P.amt, 1, 10, dt); P.up = chew(k, n); P.her = hers ? chew(Math.max(0, k - 0.07), n) : 0; P.bite = mine; P.hers = hers;
       if (P.up > 0.9 && q !== last) { last = q; if (id === 'soup') gulp(); else crunch(); hero.face.flash('happy', 0.5); }
       const left = id === 'soup' || id === 'flask' ? 1 : 1 - 0.24 * Math.max(0, last + (P.up > 0.9 ? 0 : 0.5)); mine.scale.setScalar(left); if (hers) hers.scale.setScalar(left);
     },
@@ -206,13 +208,13 @@ function drinkFromPail(w) {
 /** Rain, out of your hollowed hands, on your feet or at the helm: half a day's worth, and a drink more in the flask. (On an island without a stream there was nothing to drink in the pouring rain, 2026-12-27.) */
 export async function drinkRain() {
   if (busy() || !rainOn()) return false; let was = 0;
-  return play([{ secs: 3.2, each: (k, dt) => { const up = chew(k, 2); P.kind = 'eat'; P.bite = P.hers = null; P.amt = damp(P.amt, k > 0.93 ? 0 : 1, 9, dt); P.up = up; if (up > 0.95 && was <= 0.95) gulp(); was = up; },
+  return play([{ secs: 3.2, each: (k, dt) => { onYourWay(k); const up = chew(k, 2); P.kind = 'eat'; P.bite = P.hers = null; P.amt = damp(P.amt, k > 0.93 ? 0 : 1, 9, dt); P.up = up; if (up > 0.95 && was <= 0.95) gulp(); was = up; },
     done: () => { P.kind = null; drink(0.5); if (has('flask') && sips() < SIPS) pour(sips() + 1); saveSoon(); hero.face.flash('happy', 1.4); } }], { riding: true });
 }
 /** A drink out of the flask. */
 export async function drinkFlask() {
   if (!sips() || needs.water > 0.9) return false; const b = biteOf('flask'); let told = false;
-  return play([{ secs: 1.9, each: (k, dt) => { P.kind = 'flask'; P.amt = damp(P.amt, 1, 9, dt); P.up = smooth(0.12, 0.35, k) * (1 - smooth(0.75, 0.95, k)); P.bite = b; b.scale.setScalar(0.8); if (P.up > 0.95 && !told) { told = true; gulp(); setTimeout(gulp, 330); } }, done: () => { P.kind = null; pour(sips() - 1); drink(0.5); } }], { riding: true });
+  return play([{ secs: 1.9, each: (k, dt) => { onYourWay(k); P.kind = 'flask'; P.amt = damp(P.amt, 1, 9, dt); P.up = smooth(0.12, 0.35, k) * (1 - smooth(0.75, 0.95, k)); P.bite = b; b.scale.setScalar(0.8); if (P.up > 0.95 && !told) { told = true; gulp(); setTimeout(gulp, 330); } }, done: () => { P.kind = null; pour(sips() - 1); drink(0.5); } }], { riding: true });
 }
 
 // ── The fireside: what can be cooked ───────────────────────────

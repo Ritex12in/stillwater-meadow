@@ -2,15 +2,16 @@
 // what they all share, in systems/ride.js; here is how each goes.
 import { damp, clamp, smooth, lerp } from '../core/math.js';
 import { obstacles } from '../core/state.js';
-import { groundAt, walkable, slopeAt } from '../core/shape.js';
+import { groundAt, walkable, brink, slopeAt, onDock } from '../core/shape.js';
 import { latAt } from '../core/lie.js';
 import { player } from '../characters/player.js';
 import { pace } from '../systems/needs.js';
 import { windAt } from '../systems/weatherfield.js';
 import { paceBy, paddled, DEAD, CALM } from '../systems/course.js';
 import { steer, letGo, sayOf } from '../systems/helm.js';
-import { machineKind, machinesView, rollOn, wayAt, waterAt, topAt, shoreNear, landAhead, say } from '../systems/ride.js';
+import { machineKind, machinesView, rollOn, wayAt, waterAt, topAt, shoreNear, landAhead, pushedOff, say } from '../systems/ride.js';
 import { aloft } from '../world/aloft.js';
+import { fenceAhead } from '../world/pathside.js';
 import { footing } from './footing.js';
 import { noneWith } from './words.js';
 import { ribbon, puff } from './wake.js';
@@ -29,7 +30,8 @@ let mark = null;
 function heldBy(grade) {
   const fx = Math.sin(player.rot), fz = Math.cos(player.rot), back = say('S rolls back, A and D turn it.', 'Stick down rolls back, sideways turns it.');
   const it = machinesView().find((m) => { const dx = m.x - player.x, dz = m.z - player.z; return Math.hypot(dx, dz) < 2.6 && dx * fx + dz * fz > 0.4; }); if (it) return `Your ${it.name.toLowerCase()} stands in the way. ${back}`;
-  const wet = (d) => { const x = player.x + fx * d, z = player.z + fz * d; return waterAt(x, z) !== null || groundAt(x, z) < 0.23; }; // (as low as that nobody walks: the brink of a lake, or of the sea)
+  if (fenceAhead(player.x, player.z, fx, fz, 1.6) !== null) return `A fence is in the way: go round its end. ${back}`;
+  const wet = (d) => { const x = player.x + fx * d, z = player.z + fz * d; return waterAt(x, z) !== null || groundAt(x, z) <= brink(x, z) + 0.01; }; // (as low as that nobody walks: the brink of a lake, or of the sea)
   for (const d of [0.5, 1, 1.5]) if (!walkable(player.x + fx * d, player.z + fz * d)) return `${[0, 1, 2, 3].some((k) => wet(d + k)) ? 'The water begins here' : 'It is too steep here'}. ${back}`;
   return grade > 0.3 ? `Too steep to pedal. ${say('Ride up at a slant, or get off (E) and walk.', 'Ride up at a slant, or get off and walk.')}` : `Something stands in the way. ${back}`;
 }
@@ -46,7 +48,7 @@ machineKind({
       const hard = c.z > 0.1 && (made < 0.6 || (s.grade > 0.34 && made < 1.7)); s.stuck = hard && s.held > 0.4 && made < 0.4 * Math.abs(s.v); s.held = clamp(s.held + (hard ? 0.15 : -0.25), 0, 1.7); if (hard && s.held > 0.8) s.note = heldBy(s.grade); else if (!s.held) s.note = ''; // (the line stays a moment longer than what it speaks of)
     }
     s.way = damp(s.way, s.made, 4, dt);
-    const L = 0.51, fx = Math.sin(player.rot), fz = Math.cos(player.rot), front = groundAt(player.x + fx * L, player.z + fz * L), back = groundAt(player.x - fx * L, player.z - fz * L), grade = s.grade = clamp((front - back) / (2 * L), -1, 1);
+    const L = 0.51, fx = Math.sin(player.rot), fz = Math.cos(player.rot), deck = onDock(player.x, player.z) ? groundAt(player.x, player.z) : null, under = (x, z) => (deck !== null && !walkable(x, z) ? deck : groundAt(x, z)), front = under(player.x + fx * L, player.z + fz * L), back = under(player.x - fx * L, player.z - fz * L), grade = s.grade = clamp((front - back) / (2 * L), -1, 1);
     const top = lerp(GRASS * (s.soft === 'sand' ? 0.55 : s.soft === 'snow' ? 0.65 : 1), TRAIL, s.way) * pace() * (c.fast ? HARDER : 1), press = Math.max(0, c.z);
     let a = press * (s.v < top ? 3.4 * (1 - 0.72 * s.v / top) + 0.4 : 0) - G * 0.55 * grade / Math.hypot(1, grade) - (0.1 + 0.35 * (1 - s.way)) * sign(s.v) * Math.min(1, Math.abs(s.v)) - 0.0032 * s.v * Math.abs(s.v);
     if (s.v > top * 1.05 && s.way < 0.4) a -= (s.v - top) * 0.5; // (off the trail the grass holds it)
@@ -84,6 +86,7 @@ export const swell = (t, w) => { const h = 0.02 + 0.011 * w; return { y: h * (Ma
 const runsInto = (x, z, px, pz) => obstacles.some((o) => { const d = Math.hypot(o.x - x, o.z - z); return d < o.r + 0.8 && d < Math.hypot(o.x - px, o.z - pz); });
 /** Move over the water by `v` metres a second; stops at the shore. True if it is held. `ahead`, `astern`: how far its ends are. */
 export function floatOn(s, dt, ahead, astern) {
+  pushedOff(s, dt);
   const fx = Math.sin(player.rot), fz = Math.cos(player.rot), d = s.v * dt, e = s.v >= 0 ? ahead : -astern, x = player.x + fx * d, z = player.z + fz * d, lv = waterAt(x, z, 5);
   if (d && (lv === null || waterAt(x + fx * e, z + fz * e, 4) === null || runsInto(x + fx * e, z + fz * e, player.x + fx * e, player.z + fz * e))) { const hard = Math.abs(s.v) > 2.5; s.v *= -0.12; return hard ? 2 : 1; }
   player.x = x; player.z = z; if (lv !== null) s.level = s.level === undefined ? lv : damp(s.level, lv, 3, dt); return 0;

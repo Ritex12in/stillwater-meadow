@@ -105,7 +105,7 @@ export const raised = {}; export const beat = { t: 0 };
 export function feed(food = 0, water = 0, warmth = 0) {
   if (food) { needs.food = Math.min(1, needs.food + food * ASKS.food); raised.food = beat.t; }
   if (water) { needs.water = Math.min(1, needs.water + water * ASKS.water); raised.water = beat.t; }
-  if (warmth) { needs.warmth = Math.min(1, needs.warmth + warmth); raised.warmth = beat.t; }
+  if (warmth) { if (needs.warmth < 0.95) raised.warmth = beat.t; needs.warmth = Math.min(1, needs.warmth + warmth); } // (whoever is warm needs no ring for it)
   saveSoon();
 }
 /** Would it do you any good now? */

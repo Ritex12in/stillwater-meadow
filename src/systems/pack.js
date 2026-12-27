@@ -42,7 +42,8 @@ export const freePlaces = () => slots().reduce((n, it, i) => n + (!it && i < SLO
 const listeners = [];
 /** Call `fn` whenever the pack or the hand changes. */
 export const onPack = (fn) => listeners.push(fn);
-const changed = () => { saveSoon(); for (const fn of listeners) { try { fn(); } catch (e) { console.error('pack', e); } } };
+/** What lies in it is another than it was, though nothing came or went (a drink out of the flask). */
+export const changed = () => { saveSoon(); for (const fn of listeners) { try { fn(); } catch (e) { console.error('pack', e); } } };
 const newUid = () => (store.packUid = (store.packUid || 0) + 1);
 
 /** The slots, as they are (null for an empty one), the belt's after the first SLOTS. Read only: change them through the functions here. */

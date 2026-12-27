@@ -82,7 +82,7 @@ test('flight: with the shore before it a seaplane that is to come down turns to 
   await aloft(page, 'seaplane', q, { up: 25, v: 40, rot: q.a }); const a = await fly(page, ['b'], 45, '!s.air && Math.abs(s.v) < 0.1'); expect(a.air, 'it lies on the water: ' + a.notes.join(' / ')).toBe(false); expect(a.up, 'and has not lifted off again').toBe(0); expect(a.t, 'soon').toBeLessThan(30); expect(a.notes.join(' ')).toContain('It turns to the nearest open water');
   // out there: how to get ashore
   expect((await fly(page, [], 1)).note).toBe('Space: slowly, to the shore.'); await page.keyboard.press('KeyE'); expect(await said()).toContain('No land within reach. Point it at the shore and hold Space.');
-  const b = await slowly(page, 6); expect(b.air).toBe(false); expect(b.v, 'as fast as one rows').toBeGreaterThan(4); expect(b.v).toBeLessThan(6); expect((await fly(page, [], 0.1)).note, 'and it is not said again').toBe('');
+  const b = await slowly(page, 6); expect(b.air).toBe(false); expect(b.v, 'as fast as one rows, and faster far out').toBeGreaterThan(4); expect(b.v).toBeLessThan(13.5); expect((await fly(page, [], 0.1)).note, 'and it is not said again').toBe('');
   await inside(page, ['systems/ride.js'], ([R]) => { const P = window.__meadow.player, [x, z] = R.coasts(P.x, P.z).next().value; P.rot = R.ride.head = R.ride.face = Math.atan2(x - P.x, z - P.z); });
   let c = null, off = null; for (let i = 0; i < 40 && !off; i++) { c = await slowly(page, 3); off = (await actions(page)).find((o) => o.id === 'ride-off'); } expect(off, 'the beach is in reach').toBeTruthy(); expect(c.up, 'it never flew').toBe(0); expect(c.v, 'and it comes in at a walk').toBeLessThan(3);
   // (and off it, through the shallows)
@@ -99,7 +99,7 @@ test('flight: an empty tank says whether you have with you what it burns, and wh
   await inside(page, ['systems/save.js'], ([S]) => { S.store.built.find((it) => it.kind === 'chest').slots[0] = { type: 'item', key: 'fuel', n: 40 }; const P = window.__meadow.player; P.x += 60; P.z += 5; }); expect(await says()).toMatch(new RegExp(`^${NONE}\\. 40 lie in your chest, \\d0 m (ahead|to the left|to the right|behind you)[^.]*\\. It waits for you here\\.$`));
   await lay('sailboat', 1); await step(page, 0.5); expect(await says(), 'the nearest').toBe(`${NONE}. 1 lies in the hold of the sailing boat beside you. It waits for you here.`);
   await lay('', 30); expect(await says()).toBe(`${NONE}. 30 lie in its own hold: T opens it. It waits for you here.`);
-  await cmd(page, 'item fuel 20'); expect(await says()).toBe('The tank is empty. F fills it.'); await page.keyboard.press('KeyF'); await step(page, 0.3); expect((await said()).join('\n')).toMatch(/^10 fuel in the buggy: enough for \d+ km\.$/m); expect(await says()).toBe('');
+  await cmd(page, 'item fuel 20'); expect(await says()).toBe('The tank is empty. F fills it.'); await page.keyboard.press('KeyF'); await step(page, 0.3); expect((await said()).join('\n')).toMatch(/^10 fuel put in\. The tank is full, enough for \d+ km\.$/m); expect(await says()).toBe('');
   // the balloon burns something else
   await cmd(page, 'ride off'); await cmd(page, 'ride balloon'); await step(page, 0.6); await cmd(page, 'fuel empty'); const some = await inside(page, ['systems/items.js'], ([I]) => I.have('coal') + I.have('wood')); expect(await says()).toMatch(some ? /^No fuel: F puts in coal or wood\.$/ : /^No fire, and you have no coal or wood with you, nor in any chest\./); await cmd(page, 'ride off');
   await page.keyboard.press('KeyH'); const keys = page.locator('#controls .for-keys'); await expect(keys).toBeVisible(); for (const t of ['In a machine', 'Buggy', 'Sailing boat', 'Aeroplanes', 'it lands by itself', 'goes slowly, to a shore']) await expect(keys).toContainText(t);
@@ -170,7 +170,7 @@ test('the buggy: you can get in from a step or two off all round it; it says how
   const ring = await page.evaluate(() => { const m = window.__meadow, it = window.__it, P = m.player, out = {}; for (const off of [0.8, 1.9, 3.2]) { let row = ''; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, n = Math.sin(a), c = Math.cos(a), q = it.rot || 0; let t = 0; while (Math.hypot(Math.max(0, Math.abs(n) * t - 1), Math.max(0, Math.abs(c) * t - 2.05)) < off) t += 0.02; const x = n * t, z = c * t; P.x = it.x + Math.cos(q) * x + Math.sin(q) * z; P.z = it.z - Math.sin(q) * x + Math.cos(q) * z; P.slide = null; P.move = 0; m.tick(1 / 60); row += m.actions().some((o) => o.id === 'ride-on') ? 'x' : '.'; } out[off] = row; } return out; });
   expect(ring).toEqual({ 0.8: 'x'.repeat(16), 1.9: 'x'.repeat(16), 3.2: '.'.repeat(16) });
   // filled up, it says for how far that is
-  const said = await hears(page); await cmd(page, 'item fuel 5'); await page.evaluate(() => { const m = window.__meadow, it = window.__it, P = m.player; P.x = it.x + 2; P.z = it.z; m.command('fuel empty'); }); await step(page, 0.4); await page.keyboard.press('KeyF'); await step(page, 0.3); expect((await said()).join('\n')).toMatch(/in the buggy: enough for [\d.]+ k?m\.$/m);
+  const said = await hears(page); await cmd(page, 'item fuel 5'); await page.evaluate(() => { const m = window.__meadow, it = window.__it, P = m.player; P.x = it.x + 2; P.z = it.z; m.command('fuel empty'); }); await step(page, 0.4); await page.keyboard.press('KeyF'); await step(page, 0.3); expect((await said()).join('\n')).toMatch(/^5 fuel put in\. The tank is half full, enough for [\d.]+ k?m\.$/m);
   noErrors(errors);
 });
 
@@ -187,6 +187,102 @@ test('the buggy: it glances off a trunk that it does not hit square, stops at on
   const graze = await drive(1.1, 4); expect(graze.near, 'it touches').toBeLessThan(1.45); expect(graze.passed, 'and goes on by').toBeGreaterThan(0); expect(graze.passed).toBeLessThan(2.5); expect(graze.least, 'with most of its speed').toBeGreaterThan(7);
   const half = await drive(-0.8, 5); expect(half.passed, 'on the other side as well').toBeGreaterThan(0); expect(half.least).toBeGreaterThan(3);
   const square = await drive(0.05, 12); expect(square.least, 'square on: it stops').toBeLessThan(2.5); expect(square.passed, 'and with W held it gets round').toBeGreaterThan(0);
+  noErrors(errors);
+});
+
+// ───────────── riding, landing and the water's edge (sky2, 2026-12-27) ─────────────
+/** A trunk 10 m ahead of what you ride, `off` metres to the side of its middle, W held: the most it was turned (degrees), the least speed, whether it came past. */
+const graze = (page, land, kind, off, v, secs) => inside(page, ['systems/ride.js', 'systems/input.js', 'core/state.js'], ([R, I, C], [land, kind, off, v, secs]) => {
+  const m = window.__meadow, s = R.ride, P = m.player; I.keys.clear(); if (s.on && s.kind.id !== kind) { s.v = 0; R.getOff(true); P.slide = null; } if (!s.on) { m.command(`tp ${land.x} ${land.z}`); m.tick(1 / 30); m.command('ride ' + kind); for (let i = 0; i < 20; i++) m.tick(1 / 30); }
+  const o = { x: land.x + off, z: land.z + 10, r: 0.4 }; C.obstacles.push(o); P.x = land.x; P.z = land.z; P.rot = s.head = s.face = 0; s.v = v; s.turn = s.steer = 0; s.hit = -9; I.keys.add('f'); let turned = 0, least = 99, past = 0;
+  for (let t = 0; t < secs; t += 1 / 30) { m.tick(1 / 30); const h = s.kind.own ? s.head : P.rot, a = Math.atan2(Math.sin(h), Math.cos(h)) * 180 / Math.PI; if (Math.abs(a) > Math.abs(turned)) turned = a; if (t > 0.2) least = Math.min(least, s.v); if (!past && P.z > o.z + 1.5) past = t; if (past && t > past + 0.2) break; }
+  I.keys.clear(); C.obstacles.splice(C.obstacles.indexOf(o), 1); s.v = 0; return { turned: Math.abs(turned), least, past };
+}, [land, kind, off, v, secs]);
+
+test('riding: a trunk that wheels or a board graze costs some way, and turns them by no more than fifteen degrees; square on it stops them', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await quiet(page); const land = await country(page, 'open', 60);
+  for (const [kind, v, offs, square] of [['bicycle', 8, [0.35, 0.5, 0.65], 0.02], ['buggy', 14, [0.6, 0.8, 1.1], 0.05], ['board', 14, [0.3, 0.45], 0.02]]) {
+    for (const off of offs) { const a = await graze(page, land, kind, off, v, 4), at = `${kind}, ${off} m to the side: ${JSON.stringify(a)}`; expect(a.past, at).toBeGreaterThan(0); expect(a.turned, at).toBeLessThan(15.5); expect(a.least, at).toBeGreaterThan(v * 0.2); expect(a.least, at).toBeLessThan(v); }
+    const b = await graze(page, land, kind, square, v, 9); expect(b.least, `${kind}, square on`).toBeLessThan(2.2); expect(b.past, 'and with W held it gets round it').toBeGreaterThan(0);
+  }
+  noErrors(errors);
+});
+
+test('riding: a buggy that meets a parked machine squarely stops there, and is not turned round; and a jet let go of at fourteen metres stands a few seconds later', async ({ page }) => {
+  test.setTimeout?.(240000); const errors = await open(page, 'weather=clear', ''); await quiet(page); const land = await country(page, 'open', 60);
+  await cmd(page, `tp ${land.x} ${land.z}`); await step(page, 0.5); const a = await inside(page, ['systems/ride.js', 'systems/input.js'], ([R, I], land) => {
+    const m = window.__meadow, s = R.ride, P = m.player; m.command('ride buggy'); for (let i = 0; i < 20; i++) m.tick(1 / 30); R.addMachine('jet', land.x, land.z + 14, Math.PI / 2, 10); for (let i = 0; i < 10; i++) m.tick(1 / 30);
+    P.x = land.x; P.z = land.z; P.rot = s.head = s.face = 0; s.v = 12; s.turn = s.steer = 0; s.hit = -9; I.keys.clear(); I.keys.add('f'); let turned = 0, least = 99; for (let t = 0; t < 3; t += 1 / 30) { m.tick(1 / 30); turned = Math.max(turned, Math.abs(Math.atan2(Math.sin(P.rot), Math.cos(P.rot))) * 180 / Math.PI); if (t > 0.3) least = Math.min(least, s.v); } I.keys.clear(); s.v = 0; m.command('ride off'); return { turned, least, z: P.z - land.z };
+  }, land); expect(a.least, JSON.stringify(a)).toBeLessThan(2.5); expect(a.turned, JSON.stringify(a)).toBeLessThan(15.5);
+  for (const kind of ['supersonic', 'jet']) { await aloft(page, kind, land, { up: 60, v: 45 }); const b = await fly(page, ['b'], 40, 's.alt < 14'); expect(b.alt, kind).toBeLessThan(14); const c = await fly(page, [], 14, '!s.air && Math.abs(s.v) < 0.1'); expect(c.air).toBe(false); expect(c.t, `${kind}: ${c.notes.join(' / ')}`).toBeLessThan(6.5); }
+  noErrors(errors);
+});
+
+/** A stretch of fence near home with a length of it on either side: `{ x, z: its middle, ux, uz: along it }`. */
+const fence = (page) => inside(page, ['world/pathside.js'], ([W]) => {
+  const h = window.__meadow.home, runsOn = (a, b) => Math.hypot(a.x + Math.cos(a.ry) * a.len - b.x, a.z - Math.sin(a.ry) * a.len - b.z) < 0.1;
+  for (let d = 0; d < 6000; d += 100) for (let k = 0; k < 24; k++) { const F = W.fenceSpots(h.x + Math.sin(k * 0.262) * d, h.z + Math.cos(k * 0.262) * d, 100); for (let i = 1; i + 1 < F.length; i++) if (runsOn(F[i], F[i + 1]) && runsOn(F[i - 1], F[i])) { const f = F[i]; return { x: f.x + Math.cos(f.ry) * f.len / 2, z: f.z - Math.sin(f.ry) * f.len / 2, ux: Math.cos(f.ry), uz: -Math.sin(f.ry) }; } }
+  return null;
+});
+
+test('riding: a fence turns wheels aside or stops them, and says so; on skates and on the board you hop over it by yourself', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await quiet(page); const rail = await fence(page); expect(rail, 'a fence').toBeTruthy(); await cmd(page, `tp ${rail.x} ${rail.z}`); await step(page, 1);
+  /** At the fence at an angle to it, from one side of it: whether you came across, how high over the ground you were then, how far you went. */
+  const at = (kind, deg, v, secs) => inside(page, ['systems/ride.js', 'systems/input.js', 'core/shape.js', 'core/state.js'], ([R, I, S, C], [rail, kind, deg, v, secs]) => {
+    for (let i = C.obstacles.length; i--;) if (Math.hypot(C.obstacles[i].x - rail.x, C.obstacles[i].z - rail.z) < 60) C.obstacles.splice(i, 1); // (nothing but the fence stands there)
+    const m = window.__meadow, s = R.ride, P = m.player, q = deg * Math.PI / 180, n = [rail.uz, -rail.ux], rot = Math.atan2(rail.ux * Math.cos(q) - n[0] * Math.sin(q), rail.uz * Math.cos(q) - n[1] * Math.sin(q)), side = () => (P.x - rail.x) * rail.uz - (P.z - rail.z) * rail.ux; I.keys.clear();
+    if (s.on && s.kind.id !== kind) { s.v = 0; R.getOff(true); P.slide = null; } if (!s.on) { P.x = rail.x + n[0] * 1.6; P.z = rail.z + n[1] * 1.6; m.command('ride ' + kind); for (let i = 0; i < 20; i++) m.tick(1 / 30); }
+    P.x = rail.x - Math.sin(rot) * 5; P.z = rail.z - Math.cos(rot) * 5; P.rot = s.head = s.face = rot; s.v = v; s.turn = s.steer = 0; s.hit = -9; const x0 = P.x, z0 = P.z, was = side(); I.keys.add('f'); let up = null, note = ''; for (let t = 0; t < secs; t += 1 / 30) { m.tick(1 / 30); if (up === null && side() * was < 0) up = P.y - S.groundAt(P.x, P.z); if (s.note) note = s.note; }
+    I.keys.clear(); const v1 = s.v; s.v = 0; return { up, note, v: v1, far: Math.hypot(P.x - x0, P.z - z0) };
+  }, [rail, kind, deg, v, secs]);
+  for (const kind of ['bicycle', 'buggy']) {
+    for (const deg of [20, 40]) { const a = await at(kind, deg, kind === 'buggy' ? 12 : 8, 0.9); expect(a.up, `${kind} at ${deg} degrees: ${JSON.stringify(a)}`).toBe(null); expect(a.v, 'and it goes on along it').toBeGreaterThan(2); }
+    const b = await at(kind, 90, kind === 'buggy' ? 12 : 8, 3); expect(b.up, `${kind}, square: ${JSON.stringify(b)}`).toBe(null); expect(b.far).toBeLessThan(6.5); expect(b.note).toMatch(/^A fence is in the way: go round its end\./);
+  }
+  for (const kind of ['skates', 'board']) for (const [deg, v] of [[90, 8], [45, 8], [90, 2]]) { const a = await at(kind, deg, v, 3.5); expect(a.up, `${kind} at ${deg} degrees and ${v} m/s: ${JSON.stringify(a)}`).toBeGreaterThan(0.85); expect(a.far).toBeGreaterThan(8); }
+  noErrors(errors);
+});
+
+test('riding: where the sand ends, there the water is that you see, and nothing between them holds you', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await quiet(page); await cmd(page, 'time 9');
+  const r = await inside(page, ['core/shape.js', 'core/fold.js', 'core/state.js'], ([S, F, L]) => {
+    const m = window.__meadow; let q = F.spotOf(F.placeAt(18.15, 6.65)); m.command(`tp ${q.x} ${q.z}`); q = { x: m.player.x, z: m.player.z }; const sea = L.tide.up - 0.04; let dry = 0, held = 0, deep = 0;
+    for (let i = -80; i <= 80; i += 2) for (let j = -80; j <= 80; j += 2) { const x = q.x + i, z = q.z + j, h = S.heightAt(x, z); if (S.tooSteep(x, z)) continue; if (h > sea + 0.01) { dry++; if (!S.walkable(x, z)) held++; } else if (h < sea - 0.35 && S.walkable(x, z)) deep++; }
+    return { dry, held, deep };
+  }); expect(r.dry, 'a beach').toBeGreaterThan(200); expect(r.held, `of ${r.dry} dry spots`).toBeLessThan(r.dry * 0.01); expect(r.deep, 'nor does one walk into the water').toBe(0);
+  noErrors(errors);
+});
+
+test('riding: over a lake that is too small to come down on it says so, and where there is water enough; and as long as S is held it never falls silent', async ({ page }) => {
+  test.setTimeout?.(240000); const errors = await open(page, 'weather=clear', ''); await quiet(page);
+  const lake = await inside(page, ['core/shape.js', 'core/fold.js'], ([S, F]) => { const h = window.__meadow.home; for (let d = 0; d < 7000; d += 200) for (let k = 0; k < 16; k++) { const x = h.x + Math.sin(k * 0.393) * d, z = h.z + Math.cos(k * 0.393) * d; for (const L of S.lakesNear(x, z, 200)) if (S.seaAt(L.x, L.z) < 0.02 && S.lakeIce(L) < 0.5 && L.R0 > 16) return { x: L.x, z: L.z, r: L.R0 }; } return null; }); expect(lake, 'a lake').toBeTruthy();
+  await aloft(page, 'seaplane', { x: lake.x, z: lake.z - lake.r - 60 }, { up: 45, v: 22 }); const a = await slowly(page, 1.5); expect(a.note).toMatch(/^This lake is too small to come down on\. The nearest open water: [\d.]+ k?m .+\. Hold S, and it goes there\.$/);
+  await aloft(page, 'seaplane', { x: lake.x, z: lake.z - lake.r - 60 }, { up: 45, v: 38 }); const b = await fly(page, ['b'], 5); expect(b.notes.join(' / ')).toMatch(/This lake is too small to come down on: it turns to open water, /);
+  // from high up, and all the way down, there is a line at every moment
+  await aloft(page, 'seaplane', { x: lake.x, z: lake.z }, { up: 260, v: 50 }); let silent = 0, last = ''; for (let i = 0; i < 24; i++) { const q = await fly(page, ['b'], 1); if (!q.air) break; if (!q.note && i) silent++; last = q.note || last; } expect(silent, 'last: ' + last).toBe(0);
+  const c = await fly(page, ['b'], 200, '!s.air'); expect(c.air, `it comes down: ${c.notes.slice(-4).join(' / ')}`).toBe(false);
+  noErrors(errors);
+});
+
+/** A spot on the sea some way before a shore, and which way the shore lies: open water behind it. */
+const offShore = (page, far) => inside(page, ['core/shape.js', 'systems/ride.js'], ([S, R], far) => {
+  const h = window.__meadow.home; for (let d = 500; d < 12000; d += 120) for (let k = 0; k < 40; k++) { const a = k * 0.157, x = h.x + Math.sin(a) * d, z = h.z + Math.cos(a) * d; if (S.seaAt(x, z) < 0.95) continue; for (let i = 0; i < 12; i++) { const b = i * 0.524, n = Math.sin(b), c = Math.cos(b); let land = 0; for (let q = 10; q <= 700 && !land; q += 10) if (R.waterAt(x + n * q, z + c * q) === null) land = q; if (!land || land < 250) continue; let ok = true; for (let q = far; q <= 700 && ok; q += 30) for (const e of [-60, 0, 60]) { const px = x + n * (land - q) + c * e, pz = z + c * (land - q) - n * e; ok = R.waterAt(px, pz) !== null && S.seaAt(px, pz) > (q > far + 120 ? 0.6 : 0); } if (ok) return { x: x + n * (land - far), z: z + c * (land - far), rot: b }; } }
+  return null;
+}, far);
+
+test('riding: a seaplane does not take off toward a shore that is too near, says why and where there is room, and lifts off that way', async ({ page }) => {
+  test.setTimeout?.(240000); const errors = await open(page, 'weather=clear', ''); await quiet(page); const q = await offShore(page, 90); expect(q, 'a shore').toBeTruthy();
+  await cmd(page, `tp ${q.x} ${q.z}`); await step(page, 0.5); const lie = (rot) => inside(page, ['systems/ride.js'], ([R], [q, rot]) => { const m = window.__meadow, s = R.ride, P = m.player; if (!s.on) { R.getOn(R.addMachine('seaplane', q.x, q.z, rot, 10), true); for (let i = 0; i < 5; i++) m.tick(1 / 30); } P.x = q.x; P.z = q.z; P.rot = s.head = s.face = rot; Object.assign(s, { v: 0, air: false, rolling: false, off: -9 }); return s.on; }, [q, rot]);
+  await lie(q.rot); const a = await fly(page, ['f'], 9); expect(a.air, a.notes.join(' / ')).toBe(false); expect(a.v, 'it only taxis').toBeLessThan(9); expect(a.notes.join(' / ')).toMatch(/too near to lift off this way\. Turn to the open water: it lies (a little to|ahead, on|behind you|to the)[^.]*\./);
+  await lie(q.rot + Math.PI); const b = await fly(page, ['f'], 25, 's.air && s.alt > 6'); expect(b.air, b.notes.join(' / ')).toBe(true);
+  noErrors(errors);
+});
+
+test('riding: come down with your back to a shore, you hold Space and it turns there by itself, the faster the farther off it is', async ({ page }) => {
+  test.setTimeout?.(240000); const errors = await open(page, 'weather=clear', ''); await quiet(page); const q = await offShore(page, 180); expect(q, 'a shore').toBeTruthy(); await cmd(page, `tp ${q.x} ${q.z}`); await step(page, 0.5);
+  await inside(page, ['systems/ride.js'], ([R], q) => { const m = window.__meadow, s = R.ride, P = m.player; R.getOn(R.addMachine('seaplane', q.x, q.z, q.rot + Math.PI, 10), true); for (let i = 0; i < 5; i++) m.tick(1 / 30); P.x = q.x; P.z = q.z; P.rot = s.head = s.face = q.rot + Math.PI; Object.assign(s, { v: 0, air: false, rolling: false, off: -9, came: s.t }); }, q);
+  const notes = []; let secs = 0, near = false; await page.keyboard.down('Space'); for (; secs < 60 && !near; secs++) { notes.push(...(await fly(page, [], 1)).notes); near = await inside(page, ['systems/ride.js'], ([R]) => !!R.shoreNear(R.ride)); } await page.keyboard.up('Space');
+  expect(notes.join(' / ')).toMatch(/It turns to the nearest shore, /); expect(near, `there after ${secs} s: ${notes.slice(-3).join(' / ')}`).toBe(true); expect(secs, 'and soon').toBeLessThan(45);
   noErrors(errors);
 });
 

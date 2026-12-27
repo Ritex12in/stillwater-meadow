@@ -5,11 +5,11 @@
 // comes in to a place, lit at dusk. Away from the paths the wild stays wild. (The blossom groves keep their own stone
 // lanterns, world/trailside.js; signposts stay out, the owner had them taken away on 2026-12-05.)
 //
-// The seed fixes them (from the trails, the rivers and the land), nothing is kept in the save, and they block nothing: you and your friend hop over a fence (fenceAhead), cats and dogs slip under its rails.
+// The seed fixes them (from the trails, the rivers and the land), nothing is kept in the save, and nobody is shut in by them: you and your friend hop over a fence, on foot and on skates (fenceAhead), cats and dogs slip under its rails, and wheels glance off (offRails) and go round its end.
 // Each has a full shape and a Low one (boxes); nothing is drawn beyond REACH.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
-import { trailsNear, heightAt, walkable, lakeT, riverNear, riversNear, bridgesOf, seatNear, siteAt, groveAt, moistAt, dryOf, coldAt, snowCold, snowOf, biomesAt } from '../core/shape.js';
+import { trailsNear, trailAt, heightAt, walkable, lakeT, riverNear, riversNear, bridgesOf, seatNear, siteAt, groveAt, moistAt, dryOf, coldAt, snowCold, snowOf, biomesAt } from '../core/shape.js';
 import { std, weatherize, mergeGeos } from '../core/materials.js';
 import { hash, smooth, clamp } from '../core/math.js';
 import { lot } from '../core/fold.js';
@@ -100,6 +100,7 @@ export function fenceSpots(x, z, r = REACH) {
       if (!on || Math.hypot(s.px[k] - x, s.pz[k] - z) > r) continue;
       const [ax, az] = off(k), [bx, bz] = off(k + 1), len = Math.hypot(bx - ax, bz - az);
       if (len < 1 || len > 7 || !clear(ax, az) || !clear(bx, bz) || !clear((ax + bx) / 2, (az + bz) / 2) || !tame(ax, az) || !tame(bx, bz)) continue;
+      if ([0, 0.25, 0.5, 0.75, 1].some((q) => trailAt(ax + (bx - ax) * q, az + (bz - az) * q) > 0.5)) continue; // (nor across another path that comes in here: it would shut it for wheels)
       const ya = heightAt(ax, az), yb = heightAt(bx, bz);
       if (Math.abs(yb - ya) > len * 0.3 || Math.abs(ya - heightAt(s.px[k], s.pz[k])) > 0.9) continue; // (only on gentle ground: not down a steep bank, nor above or below the trail on a hillside)
       out.push({ x: ax, z: az, y: ya - 0.05, len, ry: Math.atan2(-(bz - az), bx - ax), pitch: Math.atan2(yb - ya, len), snow: snow > 0.5, tint: 0.85 + 0.3 * lot(ax, az, 3) });
@@ -142,6 +143,19 @@ export function fenceAhead(x, z, dx, dz, far) {
     if (d >= 0 && d <= far && k >= 0 && k <= 1 && (at === null || d < at)) at = d;
   }
   return at;
+}
+/**
+ * Keep something round (`p`: its middle, `r`: how wide) on its own side of the rails: that is the side it came from, (x0, z0), however fast it goes. `fx, fz, long`: which way it points, and how far it reaches that way. True if a rail held it. Wheels are held so (systems/ride.js rollOn).
+ */
+export function offRails(p, wide, x0, z0, fx = 0, fz = 0, long = wide) {
+  let held = false;
+  for (const [ax, az, ux, uz] of rails) {
+    const px = p.x - ax, pz = p.z - az; if (px * px + pz * pz > 144) continue; const l = Math.hypot(ux, uz), dx = ux / l, dz = uz / l, on = px * dx + pz * dz, off = px * dz - pz * dx, was = (x0 - ax) * dz - (z0 - az) * dx, sd = was < 0 ? -1 : 1, r = wide + (long - wide) * Math.abs(fx * dz - fz * dx);
+    if (off * sd >= r) continue; // (on its side, and clear of it)
+    if (on >= 0 && on <= l) { const by = sd * r - off; p.x += dz * by; p.z -= dx * by; held = true; continue; }
+    const ex = p.x - ax - (on < 0 ? 0 : ux), ez = p.z - az - (on < 0 ? 0 : uz), d = Math.hypot(ex, ez); if (d < wide && d > 1e-4) { p.x += ex / d * (wide - d); p.z += ez / d * (wide - d); held = true; } // (by the post at its end)
+  }
+  return held;
 }
 /** How high the upper rail runs of a fence that passes within `r` metres of a spot (the highest of them), or null where there is none: the camera looks over it (systems/camera.js). */
 export function railBy(x, z, r) {

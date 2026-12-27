@@ -9,6 +9,7 @@ import { pace } from '../systems/needs.js';
 import { rideCam } from '../systems/camera.js';
 import { machineKind, rollOn, wayAt, getOff, say } from '../systems/ride.js';
 import { footing } from './footing.js';
+import { fenceAhead } from '../world/pathside.js';
 import { J, G, STAIRS, STAIR_V, gradeAt, fresh, clocks, hopStairs, stand, trick, faces, gear, gearBeside, poseBeside, putAway, showBoard } from './skater.js';
 
 // (how fast skates go over what is under you; and the board, over anything)
@@ -32,8 +33,10 @@ function step(s, c, dt) {
   // steering: on the spot as you stand, wider the faster you go
   const bend = c.x * Math.min(2.7, (jet ? 11 : 9) / Math.max(1, s.v)); s.steer = damp(s.steer, bend, 7, dt); s.head -= s.steer * dt; J.base = s.head; J.turn = s.v > 1 ? -s.steer : 0; J.lat = Math.abs(s.steer) * s.v;
   if (J.hop || (!J.trick && s.way > 0.5 && Math.abs(gradeAt(J.s - 1, 4)) > STAIRS && J.surface === 'ground')) { s.v = Math.min(s.v, STAIR_V); if (!J.hop && !J.swap && !J.trick && s.v > 1.8 && crossingAt(player.x, player.z) === null) hopStairs(); }
+  // a fence across your way: over it, high enough for its upper rail by the time you come to it
+  if (s.v > 0.8 && !J.hop && !(J.trick && J.trick.h) && fenceAhead(player.x, player.z, Math.sin(s.head), Math.cos(s.head), Math.max(2.2, s.v) * 0.34 + 0.3) !== null) { s.v = Math.max(s.v, 2.2); J.moment = null; J.trick = { kind: 'jump', t: 0, dur: 0.76, h: 1.3 }; }
   player.rot = s.head; const v0 = s.v, x0 = player.x, z0 = player.z;
-  if (rollOn(s, dt, 0.3) && v0 > 3) { s.bump = clamp(v0 / 16, 0.2, 0.8); rideCam.jolt = Math.max(rideCam.jolt, clamp(v0 / 30, 0, 0.5)); if (v0 > 7) J.moment = { kind: 'wobble', t: 0, dur: 0.9, stop: false, dir: null }; }
+  if (rollOn(s, dt, 0.3, false, true) && v0 > 3) { s.bump = clamp(v0 / 16, 0.2, 0.8); rideCam.jolt = Math.max(rideCam.jolt, clamp(v0 / 30, 0, 0.5)); if (v0 > 7) J.moment = { kind: 'wobble', t: 0, dur: 0.9, stop: false, dir: null }; }
   s.v = Math.max(0, s.v); const went = Math.hypot(player.x - x0, player.z - z0); J.s += went; J.v = s.v; s.gone += went;
   // over a crest you leave the ground; and a leap has its end
   if (!J.trick && !J.hop && s.v > 9.5 && gradeAt(J.s - 2, 4) > 0.02 && gradeAt(J.s + 3, 5) < -0.08) trick(jet ? (Math.random() < 0.5 ? 'boost360' : 'boostgrab') : Math.random() < 0.5 ? 'grab' : 'jump');

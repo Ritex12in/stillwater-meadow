@@ -22,7 +22,7 @@ import { ride } from '../systems/ride.js';
 import { ITEM, have, give, room, pay, canPay, nameOf, iconOf, countsAs } from '../systems/items.js';
 import { wx } from '../systems/weather.js';
 import { recipe, recipes, recipeOf } from '../systems/recipes.js';
-import { itemKind, count, has, add, take, roomFor } from '../systems/pack.js';
+import { itemKind, count, has, add, take, roomFor, changed } from '../systems/pack.js';
 import { comeClose, goBack, viewFrom, inTheWay, closeView } from '../systems/closeup.js';
 import { camState } from '../systems/input.js';
 import { store, saveSoon } from '../systems/save.js';
@@ -43,6 +43,7 @@ const svg = (b) => `<svg viewBox="0 0 24 24" aria-hidden="true">${b}</svg>`;
 const SIPS = 3;
 /** Drinks that are left in it. */
 export const sips = () => (has('flask') ? needs.sips || 0 : 0);
+const pour = (n) => { needs.sips = n; changed(); }; // (the bag shows how full it is: it still showed two drinks when one was left)
 const FLASK = svg('<path d="M10 3h4v3.2c3 1 5 3.700 5 7.300 0 4.500-3 7.500-7 7.500s-7-3-7-7.500c0-3.600 2-6.300 5-7.300z" fill="#b8704a" stroke="#6e3f28" stroke-width="1.100"/><path d="M5.200 12.500h13.600" stroke="#e6d6b4" stroke-width="1.500"/><rect x="10" y="1.600" width="4" height="2.600" rx="0.800" fill="#8a6a42"/>'), FILLED = [0, 1, 2, 3].map((n) => FLASK.replace('</svg>', `${[8.4, 12, 15.6].map((x, i) => `<circle cx="${x}" cy="16.200" r="1.450" fill="${i < n ? '#a5e2fb' : '#5d3322'}"/>`).join('')}</svg>`));
 const SNOW = svg('<path d="M4 10h16l-1.600 8.500a3 3 0 0 1-3 2.500H8.600a3 3 0 0 1-3-2.500z" fill="#4a4a52"/><ellipse cx="12" cy="10" rx="8" ry="2.600" fill="#dff1fa"/><path d="M8 5.500l1.500-2M12 5l0-3M16 5.500l-1.500-2" stroke="#cfe6f2" stroke-width="1.400" stroke-linecap="round"/>');
 itemKind('flask', { name: 'Flask', gear: true, icon: () => FILLED[sips()], detail: () => (sips() ? `${sips()} of ${SIPS} drinks in it.` : 'Empty. It fills by itself wherever you drink, and in the rain.') });
@@ -101,7 +102,7 @@ function nothingBy() {
   return needs.warmth < 0.45 ? 'You are cold, not hungry: a fire or your tent will warm you.' : needs.sleep < 0.35 ? 'You are tired, not hungry: sleep will help.' : 'You are neither hungry nor thirsty.';
 }
 /** Drink as much as you can hold, and fill the flask. */
-function drinkUp() { drink(1); if (has('flask')) { if (sips() < SIPS) toast('Your flask is full: three drinks.', 2.8); needs.sips = SIPS; } saveSoon(); }
+function drinkUp() { drink(1); if (has('flask')) { if (sips() < SIPS) toast('Your flask is full: three drinks.', 2.8); pour(SIPS); } saveSoon(); }
 
 // ── Eating ─────────────────────────────────────────────────────
 const P = { kind: null, amt: 0, up: 0, her: 0, two: false, at: { ahead: 0, down: 0 }, bite: null, hers: null, t: 0 }; // (what your arms are at; two: she drinks with you; at: where, see brink)
@@ -204,12 +205,12 @@ function drinkFromPail(w) {
 export async function drinkRain() {
   if (busy() || !rainOn()) return false; let was = 0;
   return play([{ secs: 3.2, each: (k, dt) => { const up = chew(k, 2); P.kind = 'eat'; P.bite = P.hers = null; P.amt = damp(P.amt, k > 0.93 ? 0 : 1, 9, dt); P.up = up; if (up > 0.95 && was <= 0.95) gulp(); was = up; },
-    done: () => { P.kind = null; drink(0.5); if (has('flask') && sips() < SIPS) needs.sips = sips() + 1; saveSoon(); hero.face.flash('happy', 1.4); } }], { riding: true });
+    done: () => { P.kind = null; drink(0.5); if (has('flask') && sips() < SIPS) pour(sips() + 1); saveSoon(); hero.face.flash('happy', 1.4); } }], { riding: true });
 }
 /** A drink out of the flask. */
 export async function drinkFlask() {
   if (!sips() || needs.water > 0.9) return false; const b = biteOf('flask'); let told = false;
-  return play([{ secs: 1.9, each: (k, dt) => { P.kind = 'flask'; P.amt = damp(P.amt, 1, 9, dt); P.up = smooth(0.12, 0.35, k) * (1 - smooth(0.75, 0.95, k)); P.bite = b; b.scale.setScalar(0.8); if (P.up > 0.95 && !told) { told = true; gulp(); setTimeout(gulp, 330); } }, done: () => { P.kind = null; needs.sips = sips() - 1; drink(0.5); } }], { riding: true });
+  return play([{ secs: 1.9, each: (k, dt) => { P.kind = 'flask'; P.amt = damp(P.amt, 1, 9, dt); P.up = smooth(0.12, 0.35, k) * (1 - smooth(0.75, 0.95, k)); P.bite = b; b.scale.setScalar(0.8); if (P.up > 0.95 && !told) { told = true; gulp(); setTimeout(gulp, 330); } }, done: () => { P.kind = null; pour(sips() - 1); drink(0.5); } }], { riding: true });
 }
 
 // ── The fireside: what can be cooked ───────────────────────────
@@ -346,7 +347,7 @@ export function initMeals() {
     if (P.kind === 'eat' || P.kind === 'flask') { if (P.bite) { P.bite.visible = true; inHands(hero, P.bite, P.kind === 'flask'); } if (P.kind === 'eat' && P.hers) { P.hers.visible = true; inHands(friend.k, P.hers); } }
     if ((lookIn -= dt) <= 0) {
       lookIn = 0.25; const now = daysGone(), h = day === null ? 0 : Math.min(0.5, Math.max(0, (now - day) * 24)); day = now; if (wx.rain < 0.1) told = false;
-      if (h > 0 && has('flask') && sips() < SIPS && rainOn() && (drops += h * 4 * wx.rain) >= 1) { drops = 0; needs.sips = sips() + 1; if (!told) { told = true; toast('Your flask stands open in the rain: it fills by itself.', 4); } }
+      if (h > 0 && has('flask') && sips() < SIPS && rainOn() && (drops += h * 4 * wx.rain) >= 1) { drops = 0; pour(sips() + 1); if (!told) { told = true; toast('Your flask stands open in the rain: it fills by itself.', 4); } }
       water = activity.free && player.move < 0.5 && (needs.water < 0.75 || isAsked('drink') || newToIt() || (has('flask') && sips() < SIPS)) ? wellBy() || waterNear(player.x, player.z) : activity.free && player.move < 0.5 ? wellBy() : null; }
     if (!F.open) return;
     const f = F.fire; if (!burns(f) || !activity.within('rest') || (moving() && !F.now) || Math.hypot(player.x - f.x, player.z - f.z) > 8) { leaveFire(); return; } // (or something has carried you off)

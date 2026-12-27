@@ -15,13 +15,13 @@ import { activity } from '../systems/activity.js';
 import { registerAction, moving } from '../systems/actions.js';
 import { DAY, dayNow, daysGone } from '../systems/clock.js';
 import { voyage, openFor, eastOf, hourWords, farWords, HOUR, OFF, DEEP } from '../systems/course.js';
-import { helm, letGo, chartHeld, goneOn, calm, nameOf, waits } from '../systems/helm.js';
+import { helm, letGo, chartHeld, goneOn, calm, nameOf, onLand, waits } from '../systems/helm.js';
 import { soonAt, soonOver, readyThere } from '../systems/setdown.js';
 import { comeClose, goBack, inTheWay } from '../systems/closeup.js';
 import { camState } from '../systems/input.js';
 import { needs, NEEDS, WAKE_AT, COSY, play, busy, advance, here, lookAbout, newWeather, veil, setFaint, faint, fainted, havensNear, setCalm, hurry, lasts } from '../systems/needs.js';
 import { hoursToSpare } from '../systems/doom.js';
-import { boatTo, ride } from '../systems/ride.js';
+import { afloatBy, boatTo, ride } from '../systems/ride.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep } from '../systems/kept.js';
 import { timeCtl, wrap24, solar } from '../systems/time.js';
@@ -215,14 +215,14 @@ async function sailOn(asleep, hours = asleep ? howLong() : REST) {
       soonAt(P.x, P.z);
     } },
     { secs: 9, each: (k) => { nod(); veil.set(1, said()); if (k > 0.012 && readyThere()) hurry(); }, done: () => { // (all the ground there was made as you arrived, five seconds and more behind a black picture: now it is there, or some words are)
-      soonOver(); wx.rate = rate; abroad = null; document.body.classList.remove('under-sail'); ride.watch = false; if (!ride.on) return; boatTo(P.x, P.z, P.rot); if (P.end && (asleep || P.end !== 'land')) ride.up = ride.sail = ride.v = 0; else ride.v = ride.kind.onBy(P.x, P.z, P.rot, daysGone() * DAY);
+      soonOver(); wx.rate = rate; abroad = null; document.body.classList.remove('under-sail'); ride.watch = false; if (!ride.on) return; { const lies = afloatBy(P.x, P.z, P.rot) || P; boatTo(lies.x, lies.z, lies.rot); } if (P.end && (asleep || P.end !== 'land')) ride.up = ride.sail = ride.v = 0; else ride.v = ride.kind.onBy(P.x, P.z, P.rot, daysGone() * DAY);
       camState.yaw = P.rot + Math.PI; camState.pitch = ride.kind.view.pitch || 0.24; newWeather(); goneOn(P.side);
     } },
     { secs: 1.6, each: (k) => { if (asleep) { ride.doze = 1 - smooth(0, 0.6, k); hero.face.flash(k < 0.5 ? 'sleepy' : 'happy', 0.4); } veil.set(1 - smooth(0, 0.8, k), ''); } },
   ], { riding: true });
   soonOver(); wx.rate = rate; abroad = null; nap = null; document.body.classList.remove('under-sail'); ride.watch = false; ride.doze = 0; veil.set(0, ''); lookAbout(); saveSoon(); if (asleep && N.gone > 4) markGoal('sleep');
   const end = P && P.end, to = bound ? nameOf(bound) : '', came = `${two || !asleep ? 'The boat has come' : 'With the tiller tied the boat has come'} ${kmText(far())}`;
-  toast(`${said()}${far() >= 40 ? ` ${came}${end === 'there' && to ? `, and we are close to ${to}` : to && P.left > 100 ? `: ${farWords(P.left)} are left to ${to}` : end === 'land' ? ', and there is land ahead' : ''}.` : end === 'land' ? ' There is land ahead.' : end === 'there' && to ? ` We are close to ${to}.` : ''}`, 6);
+  toast(`${said()}${far() >= 40 ? ` ${came}${end === 'there' && to ? `, and we are close to ${to}` : to && P.left > 100 ? `: ${farWords(P.left)} are left to ${onLand(bound) ? 'the shore of ' : ''}${to}` : end === 'land' ? ', and there is land ahead' : ''}.` : end === 'land' ? ' There is land ahead.' : end === 'there' && to ? ` We are close to ${to}.` : ''}`, 6);
   if (two && !N.why && (end === 'land' || end === 'there' || (asleep && N.gone > 2))) { const [says, face] = end === 'land' || end === 'there' ? (asleep ? LAND : SIGHTED) : dark ? WATCH[Math.floor(dayNow()) % WATCH.length] : WATCH_DAY; friend.say(says, 5, face); }
   return N.gone;
 }
@@ -297,7 +297,7 @@ export function initSleep(go) {
   registerAction({ id: 'sleep-tent', key: 'KeyE', keyLabel: 'E', score: () => 3, available: () => can() && (wish() ? tentNear(2.6) : tent(2.6)), label: () => (!wish() ? 'Warm up in the tent' : night() ? 'Sleep in the tent' : 'Rest in the tent for six hours'), run: () => { sleep({ where: 'tent' }); } });
   // On a boat: with the sail up it goes on meanwhile, on its course or straight ahead (not with land before the bow, unless a course is held); else it lies still, and a sail that stands is taken down first.
   // (For all that a boat had to have way on it. After a night at sea the sail is down, or land is ahead: Z did nothing then, and said nothing.)
-  const aboard = () => ride.on && activity.is('ride') && !busy(), sails = () => aboard() && !!ride.kind.onBy && ride.up > 0 && hoursToSpare() > 0 && (wish() || (fresh() && !lasts(breeze() ? breeze() + 0.2 : 1, 0.14))) && (helm.on || roomAhead());
+  const aboard = () => ride.on && activity.is('ride') && !busy(), sails = () => aboard() && !!ride.kind.onBy && ride.up > 0 && hoursToSpare() > 0 && (wish() || (fresh() && !lasts(breeze() ? breeze() + 0.2 : 1, 0.14))) && (helm.on ? wish() || breeze() || !(helm.berth && helm.left < 420) : roomAhead()); // (nor awake, when it only has to come in to the shore: Z took six hours for the last hundred metres)
   const still = () => aboard() && !ride.air && (ride.kind.home === 'water' || ride.kind.closed) && (ride.v < 1 || !!ride.kind.helm) && !sails(), lower = () => { if (ride.kind.helm) { letGo(); ride.up = 0; } };
   const breeze = () => { const c = calm(); return c && c.known && c.hours !== null && c.hours <= 10 ? c.hours : 0; }, sixOn = () => { const to = helm.on ? nameOf(helm.mark) : '', h = helm.on && helm.hours, L = lasts(h && h < REST ? h : REST, 0.14); return L ? tillLow('Sail on', L) : to ? (h && h < REST ? `Sail on to ${to} (about ${hourWords(h)})` : `Sail on for six hours, to ${to}`) : 'Sail on for six hours'; };
   registerAction({ id: 'sleep-aboard', key: 'KeyZ', keyLabel: 'Z', score: () => 6, available: () => still() && wish(), label: () => (ride.kind.helm && ride.up ? `Lower the sail, and s${words().slice(1)}` : words()), run: () => { lower(); sleepAboard(); } });

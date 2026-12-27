@@ -43,10 +43,12 @@ export function initClothes() {
   countsAs('clothes', { name: 'Warm clothes', icon: () => COAT, have: () => (needs.clothes ? 1 : 0), take: () => 0 });
   recipe({ id: 'clothes', name: 'Warm clothes', says: 'Warm coats and boots for the two of you. You put them on when it is cold, and the lands of snow are open to you.', sort: 'tool', at: 'bench', cost: { cloth: 6 }, hours: 1, hidden: () => !!needs.clothes,
     made: () => { needs.clothes = 1; lookAbout(); saveSoon(); return true; } });
-  let wait = 0.5, since = 0; if (needs.clothes) cutOut().then(() => { warm = { me: makeKid(KIDS.boyWinter), her: makeKid(KIDS.girlWinter) }; }); // (a world gone on with: they are made while it loads)
+  let wait = 0.5, since = 0, held = false; if (needs.clothes) cutOut().then(() => { warm = { me: makeKid(KIDS.boyWinter), her: makeKid(KIDS.girlWinter) }; }); // (a world gone on with: they are made while it loads)
   hooks.frame.push((dt) => {
     show = Math.max(0, show - dt); if ((wait -= dt) > 0) return; wait = 0.25;
-    const on = !!needs.clothes && (here.dressed || show > 0), free = !busy() && (activity.free || activity.is('sit')) && !player.ride && !(friend && friend.st.dancing);
+    const free = !busy() && (activity.free || activity.is('sit')) && !player.ride && !(friend && friend.st.dancing);
+    if (!free) held = true; else if (held) { held = false; if (here.dressed && !worn) { here.dressed = false; lookAbout(); } } // (as cold as it is now, not as it was at night on the water)
+    const on = !!needs.clothes && (here.dressed || show > 0);
     if (!cut && (needs.clothes || sewing())) cutOut();
     if (!warm) { if (needs.clothes && cut.done && free && !begun) tryOn(); return; }
     if (on === worn) { since = 0; return; } if ((since += 0.25) < 0.75 || !free) return;

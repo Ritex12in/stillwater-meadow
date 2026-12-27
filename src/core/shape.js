@@ -1296,11 +1296,17 @@ export const MAX_SLOPE = 1.25;    // steeper than this (about 51 degrees) is a c
 const PATH_SLOPE = 2;             // but a path is trodden, and has steps where it climbs (world/trailstones.js): up to this you keep your feet on it. (Where a mountainside is steeper than a path may be cut into it, its middle came out too steep to walk, some metres at a time)
 /** Too steep to walk on? */
 export function tooSteep(x, z) { const s = slopeAt(x, z); return s >= MAX_SLOPE && (s >= PATH_SLOPE || trailAt(x, z) < 0.5); }
+/**
+ * How high the ground lies where your way ends at the water: by a lake or a river a hand over it; by the sea where your feet get wet, for the sea is drawn 0.04 lower than nothing (world/water.js), and in a flat bay the sand between
+ * that and a hand over it is twenty metres wide. (A player stood before it as before a wall, their seaplane in sight, 2026-12-27.) In the last weeks the sea comes up over its beaches, and goes down again.
+ */
+const EBB = -0.08;
+export const brink = (x, z) => (seaAt(x, z) < 0.02 ? 0.22 : EBB + tide.up);
 /** Anywhere that is dry land and not too steep to climb (or the jetty, or solid ice). */
 export function walkable(x, z) {
   if (onDock(x, z) || onIce(x, z) || stonesAt(x, z) !== null) return true;
   const h = heightAt(x, z);
-  if (h > 0.22 && (h > 0.22 + tide.up || seaAt(x, z) < 0.02) && !tooSteep(x, z)) return true; // (in the last weeks the sea comes up over its beaches, and goes down again)
+  if ((h > 0.22 + tide.up || (h > EBB && h > brink(x, z))) && !tooSteep(x, z)) return true;
   return onBridge(x, z); // (whatever lies under its deck: the edge of the sea, or a fall right beside it)
 }
 export const animalWalkable = (x, z) => onDock(x, z) || (walkable(x, z) && !onIce(x, z) && heightAt(x, z) > 0.35);

@@ -123,7 +123,7 @@ export function initFriend() {
   const dist = () => Math.hypot(player.x - st.x, player.z - st.z);
   registerAction({
     id: 'friend-talk', key: 'KeyC', keyLabel: 'C', score: () => 4, light: () => st.together,
-    available: () => (activity.free || activity.is('sit')) && dist() < TALK,
+    available: () => (activity.free || activity.is('sit') || activity.is('ride')) && dist() < TALK, quiet: () => activity.is('ride'), // (under way as well: it does not stand among the keys of the machine)
     label: () => (st.met ? 'Talk to her' : 'Say hi'),
     run: () => {
       if (!st.met) { st.met = true; st.waveT = 2.4; wave(); say(stranger() || hello()); } else say(chat());

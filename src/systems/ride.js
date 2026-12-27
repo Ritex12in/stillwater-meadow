@@ -7,11 +7,11 @@
 // thing in `store.machines` (systems/kept.js), so it stands at its place on the ball whichever way round you come back to it. What you wear
 // (skates, the board) is in that list too, `worn`: it goes where you go.
 import * as THREE from 'three';
-import { scene } from '../core/render.js';
+import { scene, renderer } from '../core/render.js';
 import { damp, clamp, angDiff } from '../core/math.js';
 import { coarsePointer, say } from '../core/env.js';
 import { hooks, obstacles, pushOut } from '../core/state.js';
-import { WORLD, heightAt, groundAt, seaAt, lakeAt, riverNear, riverIce, walkable, landNear, nearestShore, trailAt, crossingAt, onIce, groveAt } from '../core/shape.js';
+import { WORLD, heightAt, groundAt, seaAt, lakeAt, riverNear, riverIce, walkable, landNear, nearestShore, trailAt, crossingAt, onIce, onDock, groveAt } from '../core/shape.js';
 import { onCross, travel, wayFrom } from '../core/fold.js';
 import { maySea } from '../core/lie.js';
 import { player, hero } from '../characters/player.js';
@@ -35,6 +35,7 @@ import { toast } from '../ui/hud.js';
 import { openChest } from '../ui/workshop.js';
 import { landUnder } from '../world/terrain.js';
 import { lookAhead } from '../world/landahead.js';
+import { offRails, fenceAhead } from '../world/pathside.js';
 import { aloft } from '../world/aloft.js';
 import { waterRim } from '../machines/wake.js';
 
@@ -103,20 +104,26 @@ export function landAhead(s, secs = 4) {
 }
 /** Go on by `d` metres the way you head. */
 export function goOn(d) { player.x += Math.sin(player.rot) * d; player.z += Math.cos(player.rot) * d; }
-const spotP = { x: 0, z: 0 }, SQUARE = 1.19; // (how far off a line along it, in radians, it must head to hit a thing square: 68 degrees)
+/** How far a machine reaches from its middle, to its nose or its tail (`r`: how wide it is). */
+const longOf = (K, r) => Math.max(r, K.base ? K.base + 0.34 : 0, ...(K.blocks || []).map(([, q, w]) => Math.abs(q) + w));
+const spotP = { x: 0, z: 0 }, SQUARE = 0.38, TURNS = 0.24; // (how far to the side of its middle, in radians, it must head to do more than hit a thing square: 22 degrees; and by how much a trunk turns it at the most: 14)
 /**
- * Roll on over the ground for this frame: round what stands in the way, stopped by water, a cliff, a wall. True if it has just hit something. `r`: how wide it is. `glances`: it has a wheel to turn. Off a trunk that it does not hit
- * square it glances: that turns it aside, and takes the speed it had toward the trunk and leaves it the rest. Square, it stops; and while you press on it works its way round.
+ * Roll on over the ground for this frame: round what stands in the way, stopped by water, a cliff, a wall. True if it has just hit something. `r`: how wide it is. `glances`: it has a wheel to turn. A trunk that it does not hit
+ * square it slides past: that takes the more of its speed the more it headed for it, and turns it a little (until 2026-12-27 it was turned till it was past, by up to 68 degrees, and in a wood one was sent hither and thither). Square, it
+ * stops; and while you press on it works its way round. Along a fence it is turned till it goes with the rails. `over`: it is in the air just now, and no rail holds it.
  */
-export function rollOn(s, dt, r = 0.4, glances = false) {
-  const d = s.v * dt, x = player.x + Math.sin(player.rot) * d, z = player.z + Math.cos(player.rot) * d; let bump = false;
-  if (walkable(x, z)) { player.x = x; player.z = z; } else if (walkable(x, player.z)) { player.x = x; s.v *= 1 - 2 * dt; } else if (walkable(player.x, z)) { player.z = z; s.v *= 1 - 2 * dt; } else { bump = Math.abs(s.v) > 0.8; s.v *= -0.2; }
-  spotP.x = player.x; spotP.z = player.z; pushOut(spotP, r); const gone = Math.hypot(spotP.x - player.x, spotP.z - player.z);
+export function rollOn(s, dt, r = 0.4, glances = false, over = false) {
+  const x0 = player.x, z0 = player.z, d = s.v * dt, fx = Math.sin(player.rot), fz = Math.cos(player.rot), x = x0 + fx * d, z = z0 + fz * d, wheel = d && s.kind.base && onDock(x0, z0) ? d + Math.sign(d) * s.kind.base : 0; let bump = false;
+  if (wheel && !walkable(x0 + fx * wheel, z0 + fz * wheel)) { bump = Math.abs(s.v) > 0.8; s.v *= -0.2; } else if (walkable(x, z)) { // (on a jetty its wheels stay on the planks as well)
+     player.x = x; player.z = z; } else if (walkable(x, player.z)) { player.x = x; s.v *= 1 - 2 * dt; } else if (walkable(player.x, z)) { player.z = z; s.v *= 1 - 2 * dt; } else { bump = Math.abs(s.v) > 0.8; s.v *= -0.2; }
+  spotP.x = player.x; spotP.z = player.z; pushOut(spotP, r); const rail = !over && offRails(spotP, r, x0, z0, Math.sin(player.rot), Math.cos(player.rot), longOf(s.kind, r)), gone = Math.hypot(spotP.x - player.x, spotP.z - player.z);
   if (gone > 1e-4 && walkable(spotP.x, spotP.z)) {
-    const off = glances ? angDiff(Math.atan2(player.x - spotP.x, player.z - spotP.z), player.rot + (s.v < 0 ? Math.PI : 0)) : 0, by = Math.PI / 2 - Math.abs(off); player.x = spotP.x; player.z = spotP.z; // (`off`: how far to the side of its middle it heads; `by`: how far it must turn to pass it)
-    if (!glances) { if (gone > Math.abs(d) * 0.55 && Math.abs(s.v) > 1) { bump = Math.abs(s.v) > 4; s.v *= Math.max(0, 1 - 9 * dt); } } else if (by > 0.02) {
-      const first = !(s.t - s.hit < 0.4); if (first || Math.abs(off) > 0.5) s.aside = off < 0 ? -1 : 1; if (first) bump = Math.abs(s.v) * Math.sin(by) > 2.5; s.hit = s.t; // (between two trunks it keeps to the side it has begun with)
-      if (by > SQUARE) { s.v *= Math.max(0, 1 - 9 * dt); if (Math.abs(s.v) > 0.05) player.rot += s.aside * 1.3 * dt; } else { const turn = Math.min(by, (2.5 + 0.6 * Math.abs(s.v)) * dt); player.rot += s.aside * turn; s.v *= Math.exp(-Math.tan(by) * turn); }
+    const off = angDiff(Math.atan2(player.x - spotP.x, player.z - spotP.z), player.rot + (s.v < 0 ? Math.PI : 0)), by = Math.PI / 2 - Math.abs(off); player.x = spotP.x; player.z = spotP.z; // (`off`: how far to the side of its middle it heads; `by`: how far it is from going past it)
+    if (by > 0.02) {
+      const first = !(s.t - s.hit < 0.4), square = Math.abs(off) < SQUARE; if (first || Math.abs(off) > 0.5) s.aside = off < 0 ? -1 : 1; s.hit = s.t; // (between two trunks it keeps to the side it has begun with)
+      if (first) { s.turned = 0; bump = Math.abs(s.v) * Math.sin(by) > 2.5; s.v *= square ? 0.12 : 1 - 0.8 * (1 - Math.cos(by)); }
+      const turn = glances ? Math.min(by, (rail && !square ? 0.8 : TURNS) - s.turned, (1.2 + 0.3 * Math.abs(s.v)) * dt) : 0; if (turn > 0 && Math.abs(s.v) > 0.05) { player.rot += s.aside * turn; s.turned += turn; }
+      s.v *= square ? Math.max(0, 1 - 4 * dt) : Math.exp(-3 * (1 - Math.cos(by)) * dt);
     }
   }
   return bump;
@@ -186,6 +193,9 @@ export function boardAgain() {
   const p = landFrom(w.x, w.z) || w; travel(p.x, p.z); player.x = p.x; player.z = p.z; player.y = groundAt(p.x, p.z); return false;
 }
 /** Set the figure where it will be this frame, so that its hands and feet can be put on things (poses are laid before the figure is moved: characters/player.js). */
+const cast = { x: 0, z: 0 };
+/** The sun's shadow is drawn anew only every few frames (systems/quality.js). Of what goes fast it came along behind, up to a metre, and a skater seemed to hover (sky2/708): near the ground it is drawn for every quarter metre of the way. */
+function castAnew() { if (ride.alt > 4 || Math.hypot(player.x - cast.x, player.z - cast.z) < Math.max(0.25, Math.abs(ride.v) * 0.035)) return; cast.x = player.x; cast.z = player.z; renderer.shadowMap.needsUpdate = true; }
 function placeRoot(k, x, y, z) { k.root.position.set(x, y, z); k.root.rotation.y = player.rot; k.root.updateMatrixWorld(true); }
 hooks.pose.push((dt) => { const seat = ride.on && seatOf(0); if (!seat || !seat.pose || ride.kind.own) return; placeRoot(hero, player.x + mv.ox, player.y + mv.oy, player.z + mv.oz); if (hop.k < 0.5) seat.pose(hero, ride, dt, ride.m, hero); });
 
@@ -209,7 +219,7 @@ const told = new Set();
 function begin(kind, it, m) {
   if (!activity.enter('ride')) return false;
   const from = { x: player.x, y: player.y, z: player.z }; if (it && kind.home !== 'worn') { player.x = it.x; player.z = it.z; player.rot = it.rot || 0; player.y = m ? m.g.position.y : player.y; }
-  Object.assign(ride, { on: true, kind, it, m, v: 0, vy: 0, pitch: 0, roll: 0, steer: 0, power: 0, air: false, wet: kind.home === 'water', alt: 0, t: 0, gone: 0, idle: false, stuck: 0, safe: null, said: 0, leaving: false, watch: false, doze: 0, head: player.rot, face: player.rot, fuel: it ? it.fuel || 0 : 0, per: kind.tank ? goesOn(kind) : 0, far: 0, hit: -9, aside: 1 });
+  Object.assign(ride, { on: true, kind, it, m, v: 0, vy: 0, pitch: 0, roll: 0, steer: 0, power: 0, air: false, wet: kind.home === 'water', alt: 0, t: 0, gone: 0, idle: false, stuck: 0, safe: null, said: 0, leaving: false, watch: false, doze: 0, head: player.rot, face: player.rot, fuel: it ? it.fuel || 0 : 0, per: kind.tank ? goesOn(kind) : 0, far: 0, hit: -9, aside: 1, turned: 0 });
   Object.assign(hop, { x: from.x - player.x, y: from.y - player.y, z: from.z - player.z, k: kind.bare || kind.home === 'worn' ? 0 : 1 });
   player.ride = step; player.riding = true; player.carried = !!(kind.tank || kind.wind || kind.engine); player.slide = null; player.petting = null; ride.friend = takeFriend(kind);
   Object.assign(rideCam, { on: true, dist: 9, up: 1.4, pitch: 0.3, lead: 0, top: kind.top, turned: 0, rot: player.rot, v: 0, vy: 0, ox: 0, oy: 0, oz: 0, jolt: 0 }, kind.view);
@@ -324,15 +334,15 @@ function parked(dt, t) {
 /** For the map and the compass: every machine that stands somewhere, but the one you are on. */
 export const machinesView = () => list().filter((it) => !it.worn && !(ride.on && ride.it && ride.it.id === it.id)).map((it) => ({ id: it.id, kind: it.kind, name: (kinds.get(it.kind) || {}).name || it.kind, x: it.x, z: it.z, fuel: it.fuel || 0 }));
 
-/** How far you are from the outline of a machine that stands on land (m): it is as long and as wide as what it blocks, and has its wings (`wings`: how far out, from where to where along it). */
-function offIt({ it, K }) {
+/** How far you are from the outline of a machine that stands on land (m): it is as long and as wide as what it blocks, and has its wings (`wings`: how far out, from where to where along it). `only`: from its wings alone. */
+function offIt({ it, K }, only = false) {
   const q = it.rot || 0, c = Math.cos(q), n = Math.sin(q), dx = player.x - it.x, dz = player.z - it.z, a = Math.abs(c * dx - n * dz), b = n * dx + c * dz, B = K.blocks, to = ([w, from, till]) => Math.hypot(Math.max(0, a - w), Math.max(0, from - b, b - till));
-  return Math.min(to([Math.max(...B.map(([x, , r]) => Math.abs(x) + r)), Math.min(...B.map(([, z, r]) => z - r)), Math.max(...B.map(([, z, r]) => z + r))]), K.wings ? to(K.wings) : Infinity);
+  return Math.min(only ? Infinity : to([Math.max(...B.map(([x, , r]) => Math.abs(x) + r)), Math.min(...B.map(([, z, r]) => z - r)), Math.max(...B.map(([, z, r]) => z + r))]), K.wings ? to(K.wings) : Infinity);
 }
 /** The machine you stand by, and how far off its nearest part is: a step or two, all round it. */
 function beside(more = 0) {
   let best = null, bd = Infinity;
-  for (const e of shown.values()) { const wet = e.K.home === 'water', d = wet ? Math.min(...e.K.blocks.map(([x, z, r]) => { const q = e.it.rot || 0; return Math.hypot(e.it.x + Math.cos(q) * x + Math.sin(q) * z - player.x, e.it.z - Math.sin(q) * x + Math.cos(q) * z - player.z) - r; })) : offIt(e); if (d < (wet ? WADE : 2.2) + more && d < bd) { bd = d; best = e; } }
+  for (const e of shown.values()) { const wet = e.K.home === 'water', hull = wet ? Math.min(...e.K.blocks.map(([x, z, r]) => { const q = e.it.rot || 0; return Math.hypot(e.it.x + Math.cos(q) * x + Math.sin(q) * z - player.x, e.it.z - Math.sin(q) * x + Math.cos(q) * z - player.z) - r; })) : offIt(e), d = wet ? Math.min(hull, offIt(e, true)) : hull; if (hull < (wet ? SWIM : 2.2) + more && d < bd) { bd = d; best = e; } }
   return best && { e: best, it: best.it, K: best.K, d: bd };
 }
 
@@ -349,8 +359,8 @@ const holdHere = () => { if (ride.on) return ride.it && holding(ride.it) && Math
 // ── Fuel ───────────────────────────────────────────────────────
 /** What would go into a tank out of the backpack: `[[item, how many], …]`. */
 function filling(it, K, fuel) { let room = K.tank - fuel; const out = []; for (const id of Object.keys(K.burns).sort((a, b) => K.burns[b] - K.burns[a])) { const n = Math.min(have(id), Math.floor(room / K.burns[id] + 0.02)); if (n > 0) { out.push([id, n]); room -= n * K.burns[id]; } } return out; }
-const tankHere = () => { if (ride.on) return ride.kind.tank && ride.v < 1.5 && !ride.air && ride.it ? { it: ride.it, K: ride.kind, fuel: ride.fuel } : null; const b = activity.free && beside(); return b && b.K.tank ? { it: b.it, K: b.K, fuel: b.it.fuel || 0 } : null; };
-function fillUp() { const t = tankHere(); if (!t) return; let n = 0; const got = filling(t.it, t.K, t.fuel); for (const [id, k] of got) n += takeOf(id, k) * t.K.burns[id]; if (!n) return; const fuel = Math.min(t.K.tank, t.fuel + n); if (ride.on) ride.fuel = fuel; replaceRide(t.it, fuel); toast(`${costText(Object.fromEntries(got))} in ${t.K.the}${t.K.wind ? '' : `: enough for ${farOf(fuel * (ride.on ? ride.per : goesOn(t.K)))}`}.`, 3.4); saveSoon(); }
+const tankHere = () => { if (ride.on) return ride.kind.tank && ride.v < 1.5 && !ride.air && ride.it ? { it: ride.it, K: ride.kind, fuel: ride.fuel } : null; const b = activity.free && beside(); return b && b.K.tank && b.d < WADE ? { it: b.it, K: b.K, fuel: b.it.fuel || 0 } : null; };
+function fillUp() { const t = tankHere(); if (!t) return; let n = 0; const got = filling(t.it, t.K, t.fuel); for (const [id, k] of got) n += takeOf(id, k) * t.K.burns[id]; if (!n) return; const fuel = Math.min(t.K.tank, t.fuel + n); if (ride.on) ride.fuel = fuel; replaceRide(t.it, fuel); const full = fuel > t.K.tank * 0.97, far = t.K.wind ? '' : `, enough for ${farOf(fuel * (ride.on ? ride.per : goesOn(t.K)))}`; toast(`${costText(Object.fromEntries(got))} put in. The tank is ${full ? 'full' : fuel > t.K.tank * 0.6 ? 'more than half full' : fuel > t.K.tank * 0.4 ? 'half full' : 'less than half full'}${far}.`, 4.2); saveSoon(); }
 function replaceRide(it, fuel) { const n = replace(it, { fuel }); if (ride.on && ride.it && ride.it.id === it.id) ride.it = n; }
 
 // ── Stranded ───────────────────────────────────────────────────
@@ -363,10 +373,10 @@ let ashoreAt = null, seeking = null; // (the nearest coast, once it is found: { 
 function seekShore() {
   if (!adrift()) { seeking = null; return; } const { x, z } = player; if (ashoreAt && Math.hypot(ashoreAt.by.x - x, ashoreAt.by.z - z) < 400) return;
   if (!seeking || Math.hypot(seeking.x - x, seeking.z - z) > 400) { ashoreAt = null; seeking = { x, z, it: coasts(x, z, true) }; }
-  for (const until = performance.now() + 1.2; performance.now() < until;) { const q = seeking.it.next(); if (q.done) return; if (!q.value) continue; const [px, pz, d] = q.value, by = keep({ x, z }); ashoreAt = { by, at: keep({ x: px, z: pz }), d, words: `about ${hourWords(driftHours(d))}, ${farWords(d)} to the ${pointOf(x, z, wayFrom(x, z, px, pz))}` }; seeking = null; return; }
+  for (const until = performance.now() + 1.2; performance.now() < until;) { const q = seeking.it.next(); if (q.done) return; if (!q.value) continue; const [px, pz, d] = q.value, by = keep({ x, z }); ashoreAt = { by, at: keep({ x: px, z: pz }), d, words: () => { const w = wayFrom(player.x, player.z, ashoreAt.at.x, ashoreAt.at.z); return `about ${hourWords(driftHours(w.far))}, ${farWords(w.far)} to the ${pointOf(player.x, player.z, w)}`; } }; seeking = null; return; }
 }
 async function driftAshore() {
-  if (!ride.on) return; const q = ashoreAt, far = q ? q.d : farOut(player.x, player.z); if (!far) { toast('No land is near. Wait for wind, or for a sail.', 4); return; }
+  if (!ride.on) return; const q = ashoreAt, far = q ? wayFrom(player.x, player.z, q.at.x, q.at.z).far : farOut(player.x, player.z); if (!far) { toast('No land is near. Wait for wind, or for a sail.', 4); return; }
   const hours = driftHours(far), night = hours >= 6 ? hours / 3 : 0, text = 'It drifts, and you with it. In the end there is land.'; drifts = true; waits = 0; if (q) soonAt(q.at.x, q.at.z);
   await play([
     { secs: 1.1, each: (k) => veil.set(k, '') },
@@ -464,7 +474,7 @@ function things(x, z, far) {
 /** Is there level, open ground for `far` metres from a spot, one way, for what is `r` metres wide? */
 export function openRun(x, z, rot, from, far, r, own = []) {
   const n = Math.sin(rot), c = Math.cos(rot), ahead = (o) => { const dx = o.x - x, dz = o.z - z, a = dx * n + dz * c; return a > 0 && a < far && Math.abs(dx * c - dz * n) < o.r + r + 0.4; }; let last = groundAt(x, z);
-  for (let d = from; d <= far; d += 7) { const px = x + n * d, pz = z + c * d, h = groundAt(px, pz); if (!walkable(px, pz) || groveAt(px, pz) > 0.45 || Math.abs(h - last) > 1.6) return false; last = h; }
+  for (let d = from; d <= far; d += 7) { const px = x + n * d, pz = z + c * d, h = groundAt(px, pz); if (!walkable(px, pz) || groveAt(px, pz) > 0.45 || Math.abs(h - last) > 1.6 || fenceAhead(px, pz, n, c, 7) !== null) return false; last = h; }
   return !obstacles.some(ahead) && !own.some(ahead);
 }
 /** Level ground for a machine to stand on, near a spot, clear of all that stands there: `{ x, z, rot }`, or null. What needs a run to lift off (`strip` metres) points along one, if there is one near; and it is in the open, if there is open country near (far from you no tree is known one by one). */
@@ -472,7 +482,7 @@ export function groundFor(kind, x, z, from = 3, far = 45) {
   const { strip } = kinds.get(kind), own = things(x, z, far); for (const [run, wood] of [...(strip ? [[strip, 0.4]] : []), [0, 0.4], [0, 1]]) { const p = placeFor(kind, x, z, from, far, run, wood, own); if (p) return p; } return null;
 }
 function placeFor(kind, x, z, from, far, strip, wood, own) {
-  const K = kinds.get(kind), long = Math.max(...K.blocks.map(([, q, r]) => Math.abs(q) + r)), fits = (px, pz, rot) => { const c = Math.cos(rot), n = Math.sin(rot); let low = Infinity, high = -Infinity; for (const [bx, bz, r] of K.blocks) { const qx = px + c * bx + n * bz, qz = pz - n * bx + c * bz; if (!walkable(qx, qz) || Math.hypot(qx - x, qz - z) < from + r * 0.5 || obstacles.some((o) => Math.hypot(o.x - qx, o.z - qz) < o.r + r + 0.15) || own.some((o) => Math.hypot(o.x - qx, o.z - qz) < o.r + r + 0.4)) return false; const h = groundAt(qx, qz); low = Math.min(low, h); high = Math.max(high, h); } return high - low < 0.25 + long * 0.16; };
+  const K = kinds.get(kind), long = Math.max(...K.blocks.map(([, q, r]) => Math.abs(q) + r)), fits = (px, pz, rot) => { const c = Math.cos(rot), n = Math.sin(rot); let low = Infinity, high = -Infinity; for (const [bx, bz, r] of K.blocks) { const qx = px + c * bx + n * bz, qz = pz - n * bx + c * bz; if (!walkable(qx, qz) || Math.hypot(qx - x, qz - z) < from + r * 0.5 || offRails({ x: qx, z: qz }, r + 0.1, qx, qz) || obstacles.some((o) => Math.hypot(o.x - qx, o.z - qz) < o.r + r + 0.15) || own.some((o) => Math.hypot(o.x - qx, o.z - qz) < o.r + r + 0.4)) return false; const h = groundAt(qx, qz); low = Math.min(low, h); high = Math.max(high, h); } return high - low < 0.25 + long * 0.16; };
   for (let r = from + long * 0.7; r < far; r += 2) for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r; if (wood < 1 && groveAt(px, pz) > wood) continue; for (const turn of strip ? [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8] : [0, 0.8, -0.8, Math.PI / 2]) if (fits(px, pz, a + turn) && (!strip || openRun(px, pz, a + turn, long, strip, 1.4, own))) return { x: px, z: pz, rot: a + turn }; }
   return null;
 }
@@ -485,14 +495,28 @@ function floats(K, x, z, rot, own) {
   const n = Math.sin(rot), c = Math.cos(rot), B = K.blocks, E = B[B.length - 1], at = (a, b) => [x + c * a + n * b, z - n * a + c * b], wet = (a, b) => waterAt(...at(a, b), 5) !== null, free = (a, b, r) => { const [px, pz] = at(a, b), hit = (o) => Math.hypot(o.x - px, o.z - pz) < o.r + r + 0.3; return !obstacles.some(hit) && !own.some(hit); };
   return B.every(([a, b, r]) => wet(a + r, b) && wet(a - r, b) && free(a, b, r)) && wet(0, B[0][1] + B[0][2]) && wet(0, E[1] - E[2]) && (!K.out || [K.out, -K.out].every((a) => wet(a, 0) && free(a, 0, 0.4)));
 }
-/** How far you wade, at most, from a hull to the shore. */
-const WADE = 13;
+/**
+ * The nearest spot to one at which all of a hull floats, headed as it is if it can be, with water before it to go on; or null. (A way that was only reckoned, features/sleep.js, knows the coast but roughly: after six hours under sail
+ * the boat stood in a beach, all its sail up, and could go neither on nor back. And the sea goes out from under a boat in the last weeks, on its tides.)
+ */
+export function afloatBy(x, z, rot = player.rot, K = ride.kind) {
+  const own = things(x, z, 260), on = (px, pz, a) => floats(K, px, pz, a, own) && [9, 18].every((d) => waterAt(px + Math.sin(a) * d, pz + Math.cos(a) * d, 5) !== null);
+  for (const turns of [[0], [0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI]]) for (let r = 0; r <= 240; r += r < 40 ? 4 : 10) for (let k = 0; k < (r ? 16 : 1); k++) { const px = x + Math.sin(rot + k * Math.PI / 8) * r, pz = z + Math.cos(rot + k * Math.PI / 8) * r; if (waterAt(px, pz, 5) === null) continue; for (const t of turns) if (on(px, pz, rot + t)) return { x: px, z: pz, rot: rot + t }; }
+  return null;
+}
+/** (A few times a second, for a hull on the water.) It lies dry: you push it off, and it floats. */
+export function pushedOff(s, dt) {
+  s.dryAt = (s.dryAt || 0) - dt; if (s.dryAt > 0) return; s.dryAt = 0.5; if (waterAt(player.x, player.z, 5) !== null) { s.dry = 0; return; }
+  if ((s.dry = (s.dry || 0) + 1) < 3) return; s.dry = 0; const q = afloatBy(player.x, player.z); if (!q) return; boatTo(q.x, q.z, q.rot); toast('You push it off the sand, and it floats.', 3.5);
+}
+/** How far you wade, at most, from a hull to the shore; and out to one that you see lying there (over the corner of a bay, say). */
+const WADE = 13, SWIM = 18;
 /** The nearest place to stand off a hull that lies at (x, z), from any part of it; or null. */
 export function ashore(K, x, z, rot, far = WADE) {
-  const n = Math.sin(rot), c = Math.cos(rot), lv = waterAt(x, z) || 0, B = K.blocks, from = [B[B.length - 1], B[0], B[B.length >> 1]];
+  const n = Math.sin(rot), c = Math.cos(rot), lv = waterAt(x, z) || 0, B = K.blocks, from = [B[B.length - 1], B[0], B[B.length >> 1]], beside = (px, pz) => B.every(([a, b, r]) => Math.hypot(x + c * a + n * b - px, z - n * a + c * b - pz) > r + 0.3);
   for (let r = 1.5; r <= far; r += r < 4 ? 0.6 : 1.1) for (const [a, b] of from) for (let k = 0; k < 14; k++) {
     const q = rot + k * Math.PI / 7, px = x + c * a + n * b + Math.sin(q) * r, pz = z - n * a + c * b + Math.cos(q) * r;
-    if (walkable(px, pz) && Math.abs(groundAt(px, pz) - lv) < 2.4 && !obstacles.some((o) => Math.hypot(o.x - px, o.z - pz) < o.r + 0.28)) return { x: px, z: pz };
+    if (walkable(px, pz) && beside(px, pz) && Math.abs(groundAt(px, pz) - lv) < 2.4 && !obstacles.some((o) => Math.hypot(o.x - px, o.z - pz) < o.r + 0.28)) return { x: px, z: pz };
   }
   return null;
 }
@@ -585,8 +609,8 @@ export function initRide() {
   registerAction({ id: 'ride-worn', icon: () => ICON.worn, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && wearable(), label: () => { const it = wearable(), K = it && kinds.get(it.kind); return K ? `${K.verb || 'Put on'} ${K.the}` : ''; }, score: () => -40, run: () => { const it = wearable(); if (it) getOn(it); } });
   registerAction({ id: 'ride-fill', icon: () => ICON.fill, key: 'KeyF', keyLabel: 'F', available: () => { const t = tankHere(); return t && t.fuel < t.K.tank * 0.97 && filling(t.it, t.K, t.fuel).length; }, label: () => { const t = tankHere(); return t ? `Fill it up (${costText(Object.fromEntries(filling(t.it, t.K, t.fuel)))})` : ''; }, score: () => -5, run: fillUp });
   registerAction({ id: 'ride-hold', icon: () => ICON.hold, key: 'KeyT', keyLabel: 'T', available: () => !!holdHere(), label: () => 'Open its hold', score: () => -6, run: () => { const it = holdHere(); if (it) openChest(boxOf(it)); } });
-  registerAction({ id: 'ride-drift', icon: () => ICON.drift, key: 'KeyG', keyLabel: 'G', available: adrift, light: () => !!ride.kind.becalmed && !!ride.blows && ride.blows.speed > 3.6, label: () => `Let it drift ashore (${ashoreAt ? ashoreAt.words : 'hours go by'})`, score: () => 50, run: driftAshore }); // (with wind to sail by it is there too, but nobody needs it)
-  hooks.frame.push((dt, t) => { parked(dt, t); wading(dt); lookOut(dt); seekShore(); if (ride.on) { poseMate(dt); dial(ride); } hum(null, dt); });
+  registerAction({ id: 'ride-drift', icon: () => ICON.drift, key: 'KeyG', keyLabel: 'G', available: () => adrift() && !busy(), light: () => !!ride.kind.becalmed && !!ride.blows && ride.blows.speed > 3.6, label: () => `Let it drift ashore (${ashoreAt ? ashoreAt.words() : 'hours go by'})`, score: () => 50, run: driftAshore }); // (with wind to sail by it is there too, but nobody needs it)
+  hooks.frame.push((dt, t) => { parked(dt, t); wading(dt); lookOut(dt); seekShore(); if (ride.on) { poseMate(dt); dial(ride); castAnew(); } hum(null, dt); });
   onCross(() => { for (const e of shown.values()) lay(e); });
   cameraWalls.push((x, y, z) => { for (const e of shown.values()) if (e.K.wall && !(ride.on && e.m === ride.m)) { const p = e.m.g.position; if (e.K.wall(x - p.x, y - p.y, z - p.z)) return true; } return false; });
   addHolds((x, z, r = HAND) => list().filter((it) => holding(it) && Math.hypot(where(it).x - x, where(it).z - z) <= r).map(boxOf));

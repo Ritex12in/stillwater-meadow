@@ -24,6 +24,8 @@ let guess = null, guessAt = 0;
 // ───────────── words ─────────────
 /** The name of a place in the middle of a sentence. */
 export const nameOf = (T) => String(T.name).replace(/^(The|Your|An?) /, (w) => w.toLowerCase());
+/** Does a mark lie on land? Then a way by sea ends at its shore, and is shorter than what the compass shows, which runs to the place itself. */
+export const onLand = (T) => seaAt(T.x, T.z) < 0.35;
 /** The place you have marked, or null. */
 export const theMark = () => { const T = store.track; return T && Number.isFinite(T.x) && Number.isFinite(T.z) ? T : null; };
 
@@ -92,7 +94,7 @@ function guessOn() {
 function lookForWind(s) {
   if (s.blows.speed > CALM + (seen ? 0.7 : 0)) { seen = seeing = null; return; }
   if (seeing) { const q = seeing.next(); if (q.done) { seen = { ...q.value, x: player.x, z: player.z, at: now() }; seeing = null; } return; }
-  if (!seen || Math.hypot(seen.x - player.x, seen.z - player.z) > 300 || Math.abs(now() - seen.at) > HOUR) seeing = windAbout(player.x, player.z, now());
+  if (!seen || Math.hypot(seen.x - player.x, seen.z - player.z) > 300 || Math.abs(now() - seen.at) > HOUR) { const T = theMark(); seeing = windAbout(player.x, player.z, now(), 14, T && wayFrom(player.x, player.z, T.x, T.z)); }
 }
 hooks.frame.push(() => { if (!ride.on || !ride.kind.helm || !ride.blows) { seen = seeing = null; return; } guessOn(); lookForWind(ride); });
 /** Hardly any wind: `{ hours: till it blows here (null: not for a long while), way: the nearest water where it does, or null }`; null where there is wind to sail by. `known` false: not looked about yet. */
@@ -116,8 +118,8 @@ function calmWords() {
 /** The line beside the dial for the boat as it stands (`s`: systems/ride.js `ride`). */
 export function sayOf(s) {
   const W = s.blows; if (helm.on) {
-    const to = `On course to ${nameOf(helm.mark)}`; if (helm.near) return 'Coming in to the shore.'; const c = calm(), dist = helm.left > 60 ? `: ${farWords(helm.left)}${helm.foot > 350 ? ' by sea' : ''}${helm.hours > 0.4 ? `, about ${hourWords(helm.hours)}` : ''}` : '';
-    return `${to}${dist}.${c && c.known ? (c.hours !== null && c.hours <= 6 ? ` Hardly any wind; it freshens in about ${hourWords(c.hours)}.` : ' Hardly any wind.') : helm.tacks ? ' It lies up wind, so we tack.' : ''}`;
+    const to = `On course to ${nameOf(helm.mark)}`; if (helm.near) return 'Coming in to the shore.'; const c = calm(), dist = helm.left > 60 ? `: ${farWords(helm.left)}${helm.to && onLand(helm.mark) ? ' to its shore' : ''}${helm.hours > 0.4 ? `, about ${hourWords(helm.hours)}` : ''}` : '';
+    return `${to}${dist}.${c && c.known ? (c.hours !== null && c.hours <= 6 ? ` Hardly any wind; it freshens in about ${hourWords(c.hours)}.` : ' Hardly any wind.') : helm.tacks ? ' It lies up wind, so we tack.' : s.sail > 0.9 && offWind(W, player.rot) < 0.85 ? ' The wind is nearly against us.' : ''}`;
   }
   if (s.sail > 0.9 && offWind(W, player.rot) < DEAD && s.v < 2.5) return turnAway(s);
   if (s.t > 3 && W.speed < CALM && (s.up || !shoreNear(s))) return calmWords();

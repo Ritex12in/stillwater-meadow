@@ -51,6 +51,14 @@ test('needs: a day of play asks for about two meals, two drinks and a night of s
   noErrors(errors);
 });
 
+test('needs: ashore after a cold night on the water you put on your warm clothes if it is cold now, not because it was', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm off'); await cmd(page, 'need clothes 1'); await cmd(page, 'time 13'); const view = () => page.evaluate(async () => { const all = performance.getEntriesByType('resource').map((e) => e.name), C = await import(all.find((n) => n.includes('/src/features/clothes.js'))), N = await import(all.find((n) => n.includes('/src/systems/needs.js'))); return { ...C.clothesView(), dressed: N.here.dressed, felt: N.here.felt }; });
+  let v = await view(); for (let i = 0; i < 60 && !v.worn && i < 60; i++) { await step(page, 0.5); v = await view(); } await step(page, 12); v = await view(); expect(v.worn, 'a mild noon: they are off again').toBe(false);
+  await cmd(page, 'ride sailboat'); await step(page, 1); await page.evaluate(async () => { const all = performance.getEntriesByType('resource').map((e) => e.name), N = await import(all.find((n) => n.includes('/src/systems/needs.js'))); N.here.dressed = true; }); // (the cold of the night)
+  await cmd(page, 'ride off'); let ever = false; for (let i = 0; i < 24; i++) { await step(page, 0.25); ever = ever || (await view()).worn; } v = await view(); expect(v.felt, 'it is mild').toBeGreaterThan(13); expect(ever, 'no coat at noon').toBe(false);
+  noErrors(errors);
+});
+
 test('needs: warmth falls in the cold, and rises by a fire, in the tent and in warm clothes', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=winter', '');
   await page.evaluate(() => window.__meadow.command('need all 0.6'));

@@ -104,23 +104,23 @@ export function wayOver(x, z, q) {
 
 // ── Which way to head just now ─────────────────────────────────
 const WAYS = 48, TURN = TAU / WAYS, SEES = 420;
-/** How far there is open water from a spot on a heading (m), as far as SEES; by the shore, as far as it grows no shallower. */
-export function openFor(x, z, a, most = SEES, near = NEAR) {
-  const n = Math.sin(a), c = Math.cos(a), least = Math.min(near, seaAt(x, z) - 0.02); for (let d = 30; d <= most; d += 30) if (seaAt(x + n * d, z + c * d) < least) return d - 30; return most;
+/** How far there is open water from a spot on a heading (m), as far as SEES; by the shore, as far as it grows no shallower than where it is (or was: `deep`, the deepest it has come through. By the spot alone it may grow a little shallower with every step, and so it crept up a beach). */
+export function openFor(x, z, a, most = SEES, near = NEAR, deep = 0) {
+  const n = Math.sin(a), c = Math.cos(a), least = Math.min(near, Math.max(deep, seaAt(x, z)) - 0.02); for (let d = 30; d <= most; d += 30) if (seaAt(x + n * d, z + c * d) < least) return d - 30; return most;
 }
 /**
  * The heading that brings a boat on the most toward a way (a unit vector) in a wind, with open water before it: `{ a, v: how fast, side: which side the wind comes from (1 or -1), ahead: the open water }`, or null if it is shut in.
  * Straight for it, if the wind lets it; else as near as pays, on one side of the wind and then on the other. It stays on the side it is on (`was`: `{ side, since: seconds }`) until the other is better by some way: going about costs time.
  * `far`: how far off the end of the way is, if that is a shore. `bars(a)`: is something in the way on that heading?
  */
-export function headFor(x, z, W, way, { was = null, row = true, far = Infinity, bars = null, sees = SEES } = {}) {
+export function headFor(x, z, W, way, { was = null, row = true, far = Infinity, bars = null, sees = SEES, deep = 0 } = {}) {
   const base = Math.atan2(way.x, way.z), blows = Math.atan2(W.x, W.z), most = Math.max(1, paceBy(W, blows + Math.PI / 2, row)), stay = was && was.side ? most * (0.16 + 0.5 * Math.exp(-was.since / 18)) : 0, out = [];
   for (let k = 0; k < WAYS; k++) {
     const a = base + (k & 1 ? 1 : -1) * ((k + 1) >> 1) * TURN, v = paceBy(W, a, row), side = Math.sin(blows - a) < 0 ? -1 : 1, on = v * Math.cos(a - base); out.push({ a, v, side, worth: on * (k ? 1 : 1.04) + (was && was.side === side ? stay : 0), ahead: 0 });
   }
   out.sort((p, q) => q.worth - p.worth); let best = null, top = -Infinity; const by = seaAt(x, z);
   for (const o of out) {
-    if (o.worth <= top) break; if (bars && bars(o.a)) continue; o.ahead = openFor(x, z, o.a, sees); if (far < sees && Math.abs(angDiff(o.a, base)) < 0.2 && o.ahead > far - 110) o.ahead = sees; if (o.ahead < 60) continue;
+    if (o.worth <= top) break; if (bars && bars(o.a)) continue; o.ahead = openFor(x, z, o.a, sees, NEAR, deep); if (far < sees && Math.abs(angDiff(o.a, base)) < 0.2 && o.ahead > far - 110) o.ahead = sees; if (o.ahead < 60) continue;
     let s = o.worth - most * 0.8 * (1 - smooth(60, Math.min(300, sees), o.ahead)); if (by < NEAR && far > 250) s += most * (seaAt(x + Math.sin(o.a) * 90, z + Math.cos(o.a) * 90) - by); // (close under the land, first out from it)
     if (s > top) { top = s; best = o; }
   }
@@ -135,8 +135,8 @@ const STEP = 0.1, gust = { x: 0, z: 0, speed: 0 };
  * (`end: 'stop'`: it is shut in, or round a corner of the ball's six faces, where the plane tells the way wrong till you are there yourself: core/fold.js. There it lies still.)
  */
 export function* voyage({ x, z, rot, at, chart = null, side = 0, short = SHORT, row = !!chart }) {
-  const from = squareAt(x, z); let P = { h: 0, x, z, rot, v: 0, side, end: null }, base = rot, since = 60, to = null, look = 0, gone = 0; yield P;
-  for (let n = 1; ; n++) {
+  const from = squareAt(x, z); let P = { h: 0, x, z, rot, v: 0, side, end: null }, base = rot, since = 60, to = null, look = 0, gone = 0, deep = 0; yield P;
+  for (let n = 1; ; n++) { deep = Math.max(deep, seaAt(P.x, P.z));
     const W = windAt(P.x, P.z, gust, at + P.h * HOUR); let way = null, far = Infinity, o = null, end = null;
     if (chart) {
       if (!to || look-- <= 0) { to = steerFor(chart, P.x, P.z); look = 5; } if (!to) end = 'stop'; else {
@@ -145,7 +145,7 @@ export function* voyage({ x, z, rot, at, chart = null, side = 0, short = SHORT, 
     } else way = { x: Math.sin(base), z: Math.cos(base) };
     if (!end) {
       const straight = !chart && paceBy(W, base, row) > 0.7 * paceBy(W, base + Math.PI / 2, row) ? { a: base, v: paceBy(W, base, row), side: 0 } : null;
-      o = straight || headFor(P.x, P.z, W, way, { was: { side: P.side, since }, row, far }); if (!o) end = 'stop'; else if (!chart && openFor(P.x, P.z, o.a, OFF + 60, DEEP) < OFF && openFor(P.x, P.z, base, OFF + 60, DEEP) < OFF) end = 'land';
+      o = straight || headFor(P.x, P.z, W, way, { was: { side: P.side, since }, row, far, deep }); if (!o) end = 'stop'; else if (!chart && openFor(P.x, P.z, o.a, OFF + 60, DEEP) < OFF && openFor(P.x, P.z, base, OFF + 60, DEEP) < OFF) end = 'land';
     }
     if (!end) {
       const about = P.side && o.side && o.side !== P.side; since = about ? 0 : since + STEP * HOUR; let d = o.v * STEP * HOUR * (about ? 0.5 : 1); // (going about costs it some of its way)
@@ -164,13 +164,15 @@ export const CALM = 2.9, WIND = 4.5;
 const DIRS = 16, FARS = [700, 1400, 2500, 4000, 6000, 8500];
 /**
  * Look about for wind from a spot at a moment, a few places at a time (a generator; its value at the end): `{ now, hours: in how many hours it blows here (null: not within `most`), way: { x, z, far, speed }: the nearest open water where it blows by the time you would be there, or null }`.
+ * `to`: the way you mean to go (a unit vector): wind that lies back the other way counts for as good as twice as far. (Bound for the south, somebody was told of wind in the north.)
  */
-export function* windAbout(x, z, at, most = 14) {
+export function* windAbout(x, z, at, most = 14, to = null) {
   const now = windAt(x, z, { x: 0, z: 0, speed: 0 }, at).speed; let hours = null, way = null;
   for (let h = 0.5, run = 0; h <= most; h += 0.5) { run = windAt(x, z, gust, at + h * HOUR).speed >= WIND ? run + 1 : 0; if (run === 2) { hours = h - 0.5; break; } if (h % 2 === 0) yield null; } // (for two looks, one after the other: not a gust)
-  for (const far of FARS) {
-    for (let k = 0, top = WIND; k < DIRS; k++) { const a = k * TAU / DIRS, px = x + Math.sin(a) * far, pz = z + Math.cos(a) * far, W = windAt(px, pz, gust, at + far / 2.6); if (W.speed > top && wet(cellAt(wayOut(px, pz)))) { top = W.speed; way = { x: px, z: pz, far, speed: W.speed }; } }
-    if (way) break; yield null;
+  let least = Infinity; for (const far of FARS) {
+    if (far * (to ? 0.6 : 1) > least) break; // (nearer than that there is none left to find)
+    for (let k = 0; k < DIRS; k++) { const a = k * TAU / DIRS, n = Math.sin(a), c = Math.cos(a), cost = far * (to ? 1.2 - 0.6 * (n * to.x + c * to.z) : 1), px = x + n * far, pz = z + c * far, W = windAt(px, pz, gust, at + far / 2.6); if (W.speed > WIND && cost - W.speed < least && wet(cellAt(wayOut(px, pz)))) { least = cost - W.speed; way = { x: px, z: pz, far, speed: W.speed }; } }
+    yield null;
   }
   return { now, hours, way };
 }

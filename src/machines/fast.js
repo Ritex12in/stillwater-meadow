@@ -2,14 +2,16 @@
 // systems/ride.js; here is how each goes. Those with wings fly by one rule (`wings`), each with numbers of its own: you say how fast and how high, and they keep clear of the land by themselves.
 import { damp, clamp, smooth, lerp, angDiff } from '../core/math.js';
 import { obstacles } from '../core/state.js';
-import { groundAt, heightAt, seaAt, walkable, groveAt, intoWood, coverOf } from '../core/shape.js';
+import { groundAt, heightAt, seaAt, walkable, groveAt, intoWood, coverOf, lakesNear, lakeIce } from '../core/shape.js';
 import { onRefold } from '../core/fold.js';
 import { player } from '../characters/player.js';
 import { rideCam } from '../systems/camera.js';
 import { keep } from '../systems/kept.js';
-import { machineKind, rollOn, wayAt, waterAt, topAt, landAhead, openRun, comeDown, coasts, shoreNear, say } from '../systems/ride.js';
+import { machineKind, rollOn, wayAt, waterAt, topAt, landAhead, openRun, comeDown, coasts, landFrom, shoreNear, say } from '../systems/ride.js';
 import { landUnder, TILE_N, CELL } from '../world/terrain.js';
 import { growSquare, standing } from '../world/wilds.js';
+import { fenceAhead } from '../world/pathside.js';
+import { tarnsView } from '../world/tarns.js';
 import { air } from '../world/aloft.js';
 import { footing } from './footing.js';
 import { whither, dryTank } from './words.js';
@@ -58,7 +60,7 @@ machineKind({
     // dust from its back wheels, and the lines they leave
     const soft = s.air ? 0 : s.soft === 'ground' ? 0.16 * (1 - s.way) : s.soft === 'ice' ? 0 : 0.5; lines.forEach((R, i) => { const x = i ? -X : X, px = player.x + fz * x + fx * BZ, pz = player.z - fx * x + fz * BZ; R.tint = s.soft === 'snow' ? [0.36, 0.44, 0.56] : [0.3, 0.22, 0.14]; R.lay(px, at[2 + i] + 0.04, pz, 0.1, soft, fz, -fx);
       if (!s.air && Math.abs(s.v) > 4 && Math.random() < dt * (6 + Math.abs(s.v) * (s.soft === 'ground' ? 0.5 : 1.1) + (c.slow ? 16 : 0))) puff(px - fx * 0.4, at[2 + i] + 0.2, pz - fz * 0.4, -fx * s.v * 0.14 + (Math.random() - 0.5) * 1.6, 0.7 + Math.random() * 0.9, -fz * s.v * 0.14 + (Math.random() - 0.5) * 1.6, { life: 1.2 + Math.random() * 0.8, from: 0.5, to: 2.6, colour: DUST[s.soft], a: 0.2 + 0.2 * smooth(4, 20, Math.abs(s.v)) }); });
-    s.note = live ? '' : dryTank(s, ' It waits for you here.');
+    s.note = !live ? dryTank(s, ' It waits for you here.') : gas && Math.abs(s.v) < 2 && s.t - s.hit < 0.5 && fenceAhead(player.x, player.z, fx, fz, 2.8) !== null ? 'A fence is in the way: go round its end.' : '';
   },
   canLeave: (s) => (s.air || Math.abs(s.v) > 3 ? STOP : true), stop() { if (lines) lines.forEach((R) => R.lay(0, 0, 0, 0, 0, 0, 0)); },
 });
@@ -104,9 +106,42 @@ function spotFor(s, old, round) {
 const RINGS = [60, 50, 660];
 /** The nearest open water to come down on, which is the sea (the widest lake is ninety metres across, and it takes 170 to lift off again): by the planet's rough picture alone (to ask the land itself, where nobody has been, takes a second and more). `{ x, z }` (kept), or null. */
 function waterNear(x, z) {
-  for (let r = 100; r < 6000; r *= 1.15) for (let k = 0; k < 24; k++) { const n = Math.sin(k * Math.PI / 12), c = Math.cos(k * Math.PI / 12); if (seaAt(x + n * r, z + c * r) > 0.95 && seaAt(x + n * (r + 150), z + c * (r + 150)) > 0.95) return keep({ x: x + n * (r + 100), z: z + c * (r + 100) }); }
-  return null;
+  let less = null; for (let r = 60; r < (less ? less.till : 6000); r *= 1.15) for (let k = 0; k < 24; k++) {
+    const n = Math.sin(k * Math.PI / 12), c = Math.cos(k * Math.PI / 12), deep = (d) => seaAt(x + n * (r + d), z + c * (r + d)) > 0.95; if (!deep(40) || !deep(150)) continue; const at = { x: x + n * (r + 100), z: z + c * (r + 100) };
+    if (deep(95) && deep(210) && deep(280)) return keep(at); if (!less) less = { at: keep(at), till: r * 1.6 + 250 }; // (a narrow sound will do, if there is no wider water a little farther off)
+  }
+  return less && less.at;
 }
+/** A lake or a tarn in plain sight, under it or before it, on which nobody can come down: 'This lake', 'This pond', or ''. (Over one it said "No open water here", 2026-12-27.) */
+function pondBy() {
+  const fx = Math.sin(player.rot), fz = Math.cos(player.rot), up = player.y - topAt(player.x, player.z), sees = (x, z, r) => { const dx = x - player.x, dz = z - player.z, on = dx * fx + dz * fz; return on + r > up * 0.9 && on - r < 220 && Math.abs(dx * fz - dz * fx) < r + 0.75 * Math.max(0, on); }; // (what lies straight under it is below the picture's edge)
+  if (lakesNear(player.x, player.z, 240).some((L) => lakeIce(L) < 0.85 && seaAt(L.x, L.z) < 0.5 && sees(L.x, L.z, L.R0))) return 'This lake'; return tarnsView().some((t) => sees(t.x, t.z, 14)) ? 'This pond' : '';
+}
+/** What shuts the way to lift off on a heading, for what goes `v` now and lifts at `lift`: 'shore', 'trees' (or a bank) right behind it, or ''. */
+function shutBy(a, v, lift) {
+  const n = Math.sin(a), c = Math.cos(a), run = Math.max(0, lift * lift - v * v) / 7 + 12; for (let d = 8; d <= run; d += 14) for (const q of [-5, 5]) if (waterAt(player.x + n * d + c * q, player.z + c * d - n * q, 16) === null) return 'shore';
+  for (let d = run; d <= run + 75; d += 15) { const x = player.x + n * d, z = player.z + c * d; if (seaAt(x, z) < 0.3 && (woodsAt(x, z) > 0.3 || landUnder(x, z) > 2 + (d - run) * 0.22)) return 'trees'; } return '';
+}
+/** Full power on the water: is there no room for it this way, but on another heading? `{ why, x, z (a spot that way) }`, or null. (Where there is none any way it may try: nobody is to be shut in.) */
+function noRoom(s, lift) {
+  const why = shutBy(player.rot, s.v, lift); if (!why || (why === 'trees' && s.v > 16 && !s.shut)) return null; // (what is almost in the air goes on)
+  if (s.shut && s.t - s.shut.at < 1.2) return s.shut;
+  for (let k = 1; k < 24; k++) { const a = player.rot + (k % 2 ? 1 : -1) * ((k + 1) >> 1) * Math.PI / 12; if (!shutBy(a, 0, lift)) return { why, at: s.t, ...spotAt(a, 130) }; } return null;
+}
+const spotAt = (a, d) => ({ x: player.x + Math.sin(a) * d, z: player.z + Math.cos(a) * d });
+/** Is there no coast within three kilometres? By the rough picture (the land itself, on a shore nobody has seen, takes long to ask); and once it is so, it is for some seconds. */
+function openSea(s) {
+  if (seaAt(player.x, player.z) < 0.5) return false; if (s.t - s.wide < 4) return true;
+  const q = coasts(player.x, player.z).next().value; if (q && q[2] < 3000) return false; s.wide = s.t; return true;
+}
+/** Slowly over the water: the shore to go to. The one before it, if you turned to it yourself or it is about as near as any; else the nearest: `{ far, to: where, if it must turn }`, or null. */
+function shoreFor(s) {
+  let ahead = 0; for (let d = 6; d < 420 && !ahead; d += d < 60 ? 6 : 15) { const q = spotAt(player.rot, d); if (waterAt(q.x, q.z) === null) ahead = d; }
+  const was = s.shoreTo; if (ahead && s.mine > -99) return { far: ahead, to: null }; if (was && was.to && s.t - was.at < 5) return { ...was, far: Math.hypot(was.to.x - player.x, was.to.z - player.z) };
+  const q = openSea(s) ? null : landFrom(player.x, player.z); return ahead && (!q || ahead < q.d * 1.6 + 30) ? { far: ahead, to: null } : q && q.d < 3000 ? { far: q.d, to: keep({ x: q.x, z: q.z }), at: s.t } : null;
+}
+/** Which way a spot lies, without how far: "behind you, on the left". */
+const side = (p) => { const a = angDiff(player.rot, Math.atan2(p.x - player.x, p.z - player.z)); return Math.abs(a) < 0.35 ? `a little to the ${a > 0 ? 'left' : 'right'}` : whither(p).replace(/^[\d.]+ k?m /, ''); };
 /** Is there enough of the sea ahead to come down from this height and lie still: a hundred metres, and six more for every metre up? By the rough picture too. (Over a lake it had said "Open water: hold S", and was past it before it was down.) */
 function seaAhead(alt) { const fx = Math.sin(player.rot), fz = Math.cos(player.rot); for (let d = 0; d <= 100 + 6 * alt; d += 35) if (seaAt(player.x + fx * d, player.z + fz * d) < 0.6) return false; return true; }
 /** Is there open water to come down on, `far` metres ahead? */
@@ -127,10 +162,14 @@ function wings(o) {
     const live = s.fuel > 0, jet = !o.sea, fx = Math.sin(player.rot), fz = Math.cos(player.rot); s.gone += s.air ? 0 : s.v * dt; s.note = '';
     if (!s.air) {
       // ── on the ground, or the water
-      const slow = o.sea && live && c.z > -0.1 && (c.slow || (c.z > 0 && c.z < 0.55)), gas = live && !slow ? Math.max(0, c.z) : 0, hard = !slow && (c.z < -0.1 || c.slow); s.steer = damp(s.steer, c.x, 3.2, dt); let a = gas ? o.push * (o.sea ? 1 - 0.35 * smooth(6, 14, s.v) * (1 - smooth(14, 22, s.v)) : 1) : -(o.sea ? (s.rolling ? 6 + s.v * 0.25 : 0.35 * s.v + 0.4) : s.rolling ? 9 : 2.5 + 0.02 * s.v); if (hard) a = s.v > 0.3 ? -(o.sea ? (s.rolling ? 6 + s.v * 0.25 : 5 + s.v * 0.2) : 17) : s.rolling ? -s.v * 9 : s.v > -2 && live ? -2 : 0;
+      if (!(o.sea && live && !c.slow && c.z >= 0.55)) { s.shut = null; s.looks = 0; } else if ((s.looks -= dt) <= 0) { s.looks = 0.2; s.shut = noRoom(s, o.lift); }
+      const slow = o.sea && live && c.z > -0.1 && (c.slow || (c.z > 0 && c.z < 0.55) || !!s.shut), gas = live && !slow ? Math.max(0, c.z) : 0, hard = !slow && (c.z < -0.1 || c.slow);
+      // (held to the shore, it turns there by itself: it lay with its nose to the sea after every landing, and turning it by hand and rowing in took half a minute. What you steer yourself stands; and so does the way out, when you have just got in)
+      if (Math.abs(c.x) > 0.1) s.mine = s.t; if (!slow || s.shut) s.shoreTo = null; else if ((s.coast -= dt) <= 0) { s.coast = 0.4; s.shoreTo = shoreFor(s); }
+      const G = slow && s.came > 0 && s.t - s.mine > 4 && s.shoreTo && s.shoreTo.to, off = G ? angDiff(player.rot, Math.atan2(G.x - player.x, G.z - player.z)) : 0; s.steer = damp(s.steer, G ? clamp(-off * 2.4, -1, 1) : c.x, 3.2, dt); let a = gas ? o.push * (o.sea ? 1 - 0.35 * smooth(6, 14, s.v) * (1 - smooth(14, 22, s.v)) : 1) : -(o.sea ? (s.rolling ? 6 + s.v * 0.25 : 0.35 * s.v + 0.4) : s.rolling ? 9 : 2.5 + 0.02 * s.v); if (hard) a = s.v > 0.3 ? -(o.sea ? (s.rolling ? 6 + s.v * 0.25 : 5 + s.v * 0.2) : 17) : s.rolling ? -s.v * 9 : s.v > -2 && live ? -2 : 0;
       if (!hard) s.rolling = s.rolling && s.v > 0.1; // (S is held still as it comes to stand: it must not go back then)
       // (Space afloat, or the stick a little way up: slowly along, as fast as one rows, and at a walk with a shore in reach. There was only full power, and who held W to get to the beach was in the air after four seconds)
-      if (slow) { a = clamp(((shoreNear(s) ? 2.2 : 5) - s.v) * 1.6, -6 - s.v * 0.25, 1.8); s.rowed += dt; }
+      if (slow) { a = clamp(((shoreNear(s) ? 2.2 : s.shoreTo && Math.abs(off) < 0.5 ? clamp(s.shoreTo.far * 0.11, 5, 13) : 5) - s.v) * 1.6, -6 - s.v * 0.25, 2.6); s.rowed += dt; } // (and the faster, the farther off the shore is)
       if (!gas && !hard && !slow && Math.abs(s.v) < Math.abs(a) * dt + 0.05) { s.v = 0; a = 0; } s.v = Math.max(-2.2, s.v + a * dt); if (gas) s.rolling = false; s.power = damp(s.power, live ? (gas ? 1 : slow ? 0.28 : 0.06) : 0, 2.5, dt); s.fast = damp(s.fast || 0, gas && o.fire ? 0.8 : 0, 3, dt); s.idle = !gas && !slow;
       player.rot -= s.steer * (0.75 - 0.5 * smooth(8, o.lift, Math.abs(s.v))) * clamp(Math.abs(s.v) / 3 + (gas || slow ? 0.35 : 0) + (o.sea ? 0.12 : 0), 0, 1) * sign(s.v + 0.01) * dt;
       if (o.sea) {
@@ -144,7 +183,8 @@ function wings(o) {
       // (full power, and no room before it to roll till it lifts: straight up)
       if (jet) { s.gas = gas > 0.5 ? (s.gas || 0) + dt : 0; s.look = (s.look || 0) - dt; if (s.gas > 0.25 && s.look <= 0) { s.look = 0.2; if (!openRun(player.x, player.z, player.rot, 7, 12 + Math.max(0, o.lift ** 2 - s.v ** 2) / (1.7 * o.push), o.r)) { Object.assign(s, { air: true, jump: true, vy: 2, off: s.t, rolling: false, gas: 0, spot: null, held: 0, alt: 0 }); lay(s, dt, 0); return; } } }
       s.alt = 0; s.vy = 0; if (s.v > o.lift && !s.rolling) { s.air = true; s.wet = false; s.vy = 1; s.rolling = false; s.off = s.t; if (o.sea) wakeOff(); }
-      if (!live) s.note = dryTank(s); else if (s.t < 9 && s.v < 2) s.note = o.sea ? `${UP}: full power, straight on, till it lifts.` : `${UP}: full power. It lifts by itself, and straight up where there is no room.`;
+      if (!live) s.note = dryTank(s); else if (s.shut) s.note = `${s.shut.why === 'shore' ? 'The shore is' : 'What stands on the shore is'} too near to lift off this way. Turn to the open water: it lies ${side(s.shut)}.`;
+      else if (G && Math.abs(off) > 0.5) s.note = `It turns to the nearest shore, ${whither(G)}.`; else if (s.t < 9 && s.v < 2) s.note = o.sea ? `${UP}: full power, straight on, till it lifts.` : `${UP}: full power. It lifts by itself, and straight up where there is no room.`;
       else if (o.sea && s.t - s.came < 14 && s.v < 12 && s.rowed < 1.5 && !shoreNear(s)) s.note = `${say('Space', 'The stick a little way up')}: slowly, to the shore.`; // (you have come down on the water; till you know it)
       lay(s, dt, 0); return;
     }
@@ -152,11 +192,13 @@ function wings(o) {
     s.alt = Math.max(0, player.y - topAt(player.x, player.z)); s.dry = live ? 0 : (s.dry || 0) + dt;
     // The way down: S held (not with Shift) low over the land; or the tank is empty, which is the same. It slows by itself, and goes on till S is let go. But once it is low, with a place to stand before it (`sets`), it goes on down by itself till it
     // stands there, S or no S, unless you pull up (W) or go off (Shift). What stands on the ground is led to a spot meanwhile; A and D choose another.
-    if (s.sets) { s.lost = s.can ? 0 : s.lost + dt; if (c.z > 0.1 || c.fast || s.lost > 9) s.sets = false; }
-    s.held = !live || s.sets || (c.z < -0.1 && !c.fast && s.alt < 220) ? (s.held || 0) + dt : 0; const down = s.held > 0.6, steers = Math.abs(c.x) > 0.3, young = s.t - (s.off || 0) < 4 && !down, slow = s.v < o.lift * 1.7 && s.alt < 130;
+    if (s.sets) { s.lost = s.can ? 0 : s.lost + dt; if (c.z > 0.1 || c.fast || s.lost > 9) { s.sets = false; s.let = 6; } }
+    s.held = !live || s.sets || (c.z < -0.1 && !c.fast && s.alt < 220) ? (s.held || 0) + dt : 0; const down = s.held > 0.6, steers = Math.abs(c.x) > 0.3; if (s.held > 1.2) s.let = 6; else if (s.let > 0 && !down) s.let = c.z > 0.1 || c.fast ? 0 : s.let - dt; const young = s.t - (s.off || 0) < 4 && !down, slow = s.v < o.lift * 1.7 && s.alt < 130;
     s.look = (s.look || 0) - dt; if (s.look <= 0) {
       s.look = 0.25; if (!jet) {
-        s.can = s.alt < 160 && s.v < o.lift * 2.2 && ((down && s.can) || !live || seaAhead(s.alt)) && waterAhead(down && s.can ? 26 : 70); if (s.can) { s.next = null; s.asked = 0; } else if (slow && s.t > s.asked) { s.asked = s.t + 2; s.next = waterNear(player.x, player.z); }
+        s.can = s.alt < 160 && s.v < o.lift * 2.2 && ((down && s.can) || !live || seaAhead(s.alt)) && waterAhead(down && s.can ? 26 : 70); if (s.can) { s.next = null; s.asked = 0; } else if ((slow || down) && s.t > s.asked) { // (it keeps to the water it goes for till it is there, or there is some much nearer: between two of them it flew in a circle)
+          s.asked = s.t + 2; const q = waterNear(player.x, player.z), far = (p) => Math.hypot(p.x - player.x, p.z - player.z), f = s.next ? far(s.next) : 0; if (!s.next || !q || f < 70 || f > s.reach || far(q) < 0.6 * f) { s.next = q; s.reach = q ? far(q) * 1.3 + 120 : 0; } }
+        s.pond = slow || down ? pondBy() : '';
         s.land = down && !steers && !s.can ? s.next : null; // (over land: it turns to the nearest water)
       } else {
         const p = s.spot, far = p ? Math.hypot(p.x - player.x, p.z - player.z) : 0; if (steers || s.alt > 170 || s.v > o.lift * 1.75 || far > 900) s.spot = null; else if (!p || !down) s.spot = spotFor(s, null);
@@ -170,11 +212,11 @@ function wings(o) {
         s.can = !!s.spot; if (s.can) s.seen = s.spot; s.open = s.can && openRun(player.x, player.z, Math.atan2(s.spot.x - player.x, s.spot.z - player.z), 0, Math.min(far, 60), 3); }
     }
     const lands = s.can && (jet ? down : (live || s.sets ? down : c.z < -0.1 || s.dry > 25) && s.alt < 90), led = lands && jet ? s.spot : null, D = led ? Math.hypot(led.x - player.x, led.z - player.z) : 0;
-    if (lands && !s.sets && s.alt < (jet ? HOVER * 2 : 16)) { s.sets = true; s.lost = 0; }
+    if (lands && !s.sets && s.alt < (jet ? HOVER * 2 : 36)) { s.sets = true; s.lost = 0; }
     s.seek = !down ? 0 : (s.seek || 0) + (s.can || s.v > o.slow * 1.15 ? 0 : dt); // (no spot for a while: slower still, so that the trees about you are there one by one, and a clearing can be found)
     if (s.jump && (down || s.alt > HOVER + 3)) s.jump = false; else if (jet && !down && s.v < 24 && s.alt < HOVER) s.jump = true;
     // how fast: Shift for all of it, Space to go slowly
-    let aim = down ? (jet && s.seek > 2.5 && D < 200 && !s.land ? 30 : o.slow) : c.fast ? o.fast : c.slow ? o.slow : o.cruise; if (o.thin) aim = Math.min(aim, lerp(200, o.fast, smooth(o.thin * 0.8, o.thin * 1.15, s.alt))); if (led) aim = Math.min(aim, Math.sqrt(20 * D), 1.2 + 1.3 * D); if (s.jump) aim = Math.min(aim, 2 + s.alt * 0.4);
+    let aim = down ? (jet && s.seek > 2.5 && D < 200 && !s.land ? 30 : o.slow) : c.fast ? o.fast : c.slow ? o.slow : o.cruise; if (o.thin) aim = Math.min(aim, lerp(200, o.fast, smooth(o.thin * 0.8, o.thin * 1.15, s.alt))); if (led) aim = Math.min(aim, Math.sqrt(20 * D), 1.5 + 1.7 * D); if (s.jump) aim = Math.min(aim, 2 + s.alt * 0.4);
     s.v = aim > s.v ? Math.min(aim, s.v + o.push * (c.fast ? 0.85 : 0.6) * dt) : Math.max(aim, s.v - Math.max(led || s.jump ? 16 : 0, down || c.slow ? 0.24 * s.v + 5 : 0.12 * s.v + 2) * dt);
     // how high: W and S, and never into the land: it sees the hills coming and climbs in time. With an empty tank the height it keeps shrinks to nothing, in 40 seconds
     const quick = clamp(s.v / o.cruise, 0.45, 1.4), z = s.sets ? -1 : live ? c.z : Math.min(c.z, -0.6); let want = z > 0.1 ? o.climb * z * quick : z < -0.1 ? o.sink * z * quick : 0; if (young && want < o.climb * 0.6) want = o.climb * 0.6; want = Math.min(want, (o.high - s.alt) * 0.4);
@@ -183,13 +225,13 @@ function wings(o) {
     } else if (s.jump) want = 9; else if (!lands) {
       const secs = 4.5, clear = down && jet ? HOVER : o.clear * clamp(s.v / o.cruise, 0.35, 1.2), over = landAhead(s, secs) + clear - (clear + 40) * clamp((s.dry - 8) / 32, 0, 1), need = (over - player.y) / secs * 2.2; if (player.y + want * 1.6 < over) want = Math.max(want, Math.min(need, Math.max(s.v * 0.75, jet ? o.climb * 0.8 : 0)));
     }
-    if (lands && s.alt < 26) want = Math.max(want, jet ? -1.7 - s.alt * 0.85 : -1.4 - s.alt * 0.65); s.vy = damp(s.vy, want, jet && s.v < 30 ? 4 : want > s.vy + 4 ? 2.6 : 1.7, dt);
+    if (lands && s.alt < 26) want = Math.max(want, jet ? -2 - s.alt * 1.1 : -1.4 - s.alt * 0.65); s.vy = damp(s.vy, want, jet && s.v < 30 ? 4 : want > s.vy + 4 ? 2.6 : 1.7, dt);
     // which way: as you steer; to its spot, or to land, by itself, at last whichever way it points
     const go = Math.min(s.v * dt, led ? D : 1e9), w = led ? smooth(70, 25, D) : 0, mark = led || (down && !steers && s.land), to = mark ? Math.atan2(mark.x - player.x, mark.z - player.z) : 0; s.steer = damp(s.steer, mark ? (led && D < 5 ? 0 : clamp(-angDiff(player.rot, to) * 2.4, -1, 1)) : c.x, 3.2, dt);
     player.rot -= s.steer * o.turn * lerp(1.25, 0.85, smooth(o.slow, o.cruise, s.v)) * dt; player.x += lerp(Math.sin(player.rot), Math.sin(to), w) * go; player.z += lerp(Math.cos(player.rot), Math.cos(to), w) * go; player.y += s.vy * dt; const floor = topAt(player.x, player.z), over = lands ? 0 : clamp((s.t - (s.off || 0)) * 1.5, 0, 1.2);
     if (player.y < floor + over + 0.02) {
       if (lands ? (led ? D < 9 : s.v < o.lift * 1.5) : !live && o.sea && waterAhead(14)) {
-        s.air = s.sets = false; s.rolling = true; s.came = s.t; s.spot = null; s.held = 0; s.bump = clamp(-s.vy / 4, 0.2, 1); s.level = o.sea ? floor : undefined; if (o.sea) for (let i = 0; i < 26; i++) { const q = Math.random() < 0.5 ? -1 : 1; puff(player.x + fz * q, floor + 0.2, player.z - fx * q, fz * q * (3 + Math.random() * 4) + fx * s.v * 0.4, 2 + Math.random() * 3.5, -fx * q * (3 + Math.random() * 4) + fz * s.v * 0.4, { life: 1.1, from: 0.6, to: 2.8, colour: '#ffffff', a: 0.55, drop: 7 }); } else rideCam.jolt = 0.4;
+        s.air = s.sets = false; s.rolling = true; s.came = s.t; s.mine = -99; s.spot = null; s.held = 0; s.bump = clamp(-s.vy / 4, 0.2, 1); s.level = o.sea ? floor : undefined; if (o.sea) for (let i = 0; i < 26; i++) { const q = Math.random() < 0.5 ? -1 : 1; puff(player.x + fz * q, floor + 0.2, player.z - fx * q, fz * q * (3 + Math.random() * 4) + fx * s.v * 0.4, 2 + Math.random() * 3.5, -fx * q * (3 + Math.random() * 4) + fz * s.v * 0.4, { life: 1.1, from: 0.6, to: 2.8, colour: '#ffffff', a: 0.55, drop: 7 }); } else rideCam.jolt = 0.4;
       } else if (s.dry > 20) { comeDown(); s.v = Math.max(6, s.v - 34 * dt); } // (into the woods, or the sea: the picture closes meanwhile)
       player.y = Math.max(player.y, floor + over); s.vy = Math.max(0, s.vy);
     }
@@ -202,18 +244,21 @@ function wings(o) {
     const S = say('S', 'the stick down'), low = s.alt < 90 && s.v < o.lift * 2.2; s.good = s.can ? 1 : Math.max(0, (s.good || 0) - dt); s.note = // (`good`: for a second after the last look that found one, or the words would come and go)
       !s.air ? '' : !live ? (jet ? `No fuel: it comes down by itself, where it can. ${say('A and D choose', 'The stick chooses')} which way.` : s.can ? `No fuel. Hold ${S}, and it comes down here.` : `No fuel: it glides. Look for water, and hold ${S} to come down.`)
       : s.sets ? `It comes down by itself. ${say('W takes', 'The stick up takes')} it up again.` : lands ? `It comes down: keep holding ${S}.`
-      : down && s.land ? (jet ? 'The sea is under you: it turns to the nearest land.' : `It turns to the nearest open water, ${whither(s.land)}.`)
+      : down && s.land ? (jet ? 'The sea is under you: it turns to the nearest land.' : s.pond ? `${s.pond} is too small to come down on: it turns to open water, ${whither(s.land)}.` : s.alt > 60 && seaAt(player.x, player.z) > 0.9 ? `From so high it needs more water before it: it goes lower, and on to where the sea is wide, ${whither(s.land)}.` : `It turns to the nearest open water, ${whither(s.land)}.`)
       : down && low && !s.can && (o.sea ? s.asked && !s.next : s.none) ? (o.sea ? 'It can only come down on open water, and there is none near.' : 'No level, open ground near to come down on. Fly on a little.')
+      : down ? (s.can ? `Open water: it goes lower. Keep holding ${S}.` : `It slows down, and looks for ${o.sea ? 'open water' : 'level ground'}. Keep holding ${S}.`)
+      : c.z < -0.1 ? (c.fast ? `Down, and fast. To land, hold ${S} alone.` : `${Math.round(s.alt / 10) * 10} m up. Keep holding ${S}: under 220 m it looks for ${o.sea ? 'open water' : 'level ground'}.`)
+      : s.let > 0 && s.alt < 130 ? `It flies on, ${Math.max(1, Math.round(s.alt))} m up. Hold ${S} till it says that it comes down by itself.`
       : young || !slow ? '' : s.good ? (o.sea ? `Open water: hold ${S}, and it comes down.` : s.seen && Math.hypot(s.seen.x - player.x, s.seen.z - player.z) > 45 ? `Level ground ${whither(s.seen)}: hold ${S}, and it comes down there.` : `Level ground under you: hold ${S}, and it comes down.`)
-      : s.next ? `${o.sea ? 'No open water' : 'No level ground'} here. The nearest: ${whither(s.next)}. Hold ${S}, and it goes there.` : '';
+      : s.next ? `${s.pond && o.sea ? `${s.pond} is too small to come down on. The nearest open water` : o.sea ? 'No open water here. The nearest' : 'No level ground here. The nearest'}: ${whither(s.next)}. Hold ${S}, and it goes there.` : s.pond && o.sea ? `${s.pond} is too small to come down on, and there is no open water near.` : '';
   };
 }
 const UP = say('W', 'Stick up'), FLY = say('W up, S down, A and D turn, Shift faster, Space slower. To land, hold S', 'Then the stick is your height and your turn. To land, hold the stick down'), LOW = ', till it comes down by itself.';
 const ALOFT = say('You are in the air: hold S, and it comes down', 'You are in the air: hold the stick down, and it comes down');
-const winged = (o, more) => machineKind(Object.assign({ flies: true, paces: true, closed: true, long: Math.max(...more.blocks.map(([, q, r]) => Math.abs(q) + r)), step: wings(o), stop() { trailsOff(); wakeOff(); }, start(s) { Object.assign(s, { rolling: false, can: false, spot: null, seen: null, next: null, land: null, jump: false, sets: false, lost: 0, came: -99, rowed: 0, held: 0, seek: 0, round: 0, none: 0, reach: 0, asked: 0, good: 0, dry: 0, gas: 0, look: 0, off: -9, gear: true, fast: 0, cone: 0, level: undefined }); steam = 0; } }, more));
+const winged = (o, more) => machineKind(Object.assign({ flies: true, paces: true, closed: true, long: Math.max(...more.blocks.map(([, q, r]) => Math.abs(q) + r)), step: wings(o), stop() { trailsOff(); wakeOff(); }, start(s) { Object.assign(s, { rolling: false, can: false, spot: null, seen: null, next: null, land: null, jump: false, sets: false, lost: 0, came: -99, rowed: 0, held: 0, seek: 0, round: 0, none: 0, reach: 0, asked: 0, good: 0, dry: 0, gas: 0, look: 0, off: -9, gear: true, fast: 0, cone: 0, level: undefined, let: 0, pond: '', shut: null, looks: 0, coast: 0, shoreTo: null, mine: -99 }); steam = 0; } }, more));
 
 winged({ lift: 27, slow: 32, cruise: 56, fast: 70, push: 5.2, climb: 9, sink: 9, turn: 0.55, bank: 0.62, clear: 17, high: 900, sea: true, white: 0 }, {
-  id: 'seaplane', name: 'Seaplane', the: 'the seaplane', says: 'A flying boat with two engines. Every bay is its airfield, and its hull holds what an island gives.', home: 'water', verb: 'Board', off: 'Step ashore', blocks: [[0, 3, 0.7], [0, 1.4, 0.95], [0, -0.4, 0.9], [0, -2.4, 0.7], [0, -4.2, 0.6]], show: 900, hold: 24, out: 4.9,
+  id: 'seaplane', name: 'Seaplane', the: 'the seaplane', says: 'A flying boat with two engines. Every bay is its airfield, and its hull holds what an island gives.', home: 'water', verb: 'Board', off: 'Step ashore', blocks: [[0, 3, 0.7], [0, 1.4, 0.95], [0, -0.4, 0.9], [0, -2.4, 0.7], [0, -4.2, 0.6]], wings: [6.4, -0.7, 1.2], show: 900, hold: 24, out: 4.9,
   tank: 20, range: 80000, usual: 0.75, cruise: 56, top: 70, view: { dist: 15, up: 2.6, pitch: 0.2, lead: 22 }, sink: seaplane.sink, rims: seaplane.rims, seats: seaplane.seats, make: seaplane.make, move: seaplane.move, rest: { on: false }, keys: `${UP}: full power, till it lifts off the water. ${FLY} over water${LOW} ${say('On the water Space goes slowly', 'On the water, a little way up goes slowly')}.`,
   canLeave: (s) => { if (s.air) return ALOFT; if (Math.abs(s.v) > 3) return STOP; return shoreNear(s) ? true : say('No land within reach. Point it at the shore and hold Space', 'No land within reach. Point it at the shore, the stick a little way up'); },
 });

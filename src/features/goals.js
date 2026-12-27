@@ -28,7 +28,7 @@ import { dayNow, daysLeft, hoursText, clockHour } from '../systems/clock.js';
 import { have, ITEM, iconOf, costText } from '../systems/items.js';
 import { recipeOf, recipes, madeBy, rawOf } from '../systems/recipes.js';
 import { packView } from '../systems/pack.js';
-import { built, builtOf, builtKind, builtNear, shortOf, owned, laidBy, inHand } from '../systems/build.js';
+import { built, builtOf, builtKind, builtNear, shortOf, owned, laidBy, inHand, coming } from '../systems/build.js';
 import { taken, leftOf } from '../systems/taken.js';
 import { ride, seaShore, berthFor, waterAt } from '../systems/ride.js';
 import { needs, raised, here, calm } from '../systems/needs.js';
@@ -70,7 +70,7 @@ const say = (v, ...a) => { const s = typeof v === 'function' ? v(...a) : v; retu
  *   waits   () => why there is nothing to do for it just now ('8 h to go'), or null: then the next one takes its place, until it goes on. (What it asks you to make, by `offers`, is looked for among the work of your stations anyway.)
  *   skip    () => leave it out altogether
  *   where   () => { x, z, name } or null: the page offers to show you the way
- *   offers  the offers at the foot of the screen that it asks for, which stand first there while it is the one to do ('drink', or 'gather:tree' for one sort: systems/actions.js)
+ *   offers  the offers at the foot of the screen that it asks for, which stand first there while it is the one to do ('drink', or 'gather:tree' for one sort: systems/actions.js); or a function that gives them
  *   makes   () => how many makings it wants of the first thing it asks to be made, if more than one
  *   then    the goal that this one was a step to: if you had chosen it, that is what you are at when it is done
  *   pic     a picture's name (features/goalpics.js), { item: 'rubber' } for an item's, or { make: 'rocket-cabin' } for the thing itself that a recipe makes
@@ -114,8 +114,9 @@ function firstKeys(dt) {
 
 // ── The line ───────────────────────────────────────────────────
 let now = null, shown = null, line = null, begun = false, quietFor = 0, pollIn = 0, doneT = 0;
+const offersOf = (g) => (typeof g.offers === 'function' ? g.offers() : g.offers) || null;
 /** What a goal asks you to make, if a station of yours is at it or has it done: `{ at, h (hours to go) }`, or null. (The page went on saying what was missing for it.) */
-const made = (g) => { const id = g.waits === NEVER && (g.offers || []).find((q) => q.startsWith('make:')); return id ? inHand(recipeOf(id.slice(5))) : null; };
+const made = (g) => { const id = g.waits === NEVER && (offersOf(g) || []).find((q) => q.startsWith('make:')); return id ? inHand(recipeOf(id.slice(5))) : null; };
 /** Why there is nothing to do for a goal just now, in words, or null. */
 const waitsFor = (g) => { const why = g.waits(); if (why) return why; const m = made(g); return m && m.h > 1.5 ? `In the making: ${hoursText(m.h)} to go` : null; };
 /** The first of the line that is to be done now. What you have asked the way to (`at`), or are gathering, is what you are at, and stands before the rest; only what a day asks of you comes before that. */
@@ -217,7 +218,7 @@ function findIn(key, L, near = Infinity) {
   return best;
 }
 /** What a goal will ask of the land is looked for ahead of it, so that it is known when you ask. */
-function lookAhead(g) { const id = g && g.pic && g.pic.item; if (VEINS[id]) { if (veinBy(id) !== undefined) landSpot(id); } else if (g && g.id === 'eat') nearestBerries(player.x, player.z); else if (g && g.offers && g.offers[0].startsWith('make:')) forIt(g.offers[0].slice(5)); }
+function lookAhead(g) { const id = g && g.pic && g.pic.item; if (VEINS[id]) { if (veinBy(id) !== undefined) landSpot(id); } else if (g && g.id === 'eat') nearestBerries(player.x, player.z); else { const o = g && offersOf(g); if (o && o.length && o[0].startsWith('make:')) forIt(o[0].slice(5)); } }
 const km = (m) => (m < 95 ? `${Math.max(1, Math.round(m / 10)) * 10} m` : m < 950 ? `${Math.round(m / 50) * 50} m` : `${(m / 1000).toFixed(m < 9500 ? 1 : 0)} km`);
 /** "To the south-east, 14 km" from where you are, or ''. */
 export function wayText(t) { if (!t) return ''; const f = wayFrom(player.x, player.z, t.x, t.z).far; return f < 14 ? 'Here' : `To the ${wayTo(player.x, player.z, t.x, t.z)}${overSea(t) ? ' over the sea' : ''}, ${km(f)}`; }
@@ -290,8 +291,10 @@ function follow() {
   if (waits && w && w.beyond && farTo(w) > 60) { mark(g, w); return; } // (you went off again, for something you had forgotten)
   if (w && T && !on) { if (wayFrom(T.x, T.z, w.x, w.z).far < 15) told = { id: T.id, w, far: farTo(w) }; else if (w.land) return; } // (out of the save, or set on the map: what it stands on is not known, and the middle of a country is no better)
   if (w && wayFrom(led.x, led.z, w.x, w.z).far > 15 && moves(w)) { // (told, unless it is all the same to you: the mark has just been set, and what it stands on found meanwhile)
-    const was = told && told.w, by = wayFrom(led.x, led.z, w.x, w.z).far; mark(g, w);
-    if (was && w.vein && (was.vein ? was.key === w.key : was.land && by > 0.25 * farTo(w)) && !anyPanelOpen()) toast(`${w.name}${was.vein ? ' nearer by' : ', seen from here'}: ${wayText(w).replace(/^T/, 't')}. The mark leads there now.`, 6);
+    const was = told && told.w, by = wayFrom(led.x, led.z, w.x, w.z).far, empty = !!(was && was.vein && leftOf(was.vein, was.all) <= 0), more = empty && w.key ? still(w.key) : 0;
+    if (empty && w.key && more <= 0) { track(null); led = null; toast(`That is all the ${low(ITEM[w.key].name)} the rocket takes.`, 5); return; }
+    mark(g, w);
+    if (was && w.vein && (was.vein ? was.key === w.key : was.land && by > 0.25 * farTo(w)) && !anyPanelOpen()) toast(empty ? `Nothing is left here, and ${more} more are to be brought. ${w.name}: ${wayText(w).replace(/^T/, 't')}. The mark leads there now.` : `${w.name}${was.vein ? ' nearer by' : ', seen from here'}: ${wayText(w).replace(/^T/, 't')}. The mark leads there now.`, 6);
   }
 }
 /** Where a goal leads just now: where its mark stands, if you follow it. */
@@ -306,27 +309,37 @@ const stands = (kind) => builtOf(kind).length > 0, machine = (...kinds) => (stor
 const AIRCRAFT = ['supersonic', 'jet', 'seaplane'];
 /** An aeroplane of yours, or undefined. */
 const wings = () => (store.machines || []).find((m) => AIRCRAFT.includes(m.kind));
+/** Can a machine of yours be set going: with what is in its tank, or what it burns among all you own? */
+const fuelled = (m) => { const K = m && kindOf(m.kind); if (!K || !K.tank || !K.burns || (ride.on && ride.it && ride.it.id === m.id ? ride.fuel : m.fuel || 0) > 0.5) return true; const all = owned(); return Object.keys(K.burns).some((id) => all[id] > 0); };
+/** Where fuel comes from, in words; and where the way to it begins: what a still is made of, the oil, or your still. (A seaplane lay at the shore after 83 hours of work, with an empty tank, and no page said what to put into it.) */
+const fuelSays = () => (stands('still') ? comeBy({ fuel: 5 }) : `Fuel is boiled out of oil in a still, and you have none yet. ${lacks('still')}`);
+const fuelAt = () => (!stands('still') ? forIt('still') : toFetch({ fuel: 5 }).oil ? landSpot('oil') : theStation('still'));
 /** The fastest thing you have that flies, or undefined. */
 const fleet = () => ['supersonic', 'jet', 'seaplane', 'balloon'].find((k) => machine(k));
-/** How to come by the first thing that is still missing of a cost: "Cloth: made at the workbench, of 3 flax. Flax: from grassland and mild lands, to the south, 250 m." */
+/** What of the land is still to be fetched for a cost, with all you own reckoned in: in whatever form, wherever it lies, and in the making too. `{ id: how many }` */
+const toFetch = (cost) => rawOf(cost, owned()).raw, calls = (cost) => Object.keys(toFetch(cost)).length > 0;
+/** How to come by the first thing that is still missing of a cost: "Cloth: made at the workbench, of 3 flax. Flax: from grassland and mild lands, to the south, 250 m." First what something must be fetched for; and nothing is said of what lies at home. */
 export function comeBy(short, deep = 0) {
-  const id = Object.keys(short)[0], it = id && ITEM[id]; if (!it) return ''; const r = madeBy(id);
+  const ids = Object.keys(short), id = ids.find((k) => calls({ [k]: short[k] })) || (deep ? null : ids[0]), it = id && ITEM[id]; if (!it) return ''; const r = madeBy(id);
   if (!r) { const way = VEINS[id] ? wayText(landSpot(id)) : ''; return `${it.name}: ${low((it.says || '').split('.')[0])}${way ? `, ${low(way)}` : ''}.`; }
   const at = r.at === 'hand' ? 'by hand' : r.at === 'fire' ? 'over a fire' : `at the ${builtKind(r.at).name.toLowerCase()}${stands(r.at) ? '' : ' (you have none yet)'}`, next = deep ? '' : comeBy(shortOf(r.cost), 1);
   return `${it.name}: made ${at}, of ${costText(r.cost)}.${r.power ? ' That takes power.' : ''}${next ? ' ' + next : ''}`;
 }
-/** What a recipe still wants from you, in words; what of it lies in a chest of yours further off; and how to come by the first of the rest. */
+const less = (cost, f) => Object.fromEntries(Object.entries(cost).map(([k, n]) => [k, n - (f(k) || 0)]).filter(([, n]) => n > 0));
+/** What a recipe still wants from you, in words; what of it lies in a chest of yours further off, and what your stations have done or are at; and how to come by the first of the rest. */
 const lacks = (id) => {
   const r = recipeOf(id); if (!r || !r.cost) return ''; const m = shortOf(r.cost); if (!Object.keys(m).length) return `It takes ${costText(r.cost)}, and you have it all.`;
-  const by = laidBy(m), rest = by ? Object.fromEntries(Object.entries(m).map(([k, n]) => [k, n - (by.has[k] || 0)]).filter(([, n]) => n > 0)) : m;
-  return `Still missing: ${costText(m)}.${by ? ` In ${by.it.near ? `the hold of your ${by.it.name.toLowerCase()}` : 'your chest'}, ${km(by.far)} to the ${wayTo(player.x, player.z, by.it.x, by.it.z)}, ${Object.keys(rest).length ? `you have ${costText(by.has)} of it` : 'you have all of it'}.` : ''} ${comeBy(rest)}`;
+  const by = laidBy(m), rest = by ? less(m, (k) => by.has[k]) : m, made = {}, ready = {}; let h = 0;
+  for (const k in rest) { const c = coming(k), n = Math.min(rest[k], c.done), more = Math.min(rest[k] - n, c.more); if (n > 0) ready[k] = n; if (more > 0) { made[k] = more; h = Math.max(h, c.h); } }
+  const open = less(rest, (k) => (made[k] || 0) + (ready[k] || 0)), work = [Object.keys(ready).length ? ` Done, and waiting at your stations: ${costText(ready)}.` : '', Object.keys(made).length ? ` In the making: ${costText(made)}, ${hoursText(h)} to go.` : ''].join('');
+  return `Still missing: ${costText(m)}.${by ? ` In ${by.it.near ? `the hold of your ${by.it.name.toLowerCase()}` : 'your chest'}, ${km(by.far)} to the ${wayTo(player.x, player.z, by.it.x, by.it.z)}, ${Object.keys(rest).length ? `you have ${costText(by.has)} of it` : 'you have all of it'}.` : ''}${work}${Object.keys(open).length ? `${calls(r.cost) ? '' : ` What ${Object.keys(open).length < Object.keys(m).length ? 'the rest' : 'it'} is made of you have.`} ${comeBy(open)}` : ''}`;
 };
 /** A long way on foot: what one does before it. */
 const longWalk = (w) => (w && !calm() && !(store.machines || []).length && wayFrom(player.x, player.z, w.x, w.z).far > 1200 ? ' It is a long walk: drink before you go, and take something to eat along.' : '');
 /** Where a goal further on will take you, if it is a thing of the land: you may pass it now, or build where it lies. */
 const lies = (g) => (g.pic && VEINS[g.pic.item] && g.ready() ? wayText(g.where()) : '');
-/** Where the first thing of the land lies that a recipe still wants, as a mark; or null. */
-const forIt = (id) => { const r = recipeOf(id), raw = r ? rawOf(shortOf(r.cost)).raw : {}, key = Object.keys(raw).find((k) => VEINS[k] && have(k) < raw[k]); return key ? landSpot(key) : null; };
+/** Where the first thing of the land lies that a recipe still wants, as a mark; if you have all of it but not with you, your chest; or null. */
+const forIt = (id) => { const r = recipeOf(id); if (!r) return null; const key = Object.keys(toFetch(r.cost)).find((k) => VEINS[k]); if (key) return landSpot(key); const by = laidBy(rawOf(shortOf(r.cost)).raw) || laidBy(shortOf(r.cost)); return by ? at(by.it, by.it.near ? `Your ${by.it.name.toLowerCase()}` : 'Your chest') : null; };
 const at = (it, name) => (it ? { x: it.x, z: it.z, name } : null), theStation = (kind) => { const it = builtOf(kind).sort((a, b) => wayFrom(player.x, player.z, a.x, a.z).far - wayFrom(player.x, player.z, b.x, b.z).far)[0]; return at(it, it && `Your ${builtKind(kind).name.toLowerCase()}`); };
 
 /** What the rocket is made of that no mild northern land has, and where it comes from. */
@@ -389,7 +402,7 @@ function theGoals() {
   addGoal({ id: 'sail', order: over.length ? place(over[0]) - 0.2 : 420, then: over.length ? 'land-' + over[0] : undefined, part: 'sea', says: 'Cross the sea to another land', more: () => `${cap(names(over))}: the nearest is there. The trade winds blow west near the equator, and the westerlies bring you home.`, pic: 'globe', skip: () => !over.length, done: () => { if (over.some((key) => goalDone('land-' + key))) return true; const c = continentAt(player.x, player.z); return !!c && c.id !== land && seaAt(player.x, player.z) < 0.05 && (c.continent || far.some(([, L]) => L.land === c.id)); }, where: () => landSpot(over[0]) }); // (on its shore; and a bare islet is no land)
   addGoal({ id: 'fast', order: fly ? place(fly[0]) - 0.4 : 590, part: 'lands', says: 'Build something faster', more: () => `A balloon is made at the workbench, and goes with the wind. A buggy, a seaplane and a jet have engines: those are built in a machine shop${stands('machineshop') ? '' : ` (${costText(recipeOf('machineshop').cost)})`}. The faster you are, the more of the days are left; and what you have built you can take apart again where it was made, down to the last bolt.`, pic: 'plane', skip: () => far.every(([key]) => enough(key)), done: () => machine('buggy', 'balloon', 'seaplane', 'jet', 'supersonic') });
   // (nothing said that one can fly, nor what for: a player with a boat and a buggy was sent twenty kilometres over the sea, and told to build skates, 2026-12-27)
-  addGoal({ id: 'fly', order: 505.5, part: 'lands', says: () => (wings() ? 'Learn to fly' : 'Build a seaplane, and fly'), more: () => (wings() ? `Get into your ${kindOf(wings().kind).name.toLowerCase()} and go flat out: it lifts off by itself when it is fast enough. Fill it up before you go.` : `It is over hills and sea in hours where a boat takes days, and comes down on any open water. It is built in a machine shop within 150 m of such water${stands('machineshop') ? '' : ` (${costText(recipeOf('machineshop').cost)})`}. ${lacks('seaplane')}`), pic: 'plane', offers: ['make:seaplane'], skip: () => !fly || far.every(([key]) => enough(key)), ready: () => !!wings() || ['bauxite', 'copper', 'sand'].every(everHad), done: () => ride.on && ride.air && AIRCRAFT.includes(ride.kind.id) && ride.alt > 12, where: () => { const w = wings(); return w ? at(w, `Your ${kindOf(w.kind).name.toLowerCase()}`) : forIt('seaplane') || theStation('machineshop'); } });
+  addGoal({ id: 'fly', order: 505.5, part: 'lands', says: () => (wings() ? 'Learn to fly' : 'Build a seaplane, and fly'), more: () => (wings() ? `Get into your ${kindOf(wings().kind).name.toLowerCase()} and go flat out: it lifts off by itself when it is fast enough. ${fuelled(wings()) ? 'Fill it up before you go.' : `Its tank is empty. ${fuelSays()}`}` : `It is over hills and sea in hours where a boat takes days, and comes down on any open water. It is built in a machine shop within 150 m of such water${stands('machineshop') ? '' : ` (${costText(recipeOf('machineshop').cost)})`}. ${lacks('seaplane')}`), pic: 'plane', offers: () => (!wings() ? ['make:seaplane'] : fuelled(wings()) ? null : [stands('still') ? 'make:fuel' : 'make:still']), skip: () => !fly || far.every(([key]) => enough(key)), ready: () => !!wings() || ['bauxite', 'copper', 'sand'].every(everHad), done: () => ride.on && ride.air && AIRCRAFT.includes(ride.kind.id) && ride.alt > 12, where: () => { const w = wings(); if (w && !fuelled(w)) return fuelAt(); return w ? at(w, `Your ${kindOf(w.kind).name.toLowerCase()}`) : forIt('seaplane') || theStation('machineshop'); } });
   far.forEach(([key]) => addGoal({ id: 'land-' + key, order: place(key), part: 'lands', says: `Bring back ${ITEM[key].name.toLowerCase()}`, more: () => ofLand(key), pic: { item: key }, of: () => [got(key), wanted(key)], done: () => enough(key), where: () => landSpot(key) }));
   // last of all, so that it is the one to do when all the others wait: hours in which the rocket's parts are in the making and nothing needs you. (Nothing here sent anybody round the world, which the game is named after; a player who
   // went of their own accord called it the best of all, 2026-12-27)
@@ -423,7 +436,7 @@ function drawPage() {
   const parts = [];
   if (now) {
     const card = el('div', 'g-now'), t = el('div'), h = el('h3', '', say(now.says)); t.append(h, el('p', '', more + longWalk(W)));
-    if (W && way) { const row = el('p', 'g-way'), on = ledTo(now.id) || (W.key && ledTo(W.key)), b = el('button', 'btn', on ? 'Shown on the compass' : 'Show me the way'); b.type = 'button'; b.disabled = !!on; b.addEventListener('click', () => { const g = now; mark(g, W); follow(); chose(g); drawn = ''; drawPage(); }); row.append(el('span', '', `${W.name ? `${cap(W.name)}: ${low(way)}` : way}.`), b); t.append(row); if (long) t.append(el('p', 'g-long', long)); if (W.beyond) t.append(el('p', 'g-long', `${cap(W.beyond.name)}: ${low(wayText(W.beyond))}. The mark goes on there once you are aboard.`)); if (W.key) t.append(el('p', 'g-long', W.land ? 'That is a land rich in it. As soon as it is known where in it there is a find, the mark goes there.' : 'A star of light hangs over every find, and is seen from 300 m.')); }
+    if (W && way) { const row = el('p', 'g-way'), on = ledTo(now.id) || (W.key && ledTo(W.key)), b = el('button', 'btn', on ? 'Shown on the compass' : 'Show me the way'); b.type = 'button'; b.disabled = !!on; b.addEventListener('click', () => { const g = now; mark(g, W); follow(); chose(g); drawn = ''; drawPage(); }); row.append(el('span', '', `${W.name ? `${cap(W.name)}: ${low(way)}` : way}.`)); if (way !== 'Here') row.append(b); t.append(row); if (long) t.append(el('p', 'g-long', long)); if (W.beyond) t.append(el('p', 'g-long', `${cap(W.beyond.name)}: ${low(wayText(W.beyond))}. The mark goes on there once you are aboard.`)); if (W.key) t.append(el('p', 'g-long', W.land ? 'That is a land rich in it. As soon as it is known where in it there is a find, the mark goes there.' : 'A star of light hangs over every find, and is seen from 300 m.')); }
     card.append(picOf(now), t); parts.push(card);
   } else parts.push(el('p', 'g-none', 'Nothing presses. Go and look round.'));
   const soon = next.slice(0, 3); if (soon.length) { const ul = el('ul', 'g-next'); soon.forEach((g) => {
@@ -459,7 +472,7 @@ function otherHour() {
 }
 let clock = 0; // (seconds of play, for what is reckoned anew only now and then)
 export function initGoals() {
-  if (line) return; build(); theGoals(); setAsked(() => now && now.offers);
+  if (line) return; build(); theGoals(); setAsked(() => now && offersOf(now));
   hooks.frame.push((dt) => {
     if (doneT > 0 && (doneT -= dt) <= 0) { doneT = 0; now = choose(); put(null); quietFor = Math.max(quietFor, 0.7); }
     clock += dt; if ((pollIn -= dt) <= 0) { pollIn = 0.5; poll(); otherHour(); } hunt(dt);

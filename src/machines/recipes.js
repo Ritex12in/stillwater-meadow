@@ -19,12 +19,14 @@ function put(kind, station) {
   const K = kindOf(kind), from = station || player; if (K.home === 'worn') { addMachine(kind, from.x, from.z); setTimeout(() => toast(K.made || `${K.name}: ${say('E puts them on', 'a tap at the lower right puts them on')}, once you are on your way.`, 6), 1200); return true; }
   const p = K.home === 'water' ? shoreBy(kind, from) : groundFor(kind, from.x, from.z, station ? 2.4 : 1.4, 60); if (!p) return false;
   seen.clear(); addMachine(kind, p.x, p.z, p.rot, 0); const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz);
-  setTimeout(() => toast(`${K.name}: it ${K.home === 'water' ? 'lies at the shore' : 'stands'}, ${d < 12 ? 'here beside you' : `${Math.round(d / 5) * 5} m to the ${WAYS[Math.round(bearingOf(player.x, player.z, dx, dz) / 45) % 8]}`}.${K.tank ? ` It burns ${Object.keys(K.burns).map((q) => (q === 'fuel' ? 'fuel, from a still' : q)).join(' or ')}: ${say('fill it with F', 'fill it before you set off')}.` : ''}`, 8), 1200); return true;
+  setTimeout(() => toast(`${K.name}: it ${K.home === 'water' ? 'lies at the shore' : 'stands'}, ${d < 12 ? 'here beside you' : `${Math.round(d / 5) * 5} m to the ${WAYS[Math.round(bearingOf(player.x, player.z, dx, dz) / 45) % 8]}`}.${K.tank ? ` It burns ${burnsText(K)}: ${say('fill it with F', 'fill it before you set off')}.` : ''}`, 8), 1200); return true;
 }
+/** What a machine burns, in words: "fuel, from a still", "coal or wood". */
+const burnsText = (K) => Object.keys(K.burns).map((q) => (q === 'fuel' ? 'fuel, from a still' : q)).join(' or ');
 /** One machine to be made. */
 function machine(id, at, cost, hours) {
-  const K = kindOf(id); if (!K) return; recipe({ id, name: K.name, says: K.says, one: id === 'supersonic' ? 'a supersonic plane' : undefined, sort: 'machine', at, cost, hours, made: (station) => put(id, station), shore: K.home === 'water' ? `within ${SHORE} m of ${K.flies ? 'open water' : 'a flat shore'}` : '',
-    blocked: K.home !== 'water' ? () => null : () => { const by = builtNear(player.x, player.z, 40, at)[0]; return !by || shoreBy(id, by) ? null : `${K.flies ? `Its machine shop must stand by open water, within ${SHORE} m` : `Set a workbench within ${SHORE} m of a flat shore`}${theSea()}`; } });
+  const K = kindOf(id); if (!K) return; recipe({ id, name: K.name, says: K.says, one: id === 'supersonic' ? 'a supersonic plane' : undefined, sort: 'machine', at, cost, hours, made: (station) => put(id, station), tank: K.tank && K.burns ? `It comes with an empty tank, and burns ${burnsText(K)}.` : '', shore: K.home === 'water' ? `within ${SHORE} m of ${K.flies ? 'open water' : 'a flat shore'}` : '',
+    blocked: K.home !== 'water' ? () => null : () => { const by = builtNear(player.x, player.z, 40, at)[0]; return !by || shoreBy(id, by) ? null : `${K.flies ? `Its machine shop must stand by open water, within ${SHORE} m` : `Set a workbench within ${SHORE} m of a flat shore`}${theSea()}. Take along all it is made of`; } });
 }
 // (in the list as soon as this file is loaded, as all recipes are: tools/planet/pace.mjs reckons the whole journey from it. The jet comes to some 90 hours at the stations and the
 // one faster than sound to some 120, with all their parts: what you use late must not cost as much as the rocket's own sections. And none is lost: systems/ride.js takeApart, features/rocket.js)

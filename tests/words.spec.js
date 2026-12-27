@@ -58,6 +58,31 @@ test('words: once you have held what a seaplane is made of there is a goal to bu
   noErrors(errors);
 });
 
+test('words: what lies at home is not to be fetched from far lands: the ore in your chest counts, and what the furnace is at', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm on'); await cmd(page, 'goal wheels'); await cmd(page, 'build furnace now'); await cmd(page, 'build machineshop now'); await cmd(page, 'build chest now'); await step(page, 0.5);
+  for (const id of ['bauxite', 'copper', 'sand']) await cmd(page, `item ${id} 1`); await page.evaluate(() => { const D = window.__meadow.store.goals.done; for (const id of ['sea', 'boat', 'sail', 'still', 'lab', 'windmill', 'splitter', 'gas']) D[id] = 1; });
+  // a mile from home, with nothing in your bag
+  const says = async () => { await page.evaluate(() => { const h = window.__meadow.home; window.__meadow.travelTo(h.x + 1300, h.z + 500); }); await step(page, 3); await page.keyboard.press('KeyO'); await step(page, 0.8); const t = await page.locator('.g-now').textContent(); await page.keyboard.press('KeyO'); await step(page, 0.4); return t; };
+  let t = await says(); expect(t).toContain('Build a seaplane'); expect(t, 'nothing at home: it is to be fetched').toMatch(/Show me the way/);
+  await page.evaluate(() => { const c = window.__meadow.store.built.find((b) => Array.isArray(b.slots)); ['bauxite:60', 'bauxite:60', 'iron:60', 'coal:60', 'copper:40', 'sand:40', 'flax:40', 'wood:60', 'cloth:4'].forEach((q, i) => { const [key, n] = q.split(':'); c.slots[i] = { type: 'item', key, n: +n }; }); });
+  t = await says(); expect(t, 'all it is made of lies at home').toContain('is made of you have.'); expect(t).toContain('In your chest'); expect(t, 'and none is fetched from far').not.toMatch(/over the sea|Red earth/);
+  expect(await inside(page, ['features/goals.js', 'features/waypoints.js'], ([G, W]) => { G.showGoal('fly'); return W.tracked() && W.tracked().name; }), 'the way home').toBe('Your chest');
+  await page.evaluate(() => { const f = window.__meadow.store.built.find((b) => b.kind === 'furnace'); f.jobs = [{ r: 'aluminium', n: 4, left: 1 }]; }); t = await says(); expect(t, 'what the furnace is at').toMatch(/In the making: \d+ aluminium, [\d.]+ (h|min) to go\./);
+  noErrors(errors);
+});
+
+test('words: a seaplane with an empty tank: the page says what fuel is made of and leads to it; hours are not reckoned with a machine that stands where you are going', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm on'); await cmd(page, 'goal wheels'); await cmd(page, 'build machineshop now'); for (const id of ['bauxite', 'copper', 'sand']) await cmd(page, `item ${id} 1`); await page.evaluate(() => { const D = window.__meadow.store.goals.done; for (const id of ['sea', 'boat', 'sail', 'still', 'lab', 'windmill', 'splitter', 'gas']) D[id] = 1; });
+  await cmd(page, 'ride seaplane'); await cmd(page, 'ride off'); await page.evaluate(() => { const m = window.__meadow.store.machines.find((q) => q.kind === 'seaplane'); m.fuel = 0; }); await step(page, 2);
+  const says = async () => { await page.keyboard.press('KeyO'); await step(page, 0.8); const t = await page.locator('.g-now').textContent(); await page.keyboard.press('KeyO'); await step(page, 0.4); return t; }, asks = () => inside(page, ['systems/actions.js'], ([A]) => ['seaplane', 'still', 'fuel'].filter((id) => A.isAsked('make', id)));
+  let t = await says(); expect(t).toContain('Learn to fly'); expect(t).toContain('Its tank is empty. Fuel is boiled out of oil in a still, and you have none yet.'); expect(await asks()).toEqual(['still']);
+  await cmd(page, 'build still now'); await step(page, 1); t = await says(); expect(t).toMatch(/Its tank is empty\. Fuel: made at the still, of \d+ oil\. Oil: /); expect(await asks()).toEqual(['fuel']);
+  await cmd(page, 'item fuel 6'); await step(page, 1); t = await says(); expect(t).toContain('Fill it up before you go.'); expect(await asks()).toEqual([]);
+  // from another land the way home to it is not reckoned with itself
+  const by = await inside(page, ['features/ways.js', 'core/fold.js'], ([W, F]) => { const m = window.__meadow, s = m.store.machines.find((q) => q.kind === 'seaplane'), at = { x: s.x, z: s.z }, h = W.theWay({ x: at.x + 9000, z: at.z }).by, p = F.spotOf(F.placeAt(17.4, 10.7)); m.travelTo(p.x, p.z); return [h, W.theWay(m.store.machines.find((q) => q.kind === 'seaplane')).by]; });
+  expect(by[0], 'beside it, it is what takes you there').toBe('seaplane'); expect(by[1]).not.toBe('seaplane'); noErrors(errors);
+});
+
 test('words: in the last two weeks the birds are gone, as your friend says: no ducks on the lake, no songbirds on the fences', async ({ page }) => {
   const errors = await open(page, 'weather=clear', ''); await cmd(page, 'time 10'); await step(page, 3);
   const birds = () => inside(page, ['features/ducks.js', 'world/critters.js'], ([D, C]) => ({ ducks: D.duckState().ducks.filter((d) => d.g.visible).length, small: C.critterView().out.filter((c) => c.kind === 'bird').length }));

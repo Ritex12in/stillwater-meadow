@@ -9,7 +9,8 @@ import { LW, LH } from '../core/planet.js';
 import { player } from '../characters/player.js';
 import { store } from '../systems/save.js';
 import { recipeOf, rawOf } from '../systems/recipes.js';
-import { kindOf } from '../systems/ride.js';
+import { kindOf, ride } from '../systems/ride.js';
+import { owned } from '../systems/build.js';
 
 /** How fast each really gets you along (m/s, with hills and all), over what, and what a way with it costs besides (s: getting there and on, taking off, landing, mooring). tools/planet/pace.mjs reckons the whole journey by it. */
 export const GO = {
@@ -37,10 +38,16 @@ function quicker(hours, far, over, have) {
   let best = null, least = Infinity; for (const id in GO) { if (GO[id].drifts || have.includes(id) || !recipeOf(id) || !(hoursBy(id, far, over) <= hours * 0.6)) continue; const d = dear(id); if (d < least) { least = d; best = id; } } return best;
 }
 const mine = () => ['foot', ...new Set((store.machines || []).map((m) => m.kind))];
+/** Which of them you could take now: not what stands over the sea or at the very place you are bound for, nor what has nothing to burn. ("Your seaplane, over the sea: with the seaplane that is about 6 hours.") */
+function ready(t) {
+  const all = store.machines || [], own = owned(), ok = (m) => { const K = kindOf(m.kind); if (!K) return false; if (ride.on && ride.it && ride.it.id === m.id) return true; if (K.home === 'worn') return true; if (wayFrom(player.x, player.z, m.x, m.z).far < 60) return burns(K, m, own); return !(wayFrom(t.x, t.z, m.x, m.z).far < 60) && !overSea(m) && burns(K, m, own); };
+  return ['foot', ...new Set(all.filter(ok).map((m) => m.kind))];
+}
+const burns = (K, m, own) => !K.tank || !K.burns || (m.fuel || 0) > 0.5 || Object.keys(K.burns).some((id) => own[id] > 0);
 /** The way to a spot from where you are: `{ far (m), over (does it lie on another land?), by (what of yours takes you there soonest: a machine, 'foot', or null if nothing does), hours, next (the machine worth building for it, or null) }`. */
 export function theWay(t) {
   const far = wayFrom(player.x, player.z, t.x, t.z).far, over = overSea(t), have = mine(); let by = null, hours = Infinity;
-  for (const id of have) { const h = hoursBy(id, far, over); if (h < hours) { hours = h; by = id; } } return { far, over, by, hours, next: hours > 5 ? quicker(hours, far, over, have) : null };
+  for (const id of ready(t)) { const h = hoursBy(id, far, over); if (h < hours) { hours = h; by = id; } } return { far, over, by, hours, next: hours > 5 ? quicker(hours, far, over, have) : null };
 }
 /** The machine worth building next: for the way to `t`, if that is a long one; else for the long ways there are in this world, over land and over the sea. Null if you have all that helps. */
 export function nextMachine(t) {

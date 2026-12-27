@@ -174,7 +174,7 @@ function drawWhat() {
   const other = away && r.at !== 'fire' ? builtOf(r.at).map((it) => Math.hypot(it.x - player.x, it.z - player.z)).sort((a, b) => a - b)[0] : 0;
   const raw = Object.keys(r.cost).some((id) => madeBy(id)) ? rawly(r) : null, on = one ? inHand(r) : null, afloat = !!r.shore && !!r.blocked(), by = lacks.length && !on ? laidBy(short) : null, nowhere = by ? lacks.filter((id) => !(by.has[id] >= short[id])) : lacks, inIt = by && (by.it.near ? `the hold of your ${by.it.name.toLowerCase()}` : `your chest${by.n > 1 ? 's' : ''}`); // (nowhere: what lies in no chest of yours either)
   const yours = r.sort === 'machine' && owned(r) > 0, apart = yours ? whyNotApart(r) : null, mine = yours ? `<button type="button" class="btn" data-do="apart" title="All it was built of is yours again"${apart ? ' disabled' : ''}>Take yours apart</button>` : ''; // (one of these is yours: the button says from the start what it needs. It came and went, and said one thing here and the next one there)
-  set(q, `<div class="wk-text">${pic(faceOf(r))}<div><h3>${esc(r.name)}</h3><p>${esc(r.says)}</p>${r.place ? '' : `<p class="how">${esc(how)}</p>`}</div>
+  set(q, `<div class="wk-text">${pic(faceOf(r))}<div><h3>${esc(r.name)}</h3><p>${esc(r.says)}</p>${r.place ? '' : `<p class="how">${esc(how)}${r.tank ? `<br>${esc(r.tank)}` : ''}</p>`}</div>
     <div class="wide"><div class="wk-costs">${Object.entries(c).map(([id, n]) => { const h = atHand(id); return `<button type="button" class="wk-cost${h < n && !on ? ' lacks' : ''}" data-do="ask" data-id="${id}" title="${esc(nameOf(id))}">${pic(iconOf(id))}${h < n && !on ? `${h} / ${n}` : n}<small>${esc(wordFor(n, id))}</small></button>`; }).join('')}</div>
     ${on ? `<p class="wk-on">One is in the making. ${esc(goesOn(on))}.</p>` : nowhere.length ? `<ul class="wk-from">${nowhere.slice(0, 4).map((id) => `<li><b>${esc(amount(short[id], id))}</b> &nbsp;${fromWhere(id)}</li>`).join('')}</ul>` : ''}
     ${by ? `<p class="wk-by">${nowhere.length ? `In ${esc(inIt)}` : `All it lacks lies in ${esc(inIt)}`}: ${esc(costText(by.has))}. ${esc(W.wayTo(by.it))}.</p>` : ''}
@@ -232,7 +232,10 @@ function draw() {
 }
 /** The bigger thing you want: it goes into the save. */
 function aimAt(id) { if ((store.aim || null) === id) return; store.aim = id; saveSoon(); }
-const pick = (id) => { chosen = id; inTabs = false; const r = recipeOf(id); if (r && !at && BIG.has(r.sort)) aimAt(id); };
+const pick = (id) => {
+  chosen = id; inTabs = false; const r = recipeOf(id), was = store.aim && recipeOf(store.aim); // (a machine you chose and have not got yet stays what you chose, also while you look at the stations it takes)
+  if (r && !at && BIG.has(r.sort) && !(r.sort === 'station' && was && was.sort === 'machine' && !owned(was))) aimAt(id);
+};
 function make(n) {
   const r = recipeOf(chosen); if (!r) return; const why = W.whyNot(r, n, at); if (why) { toast(`${why}.`); return; }
   if (r.place) { togglePanel('workPanel', false); if (ride.on && getOff() !== true) return; startPlacing(r.place); return; } // (from a bicycle you get off for it)

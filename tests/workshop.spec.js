@@ -211,6 +211,13 @@ test('workshop: the splitter stands still without power, and works with a windmi
   noErrors(errors);
 });
 
+test('workshop: a machine says what it burns and that its tank is empty; and the one you chose stays chosen while you look at the stations it takes', async ({ page }) => {
+  const errors = await start(page); await cmd(page, 'build bench now'); await step(page, 0.5); await press(page, 'KeyN', 0.4); const tab = (name) => page.locator('#workPanel [data-do="tab"]').filter({ hasText: name }).first().click(), tile = (id) => page.locator(`#workPanel .wk-tile[data-id="${id}"]`).click(), what = page.locator('#workPanel .wk-what');
+  await tab('Machines'); await tile('balloon'); await expect(what).toContainText('It comes with an empty tank, and burns coal or wood.'); await tile('bicycle'); await expect(what).not.toContainText('empty tank'); await tile('seaplane'); await expect(what).toContainText('It comes with an empty tank, and burns fuel, from a still.');
+  await tab('Build'); await tile('still'); expect(await page.evaluate(() => window.__meadow.store.aim), 'the seaplane is what you want').toBe('seaplane'); await tab('Machines'); await tile('sailboat'); expect(await page.evaluate(() => window.__meadow.store.aim)).toBe('sailboat');
+  await press(page, 'Escape', 0.3); noErrors(errors);
+});
+
 test('workshop: where a thing cannot stand, the ghost slips to the nearest place that will do, or says which way it lies', async ({ page }) => {
   const errors = await start(page); await cmd(page, 'tick freeze');
   const r = await page.evaluate(async () => {

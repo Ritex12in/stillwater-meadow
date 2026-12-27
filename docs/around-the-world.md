@@ -288,6 +288,8 @@ Three more diaries (27 December), one of the first six days, one of days 34 to 3
   are at, and the line says so (`store.goals.at`). Your friend is glad when you come home after a day and more (`reunion` in `features/waytalk.js`).
 - **At work.** Just off the bicycle at an ore, E is for the ore. A key pressed with your mouth full is answered when it is empty (`holdsUp` in `systems/actions.js`). A job can be put first in a station's row, the button that makes a thing
   keeps its place, and before a rock you are told that it can be climbed on foot. What a seaplane or a boat needs of the place is said on the workshop's page before you walk there.
+- **Rivers.** Seen from above, eight of 51 had a hairpin in them: two arms a few metres apart, with a cracked wall between. A course that comes back beside itself is cut short, and no river turns by more than 19 degrees from one six metres
+  to the next (`straighten` and `easeBends` in `core/shape.js`; `WORLD_GEN` 12).
 
 ## 8. What could go wrong
 

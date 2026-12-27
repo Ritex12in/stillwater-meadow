@@ -2237,13 +2237,40 @@ function spillFrom(x, z, g, A, B) {
   way.end = end;
   return way;
 }
+/**
+ * A traced course that comes back beside itself is cut short there. (Where water caught in a hollow found its way out beside its way in, the river
+ * made a hairpin: two arms a few metres apart with a cracked wall between them.) From the spring down, each point looks for the last one within a
+ * river's breadth or two of it, and if the way there is more than a bow round, the river goes straight across. Then the long steps are parted, so all are about as long.
+ */
+function straighten(X, Z, flow) {
+  const S = [0]; for (let i = 1; i < X.length; i++) S[i] = S[i - 1] + Math.hypot(X[i] - X[i - 1], Z[i] - Z[i - 1]);
+  const x = [X[0]], z = [Z[0]]; let along = 0;
+  for (let i = 0; i < X.length - 1;) {
+    const by = 14 + 1.3 * riverWidth(along) * flow; let k = X.length - 1;
+    for (; k > i + 1; k--) { const d = Math.hypot(X[k] - X[i], Z[k] - Z[i]); if (d < by && S[k] - S[i] > 2 * d + 14) break; }
+    const d = Math.hypot(X[k] - X[i], Z[k] - Z[i]), m = d > RIVER_STEP * 1.4 ? Math.round(d / RIVER_STEP) : 1;
+    for (let q = 1; q <= m; q++) { x.push(X[i] + (X[k] - X[i]) * q / m); z.push(Z[i] + (Z[k] - Z[i]) * q / m); }
+    along += d; i = k;
+  }
+  return [x, z];
+}
+/** Bends sharper than a river's breadth allows are eased, and nothing else: its banks folded over one another. (No more than 19 degrees from one step to the next.) */
+function easeBends(X, Z) {
+  for (let pass = 0, sharp = true; sharp && pass < 80; pass++) { sharp = false;
+    for (let i = 1; i < X.length - 1; i++) {
+      const ax = X[i] - X[i - 1], az = Z[i] - Z[i - 1], bx = X[i + 1] - X[i], bz = Z[i + 1] - Z[i];
+      if (Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)) < 0.33) continue;
+      sharp = true; X[i] = (X[i - 1] + 2 * X[i] + X[i + 1]) / 4; Z[i] = (Z[i - 1] + 2 * Z[i] + Z[i + 1]) / 4;
+    }
+  }
+}
 /** The river from a cell's spring, or null. (Every look round is along the cell's own ways, `A` and `B`, so it runs the same however its face lies turned.) */
 const rfail = () => null; // (why a trace failed is passed for reading the code: 'stuck', 'pit', 'cut' ...)
 function traceRiver(cx, cz) {
   const c = cellOf(cx, cz, RIVER_CELL), A = c.ax, B = c.az, src = springOf(c);
   if (!src) return rfail('nospring');
   let x = src.x, z = src.z, dx = 0, dz = 0, end = null, low = Infinity;
-  const X = [], Z = [];
+  let X = [], Z = [];
   for (let n = 0; n * RIVER_STEP < RIVER_MAX; n++) {
     const L = lakeAt(x, z);
     if (L.t(x, z) < 0.95) { end = 'lake:' + L.id; X.push(x); Z.push(z); break; }
@@ -2282,10 +2309,11 @@ function traceRiver(cx, cz) {
     // (going round in circles, or stuck: not a river)
     if (n > 40 && Math.hypot(x - X[n - 40], z - Z[n - 40]) < 60) return rfail('stuck');
   }
-  if (!end) return rfail('noend'); if (X.length < 25) return rfail('short');
+  if (!end) return rfail('noend'); const flow = riverFlow(X[0], Z[0]); [X, Z] = straighten(X, Z, flow); if (X.length < 25) return rfail('short');
   // smoothed (the trace zigzags), then the water level along it, never rising
   for (let pass = 0; pass < 4; pass++) for (let i = 1; i < X.length - 1; i++) { X[i] = (X[i - 1] + 2 * X[i] + X[i + 1]) / 4; Z[i] = (Z[i - 1] + 2 * Z[i] + Z[i + 1]) / 4; }
-  const n = X.length, lv = new Float32Array(n), gr = new Float32Array(n), w = new Float32Array(n), S = new Float32Array(n), flow = riverFlow(X[0], Z[0]);
+  easeBends(X, Z);
+  const n = X.length, lv = new Float32Array(n), gr = new Float32Array(n), w = new Float32Array(n), S = new Float32Array(n);
   let lvl = Infinity, along = 0;
   for (let i = 0; i < n; i++) {
     if (riverBarred(X[i], Z[i], riverWidth(along) * flow / 2)) return rfail('barred'); // (every point: a small building's ground could lie between every fourth)

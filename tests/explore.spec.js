@@ -233,6 +233,21 @@ test('kinds of country: the goto command lists every biome with the nearest one,
   noErrors(errors);
 });
 
+test('rivers: none comes back beside itself, and none turns more sharply than about twenty degrees from one six metres to the next', async ({ page }) => {
+  const errors = await open(page);
+  const r = await page.evaluate(async () => {
+    const mod = (f) => import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/' + f))), S = await mod('core/shape.js'), F = await mod('core/fold.js'), all = new Set(), back = []; let most = 0, len = 0;
+    for (const [lat, lon] of [[48, 0], [35, -10], [10, 10]]) { const p = F.spotOf(F.placeAt(lat, lon)); for (const q of S.riversNear(p.x, p.z, 2600)) if (!q.heart) all.add(q); }
+    for (const q of all) {
+      len += q.len; for (let i = 1; i + 1 < q.n; i++) { const a = Math.atan2(q.x[i] - q.x[i - 1], q.z[i] - q.z[i - 1]), b = Math.atan2(q.x[i + 1] - q.x[i], q.z[i + 1] - q.z[i]); most = Math.max(most, Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) * 57.3); }
+      for (let i = 0; i < q.n; i += 2) for (let j = i + 4; j < q.n; j += 2) { const d = Math.hypot(q.x[j] - q.x[i], q.z[j] - q.z[i]); if (d < (q.w[i] + q.w[j]) / 2 + 6 && q.s[j] - q.s[i] > 2.5 * d + 12) { back.push([q.key, Math.round(q.x[i]), Math.round(q.z[i])]); i = q.n; break; } }
+    }
+    return { rivers: all.size, km: len / 1000, most, back };
+  });
+  expect(r.rivers, 'rivers looked at').toBeGreaterThan(5); expect(r.back, 'two arms side by side').toEqual([]); expect(r.most).toBeLessThan(20);
+  noErrors(errors);
+});
+
 test('rivers: springs in the hills run down to a lake or the sea, never near home; water is drawn on them, falls step down, and you can wade across', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   const r = await page.evaluate(async () => {

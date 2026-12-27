@@ -984,7 +984,7 @@ test('W1. rare creatures: off some coasts a whale comes up, blows, rolls and div
   expect([r.whaleInJournal, r.stagInJournal], 'each once in the journal: ' + say).toEqual([1, 1]);
   expect(errors).toEqual([]);
 });
-test('6. generation: rivers run as wide as their rain, rare valleys (golden, misty, autumn) away from home, lookout towers on the overlooks with a Low form; WORLD_GEN 11', async ({ page }) => {
+test('6. generation: rivers run as wide as their rain, rare valleys (golden, misty, autumn) away from home, lookout towers on the overlooks with a Low form; WORLD_GEN 12', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#12');
   await page.evaluate(async () => { const url = performance.getEntriesByType('resource').map((e) => e.name).find((x) => x.includes('/src/systems/quality.js')); (await import(url)).setQuality('high'); });
   const r = await page.evaluate(async () => {
@@ -998,7 +998,7 @@ test('6. generation: rivers run as wide as their rain, rare valleys (golden, mis
     const flowWet = Sh.riverFlow(0, 0) <= 1.3 && Sh.riverFlow(0, 0) >= 0.7;
     return { kinds, nearHome, towers: towers.length, full: tris(full.group), low: tris(low.group), gen: Sv.WORLD_GEN, flowWet, golden: rare.find((q) => q.kind === 'golden'), misty: rare.find((q) => q.kind === 'misty'), autumn: rare.find((q) => q.kind === 'autumn') };
   });
-  expect(r.gen, 'the land changed: WORLD_GEN raised for the valley floors in the windy cliffs (core/shape.js terrace)').toBe(11);
+  expect(r.gen, 'the land changed: WORLD_GEN raised for the rivers, which no longer come back beside themselves (core/shape.js straighten)').toBe(12);
   expect(r.flowWet, 'a river\'s width by its rain, 0.7 to 1.3').toBe(true);
   expect(r.kinds, 'all three rare kinds within 14 km').toEqual(['autumn', 'golden', 'misty']);
   expect(r.nearHome, 'none round home').toBe(0);

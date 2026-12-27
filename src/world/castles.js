@@ -13,7 +13,6 @@
 // - far (beyond FAR_AT): plain shapes in their colours.
 // The roofs, doors, glass and flags are coded parts, shown near and mid.
 import * as THREE from 'three';
-import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { std, weatherize } from '../core/materials.js';
 import { planFor } from './ruinplan.js';
@@ -99,7 +98,7 @@ class Bag {
     const mid = [0, 1, 2].map((k) => cs.reduce((m, c) => m + c[k], 0) / 8);
     for (const f of [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]) this.quad(mat, cs[f[0]], cs[f[1]], cs[f[2]], cs[f[3]], mid, col, uvOf ? f.map((i) => uvOf(cs[i], i)) : null);
   }
-  build(cast = true) {
+  build() {
     const g = new THREE.Group();
     for (const [mat, B] of this.parts) {
       if (!B.p.length) continue;
@@ -107,13 +106,12 @@ class Bag {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(B.u, 2)); geo.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3));
       geo.computeBoundingSphere();
-      const m = new THREE.Mesh(geo, mat); m.castShadow = cast && mat !== MAT.banner; m.receiveShadow = true; g.add(m);
+      const m = new THREE.Mesh(geo, mat); m.castShadow = mat !== MAT.banner; m.receiveShadow = true; g.add(m);
     }
     return g;
   }
 }
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const SNOW = [0.93, 0.95, 0.98];
 /** A box along a run, from u0 to u1, n0 to n1 through it, y0 to y1 up (its eight corners: Bag.box8). */
 const runBox = (g, u0, u1, n0, n1, y0, y1) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => { const [x, z] = g.pos(i & 1 ? u1 : u0, i & 4 ? n1 : n0); return [x, i & 2 ? y1 : y0, z]; });
@@ -133,14 +131,14 @@ function headAt(o, u, ch) {
 /**
  * The walls of a plan as slabs (the mid form; the render of a rendered castle near; the far form, plain). `colour` the
  * wall's, `inset` how far its faces stand behind the stones' (a render set back from its dressings), `merlons` whether
- * to draw the battlements' last course (near, the stones are), `far` the plain far form (coarse, no openings but the
- * gate, no texture), `snow` white on what faces the sky.
+ * to draw the battlements' last course (near, the stones are), `far` the plain far form (coarse, its battlements in larger
+ * steps, no openings but the gate: its windows lie flat on the wall; no texture), `snow` white on what faces the sky. A generator: it stops after each wall.
  */
-function slabForm(bag, mat, plan, { ground, colour, inset = 0, merlons = true, far = false, snow = false, texU = 3, texV = null, R = Math.random, parapet = true }) {
+function* slabForm(bag, mat, plan, { ground, colour, inset = 0, merlons = true, far = false, snow = false, texU = 3, texV = null, R = Math.random, parapet = true }) {
   const ch = plan.style.courseH, tv = texV || 4 * ch;
   for (const r of plan.runs) {
     const g = geometry(r), t = r.t, P = parapet ? r.parapet : null, L = r.len, shade = 0.94 + 0.1 * R(), base = mul(colour, shade);
-    const col = (q, n) => { if (far) return n[1] > 0.5 ? mul(base, 1.05) : mul(base, 0.82); let c = base; const gy = ground(q[0], q[2]), up = q[1] - gy; if (up < 1.4) c = mul(c, 0.8 + 0.2 * Math.max(0, up) / 1.4); if (snow && n[1] > 0.5) c = SNOW; return c; };
+    const col = (q, n) => { if (far) return n[1] > 0.5 ? (snow ? SNOW : mul(base, 1.05)) : mul(base, 0.82); let c = base; const gy = ground(q[0], q[2]), up = q[1] - gy; if (up < 1.4) c = mul(c, 0.8 + 0.2 * Math.max(0, up) / 1.4); if (snow && n[1] > 0.5) c = SNOW; return c; };
     const ext = (para) => {
       let a = 0, b = L;
       if (r.kind === 'line') {
@@ -203,14 +201,19 @@ function slabForm(bag, mat, plan, { ground, colour, inset = 0, merlons = true, f
     // the parapet: a thinner wall on the outer face over the body, the battlements' merlons on its last course
     if (P) {
       const [pa, pb] = ext(true), yB0 = r.courses * ch, yP = yB0 + (P.courses - 1) * ch, n0 = t / 2 - P.t, n1 = t / 2 - inset;
-      const k = Math.max(1, Math.round((pb - pa + P.merlon) / (P.crenel + P.merlon))), unit = (pb - pa + P.merlon) / k, cw = (unit * P.crenel) / (P.crenel + P.merlon), ms = [];
+      const big = far ? 1.7 : 1, own = P.merlon * big, gap = P.crenel * big, k = Math.max(1, Math.round((pb - pa + own) / (gap + own))), unit = (pb - pa + own) / k, cw = (unit * gap) / (gap + own), ms = [];
       for (let i = 0; i < k - 1; i++) { const m0 = pa + i * unit + cw, m1 = Math.min(pb, m0 + unit - cw); if (m1 - m0 > 0.1) ms.push([m0, m1]); }
-      const pcols = cols(pa, pb, far ? [] : ms.flat());
+      const pcols = cols(pa, pb, ms.flat());
       pcols.forEach(([ua, ub], i) => {
-        const um = (ua + ub) / 2, merl = !far && merlons && ms.some(([m0, m1]) => um > m0 && um < m1), top = far ? yP + ch : merl ? yP + ch : yP;
+        const um = (ua + ub) / 2, merl = merlons && ms.some(([m0, m1]) => um > m0 && um < m1), top = merl ? yP + ch : yP;
         if (top > yB0 + 0.01) piece(ua, ub, n0, n1, yB0, top, top, [true, true]);
       });
     }
+    if (far) for (const o of r.openings) {
+      if (o.gate || o.kind === 'door') continue; const lit = o.kind === 'window', w = lit ? 0.12 : 0.1, y0 = o.c0 * ch, y1 = o.c1 * ch + (o.head === 'flat' ? 0 : (o.u1 - o.u0) * 0.35), A = g.pos(o.u0 - w, t / 2 + 0.05), B = g.pos(o.u1 + w, t / 2 + 0.05), M = g.pos((o.u0 + o.u1) / 2, 0);
+      bag.quad(lit ? buildingMats().glass : mat, [A[0], y0, A[1]], [B[0], y0, B[1]], [B[0], y1, B[1]], [A[0], y1, A[1]], [M[0], (y0 + y1) / 2, M[1]], lit ? [1, 1, 1] : IRON);
+    }
+    yield;
   }
 }
 
@@ -290,14 +293,15 @@ function openingsInto(bag, plan, low) {
 /**
  * The castle's roofs and furnishings (shown near and mid): pointed roofs on the corner towers (or none, battlements),
  * the keep's roof inside its parapet and its flag, the hall's gabled roof, the gate's leaves standing open, glass and
- * doors. `far`: the roofs only, plain.
+ * doors. `far`: the roofs only, plain. A generator, as slabForm.
  */
-function castlePartsInto(bag, plan, { low, far, roof, banner, snow, R }) {
-  const C = plan.castle, m = mats(), rm = far ? m.far : m.roof, seg = far ? 6 : low ? 10 : 18, rows = far ? 0 : low ? 6 : 12;
+function* castlePartsInto(bag, plan, { low, far, roof, banner, snow, R }) {
+  const C = plan.castle, m = mats(), rm = far ? m.far : m.roof, seg = far ? (snow ? 8 : 6) : low ? 10 : 18, rows = far ? (snow ? 5 : 0) : low ? 6 : 12; // (under snow the far roofs too are white but for their eaves)
   if (C.coned) for (const tw of C.towers) {
     const h = tw.outer * (2.1 + 0.6 * R()), geo = coneRoof(tw.outer + 0.35, h, tw.round ? seg : 4, roof, snow, Math.max(1, rows), !tw.round).translate(tw.cx, tw.top, tw.cz);
     bag.geo(rm, geo);
     if (!far) { bag.geo(buildingMats().gold, new THREE.SphereGeometry(0.16, 8, 6).translate(tw.cx, tw.top + h + 0.1, tw.cz)); bag.geo(m.plain, new THREE.ConeGeometry(0.05, 1.0, 5).translate(tw.cx, tw.top + h + 0.7, tw.cz), IRON); }
+    yield;
   }
   const K = C.keep, kt = K.t, iw = K.x1 - K.x0 - kt, id = K.z1 - K.z0 - kt, kx = (K.x0 + K.x1) / 2, kz = (K.z0 + K.z1) / 2;
   let flagY = K.top + 0.05;
@@ -322,13 +326,13 @@ function castlePartsInto(bag, plan, { low, far, roof, banner, snow, R }) {
     bag.geo(m.plain, lg, WOOD);
     if (!low) for (const f of [0.2, 0.55, 0.85]) bag.geo(m.plain, new THREE.BoxGeometry(lw * 0.96, 0.09, 0.03).translate(-s * lw / 2, lh * f, 0.16).rotateY(a).translate(hx, -0.05, gz), IRON);
   }
-  openingsInto(bag, plan, low);
+  yield; openingsInto(bag, plan, low);
 }
 
 // ───────────── the castle ─────────────
 const GREY = [[0.74, 0.72, 0.67], [0.68, 0.68, 0.66], [0.76, 0.71, 0.62]], DRESS = [[0.78, 0.66, 0.52], [0.72, 0.7, 0.66], [0.66, 0.6, 0.52]];
 const RENDER = [[0.98, 0.97, 0.93], [0.98, 0.93, 0.81], [0.97, 0.87, 0.81], [0.96, 0.86, 0.67]]; // (limewash white, cream, a pink harl, ochre)
-const ICE = [0.82, 0.86, 0.92];
+const ICE = [0.84, 0.92, 1.04], ICE_RENDER = [[0.93, 0.97, 1.03], [0.82, 0.9, 1.02], [0.98, 0.99, 1.01]]; // (in the snow: cold pale stone; or limed a cold white, a pale blue)
 /**
  * A castle made for its site, over frames (a generator: world/landmarks.js runs it a few ms a frame). `ground(lx, lz)`:
  * the ground under a point of it, from its foot. `turn`: how the site turns it. `spots`: where its windmills, its ruined
@@ -337,7 +341,7 @@ const ICE = [0.82, 0.86, 0.92];
  */
 export function* castleSteps(variant, { ground, turn = 0, low = false, ice = false, spots = [] }) {
   const plan = planFor(variant, false, 'castle', 20), C = plan.castle, R = mulberry32((plan.seed ^ 0xca57) >>> 0); yield;
-  const render = R() < (ice ? 0.3 : 0.5), wallCol = render ? RENDER[Math.floor(R() * RENDER.length)] : null;
+  const render = R() < (ice ? 0.3 : 0.5), limes = ice ? ICE_RENDER : RENDER, wallCol = render ? limes[Math.floor(R() * limes.length)] : null;
   const stoneCol = ice ? ICE : render ? DRESS[Math.floor(R() * DRESS.length)] : GREY[Math.floor(R() * GREY.length)];
   const roof = ice ? [0.3, 0.5, 0.52] : ROOFS[Math.floor(R() * ROOFS.length)], banner = BANNERS[Math.floor(R() * BANNERS.length)], wear = 0.2 + 0.3 * R();
   // (the plan's gate is on its -z wall; the site's front, where the way comes in, is +z: the body turned half round)
@@ -350,23 +354,23 @@ export function* castleSteps(variant, { ground, turn = 0, low = false, ice = fal
     if (b.outline) b.outline.geometry.dispose();
     const near = b.group;
     yield;
-    if (render) { const bag = new Bag(); slabForm(bag, m.render, plan, { ground, colour: wallCol, inset: 0.045, merlons: false, snow: ice, texU: 4, texV: 4, R: mulberry32(plan.seed) }); near.add(bag.build()); }
+    if (render) { const bag = new Bag(); yield* slabForm(bag, m.render, plan, { ground, colour: wallCol, inset: 0.045, merlons: false, snow: ice, texU: 4, texV: 4, R: mulberry32(plan.seed) }); near.add(bag.build()); }
     body.add(near); lods.push({ obj: near, form: 'near', x: 0, z: 0 });
   }
   yield;
   // mid: slabs (Low: always, but far)
   const midBag = new Bag();
-  slabForm(midBag, render ? m.render : m.stone, plan, render ? { ground, colour: wallCol, snow: ice, texU: 4, texV: 4, R: mulberry32(plan.seed) } : { ground, colour: mul(stoneCol, 0.92), snow: ice, R: mulberry32(plan.seed) });
+  yield* slabForm(midBag, render ? m.render : m.stone, plan, render ? { ground, colour: wallCol, snow: ice, texU: 4, texV: 4, R: mulberry32(plan.seed) } : { ground, colour: mul(stoneCol, 0.92), snow: ice, R: mulberry32(plan.seed) });
   const mid = midBag.build(); body.add(mid); lods.push({ obj: mid, form: 'mid', x: 0, z: 0, hasNear: !low });
   if (!low) lods[0].hasNear = true;
   yield;
   // the parts, near and mid
-  const pb = new Bag(); castlePartsInto(pb, plan, { low, far: false, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
+  const pb = new Bag(); yield* castlePartsInto(pb, plan, { low, far: false, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
   const parts = pb.build(); body.add(parts); lods.push({ obj: parts, form: 'notfar', x: 0, z: 0 });
   yield;
   // far: plain
-  const fb = new Bag(); slabForm(fb, m.far, plan, { ground, colour: render ? mul(wallCol, 0.88) : mul(stoneCol, 0.9), far: true, snow: ice, R: mulberry32(plan.seed) }); castlePartsInto(fb, plan, { low: true, far: true, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
-  const far = fb.build(false); far.visible = false; body.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
+  const fb = new Bag(); yield* slabForm(fb, m.far, plan, { ground, colour: render ? mul(wallCol, 0.88) : mul(stoneCol, 0.9), far: true, snow: ice, R: mulberry32(plan.seed) }); yield; yield* castlePartsInto(fb, plan, { low: true, far: true, roof, banner, snow: ice, R: mulberry32(plan.seed ^ 7) });
+  const far = fb.build(); far.visible = false; body.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
   yield;
   // what stands round it: windmills and a ruined arch round a meadow castle, cottages below a snow fortress
   if (ice) {
@@ -468,7 +472,7 @@ export function* millSteps(variant, { ground = () => 0, low = false, turn = 0 } 
   fb.geo(m.far, new THREE.CylinderGeometry(r1, r0, H, 8).translate(0, H / 2, 0), white ? wash : mul(stoneCol, 0.85));
   fb.geo(m.far, new THREE.ConeGeometry(r1 + 0.35, 2.6, 8).translate(0, H + 1.3, 0), capCol);
   fb.geo(m.far, new THREE.BoxGeometry(0.4, 2 * L, 0.2).translate(0, H + 0.9, hubZ), [0.85, 0.82, 0.75]); fb.geo(m.far, new THREE.BoxGeometry(2 * L, 0.4, 0.2).translate(0, H + 0.9, hubZ), [0.85, 0.82, 0.75]);
-  const far = fb.build(false); far.visible = false; group.add(far); lods.push({ obj: far, form: 'far' });
+  const far = fb.build(); far.visible = false; group.add(far); lods.push({ obj: far, form: 'far' });
   for (const e of lods) { e.x = e.x || 0; e.z = e.z || 0; }
   group.userData.lods = lods;
   return { group, sails, spin: [sails], radius: r0 + 0.3, height: H + 1 + L, blocks: [[0, 0, r0 + 0.2], [0, -(r0 + 3.4), 0.6]], lods, white, low };
@@ -505,7 +509,7 @@ function battered(bag, mat, x, y, z, w, d, h, inset, col, uvScale = 4) {
  */
 export function* kasbahSteps(variant, { ground = () => 0, low = false } = {}) {
   const R = mulberry32(10100 + variant * 61), m = mats(), bm = buildingMats(), bag = new Bag(), lods = [], group = new THREE.Group();
-  const earth = [[0.8, 0.56, 0.4], [0.86, 0.68, 0.48], [0.9, 0.8, 0.62]][Math.floor(R() * 3)], dark = mul(earth, 0.82);
+  const earth = [[0.8, 0.56, 0.4], [0.86, 0.68, 0.48], [0.9, 0.8, 0.62]][Math.floor(R() * 3)];
   const W = 17 + R() * 3, D = 14 + R() * 2, H = 9.5 + R() * 1.5, PZ = -8, bat = 0.45, T = 4.4, TH = H + 4 + R() * 1.5, tin = 0.55;
   const foot = Math.min(...[[-W / 2, PZ - D / 2], [W / 2, PZ - D / 2], [W / 2, PZ + D / 2], [-W / 2, PZ + D / 2], [0, PZ]].map(([x, z]) => ground(x, z))) - 0.4;
   const col = (q, n) => { const up = q[1] - ground(q[0], q[2]); return up < 1.2 ? mul(earth, 0.82 + 0.18 * Math.max(0, up) / 1.2) : n[1] > 0.5 ? mul(earth, 1.04) : earth; };
@@ -571,7 +575,7 @@ export function* kasbahSteps(variant, { ground = () => 0, low = false } = {}) {
   for (const [x, z] of towers) battered(fb, m.far, x, foot, z, T, T, TH - foot, tin, fe);
   fb.box8(m.far, boxAt(AW, 4.5, AD, 0, 0, front + AD / 2), fe);
   fb.geo(m.far, new THREE.CircleGeometry(PR, 10).rotateX(-Math.PI / 2).translate(0, ground(0, PZc) + 0.1, PZc), [0.18, 0.62, 0.68]);
-  const far = fb.build(false); far.visible = false; group.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
+  const far = fb.build(); far.visible = false; group.add(far); lods.push({ obj: far, form: 'far', x: 0, z: 0 });
   group.userData.lods = lods;
   const blocks = [];
   for (let x = -W / 2 + 1; x <= W / 2 - 1; x += 2) blocks.push([x, PZ - D / 2 + 1, 1.2], [x, front - 1, 1.2]);
@@ -606,3 +610,6 @@ function tentInto(bag, x, y, z, ry, low, R) {
   for (const px of poles) { const [px0, pz0] = at(px, 0); bag.box8(m.plain, boxAt(0.08, 1.9, 0.08, px0, y - 0.05, pz0), WOOD); }
   for (const px of [-w / 2 + 0.2, -w / 6, w / 6, w / 2 - 0.2]) { const [px0, pz0] = at(px, -d / 2), h = hAt(px, -d / 2); bag.box8(m.plain, boxAt(0.06, h + 0.05, 0.06, px0, y - 0.05, pz0), WOOD); }
 }
+
+// (for what is built in their look elsewhere: world/observatory.js)
+export { Bag, mats as castleMats, boxAt, coneRoof, mul, GREY, ROOFS, WOOD, IRON, DARK };

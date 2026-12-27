@@ -1,0 +1,10 @@
+/* The count that rises from the thing you took from (features/gatherlook.js). */
+#gains { position: fixed; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
+#gains .gain { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 5px; color: #fffaf0; font: 700 19px/1 var(--font-ui); text-shadow: 0 1px 2px rgba(40, 30, 20, 0.75), 0 0 9px rgba(40, 30, 20, 0.45); will-change: transform, opacity; }
+#gains .gain[hidden] { display: none; }
+#gains .gain svg { width: 25px; height: 25px; filter: drop-shadow(0 1px 2px rgba(40, 30, 20, 0.5)); }
+/* What the land gives, in the journal: a picture, what it is for and where it was first found, how much. */
+.catches.goods li { grid-template-columns: 34px minmax(0, 1fr) auto; }
+.catches.goods li:not(.got) { grid-template-columns: 1fr; }
+.catches.goods .pic svg { display: block; width: 30px; height: 30px; }
+.catches.goods .for { display: block; font-weight: 400; font-size: 12px; line-height: 1.35; color: var(--ink-soft); }

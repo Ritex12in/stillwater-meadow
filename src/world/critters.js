@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { heightAt, walkable, lakeT, riverNear, groveAt } from '../core/shape.js';
-import { std } from '../core/materials.js';
+import { doom, shy } from '../systems/doom.js';
+import { aloft } from './aloft.js';
 
 const R = mulberry32(0xC2177E5);
 const rr = (a, b) => a + (b - a) * R();
@@ -113,19 +114,20 @@ function place(c, cx, cz, moods) {
   return false;
 }
 
-/** Once a frame: `who` is where you are (they keep away from it), `moods` the country there, `day` 0..1. */
-export function updateCritters(dt, who, moods = {}, day = 1) {
+/** Once a frame: `who` is where you are (they keep away from it), `moods` the country there as its air is now, `day` 0..1, `land` the country as it is. */
+export function updateCritters(dt, who, moods = {}, day = 1, land = moods) {
   const seen = { rabbit: 0, bird: 0, lizard: 0 }, room = {};
   for (const k of KINDS) room[k] = Math.round(counts[k] * Math.max(0, Math.min(1, LIVES[k](moods)))); // (as many as the country has room for)
+  if (doom.stage >= 4) room.bird = 0; // (the last two weeks: features/omens.js)
   for (const c of all) {
-    const allowed = seen[c.kind] < room[c.kind] && (c.kind === 'rabbit' ? day > 0.15 : day > 0.3);
+    const allowed = !aloft() && seen[c.kind] < room[c.kind] && (c.kind === 'rabbit' ? day > 0.15 : day > 0.3);
     if (!allowed) { c.m.visible = false; c.state = 'gone'; continue; }
     seen[c.kind]++;
     if (c.state !== 'gone' && sq(c.x - who.x) + sq(c.z - who.z) > 60 * 60) { c.state = 'gone'; c.t = rr(1, 4); } // (left behind: another comes in)
     if (c.state === 'gone') {
       c.t -= dt; c.m.visible = false;
       if (c.t > 0) continue;
-      if (!place(c, who.x, who.z, moods)) { c.t = rr(4, 10); continue; }
+      if (!place(c, who.x, who.z, land)) { c.t = rr(4, 10); continue; }
     }
     const near = Math.hypot(c.x - who.x, c.z - who.z);
     c.t -= dt;
@@ -139,7 +141,7 @@ export function updateCritters(dt, who, moods = {}, day = 1) {
 const away = (c, who) => Math.atan2(c.x - who.x, c.z - who.z);
 /** A rabbit: sits nibbling, its ears turning; hops a little way now and then; bolts in long hops when you come near. */
 function rabbit(c, dt, who, near) {
-  if (near < 7 && c.state !== 'flee') { c.state = 'flee'; c.t = rr(2.5, 4); c.h = away(c, who) + rr(-0.5, 0.5); }
+  if (near < 7 * shy() && c.state !== 'flee') { c.state = 'flee'; c.t = rr(2.5, 4); c.h = away(c, who) + rr(-0.5, 0.5); }
   if (c.state === 'idle' && c.t <= 0) { c.state = 'hop'; c.h += rr(-1.4, 1.4); c.t = rr(0.6, 1.6); }
   if (c.state === 'hop' && c.t <= 0) { c.state = 'idle'; c.t = rr(2, 6); }
   if (c.state === 'flee' && c.t <= 0) { c.state = near > 30 ? 'gone' : 'idle'; c.t = rr(3, 8); }

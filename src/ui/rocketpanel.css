@@ -1,0 +1,87 @@
+/* The plan of the rocket (ui/rocketpanel.js): the ship from the side in chalk on slate, each of its eight sections coloured in once it stands, and beside it what the chosen one is and takes. */
+.panel.rocket { width: min(860px, calc(100vw - 32px)); max-height: calc(100% - 96px); display: grid; grid-template: "head head" auto "ship what" minmax(0, 1fr) / 312px minmax(0, 1fr); gap: 0 20px; overflow: hidden; }
+.panel.rocket[hidden] { display: none; }
+.panel.rocket > header { grid-area: head; }
+.rk-ship { grid-area: ship; position: relative; min-height: 0; border-radius: 14px; background: radial-gradient(120% 90% at 50% 30%, #2b3940, #1a2429 75%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); overflow: hidden; }
+.rk-ship svg { display: block; width: 100%; height: 100%; max-height: min(560px, calc(100vh - 210px)); }
+.rk-ship .part { cursor: pointer; outline: none; }
+.rk-ship .part .hit { fill: transparent; stroke: none; }
+.rk-ship .part .c { stroke: #2a2320; stroke-width: 0.07; stroke-linejoin: round; transition: opacity 0.35s; }
+.rk-ship .part:not(.done) .c { fill: rgba(251, 243, 226, 0.02); stroke: rgba(251, 243, 226, 0.42); stroke-width: 0.085; stroke-dasharray: 0.42 0.2; }
+.rk-ship .part.next:not(.done) .c { stroke: rgba(251, 243, 226, 0.95); }
+.rk-ship .part.work .c { fill: rgba(255, 207, 122, 0.2); stroke: var(--sun); animation: rk-chalk 1.6s linear infinite; }
+.rk-ship .part.done .c { opacity: 0.94; }
+.rk-ship .part:hover .c { stroke-width: 0.13; }
+.rk-ship .part.chosen .c { stroke: var(--sun); stroke-width: 0.15; stroke-dasharray: none; }
+.rk-ship .part:not(.done) .fine { opacity: 0; }
+.rk-ship .fine { pointer-events: none; }
+.rk-ship .grid { stroke: rgba(255, 255, 255, 0.045); stroke-width: 0.04; }
+.rk-ship .tag { cursor: pointer; }
+.rk-ship .tag rect { fill: transparent; }
+.rk-ship .name { fill: var(--ink-soft); font: 600 0.72px var(--font-ui); letter-spacing: 0.01em; }
+.rk-ship .tag:hover .name { fill: var(--ink); }
+.rk-ship .tag.on .name { fill: var(--sun); }
+.rk-ship .lead { stroke: rgba(255, 255, 255, 0.22); stroke-width: 0.05; fill: none; pointer-events: none; }
+.rk-ship .tick { fill: none; stroke: #7fd68a; stroke-width: 0.16; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+@keyframes rk-chalk { to { stroke-dashoffset: -0.62; } }
+
+.rk-what { grid-area: what; min-height: 0; overflow: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 12px; padding: 2px 4px 2px 0; font-size: 13.5px; color: var(--ink-soft); }
+.rk-what h3 { margin: 0; font: italic 500 28px/1.05 var(--font-story); color: var(--ink); }
+.rk-what p { margin: 4px 0 0; line-height: 1.42; }
+.rk-what .how { font: 700 10.5px/1.4 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; }
+.rk-what .how b { color: #8fe39a; font-weight: 700; }
+.rk-costs { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 7px; }
+.rk-cost { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 2px 9px; padding: 7px 10px 8px 7px; border-radius: 11px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08); }
+.rk-cost .pic { grid-row: span 2; width: 34px; height: 34px; }
+.rk-cost svg, .rk-cost img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.rk-cost b { font: 700 13.5px/1.1 var(--font-ui); color: var(--ink); font-variant-numeric: tabular-nums; }
+.rk-cost b i { font-style: normal; font-weight: 600; color: var(--ink-soft); }
+.rk-cost small { font: 600 11.5px/1.2 var(--font-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-cost .bar { grid-column: 1 / -1; height: 4px; margin-top: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.rk-cost .bar i { display: block; height: 100%; border-radius: 2px; background: var(--sun); }
+.rk-cost.all { background: rgba(63, 170, 110, 0.13); }
+.rk-cost.all .bar i { background: #7fd68a; }
+.rk-from { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; line-height: 1.4; }
+.rk-from b { color: var(--ink); font-weight: 700; }
+.rk-way { appearance: none; border: 0; padding: 0; background: none; color: var(--sun); font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: rgba(255, 207, 122, 0.4); text-underline-offset: 3px; }
+.rk-way:hover { text-decoration-color: currentColor; }
+.rocket .togo::before { content: "· "; }
+.rocket .togo.late { color: #ffb9ab; }
+.rk-do { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.rk-do .btn { padding: 9px 18px; }
+.rk-do .btn:disabled { opacity: 0.42; cursor: default; }
+.rk-do .btn kbd { margin-left: 8px; background: rgba(0, 0, 0, 0.14); color: inherit; }
+.rk-do .why { color: #ffb9ab; font-weight: 600; }
+.rk-job { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; padding: 11px 13px 13px; border-radius: 12px; background: rgba(255, 207, 122, 0.1); border: 1px solid rgba(255, 207, 122, 0.24); color: var(--ink); font-weight: 600; }
+.rk-job .tm { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.rk-job .bar { grid-column: 1 / -1; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.13); overflow: hidden; }
+.rk-job .bar i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--sun); }
+.rk-job button { grid-column: 1 / -1; justify-self: start; appearance: none; border: 0; padding: 0; background: none; color: var(--ink-soft); font: 600 12px var(--font-ui); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rk-job button:hover { color: #ffb9ab; }
+.rk-try, .rk-go { padding: 13px 15px; border-radius: 13px; background: rgba(255, 255, 255, 0.05); }
+.rk-try h4, .rk-go h4 { margin: 0; font: 700 14px/1.3 var(--font-ui); color: var(--ink); }
+.rk-try .rk-do, .rk-go .rk-do { margin-top: 10px; }
+.rk-go { background: linear-gradient(120deg, rgba(255, 122, 69, 0.2), rgba(255, 207, 122, 0.12)); box-shadow: inset 0 0 0 1px rgba(255, 180, 110, 0.32); }
+.rk-go ul, .rk-try ul { margin: 7px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; line-height: 1.4; }
+.rk-go li::before, .rk-try li::before { content: "·"; margin-right: 8px; color: var(--sun); }
+.rk-go li.no, .rk-try li.no { opacity: 0.72; }
+.rk-foot { margin-top: auto; padding-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; }
+@media (max-width: 760px) { .panel.rocket { grid-template: "head" auto "ship" 250px "what" minmax(0, 1fr) / minmax(0, 1fr); gap: 0; } .rk-what { padding-top: 12px; } }
+/* on a telephone: the names of the sections beside the ship, large enough for a finger, and what is to be pressed always in view */
+.rk-chips { display: none; }
+.rk-chip { appearance: none; position: relative; min-width: 0; padding: 3px 6px 3px 23px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 10px; background: rgba(255, 255, 255, 0.05); color: var(--ink-soft); font: 600 12px/1.15 var(--font-ui); text-align: left; cursor: pointer; touch-action: manipulation; }
+.rk-chip::before { content: ""; position: absolute; left: 9px; top: 50%; box-sizing: border-box; width: 7px; height: 7px; margin-top: -3.5px; border: 1.5px solid currentColor; border-radius: 50%; opacity: 0.55; }
+.rk-chip.next { color: var(--ink); }
+.rk-chip.done::before { left: 9px; width: 5px; height: 10px; margin-top: -7px; border: solid #7fd68a; border-width: 0 2px 2px 0; border-radius: 0; transform: rotate(42deg); opacity: 1; }
+.rk-chip.work::before { border-color: var(--sun); background: var(--sun); opacity: 1; }
+.rk-chip.chosen { border-color: var(--sun); background: rgba(255, 207, 122, 0.14); color: var(--sun); }
+@media (max-width: 620px), (max-height: 500px) {
+  .rk-chips { grid-area: chips; display: grid; gap: 5px; min-height: 0; }
+  .rk-ship .tag { display: none; } .rk-ship svg { max-height: none; }
+  .rk-what { gap: 10px; padding-bottom: 0; font-size: 13px; } .rk-what h3 { font-size: 25px; }
+  .rk-go { order: -1; }
+  .rk-what > .rk-do { position: sticky; bottom: 0; z-index: 1; margin: 0 -4px; padding: 14px 4px 5px; background: linear-gradient(rgba(16, 24, 28, 0), rgb(16, 24, 28) 28%); }
+}
+@media (max-width: 620px) { .panel.rocket { height: var(--high); max-height: none; padding: 14px 14px 12px; grid-template: "head head" auto "ship chips" 190px "what what" minmax(0, 1fr) / minmax(0, 0.72fr) minmax(0, 1fr); gap: 0 10px; } .rk-chips { grid-template-columns: 1fr 1fr; } .rk-what { padding-top: 12px; } }
+@media (max-height: 500px) and (min-width: 621px) { .panel.rocket { width: var(--wide); height: calc(100% - 16px); max-height: none; padding: 9px 14px 10px; grid-template: "head head head" auto "ship chips what" minmax(0, 1fr) / 132px 116px minmax(0, 1fr); gap: 0 12px; } .panel.rocket header { margin-bottom: 6px; } .panel.rocket h2 { font-size: 21px; } .rk-chips { grid-auto-rows: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .rk-ship .part.work .c { animation: none; } }

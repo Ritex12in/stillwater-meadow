@@ -4,6 +4,7 @@
 // and are multiplied by each instance's colour.
 import * as THREE from 'three';
 import { TAU, lerp, mulberry32, hash } from '../core/math.js';
+import { lot } from '../core/fold.js';
 import { mergeGeos } from '../core/materials.js';
 
 const shade = (v) => (typeof v === 'number' ? [v, v, v] : v);
@@ -57,8 +58,6 @@ export const STEM_H = 0.38;
 export const FLOWER_KINDS = ['daisy', 'tulip', 'poppy', 'lavender', 'allium'];
 /** Colour of the centre disc for the kinds that have one. */
 export const FLOWER_CENTRE = { daisy: '#f2c230', poppy: '#2b2320' };
-/** Which hand-built head stands in for each kind in a bouquet (kinds 5 and 6 come from the kit). */
-export const BOUQUET_SHAPE = [0, 1, 2, 3, 4, 2, 1];
 
 function daisy() {
   const b = new Builder(), n = 10;
@@ -204,7 +203,7 @@ function crownTrunk(v) {
 export function crownGeos() { return CROWNS.map((v, i) => ({ top: crownTop(v, 500 + i * 29), trunk: crownTrunk(v) })); }
 
 /** A stable pick in 0..n-1 for something standing at (x, z). */
-export const variantAt = (x, z, n, salt = 0) => Math.min(n - 1, Math.floor(hash(Math.round(x * 13) + salt, Math.round(z * 13) - salt) * n));
+export const variantAt = (x, z, n, salt = 0) => Math.min(n - 1, Math.floor(lot(x, z, 13, salt, -salt) * n));
 
 // ───────────── simple far shapes (same size and colouring, a fraction of the triangles) ─────────────
 export function pineFarGeos() {

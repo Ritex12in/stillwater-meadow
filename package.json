@@ -3,14 +3,14 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "A calm, walkable low-poly lakeside world in the browser.",
+  "description": "Around the World in 80 Days: a small round planet, an asteroid on its way, and a rocket to build. In the browser.",
   "scripts": {
     "dev": "vite --port 8080 --strictPort",
     "build": "vite build",
     "preview": "vite preview --port 8080",
     "lint": "eslint src tests",
     "test": "playwright test",
-    "test:quick": "MEADOW_RUNNER=1 node tests/run.mjs"
+    "test:quick": "node tests/run.mjs"
   },
   "dependencies": {
     "three": "0.128.0"

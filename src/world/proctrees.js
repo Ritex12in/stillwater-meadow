@@ -8,7 +8,7 @@
 //   leaf vertex colours carry the shade inside the crown, leaf normals point out of the crown.
 // Each tree draws from its own seeded stream, so nothing here touches the world's layout.
 import * as THREE from 'three';
-import { TAU, lerp, clamp, mulberry32 } from '../core/math.js';
+import { TAU, lerp, clamp, smooth, mulberry32 } from '../core/math.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -66,39 +66,50 @@ export function tube(m, pts, radii, sides, shade, wrap, vPerM) {
 /**
  * Grow a tree: a trunk, optional limbs where it forks, and side branches down to `P.depth`.
  * Returns the branches (as polylines with radii) and the twig sites where leaves go.
+ * With `P.bow` the limbs leave the trunk along it and bow outward, and all wood runs out to a point: for a crown one sees into.
  */
 export function grow(r, P) {
   const branches = [], sites = [];
-  function branch(p0, d0, len, rad, depth) {
-    const n = Math.max(3, Math.round(len / P.step)), pts = [p0.clone()], radii = [rad], d = d0.clone();
-    let p = p0.clone();
+  const thick = (t, depth) => (!P.bow ? 1 - P.taper * t : depth === 0 && P.limbs ? (t === 1 ? 0.06 : t > 0.8 ? 0.7 : 1 - 0.2 * t) : depth === 0 ? 1 - P.taper * t : (1 - P.taper * t) * (1 - 0.9 * smooth(0.4, 1, t)));
+  function branch(p0, d0, len, rad, depth, aim) {
+    const n = P.bow ? Math.max(depth > 2 ? 2 : 3, Math.round(len / (P.step * (depth > 1 ? 1.4 : depth ? 1.15 : 1)))) : Math.max(3, Math.round(len / P.step)), pts = [p0.clone()], radii = [aim ? rad * 0.12 : rad], d = d0.clone();
+    let p = p0.clone(), leafy = false;
     const w = P.wiggle[depth], rise = P.rise[depth];
     for (let i = 1; i <= n; i++) {
       const t = i / n;
+      if (aim && i < 7) d.lerp(aim, i < 2 ? 0.12 : 0.36); // (a limb starts inside the trunk and comes out of it as a ridge)
       d.x += (r() - 0.5) * w; d.z += (r() - 0.5) * w; d.y += rise + (r() - 0.5) * w * 0.4; d.normalize();
       p = p.clone().addScaledVector(d, len / n);
-      pts.push(p); radii.push(rad * (1 - P.taper * t));
-      if (depth < P.depth && t >= P.sideFrom[depth] && t < 0.96 && r() < P.side[depth]) {
+      pts.push(p); radii.push(rad * thick(t, depth) * (aim && i === 1 ? 0.92 : 1));
+      if (depth < P.depth && t >= P.sideFrom[depth] && t < 0.96 && r() < P.side[depth] && !(P.clear && depth && p.y < P.clear - 0.5)) {
         const sd = perp(d, r() * TAU), ang = P.sideAngle[depth] * (0.8 + 0.4 * r());
         const cd = d.clone().multiplyScalar(Math.cos(ang)).addScaledVector(sd, Math.sin(ang)).normalize();
         if (depth === 0) cd.y = Math.max(cd.y, P.minRise); cd.normalize();
-        branch(p, cd, len * P.sideLen[depth] * (1 - P.shorten * t) * (0.8 + 0.4 * r()), radii[i] * 0.62, depth + 1);
+        leafy = branch(p, cd, len * P.sideLen[depth] * (1 - P.shorten * t) * (0.8 + 0.4 * r()), radii[i] * (P.bow && depth > 1 ? 0.56 : 0.62), depth + 1) || leafy;
       }
-      if ((depth >= P.leafDepth && t > P.leafFrom) || (depth === 0 && P.topLeaves && t > P.topLeaves)) sites.push({ p: p.clone(), d: d.clone(), depth });
+      if ((depth >= P.leafDepth && t > P.leafFrom) || (depth === 0 && P.topLeaves && t > P.topLeaves)) sites.push({ p: p.clone(), d: d.clone(), depth, t });
     }
     if (depth === 0 && P.limbs) {
       const a0 = r() * TAU;
       for (let k = 0; k < P.limbs; k++) {
         const az = a0 + (k / P.limbs) * TAU + (r() - 0.5) * 0.6, ang = P.limbAngle * (0.8 + 0.4 * r());
         const cd = UP.clone().multiplyScalar(Math.cos(ang)).addScaledVector(perp(UP, az), Math.sin(ang)).normalize();
-        branch(p, cd, P.limbLen * (0.8 + 0.35 * r()), rad * (1 - P.taper) * 1.25, 1);
+        if (P.bow) { const lead = P.lead !== false && k === P.limbs - 1, to = lead ? V().copy(UP).addScaledVector(cd, 0.22).normalize() : cd; // the last one goes on upward and fills the middle
+          branch(V().copy(pts[n - 2]).addScaledVector(perp(UP, az), rad * (lead ? 0.1 : 0.42)), V().copy(d).addScaledVector(to, 0.25).normalize(), P.limbLen * (0.8 + 0.35 * r()) * (lead ? 0.86 : 1), rad * (P.limbR || 0.55), 1, to); }
+        else branch(p, cd, P.limbLen * (0.8 + 0.35 * r()), rad * (1 - P.taper) * 1.25, 1);
       }
     }
     if (depth >= P.leafDepth - 1) sites.push({ p: p.clone(), d: d.clone(), depth, end: true });
-    branches.push({ pts, radii, depth });
+    leafy = leafy || !P.clear || depth < 2 || p.y > P.clear; // (one that ends lower than the crown begins would be a bare hand under it)
+    if (leafy) branches.push({ pts, radii, depth });
+    return leafy;
   }
   const lean = V((r() - 0.5) * P.lean, 1, (r() - 0.5) * P.lean).normalize();
   branch(V(0, -0.3, 0), lean, P.trunk, P.radius, 0);
+  if (P.press) { // (a flat-topped crown: all that stands higher than `press[0]` m is pressed toward it, wood and leaves alike)
+    const [y0, k] = P.press, all = new Set(); for (const b of branches) b.pts.forEach((p) => all.add(p)); for (const s of sites) all.add(s.p);
+    for (const p of all) if (p.y > y0) p.y = y0 + (p.y - y0) * k;
+  }
   return { branches, sites };
 }
 
@@ -128,7 +139,7 @@ function crown(r, P, sites) {
       const y = 1 - 2 * (k + 0.5) / n, rr = Math.sqrt(1 - y * y), th = k * 2.39996 + r() * 0.6;
       dir.set(Math.cos(th) * rr, y, Math.sin(th) * rr).normalize();
       if (dir.y < -0.55 && r() < 0.6) continue;
-      const mid = V().copy(bc).addScaledVector(dir, rb * (0.72 + 0.2 * r()));
+      const mid = V().copy(bc).addScaledVector(P.flat ? V(dir.x, dir.y * P.flat, dir.z) : dir, rb * (0.72 + 0.2 * r())); // (`flat`: the mass pressed to a pad, world/proctrees.js blossomBonsai)
       const nrm = V().copy(dir).addScaledVector(V(r() - 0.5, r() - 0.5, r() - 0.5), P.scatter).normalize();
       const along = perp(nrm, r() * TAU), side = V().crossVectors(along, nrm).normalize();
       const L = P.leaf * (0.8 + 0.4 * r()), W = L * (0.9 + 0.2 * r());
@@ -161,7 +172,59 @@ function crown(r, P, sites) {
   return m.geometry();
 }
 
+/**
+ * An open crown: sprays of leaves on the twigs themselves, each with its foot on its twig, fanned out
+ * from it and hanging a little, so the wood shows and the sky comes through between them. A spray keeps something
+ * of its own slope to the light: one is bright, the next in shade; and one is a little yellower than the next.
+ * `fan`: how many sprays at the end of a twig (two fewer at a place along one: `along`, the share of those that have any);
+ * `leaf`: a spray's length (m), `wide` its breadth as a share of it; `hang`: how much it points down (3: straight down);
+ * `tip`: how much its face is tilted at random; `out`, `follow`: how much it points away from the crown's middle, and along
+ * its twig; `clear`: no leaves lower than this (m); `fold`: how much its two halves are bent.
+ */
+export function openCrown(r, P, sites) {
+  const { along: SHARE = 0.5, wide = 0.92, hang = 0.12, tip = 1.5, out: OUT = 0.7, follow = 0.45, fold = 0.24, hue: HUE = 0.16 } = P;
+  const pool = sites.filter((s) => s.end).concat(sites.filter((s) => !s.end && (s.depth > 1 || s.t > 0.72) && r() < SHARE)).filter((s) => s.p.y > (P.clear || 0)), quads = [], centre = V();
+  pool.forEach((s) => centre.add(s.p)); centre.divideScalar(Math.max(1, pool.length));
+  let R = 0.1; pool.forEach((s) => { R = Math.max(R, s.p.distanceTo(centre)); });
+  for (const s of pool) {
+    const out = V().subVectors(s.p, centre); out.y *= 0.3; out.normalize();
+    const n = s.end ? P.fan : Math.max(1, P.fan - 2), a0 = r() * TAU;
+    for (let k = 0; k < n; k++) {
+      const az = a0 + (k / n) * TAU + (r() - 0.5) * 0.7;
+      const along = V(Math.cos(az), (r() - 0.5) * 0.75 - hang, Math.sin(az)).addScaledVector(out, OUT).addScaledVector(s.d, follow).normalize();
+      const nrm = V((r() - 0.5) * tip, 1, (r() - 0.5) * tip); nrm.addScaledVector(along, -nrm.dot(along)).normalize();
+      const side = V().crossVectors(along, nrm).normalize(), L = P.leaf * (0.75 + 0.5 * r()), W = L * wide;
+      quads.push({ foot: s.p, along, side, nrm, L, W, cell: Math.floor(r() * 4), mid: V().copy(s.p).addScaledVector(along, L * 0.5), hue: r() - 0.5 });
+    }
+  }
+  quads.forEach((q) => {
+    let over = 0; for (const o of quads) { const dy = o.mid.y - q.mid.y; if (dy > 0.35 && Math.hypot(o.mid.x - q.mid.x, o.mid.z - q.mid.z) < 0.45 + dy * 0.25) over++; }
+    q.shade = clamp((0.62 + 0.42 / (1 + 0.08 * over)) * lerp(0.84, 1.06, clamp(q.mid.distanceTo(centre) / R, 0, 1)) * (0.92 + 0.16 * r()), 0.56, 1.08);
+  });
+  const m = new Mesh(), c = V(), n = V(), o = V();
+  for (const q of quads) {
+    const cx = (q.cell % 2) * 0.5, cy = Math.floor(q.cell / 2) * 0.5, hw = q.W / 2, h = q.hue * HUE + (q.shade - 0.75) * 0.16;
+    // two halves, bent along the middle twig
+    const row = [0, 1].map((t) => [-1, 0, 1].map((x) => {
+      c.copy(q.foot).addScaledVector(q.side, x * hw).addScaledVector(q.along, t * q.L).addScaledVector(q.nrm, Math.abs(x) * hw * fold);
+      n.copy(o.subVectors(c, centre).normalize()).multiplyScalar(0.85).addScaledVector(q.nrm, 0.4).addScaledVector(q.side, -x * 0.22); n.y += 0.1; n.normalize();
+      const at = m.vert(c, n, cx + (x + 1) * 0.25, cy + 0.5 * (1 - t), 1), s = q.shade * (0.88 + 0.12 * t);
+      m.c[at * 3] = s * (1 + h); m.c[at * 3 + 1] = s * (1 + h * 0.25); m.c[at * 3 + 2] = s * (1 - h);
+      return at;
+    }));
+    for (let j = 0; j < 2; j++) m.i.push(row[0][j], row[0][j + 1], row[1][j + 1], row[0][j], row[1][j + 1], row[1][j]);
+  }
+  return m.geometry();
+}
+
 // ───────────── painted textures ─────────────
+/** A picture of `w` by `h` painted points, four numbers each (`again`: it goes on beyond its edges). */
+export function pixels(data, w, h, again = false) {
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
+  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; if (again) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4; t.flipY = false; t.needsUpdate = true;
+  return t;
+}
 /** A canvas painted by `draw`, turned into a texture whose empty texels carry leaf grey (no dark mip fringes). */
 export function leafAtlas(size, draw, bleed = [196, 196, 196], toGrey = false) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size;
@@ -170,17 +233,13 @@ export function leafAtlas(size, draw, bleed = [196, 196, 196], toGrey = false) {
   const img = x.getImageData(0, 0, size, size), d = img.data;
   if (toGrey) for (let i = 0; i < d.length; i += 4) { const l = Math.min(255, 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2] + 40); d[i] = d[i + 1] = d[i + 2] = l; }
   for (let i = 0; i < d.length; i += 4) if (d[i + 3] < 10) { d[i] = bleed[0]; d[i + 1] = bleed[1]; d[i + 2] = bleed[2]; d[i + 3] = 0; }
-  const t = new THREE.DataTexture(new Uint8Array(d.buffer.slice(0)), size, size, THREE.RGBAFormat);
-  t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-  t.anisotropy = 4; t.flipY = false; t.needsUpdate = true;
-  return t;
+  return pixels(new Uint8Array(d.buffer), size, size);
 }
+/** Bark, painted by `draw`. */
 export function barkTexture(w, h, draw) {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  draw(cv.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.flipY = false;
-  return t;
+  const x = cv.getContext('2d', { willReadFrequently: true }); draw(x, w, h);
+  return pixels(new Uint8Array(x.getImageData(0, 0, w, h).data.buffer), w, h, true);
 }
 const grey = (v) => { const k = clamp(Math.round(v), 0, 255); return `rgb(${k},${k},${k})`; };
 
@@ -250,6 +309,49 @@ export function cluster(x, ox, oy, S, r, o) {
   }
 }
 
+/**
+ * An open spray in one atlas cell: a bowed twig, side twigs in turn, and leaves in turn along each, with air between them. Every leaf has its own size, and hangs turned its own way
+ * (a leaf turned from you is narrow): in rows of equal pairs it was a fern.
+ */
+function feather(x, ox, oy, S, r, o) {
+  const bow = (r() - 0.5) * 0.34, at = (t) => [ox + S * (0.5 + bow * t * t), oy + S * (0.985 - 0.66 * t)], leaves = [];
+  const line = (pts, w) => { x.strokeStyle = grey(92); x.lineWidth = w; x.lineCap = 'round'; x.beginPath(); pts.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]))); x.stroke(); };
+  const leaf = (px, py, a, len, v, turned) => {
+    x.save(); x.translate(clamp(px, ox + 4, ox + S - 4), clamp(py, oy + 4, oy + S - 1)); x.rotate(a); x.scale(turned, 1);
+    const g = x.createLinearGradient(-len * o.wide * 0.6, 0, len * o.wide * 0.6, -len); g.addColorStop(0, grey(v * 0.7)); g.addColorStop(0.55, grey(v * 0.94)); g.addColorStop(1, grey(v * 1.06)); x.fillStyle = g; LEAF.oval(x, len, o.wide);
+    x.strokeStyle = grey(v * 0.62); x.lineWidth = Math.max(0.8, S * 0.0026); x.stroke();                                                                       // (a darker rim keeps them apart)
+    x.strokeStyle = grey(v * 0.74); x.lineWidth = Math.max(1, len * 0.04); x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -len * 0.85); x.stroke(); x.restore();
+  };
+  const twig = (p, a, L, n, v) => {
+    const bend = (r() - 0.5) * 0.5, pts = [p]; let h = a, q = p;
+    for (let i = 1; i <= n; i++) {
+      h = a + bend * (i / n); q = [q[0] + (Math.sin(h) * L) / n, q[1] - (Math.cos(h) * L) / n]; pts.push(q);
+      const t = i / n, len = S * o.size * (1.16 - 0.4 * t) * (0.78 + 0.46 * r()), s = i % 2 ? 1 : -1;
+      if (i < n) leaves.push([q[0], q[1], h + s * (0.95 - 0.25 * t + 0.4 * (r() - 0.5)), len, v + 44 * (r() - 0.5), 0.55 + 0.45 * r()]);
+      if (i < n && r() < 0.62) leaves.push([q[0], q[1], h - s * (0.8 + 0.5 * (r() - 0.5)), len * 0.86, v - 16 + 40 * (r() - 0.5), 0.5 + 0.5 * r()]);
+    }
+    leaves.push([q[0], q[1], h, S * o.size * 0.98, v + 18, 0.85]); line(pts, Math.max(1.4, S * 0.007));
+  };
+  line(Array.from({ length: 11 }, (_, i) => at(i / 10)), S * 0.012);
+  for (let i = 0; i < o.sides; i++) { const t = 0.12 + 0.8 * ((i + 0.5 * (r() - 0.5)) / (o.sides - 1)), s = i % 2 ? 1 : -1; twig(at(t), s * (1.08 - 0.5 * t + 0.24 * (r() - 0.5)) + bow * t, S * o.reach * (1 - 0.36 * t) * (0.82 + 0.3 * r()), o.pairs, 184 + 44 * (r() - 0.5)); }
+  twig(at(1), bow, S * 0.21, o.pairs - 1, 206);
+  for (let i = leaves.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)), t = leaves[i]; leaves[i] = leaves[j]; leaves[j] = t; } // (none lies on top because its twig was drawn last)
+  for (const l of leaves) leaf(...l);
+}
+/** Strands in one atlas cell, as a willow and a birch hang them: `o.strings` thin whips that spring from one foot, arch apart and hang side by side, slim leaves in turn down each. */
+function strands(x, ox, oy, S, r, o) {
+  for (let k = 0; k < o.strings; k++) {
+    const u = (k + 0.5) / o.strings - 0.5, len = S * (0.6 + 0.36 * r()), lean = u * 0.84 + (r() - 0.5) * 0.06, sway = (r() - 0.5) * 0.1, n = Math.round(len / (S * o.size * (o.thin || 0.46))), v = 158 + 56 * r();
+    const at = (t) => [clamp(ox + S * (0.5 + lean * (1 - Math.exp(-7 * t)) + sway * Math.sin(t * 3)), ox + 5, ox + S - 5), oy + S * 0.99 - len * t];
+    x.strokeStyle = grey(104); x.lineWidth = Math.max(1.1, S * 0.005); x.beginPath(); for (let i = 0; i <= 24; i++) { const p = at(i / 24); if (i) x.lineTo(p[0], p[1]); else x.moveTo(p[0], p[1]); } x.stroke();
+    for (let i = 1; i <= n; i++) {
+      const p = at(i / n), s = i % 2 ? 1 : -1, l = S * o.size * (0.8 + 0.4 * r()) * (1 - 0.3 * i / n), a = i === n ? 0 : s * ((o.spread || 0.35) + 0.4 * r()), w = v + 44 * (r() - 0.35);
+      x.save(); x.translate(p[0], clamp(p[1], oy + l + 2, oy + S)); x.rotate(a); x.scale(0.6 + 0.4 * r(), 1); const g = x.createLinearGradient(0, 0, 0, -l); g.addColorStop(0, grey(w * 0.74)); g.addColorStop(1, grey(w)); x.fillStyle = g; LEAF.oval(x, l, o.wide); x.restore();
+    }
+  }
+}
+const PAINTERS = { feather, strands };
+
 /** Furrowed bark: vertical ridges of varying darkness over a base colour, and a few cross cracks. */
 export function furrowed(base, dark, seed) {
   return (x, w, h) => {
@@ -283,266 +385,84 @@ function birchBark(seed) {
 // ───────────── the families ─────────────
 // Proportions only: the meadow scales each model to its family's height when it plants it.
 const FAMILIES = {
-  // broad and spreading: a short trunk forking into a few big limbs
+  // broad and spreading: a short trunk forking into a few big limbs, its crown open, sprays of leaves with sky between them (the owner, 2026-12-26, of another game's
+  // trees: "why there tree looks good")
   MapleTree: {
-    seed: 4100, trunk: 2.3, radius: 0.24, lean: 0.25, limbs: 4, limbAngle: 0.78, limbLen: 3.6, step: 0.42, taper: 0.62,
-    depth: 3, side: [0.12, 0.55, 0.5], sideFrom: [0.5, 0.15, 0.1], sideAngle: [0.9, 0.85, 0.8], sideLen: [0.5, 0.55, 0.5], shorten: 0.5,
-    wiggle: [0.22, 0.3, 0.42, 0.5], rise: [0.02, -0.01, 0.0, 0.0], minRise: 0.2, leafDepth: 1, leafFrom: 0.45,
-    blobs: 16, blob: 1.2, perBlob: 26, leaf: 0.95, scatter: 0.8, jitter: 0.35, roll: 0.6,
-    leaves: { shape: 'palm', size: 0.13, nodes: 8, reach: 0.42, fill: 70 }, bark: furrowed('#857a72', 'rgba(45,38,34,0.75)', 41),
+    seed: 4100, trunk: 2.5, radius: 0.3, lean: 0.35, limbs: 5, limbAngle: 0.92, limbLen: 4.7, step: 0.42, taper: 0.4, bow: true, roots: 5,
+    depth: 3, side: [0, 0.72, 0.8], sideFrom: [0.5, 0.36, 0.15], sideAngle: [0.9, 0.8, 0.8], sideLen: [0.5, 0.5, 0.5], shorten: 0.4,
+    wiggle: [0.24, 0.4, 0.6, 0.7], rise: [0.02, 0.0, 0.05, 0.05], minRise: 0.2, leafDepth: 1, leafFrom: 0.45,
+    open: true, along: 0.55, fan: 4, leaf: 1.2, clear: 2.7, hang: 0.12, tip: 1.5,
+    leaves: { as: 'feather', wide: 0.4, size: 0.112, sides: 9, pairs: 6, reach: 0.43 }, atlas: 1024, bark: furrowed('#574a42', 'rgba(22,17,14,0.8)', 41),
   },
-  // tall and slender, the leader running to the top, short side branches that droop at the tips
+  // the wood's own tree, a beech: a tall clear trunk, limbs going up more than out, an oval crown in layers
+  CommonTree: {
+    seed: 6700, trunk: 3.5, radius: 0.26, lean: 0.2, limbs: 6, limbAngle: 0.46, limbLen: 4.7, step: 0.44, taper: 0.42, bow: true, roots: 5,
+    depth: 3, side: [0, 0.8, 0.8], sideFrom: [0.5, 0.26, 0.15], sideAngle: [0.9, 0.95, 0.8], sideLen: [0.5, 0.46, 0.5], shorten: 0.5,
+    wiggle: [0.2, 0.3, 0.45, 0.6], rise: [0.03, 0.02, 0.0, 0.04], minRise: 0.25, leafDepth: 1, leafFrom: 0.42,
+    open: true, along: 0.55, fan: 4, leaf: 1.12, hang: 0.1, tip: 1.3, clear: 2.9,
+    leaves: { as: 'feather', wide: 0.6, size: 0.088, sides: 9, pairs: 6, reach: 0.42 }, atlas: 1024, bark: furrowed('#5b5148', 'rgba(26,22,18,0.7)', 67),
+  },
+  // tall and slender, the leader running to the top, thin branches whose twigs hang
   BirchTree: {
-    seed: 5200, trunk: 6.8, radius: 0.15, lean: 0.18, limbs: 0, step: 0.4, taper: 0.85,
-    depth: 2, side: [0.75, 0.55], sideFrom: [0.3, 0.15], sideAngle: [1.0, 0.75], sideLen: [0.42, 0.55], shorten: 0.75,
-    wiggle: [0.06, 0.32, 0.45], rise: [0.03, -0.03, -0.045], minRise: 0.22, leafDepth: 1, leafFrom: 0.2, topLeaves: 0.55,
-    blobs: 18, blob: 0.8, perBlob: 16, leaf: 0.7, scatter: 0.8, jitter: 0.3, roll: 0.4,
-    leaves: { shape: 'oval', wide: 0.5, size: 0.1, nodes: 9, reach: 0.38, fill: 80 }, bark: birchBark(52),
+    seed: 5200, trunk: 6.8, radius: 0.17, lean: 0.2, limbs: 0, step: 0.42, taper: 0.88, bow: true, roots: 4,
+    depth: 2, side: [1, 0.9], sideFrom: [0.27, 0.15], sideAngle: [0.8, 0.75], sideLen: [0.36, 0.5], shorten: 0.7,
+    wiggle: [0.09, 0.34, 0.5], rise: [0.03, -0.01, -0.12], minRise: 0.45, leafDepth: 1, leafFrom: 0.3, topLeaves: 0.6,
+    open: true, along: 0.9, fan: 3, leaf: 1.3, wide: 0.62, hang: 1.3, tip: 1.8, out: 0.5, follow: 0.3, fold: 0.16, clear: 2.0,
+    leaves: { as: 'strands', wide: 0.52, size: 0.07, strings: 8, spread: 0.6, thin: 0.6 }, atlas: 1024, bark: birchBark(52),
   },
   // a rounded crown: a leader with limbs round it
   NormalTree: {
-    seed: 6300, trunk: 3.0, radius: 0.2, lean: 0.22, limbs: 3, limbAngle: 0.62, limbLen: 2.8, step: 0.4, taper: 0.55,
-    depth: 3, side: [0.3, 0.55, 0.5], sideFrom: [0.45, 0.15, 0.1], sideAngle: [0.85, 0.8, 0.75], sideLen: [0.55, 0.55, 0.5], shorten: 0.55,
-    wiggle: [0.18, 0.3, 0.4, 0.5], rise: [0.03, 0.0, 0.0, 0.0], minRise: 0.25, leafDepth: 1, leafFrom: 0.4,
-    blobs: 15, blob: 1.1, perBlob: 24, leaf: 0.9, scatter: 0.8, jitter: 0.35, roll: 0.5,
-    leaves: { shape: 'oval', wide: 0.45, size: 0.12, nodes: 8, reach: 0.42, fill: 80 }, bark: furrowed('#94705a', 'rgba(55,34,24,0.75)', 63),
+    seed: 6300, trunk: 3.0, radius: 0.24, lean: 0.24, limbs: 5, limbAngle: 0.72, limbLen: 3.9, step: 0.42, taper: 0.45, bow: true, roots: 4,
+    depth: 3, side: [0, 0.72, 0.8], sideFrom: [0.5, 0.3, 0.15], sideAngle: [0.9, 0.8, 0.75], sideLen: [0.5, 0.5, 0.5], shorten: 0.45,
+    wiggle: [0.18, 0.34, 0.5, 0.6], rise: [0.03, 0.02, 0.05, 0.05], minRise: 0.25, leafDepth: 1, leafFrom: 0.45,
+    open: true, along: 0.65, fan: 5, leaf: 1.0, hang: 0.05, tip: 1.6, clear: 2.8,
+    leaves: { as: 'feather', wide: 0.52, size: 0.092, sides: 8, pairs: 6, reach: 0.44 }, atlas: 1024, bark: furrowed('#6d5140', 'rgba(32,20,14,0.8)', 63),
   },
-  // the enchanted wood's giants: a vast flared trunk, great limbs reaching out and up, a deep crown
+  // the enchanted wood's giants: a vast flared trunk on great roots, great limbs reaching out and up, a deep crown
   GiantTree: {
-    seed: 7100, trunk: 3.2, radius: 0.42, lean: 0.12, limbs: 6, limbAngle: 0.85, limbLen: 4.6, step: 0.45, taper: 0.6,
-    depth: 3, side: [0.2, 0.6, 0.55], sideFrom: [0.4, 0.15, 0.1], sideAngle: [0.85, 0.8, 0.75], sideLen: [0.55, 0.55, 0.5], shorten: 0.55,
-    wiggle: [0.25, 0.32, 0.42, 0.5], rise: [0.03, 0.0, -0.01, 0.0], minRise: 0.15, leafDepth: 1, leafFrom: 0.4,
-    blobs: 22, blob: 1.35, perBlob: 28, leaf: 1.0, scatter: 0.85, jitter: 0.4, roll: 0.6,
-    leaves: { shape: 'oval', wide: 0.55, size: 0.14, nodes: 8, reach: 0.44, fill: 75 }, bark: furrowed('#6f6257', 'rgba(35,30,26,0.8)', 71),
+    seed: 7100, trunk: 3.4, radius: 0.5, lean: 0.16, limbs: 7, limbAngle: 0.98, limbLen: 5.6, step: 0.5, taper: 0.42, bow: true, roots: 7, reach: 1.15, round: 12,
+    depth: 3, side: [0, 0.75, 0.75], sideFrom: [0.4, 0.34, 0.15], sideAngle: [0.85, 0.8, 0.75], sideLen: [0.55, 0.48, 0.5], shorten: 0.4,
+    wiggle: [0.25, 0.4, 0.5, 0.6], rise: [0.03, 0.0, 0.03, 0.04], minRise: 0.15, leafDepth: 1, leafFrom: 0.5,
+    open: true, along: 0.45, fan: 4, leaf: 1.45, hang: 0.2, tip: 1.4, clear: 3,
+    leaves: { as: 'feather', wide: 0.42, size: 0.1, sides: 10, pairs: 7, reach: 0.44 }, atlas: 1024, bark: furrowed('#54493f', 'rgba(24,20,17,0.85)', 71),
   },
-  // the swamp's willows: a short trunk, long limbs arching out and their twigs hanging down
+  // the swamp's willows: a short trunk, long limbs arching out, and long strands hanging from them like a curtain
   WillowTree: {
-    seed: 7300, trunk: 2.2, radius: 0.22, lean: 0.3, limbs: 5, limbAngle: 0.7, limbLen: 3.2, step: 0.4, taper: 0.62,
-    depth: 3, side: [0.4, 0.7, 0.6], sideFrom: [0.35, 0.15, 0.1], sideAngle: [0.9, 1.1, 1.2], sideLen: [0.6, 0.7, 0.8], shorten: 0.6,
-    wiggle: [0.2, 0.3, 0.35, 0.4], rise: [0.02, -0.06, -0.1, -0.12], minRise: -0.9, leafDepth: 1, leafFrom: 0.25,
-    blobs: 20, blob: 0.9, perBlob: 26, leaf: 0.8, scatter: 0.6, jitter: 0.25, roll: 0.3,
-    leaves: { shape: 'oval', wide: 0.3, size: 0.12, nodes: 9, reach: 0.4, fill: 85 }, bark: furrowed('#6b5d4a', 'rgba(40,34,26,0.75)', 73),
+    seed: 7300, trunk: 2.2, radius: 0.3, lean: 0.35, limbs: 6, limbAngle: 0.8, limbLen: 4.4, step: 0.42, taper: 0.45, bow: true, roots: 5,
+    depth: 3, side: [0, 0.85, 0.7], sideFrom: [0.35, 0.25, 0.2], sideAngle: [0.9, 0.9, 0.8], sideLen: [0.6, 0.38, 0.5], shorten: 0.35,
+    wiggle: [0.2, 0.34, 0.4, 0.4], rise: [0.02, -0.04, -0.03, -0.04], minRise: -0.9, leafDepth: 1, leafFrom: 0.3,
+    open: true, along: 0.8, fan: 3, leaf: 1.9, wide: 0.62, hang: 3.2, tip: 1.6, out: 0.4, follow: 0.1, fold: 0.12, clear: 2.0,
+    leaves: { as: 'strands', wide: 0.2, size: 0.088, strings: 9 }, atlas: 1024, bark: furrowed('#544736', 'rgba(26,21,15,0.8)', 73),
   },
 };
-const TEX_NAMES = { MapleTree: 'maple', BirchTree: 'birch', NormalTree: 'normal', GiantTree: 'giant', WillowTree: 'willow' };
+const TEX_NAMES = { CommonTree: 'common', MapleTree: 'maple', BirchTree: 'birch', NormalTree: 'normal', GiantTree: 'giant', WillowTree: 'willow' };
 
-function buildTree(name, P, variant) {
-  const r = mulberry32(P.seed + variant * 977);
-  const { branches, sites } = grow(r, P);
-  const wood = new Mesh();
+/** The wood of a skeleton: a tapering tube to a branch, the trunk flared into the ground, and its roots if it has any (`P.roots`: how many). */
+export function woodOf(r, P, branches) {
+  const wood = new Mesh(), base = (p) => lerp(0.62, 1, clamp(p.y / 1.2, 0, 1)), flare = P.flare === undefined ? 0.5 : P.flare;
   for (const b of branches) {
-    if (b.radii[0] < 0.02) continue;
-    const sides = b.depth === 0 ? 9 : b.depth === 1 ? 6 : 4;
-    const radii = b.radii.slice();
-    if (b.depth === 0) for (let i = 0; i < Math.min(3, radii.length); i++) radii[i] *= 1 + 0.5 * Math.exp(-i * 1.2); // the trunk flares into the ground
-    tube(wood, b.pts, radii, sides, (p) => (b.depth === 0 ? lerp(0.62, 1, clamp(p.y / 1.2, 0, 1)) : 0.9), b.depth === 0 ? 2 : 1, 0.35);
+    if (Math.max(b.radii[0], b.radii[1]) < 0.02) continue;
+    const radii = b.radii.slice(), sides = b.depth === 0 ? P.round || 9 : b.depth === 1 ? 6 : b.depth === 3 && P.bow ? 3 : 4;
+    let pts = b.pts;
+    if (b.depth === 0) {
+      for (let i = 0; i < Math.min(3, radii.length); i++) radii[i] *= 1 + flare * Math.exp(-i * (P.roots ? 0.75 : 1.2)); // the trunk flares into the ground
+      const f = pts[0]; pts = [V(f.x, f.y - 0.25 - radii[0] * 0.9, f.z), ...pts]; radii.unshift(radii[0] * 1.03); // (and goes on in it as deep as it is thick: on a slope the downhill side of a baobab hung in the air, cut off level)
+    }
+    tube(wood, pts, radii, sides, b.depth === 0 ? base : () => 0.9, b.depth === 0 ? 2 : 1, 0.35);
   }
-  return { [name + '_Bark']: wood.geometry(), [name + '_Leaves']: crown(r, P, sites) };
-}
-
-// ───────────── the great cherry ─────────────
-/** One petal pointing up from (0, 0): rounded, widest past the middle, with the cherry's notched tip. */
-function petal(x, len, w) {
-  x.beginPath(); x.moveTo(0, 0);
-  x.bezierCurveTo(w * 0.9, -len * 0.2, w * 1.1, -len * 0.8, w * 0.38, -len);
-  x.lineTo(0, -len * 0.84);
-  x.lineTo(-w * 0.38, -len);
-  x.bezierCurveTo(-w * 1.1, -len * 0.8, -w * 0.9, -len * 0.2, 0, 0);
-  x.fill();
-}
-const PINKS = ['#ff5f97', '#ff7aa8', '#ff8fb6', '#ffa6c6', '#ff4f8a', '#ffbfd4', '#ff6ea0'];
-/** A spray of five-petal blossom in one atlas cell: dense in the middle, ragged at the rim, buds at the edge. */
-function blossomCluster(x, ox, oy, S, r) {
-  const flowers = [];
-  for (let i = 0; i < 150; i++) {
-    const a = r() * TAU, d = Math.pow(r(), 0.75) * S * 0.44;
-    flowers.push([ox + S * 0.5 + Math.cos(a) * d, oy + S * 0.52 + Math.sin(a) * d * 0.95, d / (S * 0.44)]);
+  if (P.roots) { // its roots: ridges down the foot of the trunk that run out and dive into the ground
+    const q = branches.find((b) => b.depth === 0).pts, R = P.radius, far = P.reach || 1, axis = (y) => { let i = 1; while (i < q.length - 1 && q[i].y < y) i++; return V().copy(q[i - 1]).lerp(q[i], clamp((y - q[i - 1].y) / (q[i].y - q[i - 1].y), 0, 1)); };
+    for (let k = 0; k < P.roots; k++) {
+      const a = (k / P.roots) * TAU + (r() - 0.5) * 0.7, o = V(Math.cos(a), 0, Math.sin(a)), bend = V(-o.z, 0, o.x).multiplyScalar((r() - 0.5) * 0.9), L = R * (2 + 1.6 * r()) * far, h = P.rootH || R / 0.3, w = P.rootR || 1;
+      const at = (y, f, u) => axis(y * h).addScaledVector(o, R * f + L * u).addScaledVector(bend, L * u).setY(y * h);
+      tube(wood, [at(0.95, 0.55, 0), at(0.46, 0.9, 0), at(0.13, 1.5, 0), at(-0.08, 1.5, 0.5), at(-0.36, 1.5, 1)], [R * 0.08, R * 0.42 * w, R * 0.38 * w, R * 0.26 * w, 0.03], 6, base, 1, 0.35);
+    }
   }
-  flowers.sort((a, b) => a[1] - b[1]);                                   // lower ones first, so the upper overlap them
-  for (const [fx, fy, rim] of flowers) {
-    const R = S * (0.042 + 0.028 * r()) * (1 - 0.3 * rim), base = PINKS[Math.floor(r() * PINKS.length)], a0 = r() * TAU;
-    x.save(); x.translate(fx, fy);
-    if (rim > 0.85 && r() < 0.5) {                                      // a bud
-      x.fillStyle = '#e8487e'; x.beginPath(); x.ellipse(0, 0, R * 0.32, R * 0.45, a0, 0, TAU); x.fill(); x.restore(); continue;
-    }
-    for (let k = 0; k < 5; k++) {
-      x.save(); x.rotate(a0 + (k * TAU) / 5);
-      const g = x.createLinearGradient(0, 0, 0, -R);
-      g.addColorStop(0, '#d93d76'); g.addColorStop(0.35, base); g.addColorStop(1, '#ffe3ec');
-      x.fillStyle = g; petal(x, R, R * 0.55);
-      x.restore();
-    }
-    x.fillStyle = '#b8285f'; x.beginPath(); x.arc(0, 0, R * 0.2, 0, TAU); x.fill();
-    x.strokeStyle = '#ffd6e3'; x.lineWidth = Math.max(0.6, R * 0.04);
-    for (let k = 0; k < 7; k++) { const a = r() * TAU, l = R * (0.3 + 0.15 * r()); x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a) * l, Math.sin(a) * l); x.stroke(); x.fillStyle = '#ffc95a'; x.fillRect(Math.cos(a) * l - 0.8, Math.sin(a) * l - 0.8, 1.6, 1.6); }
-    x.restore();
-  }
+  return wood.geometry();
 }
-/** One spray of blossom filling a whole picture, grey (tinted pink by the tree's colour): the wild cherries' crown cards
- * (world/kitplants.js) and their far cards (world/farforest.js) wear it in place of the kit's bush leaves. Made once. */
-let spray = null;
-export function blossomSpray() {
-  if (!spray) { const r = mulberry32(5501); spray = leafAtlas(512, (x, S) => blossomCluster(x, 0, 0, S, r), [215, 215, 215], true); }
-  return spray;
-}
-/** Cherry bark: dark, smooth, with pale horizontal bands (its lenticels) and a few furrows. */
-function cherryBark(seed) {
-  return (x, w, h) => {
-    const r = mulberry32(seed);
-    x.fillStyle = '#5a4540'; x.fillRect(0, 0, w, h);
-    for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(30,20,18,${0.2 + 0.3 * r()})`; const cx = r() * w; x.fillRect(cx, 0, 1 + r() * 3, h); }
-    for (let i = 0; i < 160; i++) { x.fillStyle = `rgba(170,140,128,${0.25 + 0.35 * r()})`; const y = r() * h, cx = r() * w, l = 8 + r() * 40; x.fillRect(cx, y, l, 1 + r() * 2); x.fillRect(cx - w, y, l, 1 + r() * 2); }
-  };
-}
-// The great cherry is a cone, as in the reference photo: a clear trunk, then a crown widest a third of
-// the way up that tapers to a rounded point. Its skeleton is built to that plan (a leader with
-// branches spiralling up it, each shorter than the last) and its blossom clusters fill the cone.
-const HERO = { H: 12, base: 3.6, reach: 5.6, radius: 0.62, blob: 1.05, perBlob: 18, tips: 64, coneBlobs: true, leaf: 1.25, scatter: 0.8, roll: 0.5, bark: cherryBark(88), seed: 8800 };
-const coneRadius = (u) => HERO.reach * Math.pow(1 - clamp(u, 0, 1), 0.8) * (0.72 + 0.28 * clamp(u / 0.25, 0, 1));
-const coneU = (y) => (y - HERO.base) / (HERO.H - HERO.base);
-
-function coneSkeleton(r) {
-  const { H, base } = HERO, branches = [], sites = [], trunkR = (y) => HERO.radius * (1 - 0.82 * clamp(y / H, 0, 1));
-  // a stem from p0 along dir (curving by `bend` per step), with radius r0 tapering away
-  const stem = (p0, dir, len, r0, depth, bend = 0) => {
-    const n = Math.max(3, Math.round(len / 0.55)), pts = [p0.clone()], radii = [r0], d = dir.clone();
-    for (let k = 1; k <= n; k++) {
-      d.x += (r() - 0.5) * 0.18; d.z += (r() - 0.5) * 0.18; d.y += bend; d.normalize();
-      pts.push(pts[k - 1].clone().addScaledVector(d, len / n)); radii.push(r0 * (1 - 0.72 * (k / n)));
-    }
-    branches.push({ pts, radii, depth });
-    return { pts, radii };
-  };
-  // side branches spiralling up a stem, each reaching out to the cone's outline, blossom at their ends
-  const sides = (st, from, gap, depth) => {
-    let a = r() * TAU;
-    for (let i = 1; i < st.pts.length; i++) {
-      const p = st.pts[i]; if (p.y < from) continue;
-      for (let h = 0; h < 1; h += gap / 0.55) {
-        a += 2.4 + (r() - 0.5) * 0.4;
-        const q = st.pts[i - 1].clone().lerp(p, h), u = coneU(q.y);
-        if (u > 0.95) continue;
-        const dir = V(Math.cos(a), 0.34 + 0.5 * u + 0.15 * r(), Math.sin(a)).normalize();
-        // long enough that its tip reaches the cone's outline, however steeply it climbs
-        const out = Math.max(0.7, coneRadius(u) - Math.hypot(q.x, q.z)) * (0.8 + 0.25 * r()) / Math.max(0.35, Math.hypot(dir.x, dir.z));
-        const b = stem(q, dir, out, st.radii[i] * 0.5, depth, 0.02);
-        const tip = b.pts[b.pts.length - 1];
-        sites.push({ p: tip, d: dir, end: true });
-        if (r() < 0.75) {                                                  // a shoot off it, with its own spray
-          const m = b.pts[Math.min(b.pts.length - 1, 2)], cd = dir.clone().add(perp(dir, r() * TAU).multiplyScalar(0.9)).normalize();
-          const sh = stem(m, cd, out * 0.45, b.radii[2] * 0.7 || 0.04, depth + 1, 0.03);
-          sites.push({ p: sh.pts[sh.pts.length - 1], d: cd, end: true });
-        }
-      }
-    }
-  };
-  const lean = V((r() - 0.5) * 0.3, 0, (r() - 0.5) * 0.3), lead = [], lr = [];
-  for (let i = 0; i <= 24; i++) { const t = i / 24, y = -0.3 + (H + 0.3) * t; lead.push(V(lean.x * t * t + Math.sin(t * 5) * 0.08, y, lean.z * t * t)); lr.push(trunkR(y) * (i < 3 ? 1 + 0.5 * Math.exp(-i * 1.2) : 1)); }
-  branches.push({ pts: lead, radii: lr, depth: 0 });
-  const leader = { pts: lead, radii: lr };
-  sides(leader, base + 1.7, 0.75, 1);
-  sites.unshift({ p: lead[lead.length - 1].clone(), d: V(0, 1, 0), end: true, keep: true });          // the very top gets its spray
-  // three big limbs fork from the trunk where the crown begins and climb at a slant beside the leader
-  const a0 = r() * TAU;
-  for (let k = 0; k < 3; k++) {
-    const az = a0 + (k * TAU) / 3 + (r() - 0.5) * 0.5, p0 = V(lean.x * 0.1, base - 0.3, lean.z * 0.1);
-    const limb = stem(p0, V(Math.cos(az) * 0.5, 1, Math.sin(az) * 0.5).normalize(), (H - base) * (0.55 + 0.12 * r()), trunkR(base) * 0.62, 1, 0.012);
-    sides(limb, base + 1.6, 0.9, 2);
-  }
-  return { branches, sites };
-}
-/** The great cherry of the shrine grove: { bark, blossom } geometries in metres, and their textures. */
-export function cherryHero() {
-  const r = mulberry32(HERO.seed), { branches, sites } = coneSkeleton(r);
-  const wood = new Mesh();
-  for (const b of branches) if (b.radii[0] > 0.015) tube(wood, b.pts, b.radii, b.depth === 0 ? 10 : b.depth === 1 ? 6 : 4, (p) => (b.depth === 0 ? lerp(0.6, 1, clamp(p.y / 1.5, 0, 1)) : 0.85), b.depth === 0 ? 2 : 1, 0.35);
-  const blossom = crown(r, Object.assign({ blobs: HERO.tips }, HERO), sites), rt = mulberry32(HERO.seed + 31);
-  const blossomTex = leafAtlas(1024, (x, S) => { for (let c = 0; c < 4; c++) blossomCluster(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, rt); }, [215, 215, 215], true); // grey: tinted pink like the grove's other cherries
-  return { bark: wood.geometry(), blossom, barkTex: barkTexture(256, 256, HERO.bark), blossomTex };
-}
-
-// ───────────── the old cherry of a heart's view ─────────────
-// After the tree in the near corner of the owner's picture of the valley: a short, thick, leaning
-// trunk with moss on it, and long boughs reaching out nearly level from where it forks, blossom
-// along them and hanging from their ends. Built at its real size (metres): about 12 m to the top
-// and 26 m across, so you stand under it.
-/** Old cherry bark: dark and furrowed, the pale bands of a cherry, and moss in patches. */
-function mossyBark(seed) {
-  return (x, w, h) => {
-    const r = mulberry32(seed);
-    x.fillStyle = '#4b3532'; x.fillRect(0, 0, w, h);
-    for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(24,14,14,${0.25 + 0.35 * r()})`; const cx = r() * w; x.fillRect(cx, 0, 1 + r() * 4, h); }
-    for (let i = 0; i < 110; i++) { x.fillStyle = `rgba(150,112,104,${0.2 + 0.3 * r()})`; const y = r() * h, cx = r() * w, l = 6 + r() * 30; x.fillRect(cx, y, l, 1 + r() * 2); x.fillRect(cx - w, y, l, 1 + r() * 2); }
-    for (let i = 0; i < 46; i++) { // (moss: soft olive and green blots, each of a few dabs)
-      const cx = r() * w, cy = r() * h, R = 8 + r() * 22, c = r() < 0.5 ? '115,110,36' : '84,112,44';
-      for (let k = 0; k < 9; k++) { const a = r() * TAU, d = r() * R; x.fillStyle = `rgba(${c},${0.3 + 0.3 * r()})`; x.beginPath(); x.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.7, R * (0.25 + 0.3 * r()), 0, TAU); x.fill(); x.beginPath(); x.arc(cx + Math.cos(a) * d - w, cy + Math.sin(a) * d * 0.7, R * 0.4, 0, TAU); x.fill(); }
-    }
-  };
-}
-const OLD = { blob: 1.75, perBlob: 15, blobs: 136, coneBlobs: false, leaf: 1.9, scatter: 0.8, seed: 9100 };
-function oldSkeleton(r, n = 0) {
-  const branches = [], sites = [];
-  const stem = (p0, dir, len, r0, depth, bend, wob = 0.16) => {
-    const n = Math.max(3, Math.round(len / 0.9)), pts = [p0.clone()], radii = [r0], d = dir.clone();
-    for (let k = 1; k <= n; k++) {
-      d.x += (r() - 0.5) * wob; d.z += (r() - 0.5) * wob; d.y += bend; d.normalize();
-      pts.push(pts[k - 1].clone().addScaledVector(d, len / n)); radii.push(r0 * (1 - 0.78 * (k / n)));
-    }
-    branches.push({ pts, radii, depth });
-    return { pts, radii, d };
-  };
-  // the trunk: thick, flared into the ground, leaning, with a slow twist
-  // (each heart's old cherry its own, `n`: forking higher or lower, leaning more or less; the first is the one the target shot was built round)
-  const vr = mulberry32(OLD.seed * 3 + n), TH = n ? 6.1 + 1.8 * vr() : 7, lean = n ? 1.2 + 1.3 * vr() : 1.9, tp = [], tr = [];
-  for (let i = 0; i <= 10; i++) { const t = i / 10; tp.push(V(-lean * t * t + Math.sin(t * 4) * 0.18, -0.7 + (TH + 0.7) * t, 0.5 * t * t + Math.cos(t * 3.1) * 0.14)); tr.push(1.12 * (1 - 0.36 * t) * (1 + 0.75 * Math.exp(-i * 0.85))); }
-  branches.push({ pts: tp, radii: tr, depth: 0 });
-  const top = tp[tp.length - 1], a0 = r() * TAU;
-  // five great boughs from the fork, reaching out and a little up, levelling off and drooping at their ends
-  for (let k = 0; k < 5; k++) {
-    const az = a0 + (k * TAU) / 5 + (r() - 0.5) * 0.5, from = tp[tp.length - 1 - (k % 2)];
-    const b = stem(from, V(Math.cos(az), 0.62 + 0.2 * r(), Math.sin(az)).normalize(), 11 + 4.5 * r(), 0.5 + 0.1 * r(), 1, -0.022, 0.2);
-    let turn = r() < 0.5 ? 1 : -1;
-    for (let i = 3; i < b.pts.length; i += 2) {
-      const p = b.pts[i], fwd = V().subVectors(b.pts[i], b.pts[i - 1]).normalize(), a = turn * (0.7 + 0.5 * r()); turn = -turn;
-      const dir = V(fwd.x * Math.cos(a) - fwd.z * Math.sin(a), 0.12 + 0.3 * r(), fwd.x * Math.sin(a) + fwd.z * Math.cos(a)).normalize();
-      const sb = stem(p, dir, 2.6 + 2.4 * r(), b.radii[i] * 0.5, 2, -0.03);
-      sites.push({ p: sb.pts[sb.pts.length - 1], d: dir, end: true });
-      sites.push({ p: p.clone().add(V(0, 0.9, 0)), d: V(0, 1, 0), end: false }); // (blossom along the bough's back)
-    }
-    sites.push({ p: b.pts[b.pts.length - 1], d: b.d, end: true, keep: true });
-  }
-  // two more, longer and nearly level, both to one side (-x: world/landmarks.js turns that toward the stream), so that from the seat the blossom lies across the top of the view
-  for (const [dx, dz] of [[-1, 0.28], [-0.85, -0.5]]) {
-    const b = stem(tp[tp.length - 2], V(dx, 0.66, dz).normalize(), 17 + 2 * r(), 0.55, 1, -0.02, 0.14);
-    let turn = 1;
-    for (let i = 2; i < b.pts.length; i += 2) {
-      const p = b.pts[i], fwd = V().subVectors(b.pts[i], b.pts[i - 1]).normalize(), a = turn * (0.8 + 0.5 * r()); turn = -turn;
-      const dir = V(fwd.x * Math.cos(a) - fwd.z * Math.sin(a), 0.22 + 0.25 * r(), fwd.x * Math.sin(a) + fwd.z * Math.cos(a)).normalize(), sb = stem(p, dir, 3 + 2.5 * r(), b.radii[i] * 0.5, 2, -0.02);
-      sites.push({ p: sb.pts[sb.pts.length - 1], d: dir, end: true, keep: true });
-      sites.push({ p: p.clone().add(V(0, 0.8, 0)), d: V(0, 1, 0), end: false, keep: true });
-    }
-    sites.push({ p: b.pts[b.pts.length - 1], d: b.d, end: true, keep: true });
-  }
-  // and two limbs going up from the fork, to fill the middle of the crown
-  for (let k = 0; k < 2; k++) {
-    const az = a0 + 1 + k * 3.3, u = stem(top, V(Math.cos(az) * 0.35, 1, Math.sin(az) * 0.35).normalize(), 4.6 + r(), 0.36, 1, -0.01, 0.22);
-    for (let i = 2; i < u.pts.length; i++) { const a = r() * TAU, dir = V(Math.cos(a), 0.35, Math.sin(a)).normalize(), sb = stem(u.pts[i], dir, 2 + 1.6 * r(), u.radii[i] * 0.55, 2, -0.02); sites.push({ p: sb.pts[sb.pts.length - 1], d: dir, end: true }); }
-    sites.push({ p: u.pts[u.pts.length - 1], d: V(0, 1, 0), end: true, keep: true });
-  }
-  return { branches, sites };
-}
-/** The old cherry at the seat of a heart's view (world/buildings.js): { bark, blossom } geometries in metres, and their textures. */
-export function cherryOld(n = 0) {
-  const r = mulberry32(OLD.seed + n * 977), { branches, sites } = oldSkeleton(r, n);
-  const wood = new Mesh();
-  for (const b of branches) if (b.radii[0] > 0.02) tube(wood, b.pts, b.radii, b.depth === 0 ? 14 : b.depth === 1 ? 7 : 4, (p) => (b.depth === 0 ? lerp(0.62, 1, clamp(p.y / 1.8, 0, 1)) : 0.85), b.depth === 0 ? 3 : 1, 0.3);
-  const blossom = crown(r, OLD, sites), rt = mulberry32(OLD.seed + 31 + n * 977);
-  const blossomTex = leafAtlas(1024, (x, S) => { for (let c = 0; c < 4; c++) blossomCluster(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, rt); }, [215, 215, 215], true);
-  // (and a low bush in flower, of the same blossom: a few stand by the seat, the pink in the near corner of the owner's picture)
-  const rb = mulberry32(OLD.seed + 7 + n * 977), bs = [];
-  for (let k = 0; k < 8; k++) { const a = rb() * TAU, d = 0.75 * Math.sqrt(rb()); bs.push({ p: V(Math.cos(a) * d, 0.3 + 0.6 * rb() * (1 - d * 0.6), Math.sin(a) * d), d: V(0, 1, 0), end: true }); }
-  const bush = crown(rb, { blob: 0.5, perBlob: 12, blobs: 8, coneBlobs: false, leaf: 0.62, scatter: 0.8 }, bs);
-  return { bark: wood.geometry(), blossom, bush, barkTex: barkTexture(512, 512, mossyBark(91 + n)), blossomTex };
+function buildTree(name, P, variant) {
+  const r = mulberry32(P.seed + variant * 977), { branches, sites } = grow(r, P);
+  return { [name + '_Bark']: woodOf(r, P, branches), [name + '_Leaves']: (P.open ? openCrown : crown)(r, P, sites) };
 }
 
 /** Generated trees and their textures, in the kit's shape: { models, tex }. */
@@ -551,7 +471,7 @@ export function procTrees() {
   for (const [name, P] of Object.entries(FAMILIES)) {
     for (let v = 1; v <= 5; v++) models[name + '_' + v] = buildTree(name, P, v);
     const t = TEX_NAMES[name], r = mulberry32(P.seed + 13);
-    tex[t + '_leaves'] = leafAtlas(512, (x, S) => { for (let c = 0; c < 4; c++) cluster(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, r, P.leaves); });
+    tex[t + '_leaves'] = leafAtlas(P.atlas || 512, (x, S) => { for (let c = 0; c < 4; c++) (PAINTERS[P.leaves.as] || cluster)(x, (c % 2) * S / 2, Math.floor(c / 2) * S / 2, S / 2, r, P.leaves); });
     tex[t + '_bark'] = barkTexture(256, 256, P.bark);
   }
   return { models, tex };

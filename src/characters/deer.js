@@ -7,7 +7,7 @@
 // forward), walking (a four-beat walk), bounding (all four legs together, the white tail up).
 import * as THREE from 'three';
 import { mulberry32, TAU, lerp, damp } from '../core/math.js';
-import { std, enableShadows } from '../core/materials.js';
+import { std, enableShadows, mergeLimbs } from '../core/materials.js';
 
 const coats = new Map();
 /** The body's coat, painted in code over the body's own wrap (u round it: 0.25 the chest, 0.75 the rump; v top to belly). */
@@ -15,12 +15,12 @@ function coatTexture(spotted, tone) {
   const key = (spotted ? 's' : 'p') + tone;
   if (coats.has(key)) return coats.get(key);
   const W = 256, H = 128, cv = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = cv.getContext('2d'), r = mulberry32(spotted ? 811 : 337);
-  const [back, side, belly] = tone === 'grey' ? ['#6d5a48', '#8f7a63', '#e6ddcf'] : ['#74492b', '#a8703f', '#eedfc6'];
+  const [back, side, belly] = tone === 'grey' ? ['#6d5a48', '#8f7a63', '#e6ddcf'] : tone === 'white' ? ['#dfe0e2', '#f1f0ee', '#ffffff'] : ['#74492b', '#a8703f', '#eedfc6'];
   const grad = g.createLinearGradient(0, 0, 0, H);
   grad.addColorStop(0, back); grad.addColorStop(0.3, side); grad.addColorStop(0.56, side); grad.addColorStop(0.7, belly); grad.addColorStop(1, belly);
   g.fillStyle = grad; g.fillRect(0, 0, W, H);
   // a darker line down the spine
-  g.fillStyle = 'rgba(60, 36, 20, 0.45)'; g.fillRect(0, 0, W, H * 0.06);
+  g.fillStyle = tone === 'white' ? 'rgba(170, 176, 190, 0.4)' : 'rgba(60, 36, 20, 0.45)'; g.fillRect(0, 0, W, H * 0.06);
   // the white rump, round the tail
   const blot = (x, y, rx, ry, col) => { for (const dx of [-W, 0, W]) { const rg = g.createRadialGradient(x + dx, y, 0, x + dx, y, Math.max(rx, ry)); rg.addColorStop(0, col); rg.addColorStop(0.7, col); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.save(); g.translate(x + dx, y); g.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry)); g.translate(-(x + dx), -y); g.fillStyle = rg; g.beginPath(); g.arc(x + dx, y, Math.max(rx, ry), 0, TAU); g.fill(); g.restore(); } };
   blot(W * 0.75, H * 0.42, W * 0.07, H * 0.24, 'rgba(250, 246, 238, 0.95)');
@@ -62,17 +62,18 @@ const tapered = (r0, r1, len, seg = 8) => new THREE.CylinderGeometry(r1, r0, len
 
 /**
  * A deer. `kind`: 'doe', 'stag' or 'fawn'; `spotted`: a dappled coat (a fawn always is). Facing +z, standing on y = 0.
+ * `pieces`: leave its materials its own, for one that changes them (features/whitestag.js); else what hangs together is drawn as one.
  * Returns the rig: `g` (the whole), `neck`, `head`, `ears`, `tail`, `legs` (each { hip, knee, hind }), `spots`
  * (`spots.visible` dapples the coat), and the state `poseDeer` keeps.
  */
-export function makeDeer({ kind = 'doe', spotted = false, tone = 'brown' } = {}) {
+export function makeDeer({ kind = 'doe', spotted = false, tone = 'brown', pieces = false } = {}) {
   const fawn = kind === 'fawn', stag = kind === 'stag';
   const g = new THREE.Group(), root = new THREE.Group(); g.add(root);
   const coatMat = std('#ffffff', { map: coatTexture(spotted || fawn, tone), flatShading: false, roughness: 0.9 });
   const fur = std('#ffffff', { vertexColors: true, flatShading: false, roughness: 0.9 });
   const dark = std('#24180f', { flatShading: false, roughness: 0.6 }), eyeMat = std('#120c08', { flatShading: false, roughness: 0.2, metalness: 0.1 });
   const shine = std('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.4, flatShading: false });
-  const side = tone === 'grey' ? '#8f7a63' : '#a8703f', backC = tone === 'grey' ? '#6d5a48' : '#7a4c2c', pale = '#eedfc6', hoofC = '#2a1d14';
+  const white = tone === 'white', side = tone === 'grey' ? '#8f7a63' : white ? '#efeeec' : '#a8703f', backC = tone === 'grey' ? '#6d5a48' : white ? '#dcdde0' : '#7a4c2c', pale = white ? '#ffffff' : '#eedfc6', hoofC = white ? '#5d5a58' : '#2a1d14';
 
   // the body: deep at the chest, tucked at the belly, round at the rump, a little hump at the withers
   const body = new THREE.Mesh(sculpt((v, n) => {
@@ -97,7 +98,7 @@ export function makeDeer({ kind = 'doe', spotted = false, tone = 'brown' } = {})
     v.x *= 0.075; v.y *= 0.082; v.z *= 0.165;
     const f = Math.max(0, n.z); v.x *= 1 - 0.42 * f; v.y *= 1 - 0.3 * f; v.y -= 0.02 * f; // (the muzzle)
     v.z += 0.08;
-  }), (v) => (v.z > 0.21 ? '#3a2a1f' : v.y < -0.035 ? pale : v.y > 0.05 ? backC : side));
+  }), (v) => (v.z > 0.21 ? (white ? '#8f8a8a' : '#3a2a1f') : v.y < -0.035 ? pale : v.y > 0.05 ? backC : side));
   head.add(new THREE.Mesh(headGeo, fur));
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8).scale(1.25, 0.9, 0.8), dark); nose.position.set(0, -0.012, 0.243); head.add(nose);
   for (const s of [-1, 1]) {
@@ -137,7 +138,7 @@ export function makeDeer({ kind = 'doe', spotted = false, tone = 'brown' } = {})
     hip.add(new THREE.Mesh(upper, fur));
     if (hind) { const ham = new THREE.Mesh(sculpt((v) => { v.x *= 0.085; v.y *= 0.15; v.z *= 0.12; v.y -= 0.02; }), std(side, { flatShading: false })); ham.position.set(0, 0.075, -0.01); hip.add(ham); } // (the haunch, up in the body, so the thigh is not a slab under it)
     const knee = new THREE.Group(); knee.position.y = -upperLen; hip.add(knee);
-    knee.add(new THREE.Mesh(paint(tapered(0.026, 0.02, lowerLen, 7), (v) => (v.y < -lowerLen * 0.75 ? '#5a4030' : hind ? side : '#9a6a40')), fur));
+    knee.add(new THREE.Mesh(paint(tapered(0.026, 0.02, lowerLen, 7), (v) => (v.y < -lowerLen * 0.75 ? (white ? '#b9b8b8' : '#5a4030') : hind || white ? side : '#9a6a40')), fur));
     const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, 0.05, 7).translate(0, -0.025, 0.006), std(hoofC, { flatShading: false })); hoof.position.y = -lowerLen; knee.add(hoof);
     if (hind) { hip.rotation.x = 0.12; knee.rotation.x = -0.2; } // (the hind leg's lean and hock at rest)
     return { hip, knee, hind, rest: [hip.rotation.x, knee.rotation.x] };
@@ -148,7 +149,7 @@ export function makeDeer({ kind = 'doe', spotted = false, tone = 'brown' } = {})
   const tailGeo = paint(sculpt((v, n) => { v.x *= 0.04; v.y *= 0.085; v.z *= 0.03; v.y -= 0.07; }, 10, 8), (v) => (v.z < -0.005 ? '#faf6ee' : side));
   const tailMesh = new THREE.Mesh(tailGeo, fur); tailMesh.rotation.x = 0.25; tail.add(tailMesh);
 
-  enableShadows(g);
+  enableShadows(g); if (!pieces) mergeLimbs(g, [root, neck, head, ...ears, tail, ...legs.flatMap((l) => [l.hip, l.knee])]);
   const scale = fawn ? 0.62 : stag ? 1.08 : 1;
   g.scale.setScalar(scale);
   const plain = coatTexture(false, tone), dappled = coatTexture(true, tone);

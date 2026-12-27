@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { TAU } from '../core/math.js';
 import { std, mergeGeos } from '../core/materials.js';
-import { sculpt, sphere, ellipsoid, capsule, rbox, strand, ring, blend, both, mirror, turned, frontOf } from '../core/sculpt.js';
+import { given } from '../core/noted.js';
+import { sculpt, twoForms, sphere, ellipsoid, capsule, rbox, strand, ring, blend, both, mirror, turned, frontOf } from '../core/sculpt.js';
 
 export function pivot(parent, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; }
 export function box(parent, w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); parent.add(m); return m; }
@@ -85,9 +86,11 @@ export function makePerson(c = {}) {
 // one eye in a second colour, a pink tongue out, a red bandana with a paw print. The cat after the
 // sheet's: round cheeks, pointed ears with pink insides, patches, a dark collar with a gold bell.
 
-/** Fur: vertex colours, matt, with the children's soft warm rim. */
+/** Fur: vertex colours, matt, with the children's soft warm rim. One for all the pets. */
+let FUR = null;
 function furMat() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  if (FUR) return FUR;
+  const m = FUR = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = (sh) => {
     const at = 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );';
     if (!sh.fragmentShader.includes(at)) throw new Error('shader: no "' + at + '"');
@@ -102,7 +105,7 @@ function furMat() {
 /** One sculpted piece on a pivot. */
 function carved(parent, layers, bx6, n, k = 0.02) {
   const m = new THREE.Mesh(sculpt(layers, bx6, n, k, { ao: 0.3 }), furMat());
-  parent.add(m);
+  parent.add(m); twoForms(m);
   return m;
 }
 let EYE_MAT = null;
@@ -123,7 +126,9 @@ function petEye(head, f, x, y, iris) {
 }
 const patchy = (base, patch, test) => (x, y, z) => (patch && test(x, y, z) ? patch : base);
 
-export function makeDog(c) {
+// (what a pet's sculptures come to may have been worked out beforehand: figures.js)
+export const makeDog = (c) => given('dog', c, () => dog(c)), makeCat = (c) => given('cat', c, () => cat(c));
+function dog(c) {
   const root = new THREE.Group();
   root.rotation.order = 'YXZ'; // heading first, then the slope tilt
   const rig = new THREE.Group(); root.add(rig);
@@ -161,7 +166,7 @@ export function makeDog(c) {
   return { root, rig, head, legs, tail, eyes, sitDrop: 0.06, sitPose: { front: 0.06, rear: -0.85, pitch: -0.6, head: 0.5 }, scale: c.scale || 1, length: 0.55, radius: 0.3 };
 }
 
-export function makeCat(c) {
+function cat(c) {
   const root = new THREE.Group();
   root.rotation.order = 'YXZ';
   const rig = new THREE.Group(); root.add(rig);

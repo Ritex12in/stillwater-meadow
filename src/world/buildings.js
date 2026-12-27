@@ -1,14 +1,15 @@
 // Buildings made in code for the biomes (the owner: buildings are welcome where they match their
-// place): pagodas in the blossom valleys, huts on stilts in the swamp, a bridge over lava, ships,
-// standing stones and lookout towers (castles and mills: world/castles.js; ruins: world/ruins.js). Each is built
+// place): pagodas in the blossom valleys, huts on stilts in the swamp, a bridge over lava,
+// standing stones and lookout towers (castles and mills: world/castles.js; ruins: world/ruins.js; ships: world/ships.js). Each is built
 // once per variant from simple parts, then fused into one mesh per material (a few draw calls),
 // and set down whole at its site like the shrine.
 import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TAU, mulberry32 } from '../core/math.js';
-import { std, weatherize, addWind, cutoutDepth, blossomGlow } from '../core/materials.js';
-import { cherryOld } from './proctrees.js';
-import { palm } from './makers.js';
+import { std, weatherize, cutoutDepth } from '../core/materials.js';
+import { cherryOld } from './blossomtrees.js';
+import { loneCrown } from './kitplants.js';
+import { palm, palmMats } from './palms.js';
 
 let M = null;
 /** The shared materials (made once). */
@@ -18,7 +19,7 @@ export function buildingMats() {
   M = {
     stone: w('#a7a296'), darkStone: w('#7d786e'), sand: w('#d9b47c'), plaster: w('#efe6d4'), wood: w('#7a5236'), darkWood: w('#4f3726'),
     red: w('#c13b2b', { flatShading: false }), slate: w('#4a5a6a'), redRoof: w('#a8452f'), tealRoof: w('#3e6b66'), thatch: w('#b89a5a'),
-    gold: std('#d9b24a', { metalness: 0.5, roughness: 0.4 }), cloth: w('#efe9dc', { side: THREE.DoubleSide }),
+    gold: weatherize(std('#d9b24a', { metalness: 0.5, roughness: 0.4 }), 'std'), cloth: w('#efe9dc', { side: THREE.DoubleSide }),
     glass: new THREE.MeshStandardMaterial({ color: '#2b3540', emissive: '#ffb45e', emissiveIntensity: 0 }), // (windows: lit at dusk)
     paper: new THREE.MeshStandardMaterial({ color: '#8a6a45', emissive: '#ffb45e', emissiveIntensity: 0.9 }), // (a pagoda's paper windows: warm by day too, as in the owner's picture of the valley; brighter at dusk)
   };
@@ -42,9 +43,9 @@ export class Kit {
   build() {
     const g = new THREE.Group();
     for (const { mat, cast, geos } of this.parts.values()) {
-      geos.forEach((q) => Object.keys(q.attributes).forEach((a) => { if (!['position', 'normal', 'uv'].includes(a)) q.deleteAttribute(a); }));
+      geos.forEach((q) => Object.keys(q.attributes).forEach((a) => { if (!['position', 'normal', 'uv'].includes(a) && !(a === 'color' && mat.vertexColors)) q.deleteAttribute(a); }));
       const m = new THREE.Mesh(BufferGeometryUtils.mergeBufferGeometries(geos), mat);
-      m.castShadow = cast; m.receiveShadow = true;
+      m.castShadow = cast; m.receiveShadow = true; if (mat.userData.depth) m.customDepthMaterial = mat.userData.depth;
       g.add(m);
     }
     return g;
@@ -82,12 +83,11 @@ export function pagoda(variant = 0) {
 // each set on the ground where it stands (`ground(lx, lz)`: the ground's height there, less the site's, in the site's
 // own turned frame). `low`: the Low graphics' lighter form. (The castles, tower mills and the kasbah are laid stone by
 // stone in world/castles.js, which borrows the palms and cottages here.)
-/** A palm for the hearts (makers.js palm's shape), in plain colours. */
+/** A palm for the hearts, as the beaches' (world/palms.js). */
 export function palmInto(k, v, x, y, z, s = 1) {
-  if (!M.palmT) { M.palmT = weatherize(std('#8a6a4a', { flatShading: true }), 'std'); M.palmC = weatherize(new THREE.MeshLambertMaterial({ color: '#5f8f3a', side: THREE.DoubleSide }), 'lam'); }
-  const p = palm(v);
-  const strip = (g) => { Object.keys(g.attributes).forEach((a) => { if (a !== 'position' && a !== 'normal') g.deleteAttribute(a); }); return g.scale(s, s, s).translate(x, y, z); };
-  k.add(M.palmT, strip(p.trunk)); k.add(M.palmC, strip(p.crown));
+  if (!M.palmT) { const q = palmMats('#5f8f3a'); M.palmT = q.trunk; M.palmC = q.crown; q.crown.userData.depth = q.depth; }
+  const p = palm(v), set = (g) => g.scale(s, s, s).translate(x, y, z);
+  k.add(M.palmT, set(p.trunk)); k.add(M.palmC, set(p.crown));
 }
 /** A burnt tree: a black trunk and bare limbs, embers glowing on their tips (the volcanic country's own). */
 function burntTreeInto(k, R, x, y, z, low) {
@@ -169,31 +169,6 @@ export function stiltHut(variant = 0) {
   return { group: k.build(), radius: Math.max(W, D) / 2 + 2, height: lift + H + roofH };
 }
 
-// ───────────── a ship at anchor (the coast) ─────────────
-/** A sailing ship riding at anchor: a pointed hull, a deck and a cabin aft, one or two masts with sails. About 15 m long. */
-export function ship(variant = 0) {
-  const R = mulberry32(9100 + variant * 37), m = buildingMats(), k = new Kit();
-  const L = 13 + R() * 4, W = 3.6 + R() * 0.8, masts = variant % 2 ? 2 : 1;
-  const hull = new THREE.Shape();
-  hull.moveTo(-W / 2, -L / 2); hull.lineTo(W / 2, -L / 2); hull.quadraticCurveTo(W / 2 + 0.3, L * 0.2, 0, L / 2); hull.quadraticCurveTo(-W / 2 - 0.3, L * 0.2, -W / 2, -L / 2);
-  // the hull's outline, extruded: the hull itself, a red band round it, and the deck inside it
-  const slab = (sc, depth, top) => new THREE.ExtrudeGeometry(hull, { depth, bevelEnabled: false }).rotateX(Math.PI / 2).scale(sc, 1, sc).translate(0, top, 0);
-  k.add(m.darkWood, slab(1, 2.4, 1.3));
-  k.add(m.red, slab(1.025, 0.28, 0.95));
-  k.add(m.wood, slab(0.93, 0.12, 1.36));
-  k.add(m.wood, box(W * 0.8, 1.6, L * 0.2, 0, 1.4, -L * 0.36));
-  k.add(m.glass, box(0.6, 0.5, 0.08, 0, 2.2, -L * 0.26 + 0.02), false);
-  for (let i = 0; i < masts; i++) {
-    const z = masts === 1 ? L * 0.05 : (i ? L * 0.22 : -L * 0.1), H = 9 + R() * 2 - i * 1.5;
-    k.add(m.darkWood, cyl(0.16, 0.11, H, 6, 0, 1.3, z));
-    k.add(m.darkWood, box(W * 1.1, 0.12, 0.12, 0, 1.3 + H * 0.82, z));
-    k.add(m.darkWood, box(W * 0.9, 0.1, 0.1, 0, 1.3 + H * 0.4, z));
-    k.add(m.cloth, new THREE.PlaneGeometry(W * 1.05, H * 0.4).translate(0, 1.3 + H * 0.61, z + 0.15), false);
-  }
-  k.add(m.red, new THREE.PlaneGeometry(0.9, 0.5).translate(0.45, 1.3 + 10.2, L * 0.05 + 0.05), false);
-  return { group: k.build(), radius: W / 2 + 1, height: 12 };
-}
-
 // ───────────── places to find ─────────────
 /** A ring of standing stones on a hilltop, a flat altar stone in the middle; runes on the stones glow at night. */
 export function stoneCircle(variant = 0) {
@@ -210,8 +185,8 @@ export function stoneCircle(variant = 0) {
   return { group: k.build(), radius: r + 1.5, height: 4 };
 }
 /**
- * A waystone (features/waypoints.js): a tall leaning stone on a ring of small ones, a rune cut into
- * each broad face. Asleep, the runes are dark (they glow a little at night, as the circles' do); woken,
+ * A survey stone (features/survey.js): a tall leaning stone on a ring of small ones, a sign cut into
+ * each broad face. Unread, the signs are dark (they glow a little at night, as the circles' do); once read,
  * the bright runes show instead (`on`, its own mesh, shown by world/landmarks.js).
  */
 export function waystone(variant = 0) {
@@ -354,16 +329,16 @@ export function volcanoTop() {
  * tall pagoda toward the back and a lesser one to one side, a stone lantern or two between. Local +z
  * is the way the cliff faces; the stream crosses the top on the other side from the lesser pagoda.
  */
-const HEROS = []; // (one old cherry for each kind of heart: world/proctrees.js cherryOld(n))
+const HEROS = []; // (one old cherry for each kind of heart: world/blossomtrees.js cherryOld(n))
 /**
  * The great cherry at the seat of a heart's view (world/landmarks.js sets it down by the stream's end,
- * core/shape.js heartSeat): an old spreading tree grown from code (world/proctrees.js cherryOld), whose
+ * core/shape.js heartSeat): an old spreading tree grown from code (world/blossomtrees.js cherryOld), whose
  * trunk and boughs frame the falls from under it. It glows by night as the grove does.
  */
 function greatCherry(n = 0) {
   const t = HEROS[n] || (HEROS[n] = cherryOld(n)), g = new THREE.Group();
-  const blossom = blossomGlow(weatherize(addWind(std('#ffffff', { map: t.blossomTex, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true, emissive: '#ff8db4', emissiveIntensity: 0.14 }), 0.0007, null, null, 0.12), 'std')); // (a little light of its own: seen from beneath, its blossom was in its own shade and a third darker than the picture's)
-  blossom.color.set(['#ff8db4', '#fff2f6', '#ff8db4', '#ffa0bf'][n]).multiply(new THREE.Color(1.5, 1.24, 1.34)); blossom.emissive.set(blossom.color).multiplyScalar(0.6); // (its heart's blossom colour: world/vegetation.js BLOSSOM_PALETTES)
+  const box = t.blossom.boundingBox, blossom = loneCrown(['#ff8db4', '#fff2f6', '#ff8db4', '#ffa0bf'][n], box.min.y + 0.5, box.max.y); // (its heart's blossom colour: world/vegetation.js BLOSSOM_PALETTES)
+  blossom.emissive.set(blossom.color).multiplyScalar(0.6); blossom.emissiveIntensity = 0.14; // (a little light of its own: seen from beneath, its blossom was in its own shade and a third darker than the picture's)
   const bark = weatherize(std('#ffffff', { map: t.barkTex, flatShading: false, vertexColors: true }), 'std');
   [[t.blossom, blossom], [t.bark, bark]].forEach(([geo, mat]) => {
     const m = new THREE.Mesh(geo, mat);
@@ -399,44 +374,3 @@ export function heartPlace(variant = 0) {
   return { group: g, radius: 26, height: big.height || 16, small: variant ? 19 : -19 };
 }
 
-/**
- * A harbour (features/harbours.js): a plank jetty on posts running out to sea from the shore, a
- * lantern at its end (lit at dusk), a little sailing boat moored alongside with its sail furled, and
- * crates, barrels and a signboard where it meets the land. Local +z runs out to sea; the deck stands
- * 1.4 m above the water (the group sits at the sea's level).
- */
-export function harbour(variant = 0) {
-  const R = mulberry32(9900 + variant * 61), m = buildingMats(), k = new Kit();
-  const L = 15 + R() * 4, deck = 1.4, W = 2.4;
-  // the deck: planks across, a little apart, each a shade off straight
-  for (let z = -2; z < L; z += 0.8) k.add(R() < 0.5 ? m.wood : m.darkWood, box(W, 0.12, 0.72, 0, deck - 0.12, z + 0.36).rotateY((R() - 0.5) * 0.03));
-  for (const sx of [-1, 1]) k.add(m.darkWood, box(0.18, 0.2, L + 2, sx * (W / 2 - 0.15), deck - 0.32, L / 2 - 1)); // (the beams under it)
-  // the posts, down into the sea bed; taller ones at the end
-  for (let z = 1; z < L + 0.1; z += 3.2) for (const sx of [-1, 1]) k.add(m.darkWood, cyl(0.15, 0.13, deck + 4.6 + (z > L - 3 ? 0.7 : 0), 6, sx * (W / 2 + 0.05), -4.5, Math.min(z, L - 0.2)));
-  // a rope along each side at the far end
-  if (!M.rope) M.rope = weatherize(std('#c9b48a', { flatShading: true }), 'std');
-  for (const sx of [-1, 1]) k.add(M.rope, new THREE.CylinderGeometry(0.03, 0.03, 6.4, 4).rotateX(Math.PI / 2).translate(sx * (W / 2 + 0.05), deck + 0.6, L - 3.4), false);
-  // the lantern at the end: a post, an arm and a lamp with glass that lights at dusk
-  k.add(m.darkWood, box(0.16, 3.0, 0.16, W / 2 - 0.2, deck, L - 0.3));
-  k.add(m.darkWood, box(0.7, 0.1, 0.1, W / 2 - 0.45, deck + 2.9, L - 0.3));
-  k.add(m.glass, box(0.34, 0.42, 0.34, W / 2 - 0.75, deck + 2.42, L - 0.3), false);
-  k.add(m.darkStone, cone(0.3, 0.22, 4, W / 2 - 0.75, deck + 2.84, L - 0.3).rotateY(0));
-  // the boat, moored alongside: a hull that narrows to its bow, a thwart, a mast, its sail furled on the boom
-  const bx = -(W / 2 + 1.3), bz = L * 0.55, hullLen = 4.4 + R() * 0.8, paint = [m.red, m.tealRoof, m.slate][variant % 3];
-  const hull = new THREE.CylinderGeometry(0.85, 0.55, hullLen, 8, 1, true).rotateX(Math.PI / 2).scale(1, 0.62, 1);
-  k.add(m.wood, hull.clone().translate(bx, 0.32, bz));
-  k.add(paint, new THREE.CylinderGeometry(0.88, 0.58, hullLen * 0.98, 8, 1, true).rotateX(Math.PI / 2).scale(1, 0.2, 1).translate(bx, 0.52, bz));
-  k.add(m.wood, cone(0.62, 1.1, 8, 0, 0, 0).rotateX(Math.PI / 2).scale(1, 0.62, 1).translate(bx, 0.32, bz + hullLen / 2 + 0.55));
-  k.add(m.darkWood, box(1.3, 0.08, 0.3, bx, 0.45, bz - 0.4));
-  k.add(m.darkWood, cyl(0.06, 0.05, 5.4, 5, bx, 0.3, bz + 0.6));
-  k.add(m.darkWood, new THREE.CylinderGeometry(0.04, 0.04, 2.6, 5).rotateX(Math.PI / 2).translate(bx, 1.5, bz - 0.6));
-  k.add(m.cloth, new THREE.CylinderGeometry(0.16, 0.12, 2.3, 6).rotateX(Math.PI / 2).translate(bx, 1.68, bz - 0.6));
-  k.add(M.rope, new THREE.CylinderGeometry(0.025, 0.025, 1.5, 4).rotateZ(Math.PI / 2 - 0.35).translate(bx + 0.75, 0.95, bz + 1.8), false);
-  // on the shore: crates and barrels, and a signboard on a post
-  k.add(m.wood, box(0.8, 0.8, 0.8, 1.9, -0.4, -1.6).rotateY(0.1));
-  k.add(m.darkWood, box(0.6, 0.6, 0.6, 2.0, 0.4, -1.55));
-  for (const [x, z] of [[2.9, -0.8], [2.6, -2.5]]) { k.add(m.darkWood, cyl(0.32, 0.36, 0.95, 9, x, -0.3, z)); k.add(m.wood, cyl(0.37, 0.37, 0.08, 9, x, 0.25, z)); }
-  k.add(m.darkWood, box(0.12, 2.6, 0.12, -1.9, -0.6, -1.4));
-  k.add(m.wood, box(1.2, 0.5, 0.08, -1.9, 1.35, -1.36));
-  return { group: k.build(), radius: L + 2, height: deck + 3 };
-}

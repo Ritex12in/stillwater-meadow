@@ -3,14 +3,16 @@
 // grass, and the flowers you can pick (world/wilds.js says where those grow too).
 import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { TAU, vnoise } from '../core/math.js';
+import { TAU } from '../core/math.js';
+import { field, noise1 } from '../core/fold.js';
 import { HOME } from '../core/shape.js';
-import { std, col, weatherize, addWind, bothSides, lodSet, slotSet, softEdges, neonAtNight } from '../core/materials.js';
+import { std, col, weatherize, addWind, bothSides, lodSet, slotSet, softEdges, neonAtNight, underSnow } from '../core/materials.js';
 import { pineFarGeos, crownFarGeos, pineTrunkFarGeos, crownTrunkFarGeos, pineGeos, crownGeos, flowerHeadGeos, flowerCentreGeo, flowerStemGeo, variantAt, FLOWER_KINDS, FLOWER_CENTRE } from './detail.js';
 import { world, obstacles } from '../core/state.js';
 import { kit, fit } from '../core/assets.js';
 import { kitTrees, kitRocks, kitFlowerSlots, KIT_FLOWER_COLOURS } from './kitplants.js';
 import { setLakeLifeSets, updateLakeLife } from './lakelife.js';
+import { reedTuft, bulrush, lilyPad } from './reeds.js';
 import { buildLogs } from './logs.js';
 import { buildGrassField } from './grassfield.js';
 export { buildUndergrowth } from './kitplants.js';
@@ -19,8 +21,8 @@ export const treeSpots = [];
 
 // how far from the camera things keep their full detail (metres)
 export const TREE_NEAR = 55;          // trees switch to a thinned-out copy and stop casting shadows
-export const MODEL_FAR = 118;         // beyond this a tree is drawn as a flat card instead (world/farforest.js)
-/** How far tree models are drawn just now: MODEL_FAR while the cards are showing, any distance when they are not. */
+export const MODEL_FAR = 118;         // beyond this at the latest a tree is drawn as a flat card instead (world/farforest.js)
+/** How far tree models are drawn just now: no further than MODEL_FAR while the cards are showing (world/farforest.js cardsFrom), any distance when they are not. */
 export const TREE_REACH = { value: MODEL_FAR };
 const TREE_SLOTS = 512;               // how many trees of one shape can be drawn at once
 /** Summer leaf colours by kind of tree (the valley's trees and the wild ones share them). */
@@ -97,21 +99,22 @@ export function buildRocks() {
   world.setWildRocks = (list) => { wild.setItems(list, () => 0); return wild.dropped; };
 }
 
-/** The grass is made on the GPU (world/grassfield.js): two draw calls, wherever you are. */
+/** The grass is made on the GPU (world/grassfield.js): a few draw calls, wherever you are. */
 export function buildGrass() {
   world.grassMat = buildGrassField();
 }
 
 /**
  * The meadow pack's flower clumps (CC0) standing in for the five hand-built kinds, in the order
- * daisy, tulip, poppy, lavender, allium; `colour` is what a picked one adds to the bouquet.
+ * daisy, tulip, poppy, lavender, allium; `colour` is the colour of its seeds' little picture, and
+ * `lift` brings the petals up to it (the pack's own are dull: olive for yellow, mauve for pink).
  */
 const MEADOW_FLOWERS = [
-  { model: 'Flower_2_Clump', colour: col('#f3d36a'), name: 'Yellow cosmos' },
-  { model: 'Flower_4_Clump', colour: col('#f3a6c4'), name: 'Pink cosmos' },
-  { model: 'Flower_3_Clump', colour: col('#56c3d6'), name: 'Cyan bloom' },
-  { model: 'Flower_5_Clump', colour: col('#b98ae6'), name: 'Violet iris' },
-  { model: 'Flower_1_Clump', colour: col('#4aa9d0'), name: 'Blue hydrangea' },
+  { model: 'Flower_2_Clump', colour: col('#f3d36a'), lift: [1.44, 1.26, 0.72], name: 'Yellow cosmos' },
+  { model: 'Flower_4_Clump', colour: col('#f3a6c4'), lift: [1.5, 1.2, 1.38], name: 'Pink cosmos' },
+  { model: 'Flower_3_Clump', colour: col('#56c3d6'), lift: [1.95, 1.4, 1.36], name: 'Cyan bloom' },
+  { model: 'Flower_5_Clump', colour: col('#b98ae6'), lift: [1.12, 1.06, 1.32], name: 'Violet iris' },
+  { model: 'Flower_1_Clump', colour: col('#4aa9d0'), lift: [1.75, 1.06, 1.46], name: 'Blue hydrangea' },
 ];
 const HAND_BUILT = ['Daisy', 'Tulip', 'Poppy', 'Lavender', 'Allium'], KIT_NAMES = { 5: 'Cup flower', 6: 'Yellow bells' };
 /** The name of a kind of flower you can pick (as it is drawn in this game: with or without the nature models). */
@@ -119,31 +122,35 @@ export function flowerName(kind) {
   if (KIT_NAMES[kind]) return KIT_NAMES[kind];
   return (hasMeadow() && MEADOW_FLOWERS[kind] ? MEADOW_FLOWERS[kind].name : HAND_BUILT[kind]) || 'Flower';
 }
+/** Its own colour, as its seeds keep it. */
+export const flowerColour = (kind) => KIT_FLOWER_COLOURS[kind] || (hasMeadow() && MEADOW_FLOWERS[kind] ? MEADOW_FLOWERS[kind].colour : PETALS[kind % PETALS.length]);
 const hasMeadow = () => !!(kit && kit.models.Flower_1_Clump);
 function meadowFlowerGeos() {
-  return MEADOW_FLOWERS.map(({ model }) => {
+  return MEADOW_FLOWERS.map(({ model, lift }) => {
     const parts = fit(Object.fromEntries(Object.entries(kit.models[model]).map(([k, g]) => [k, g.clone()])), model === 'Flower_1_Clump' ? 0.62 : 0.52);
     const g = Object.values(parts)[0], n = g.attributes.normal;
     for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); // petals lit evenly from above, not edge-on dark
+    const uv = g.attributes.uv, c = g.attributes.color; for (let i = 0; i < c.count; i++) if (uv.getY(i) < 0.77) c.setXYZ(i, ...lift); // (below that the picture holds the leaves)
     return g;
   });
 }
 
 const PETALS = ['#ffffff', '#f6d65a', '#f19cb7', '#b7a3e6', '#ff9f7a', '#fdf0b0'].map(col);
+const PATCHES = field(0.12, 40), TINTS = field(0.15, 41); // (where a kind of flower to pick grows, and its colour)
 /** How many kinds of flower there are to pick (two more, 5 and 6, come with the nature kit). */
 export const flowerKinds = () => (kit ? FLOWER_KINDS.length + 2 : FLOWER_KINDS.length);
 /**
- * Give a flower to pick its kind, its colour (what it adds to a bouquet) and its height. Kinds
+ * Give a flower to pick its kind, its colour and its height. Kinds
  * grow in patches with a few strays among them; `drift`, if given, is the kind of the drift the
  * flower stands in. `a`, `b` and `c` are three random numbers of the flower's own.
  */
 export function dressFlower(f, drift, a, b, c) {
   const kinds = flowerKinds();
-  const patch = Math.floor(vnoise(f.x * 0.12 + 7, f.z * 0.12 + 3) * kinds * 1.6) % kinds;
+  const patch = Math.floor(noise1(PATCHES, f.x, f.z) * kinds * 1.6) % kinds;
   f.kind = drift !== undefined ? drift % kinds : a < 0.7 ? patch : Math.floor(b * kinds) % kinds;
   if (KIT_FLOWER_COLOURS[f.kind]) f.color = KIT_FLOWER_COLOURS[f.kind];
-  else if (hasMeadow()) f.color = MEADOW_FLOWERS[f.kind].colour; // the clump's own colour, for the bouquet
-  else f.color = b < 0.8 ? PETALS[Math.floor(vnoise(f.x * 0.15, f.z * 0.15) * PETALS.length) % PETALS.length] : PETALS[Math.floor(c * PETALS.length) % PETALS.length];
+  else if (hasMeadow()) f.color = MEADOW_FLOWERS[f.kind].colour; // the clump's own colour
+  else f.color = b < 0.8 ? PETALS[Math.floor(noise1(TINTS, f.x, f.z) * PETALS.length) % PETALS.length] : PETALS[Math.floor(c * PETALS.length) % PETALS.length];
   f.sy = f.s * (0.75 + 0.6 * c);
   return f;
 }
@@ -197,17 +204,18 @@ function lilyGeo() {
 
 /**
  * Make the slots every lake's reeds and lilies are drawn from (world/lakelife.js works out what
- * each lake has, and refills these for whichever lakes are near).
+ * each lake has, and refills these for whichever lakes are near). (x, z): where you begin.
  */
-export function buildReedsAndPads() {
+export function buildReedsAndPads(x = HOME.x, z = HOME.z) {
   const sets = {
-    reeds: slotSet([new THREE.ConeGeometry(0.035, 1.5, 3).translate(0, 0.75, 0)], addWind(std('#ffffff'), 0.07), 2400, { colored: true }),
-    heads: slotSet([new THREE.CylinderGeometry(0.045, 0.045, 0.24, 5).translate(0, 1.15, 0)], addWind(std('#6e4a2e'), 0.07), 820, { colored: true }),
-    pads: slotSet([new THREE.CylinderGeometry(0.55, 0.55, 0.03, 9, 1, false, 0.35, TAU - 0.35)], std('#ffffff'), 440, { colored: true }),
+    // (the last shape of each is the cheap one: LOW_FORM in world/lakelife.js)
+    reeds: slotSet([reedTuft(false, 0), reedTuft(false, 1), reedTuft(true)], underSnow(bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.07)), 'straw'), 2400, { colored: true }),
+    heads: slotSet([bulrush(false), bulrush(true)], bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.07)), 820),
+    pads: slotSet([lilyPad(false), lilyPad(true)], std('#ffffff', { vertexColors: true, flatShading: false, roughness: 0.55 }), 440, { colored: true }),
     blooms: slotSet([lilyGeo()], std('#ffffff', { emissive: '#4a2a3e', vertexColors: true, flatShading: false }), 150, { colored: true }),
   };
   world.padMesh = sets.pads;     // (the seasons hide the lilies in winter through these two,
   world.bloomMesh = sets.blooms; //  and the evening makes the flowers glow)
   setLakeLifeSets(sets);
-  updateLakeLife(HOME.x, HOME.z);
+  updateLakeLife(x, z);
 }

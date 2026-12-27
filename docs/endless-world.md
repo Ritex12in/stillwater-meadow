@@ -373,7 +373,7 @@ Windy Cliffs, Aurora Tundra. Owner's decisions:
   windmill on the windy cliffs, beach huts and ships on the coast, a sky city on floating islands.
   What stays out is the out-of-place: lamps, benches and jetties at wild lakes (decided earlier).
 - **Made in code, not downloaded:** models are built in three.js from code, as the shrine, the
-  great cherry (world/proctrees.js), the flowers (world/detail.js) and the children already are,
+  great cherry (world/blossomtrees.js), the flowers (world/detail.js) and the children already are,
   using the techniques studied in Lumen Isles (the webgl2-world-kit skill: cut-out leaves in the
   shader, glow, waterfalls, a cloud sea, particles, bloom), adapted to three.js r128.
 - **Order:** ours to choose (below).
@@ -498,6 +498,126 @@ budgets checked on the owner's machine. The scope is many milestones; each lands
   wonder, "?" when thinking, red strokes when worried, a dark scrawl when cross, a tear-drop when sad,
   "z"s when sleepy; each bobs and fades in about 2.4 s, not again within 1.2 s, two made up front per
   head so the scene holds the same whatever faces are pulled.
+- **The children's faults, and the backs of their heads** (2026-12-24, the owner: "start with the faults and
+  back of the head"): you see your own child mostly from behind, and from there his hair stopped high on the
+  skull and left a bare round head on its neck. The hairline (`hairline` in `characters/kid.js`: one line, shared
+  by the cap and the locks) now drops behind the ears to the nape. His hair comes down to the collar in eight
+  flames; hers is swept up from there to the bun, each tress going the shortest way over the head, with four short
+  wisps hanging below. The ears still show from behind and the neck from the front. The faults:
+  - standing still, her arms went through her body on their way to the pouch, so she had none. They now turn at the
+    shoulder and lie beside her, the hands going in at the pouch's two ends (every other pose takes the turn out);
+  - the trousers came out through the hem of his jacket, her hoodie and the skipper's coat: now narrow at the hip
+    and baggy from there down;
+  - her hair ended in square cuts, which stuck out over her face when she ran: the ends are round and start inside
+    the scalp, and the bun's coils sink into the knot. The loose strands on her crown and bun, which showed as stubs,
+    are gone. Her tresses are made of their tops alone, cut twice as fine for the same count, and where the inside
+    of one shows past its edge the shader draws it in shade;
+  - his front tuft stood straight up with its dark underside showing, like a horn: now three pairs of cowlicks, a
+    long and a short one each, that bend over and come to a point, as light underneath as on top;
+  - the backpack's straps, whose cut ends then showed at the hem, go round under the arms to the pack.
+  About as many triangles as before (138,000 for him, 147,000 for her).
+- **The children's outline** (2026-12-24, the owner: "start with the body outline"): square shoulders, pipe-like arms
+  and legs that touched made one block, as wide at the shoulders as at the shins. The outline was measured off the
+  owner's sheets, height by height, and both children built to it: shoulders sloping from under the hood, sleeves narrow
+  at the top and full over the cuff, the jacket and the hoodie fullest just above the hem, trousers lying loose on a
+  turned-up cuff with the sock showing, low sneakers, the feet a hand's breadth apart with the toes turned out. A few
+  big folds, each put in its place (dents over a cuff or a hem, creases at the elbow and the knee); drawn as waves they
+  came out as rings.
+  - `core/sculpt.js` gained `tube` (one skin of cloth through rings), `ribbon` (a strap or a lace laid on a surface; as
+    a layer of the sculpture it is thinner than the cells, and torn), `join` and `flipped` (one arm and one leg are made,
+    the others are their mirror images), and clean corners where three colours meet;
+  - the seat of the trousers turns with each thigh by degrees, in the shader (`hipped` in `characters/kid.js`): rigid, it
+    stood out behind a leg that swung forward, like shorts;
+  - the arms are 36 cm from shoulder to hand, as drawn, not 49, so every pose that touches something was fitted again:
+    his hands go into his jacket's pockets (not his trousers'), hands lie on the thighs when they sit and on the tummy
+    when you watch the stars; climbing, gliding (the wing higher, clear of the hair), waving, cheering, and the
+    journey's look-out, thinking and stretch. The bouquet is in the hand, in front of the chest. Petting puts the hand
+    on the animal's own head (`reach` in `characters/couple.js`, whose shoulder now gives up to 4 cm);
+  - in both dances the pair stand 5 to 9 cm nearer so their hands meet; their hair stays 3 cm clear or more;
+  - the skipper is made of the same parts, and now has both hands on his pole; the inline skates fit the smaller shoe,
+    their straps round the ankles.
+  Triangles: 156,000 for him, 155,000 for her, 56,000 for the skipper. The pair cost the graphics chip about 0.1 ms a
+  frame more (5.4 and 5.5 ms at 1080p on the owner's computer), and are built a little sooner.
+- **The children's colour in shade** (2026-12-24, the owner: "start with the colour in shade"): turned from the sun, their
+  skin went olive and their hair near black, beside a copper streak wherever the sun touched it. In shade only the sky and
+  the grass lit them, at about a third of the sun's strength and tinted green. The owner's sheets paint shade as a deeper,
+  warmer tone of the same colour, nearly as bright. So in shade (`soft` in `characters/kid.js`):
+  - a surface deepens toward its own colour, and gets a share of the sun's light back, as if off the ground about it: less
+    on the side turned away, so the face stays round; less from a weak sun, so night keeps its dark. That light is half
+    bleached: the desert's sun turned their faces orange;
+  - skin, hair and cloth each have their own amounts (`SHADE`; a sculpture tells them apart by the vertex's kind);
+  - hair takes no shadows, so under a tree it had stayed sunlit over a shaded face. It now asks whether the sun is hidden
+    by anything more than 1.2 m off, and darkens with the rest of the child.
+  The forehead, as hue and brightness out of 100, before and now: against the sun 39, 49 and 26, 82 (in the sun 33, 100);
+  under a tree the same 39, 49 and 26, 78; in snow country 274 (violet), 47 and 4, 75; at dusk 31, 39 and 22, 53; at night,
+  against the moon, 36, 29 and 28, 34. Hair from behind, in shade: brightness 14 and 28. In the swamp they stay greenish:
+  that is the swamp's own colouring, over everything. The skipper has the same shade.
+  It costs about half a millisecond a frame on the owner's computer (the pair from where you play, at 1080p: 5.2 ms before,
+  5.6 to 5.8 now). A second whole shadow lookup had cost 1.4: the far shadow is read at 4 points, not three's 16 (`FAR`),
+  and three's own is left out on the side turned from the sun, where no sunlight falls (`LIGHTS`). To time two versions of a
+  shader in one page, give each its own `customProgramCacheKey`: named alike, one renderer draws both with the first's.
+- **The children's faces from the side** (2026-12-25, the owner: "start with the face from the side"): from the side the face
+  was one smooth curve from brow to chin, with no nose, and the eyes, brows and mouth were thin pieces hanging in the air
+  before it. The line of the face was measured off the owner's sheets, height by height, and both heads built to it
+  (`headField` in `characters/kid.js`): a straight forehead, a dip between the eyes, a small round nose turned up a little,
+  the lips under it, a chin nearly under the brow and a flat jaw. It had been up to 3 cm off that line; now it is within 5 mm.
+  - the face is drawn on the head's own skin, in its shader (`FACE`), straight from the front, each shape from the distance
+    to its edge: so nothing can stand off the face, its edges are clean at any distance, every expression stays, and a child
+    takes 29 fewer draws (15 for him, 18 for her);
+  - the eyes lie in shallow sockets, 2 cm at the deepest, beside the nose, and so stand behind the line of the face;
+  - the front, which the owner had accepted, is the same but for a soft nose. Lit by the full relief it got a ridge between
+    the brows and a hard nose, so the light sees less than half of it (`shade` in `sculpt`);
+  - the nose alone was a beak: the lips had to come forward with it;
+  - the ears' hollows are carved (they were loose pieces too), and her two long locks lie closer to the head: in the same
+    place from the front, clear of the eye from the side, as in her sheet;
+  - `core/sculpt.js` gained `size` (short edges on a small feature, long ones elsewhere), `hide` (no triangles under the
+    hair) and `shade`;
+  - the skipper has the same head, so his round nose is now part of it (`nose` is its size) and his moustache bends back
+    round the lip.
+  Triangles: 149,000 for him, 146,000 for her, 52,000 for the skipper. From where you play it costs the graphics chip
+  nothing that can be measured (the pair 5.8 ms a frame at 1080p on the owner's computer, before and now), close up 0.2 ms;
+  a child takes as long to build as before, within 50 ms (just under a second).
+- **Her own shape** (2026-12-25, the owner: "start with her own body shape"): she had his body in other clothes, and as black
+  shapes the two differed by only 3% of their area below the neck. On the owner's sheets it is 10 to 13%. Now it is 9% from
+  the front and the back, 14% from the side, 11% half turned. One skeleton as before, so every pose and dance fits both; the
+  clothes round it are cut twice (`TOPS` and `LEGS` in `characters/kid.js`), and a child's spec names its cut (`build`):
+  - he is broad at the shoulder and the chest, as he was;
+  - she is a bell: narrow, sloping shoulders, and a hoodie and sleeves that widen all the way down, the sleeves fullest where
+    they hang over the cuff; jeans that fall straight and wide into a deep turn-up over the shoe (they had been drawn in above
+    it, like his); smaller shoes;
+  - her pack is her own (`schoolBag`): a small domed school bag lying close to her back, with a piped edge, a pocket with two
+    zip pulls and her cat, where she had his satchel in pink. His is unchanged.
+  Triangles and draws as before (146,000 and 17). A child in a winter coat no longer builds the pack it hides (two draws
+  fewer for the skipper and for the two in their skating clothes).
+- **Two forms of every sculpted figure** (2026-12-25, by the owner's rule that good machines get the full look and weak ones a
+  cheaper one). A child is 146,000 triangles, drawn twice, into the picture and into the shadow. Now:
+  - points are shared. Where a sculpture is cut at its colour borders every triangle had points of its own (278,000 a child);
+    now a point is made once for each colour that meets there (85,000). The same picture, and a child is made in 0.6 s, not 0.85.
+  - each has a lighter form over the same points (`lighter` and `twoForms`, `core/sculpt.js`): cells of two edge lengths, colour
+    borders and small pieces kept, about a quarter of the triangles; a lock of hair gives its own (every second row). The shadow
+    always takes it. The picture takes the full form when a metre of the figure covers more than `forms.full` pixels, set by
+    level in `main.js`: at play distance on Ultra, nearer than that on High and Medium, only close up on Low.
+  Cost of a child, picture and shadow together: 296,000 triangles before, 183,000 near you, 72,000 in the lighter form; a dog
+  34,700 and 14,400. The pair at play distance on the owner's graphics chip: 4.3 ms before, 1.3 in the lighter form.
+- **A lighter frame, the same picture** (2026-12-25; the first half of step U8 in docs/beauty-and-discovery.md, taken wider).
+  Nothing was removed that shows: only work whose result was hidden, off the screen or known beforehand. The graphics
+  chip's time for a frame, Iris Xe, 1920x1080, each against the game without it, taking turns in one page:
+
+  | | Low, home | High, lush wood |
+  |---|---|---|
+  | The ground drawn after what stands on it, nearest tile first; then the water, then the sky (`updateGround`, `world/terrain.js`). three drew in the order the shaders were made: the ground first, and most of it was covered again | 29.0 to 25.9 ms | 72.1 to 59.3 |
+  | Each layer of the ground worked out only where it has weight (`groundDetail`). A picture looked up in such a branch must be told its slope on the screen (`LAID`, textureGrad), or the graphics card looks it up everywhere | 28.3 to 23.7 | |
+  | Grass and field flowers only in the slice of the circle you look at (`layOut`, `world/grassfield.js`): cells sorted by direction and listed twice, so any slice is one run and one draw | 17.9 to 14.8 | 70.0 to 57.0 |
+  | Leaves lay down their depth first, then only the nearest is lit (`depthFirst`, `core/materials.js`); trees out of view go into the shadow map only; the shadow read at four points, not sixteen, on leaves and blades | 13.7 to 11.2 | 51.2 to 40.9 |
+  | Lamps that are out, and the shadow map beyond its square, are not worked out (`spare`, `world/lights.js`) | 19.0 to 18.7 | |
+
+  (The rows were timed as they were made, each with the ones above it already in: compare within a row.)
+  All together with the lighter figures above, the last commit against this, two tabs taking turns: Low at home 31.8 ms to
+  14.7, in the lush wood 37.7 to 21.5; High at home 69.5 to 30.1, in the wood about 77 to 41 (few frames were timed there).
+  The picture against the last commit's, at eight spots and a campfire by night: the same to the eye. Measured: the ground
+  differs by 1 to 4 of 255, but for single pixels along tile edges; 0.1 to 0.2% of the pixels where two blades tie in
+  depth; slightly crisper shadow edges on leaves. The field flowers stand up to half a cell (about 25 cm) from where
+  they stood, on every level alike: the old grid moved by half a cell with its size.
 - **Performance** (2026-11-23, milestone 7, on the owner's own computer: Intel Iris Xe integrated graphics,
   a 1080p screen; `tools/bench.mjs` measures fps, slow frames and draw calls per place and preset, uncapped,
   with a CPU profile (PROFILE=1) or as a slow phone (PHONE=1)). Found, by A/B in one page:
@@ -630,6 +750,9 @@ budgets checked on the owner's machine. The scope is many milestones; each lands
   `winterHere` (with separate in and out chills), the snow on trees, rocks and things
   (`coverFloor`), the share of flowers out (`flowerFrac`), the leaves, insects, falling leaves or
   petals, the grass tint, clothes, music; the snowman by the home lake's own winter.
+- **Two kinds of snow, kept apart** (2026-12-25): the season's, which lies where the chill of a spot says so, and snow fallen
+  from the sky (`wx.fresh`), which lies on all ground alike and melts by degrees. The first was counted as the second, so a
+  step into snow country whitened all the land in sight. `wx.cover` is what lies where you stand (footprints, steps).
 - **Weather** (`systems/weatherfield.js`): `weatherAt(x, z, ms, hour)`, pure. Banks of cloud 6 km
   across drift on a 3 m/s wind from the west (turned by the seed), reshaping over 90 minutes; rain
   where thick, more in wet country (`moistAt`) and on windward slopes; snow where today's chill is
@@ -651,6 +774,11 @@ were the cheapest with the most to show, plus Minecraft-style biomes the owner a
   1 / (1 + EROSION * slope^2), the slope being that of the broad mountain shape beneath it (from
   `fbmD`, noise with its slope, which gives the very same values as `fbm`). Steep flanks come out
   smooth, ridges and flats keep their detail. Only the mountains change.
+- **Rounded crests** (2026-12-25, `CREST` in core/shape.js, `WORLD_GEN` 7): the ridges are folds in the noise, sharp as
+  knives. The ground's points fell now on the edge, now beside it, and every ridge stood against the sky as a row of teeth.
+  The fold is rounded over 4 m to either side, and `height(x, z, cell)` can be told how far apart the points of the ground
+  drawn are: coarse ground has the crest as broad as its own cells, at the same height. Whatever stands or walks on the
+  land asks without `cell`.
 - **One temperature: treeline, alpine meadow, rock, snow.** `feltHeight` is the height a spot feels:
   its height, + `TREE_COLD` m times the country's cold (`coldBase`), + `ASPECT` m per unit of
   north-facing rise (north is -z). Trees thin, shrink and turn to pines over the 16 m below
@@ -748,6 +876,9 @@ were the cheapest with the most to show, plus Minecraft-style biomes the owner a
 - `world/water.js` lends four sheets of water to the nearest lakes (`updateWater`); each sheet has
   its own outline, tint and ice uniforms and shares the rest. Lakes further off are painted as
   water on the coarse ground tiles (third component of the tiles' `clime` attribute).
+- What a setting asks of the water (`setWaterLook`: the sky mirrored in it, its clouds, clear shallows) is one set
+  of defines shared by the lakes, the sea, the tarns and the rivers (`asWater`). The depth of clear water is read
+  from the grass's map of the ground (`tGround`, 86 m round the camera): past it the water is as thick as before.
 - The save holds `where` (seed, x, z); `?at=x,z` starts anywhere. The World popover lists the
   lakes about (`initPlaces`), and `window.__meadow` has `lakes()`, `visitLake(id)`, `travelTo`.
 - HOME is the lake of the square the valley stands in, and the single-lake names still mean it.
@@ -776,11 +907,15 @@ were the cheapest with the most to show, plus Minecraft-style biomes the owner a
   the square's seed gives candidate spots, kept where there is a wood (broad noise patches), not
   on rock or cliffs (`rockAmt`, the same test the grass and ground texture use), with more pines
   higher up. Squares within `WILD.load` of the camera are kept, two new ones a frame.
+- Past the kept squares, on High and Ultra (2026-12-25): `world/farwoods.js` grows the same squares out to 500 and 1200 m,
+  sixteen at a time, and keeps only the cards of their trees (docs/beauty-and-discovery.md, U5).
 - Every tree in a kept square has a card (`world/farforest.js`: one mesh of 6,000 slots, refilled).
-  Cards grow in with distance in the vertex shader (`CARD_IN`), so nothing pops.
+  Cards come in with distance in the vertex shader (`cardIn`), so nothing pops. Since 2026-12-27 each is lit dot by dot,
+  as the tree it stands for (docs/how-it-works.md, section 6).
 - Squares near the camera also hand their trees to the real tree sets: `setWildTrees` in
   `world/vegetation.js` appends them to `treeSpots` (after the valley's, which stay first) and
-  refills the `lodSet`s through `world.roundTop.setItems`. Models stop at `MODEL_FAR`.
+  refills the `lodSet`s through `world.roundTop.setItems`. Models stop where `cardsFrom`
+  (`world/farforest.js`) says, at `MODEL_FAR` at the latest.
 - Seasons: each round tree carries its own palette (`pal`) and current colour (`shown`). The
   valley's are drawn from the runtime stream as before; wild trees hash their position.
 - Boulders and small plants (milestone 2c) are drawn by `slotSet`s (`core/materials.js`): one
@@ -986,6 +1121,9 @@ It is on `endless-world` only; it does not go to `main` until the owner says so.
   now drawn in the ground shader as stone in level beds, each its own shade, with dark seams and
   upright cracks, and carries no moss or petals. **This applies everywhere** but on desert sand and a
   volcano's black rock, so the steepest mountain faces change too (no clear picture of one was got).
+  (Since 2026-12-25 all bare rock, these faces too, wears a picture of crags made in code, laid on from the sides as
+  well: `world/rocktex.js`, docs/beauty-and-discovery.md U6. The beds drawn here are left only for a world without the
+  nature models.)
   No boulder is set on such a face (`world/wilds.js`). Far off, where the ground is drawn too coarse
   to measure a 3 m wide cliff as steep, a heart's cliff is told by the drop from one point to the
   next: counted, with the ground in 4.8 m squares (500 m off), 24 of the 35 points along the rim
@@ -1153,7 +1291,7 @@ visited before it has its map and places cleared once more when this reaches `ma
   the front door's side. A lane is kept clear of trees from the falls down the stream to it
   (`gladeAt`), and a path runs from it up the bank to join the way in by the bridge (`heartSeat().way`,
   a trail like the heart's others, so the grove's lanterns line it).
-- **An old cherry** stands by the seat (`world/proctrees.js cherryOld`, `world/buildings.js`
+- **An old cherry** stands by the seat (`world/blossomtrees.js cherryOld`, `world/buildings.js`
   `greatCherry`, set down by `world/landmarks.js`): grown from code, a thick, leaning, mossy trunk
   forking at 5.6 m into five boughs 11 to 15 m long, about 26 m across. You stand under it; its trunk
   is solid. The home shrine's cherry is as it was.
@@ -1436,6 +1574,10 @@ cold. A test holds it ("the year does not turn"). The picture tools no longer as
 
 ## How the pines are grown from code (2026-11-28; made and measured; the owner keeps the kit's)
 
+> **Overturned 2026-12-26.** The owner: "rework on every tree". Every tree is grown from code now, the pines too, and in another way than here:
+> whole sprays of leaves on real branches (`world/proctrees.js`, `world/procpines.js`). The tools that set the two side by side are gone with their purpose; the
+> downloaded trees lie unused in `public/assets`.
+
 **The owner's verdict, on seeing the comparison: "external assets are good".** The downloaded pines, and
 the rest of the downloaded plants, rocks, props and ground textures, stay. The code-grown pines are
 kept in the repo unused, with their tools, in case that changes.
@@ -1564,7 +1706,8 @@ for a glider, the glider found (not given), no swimming yet.
   (1 in 4.7); A and D turn (1.5 rad/s, banking), W dives (11.5 and 4.6), S flares (4.6 and 1.0),
   Space folds it. The ring of light under floating islands lifts you at 8 m/s past their top, and you
   can land on one. Trees and walls stop you only within 5 m of the ground.
-- **The glider** is found by a high place on home's continent: the summit cairn nearest home,
+- **The glider** (since the journey round the world it is made at a workbench, a new one in every
+  world: `docs/around-the-world.md`) was found by a high place on home's continent: the summit cairn nearest home,
   failing that a windmill, a stone circle, a castle, the nearest waystone (looked for a little at a
   time). The first long fall without it tells you where and tracks it. Taken with E, it is yours in
   every world (`store.glider`), rolled on the backpack. `?glider=1` gives it at once.
@@ -2033,6 +2176,20 @@ and the girl find herself in boy body on different place. then they started leav
 solve that their bodies are connected. Then they decide to meet and also solve why they are
 connected."
 
+**2026-12-12, on many players** (the owner's words, nothing built or planned in detail yet): "How to make these games
+fun, more chaotic, and multiplayer? Lots of people can enjoy fun experience playing game." "I can pay for the
+server, but world is infinite and we can spawn players anywhere in the world, but we have to give some motive, like
+everyone trying to find something." And, asked whether players should talk only by postcards and signals: "no chat".
+Then, amending that: "chat only when close, like chat box apear on head".
+So: a paid server is allowed; players can talk only when near each other, their words shown in a bubble over the
+speaker's head (no chat from afar, so a partner cannot simply be told where you are); the motive is a search.
+Still open: whether the words are typed freely (which between strangers needs a filter, mute and report) or picked
+from set phrases. Offered and not yet
+answered: that the search is this story's own (each player paired with a partner to find, many pairs in one region),
+and whether a partner is a stranger, an invited friend, or either. The same day the owner said the world "looks so
+empty" and is "the same green green" wherever you look; from home in world 1 all four views are green and two built
+places lie within a kilometre (pictures in e:/Games/_assets/previews/look/).
+
 ### The story in three parts (the owner's)
 
 1. **Swapped.** From the first moment the boy wakes in the girl's body and the girl in the boy's,
@@ -2196,11 +2353,42 @@ later and bigger is the one left out); the pines' share 36% against 37%; the kin
 -after.png (tools/tree-map.mjs R=100 X=1764 Z=336), woods-gap-above.png, woods-gap-ground.png (tools/woods-view.mjs,
 which now takes X and Z to look from somewhere other than home).
 
+### Woods that have grown (2026-12-26, WORLD_GEN 10)
+
+The owner: "rework on tree distribution and clustering". Until now a square threw 96 trees at itself and kept those that found
+room. From above that was dots of one size, evenly apart, with bright grass between them (crowns covered a quarter of the ground
+deep in a wood) and no edge to any wood.
+
+- **Where a wood is** (core/shape.js). `woodedOf` is now read as the share of the ground that is wood, and a weave of noise
+  (`weaveAt`, its waves bent by `swirlAt`) says which part of it: `intoWood(x, z)` is above 0 inside a wood and below it outside. So woods
+  have crooked edges, meadows are open, and dry or cold country has small copses instead of thin woods. Everything that asks for a
+  wood goes by it: the trees, the ground's colour and the far woods (tilefill.js), grass and flowers, the deer, the white stag, what you come upon.
+- **How they stand** (world/stands.js). Four layers on a grid of 14.4 m: old trees, full-grown, half-grown, young. A seed comes up by the
+  chance its place gives it, none stays under a greater tree, and of two alike the more vigorous stays. It needs only the seeds round about, never
+  the order they are asked in: no seams between squares or faces of the ball. Old wood is high and open, young wood low and close, by a
+  slow noise; where an old tree fell there is a gap with young ones round it; a wood's edge has low trees before the full height.
+- **Which kind** (world/species.js `kindsAt`). A wood has one leading kind and a companion in clumps; the young are of their
+  parent's kind; kinds that want light stand at the edge, in gaps and in the open. Willows and birches line brooks and shores. In open
+  country an old oak stands alone or with two to seven of its young to one side.
+- **Wild cherries** stand at the sunny edges and round the clearings of leafy woods in mild country, one edge tree in twelve to
+  fifteen, hardly any deep inside. They are the woods' only blossom since the ordinary trees no longer flower. On the dry heath only their own stands grow.
+- **The floor of a wood** is a deeper green with lower grass and fewer flowers (`floorOf`; `shadeTint` in core/fields.js); a trail through it
+  lies in the light. Past the reach of the trees' own shadows world/terrain.js darkens it. The meadows' drifts of flowers thin out under trees,
+  and a grove's moss and petals lie under its own trees and some ten metres about them (`petalsOf`): its glades are grass.
+- **The same woods after a visit.** What stands in the land asks for home's own waking place (`wakingPlace`), never for `SPAWN`: that goes with the
+  jetty and the fire to whatever settled lake you are at, so home's coloured stands moved and a visited lake's woods changed. Now none does (14 of 14 lakes before).
+
+Seeds 1, 3, 7: 58, 35 and 70 trees to the hectare (61, 33, 62 before); crowns cover 51 to 56% of the ground deep in a wood (20 to 28%); the
+middle tree is 9 m high (7.6), one in ten over 13 m (10). Growing a square: 0.82 ms in the mean (0.89). A picture at 1080p, on the
+card, five spots about home: High 30.0 ms (30.0), Low 12.1 (12.4); in each one's thickest wood High 27.6 (31.7), Low 12.2 (13.6), with 613 trees in nine squares (483). For that a tree well inside a
+wood (`amid`) goes over to its cheaper shape at 40 m, others at 55 (core/materials.js `lodSet`; not on Ultra, where its shadow would be missed).
+`node tools/tree-map.mjs` (SEED, AT=x,z, R, PX, OUT) draws the woods from above, as an aeroplane has them and by kind. It needs no browser.
+
 ## The owner's reports of 2026-12-03, and the evening
 
 Three reports (the `report` command), at 8:36 to 8:40 pm in rain near Birchtarn:
 - "why is this white": a pine pale lilac, near white. Every tree near you was given a leafy tree's season colour as it
-  came near, pines with them, and where the leaves are at spring three in ten take a pale blossom (pink or white).
+  came near, pines with them, and where the leaves are at spring three in ten take a pale blossom (pink or white). (Not since 2026-12-26: on leaves it is a dusty brown. Each kind has its own fresh green, and the blossom is the cherries'.)
   Pines (the cloud pine with them) now keep their green (features/seasons.js tintTree). An old fault; the trees'
   kinds by place put more pines where it showed.
 - "night not looking like night": the day's length came from the season, and the places are held at midsummer, whose

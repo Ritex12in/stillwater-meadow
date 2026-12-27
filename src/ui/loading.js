@@ -1,15 +1,11 @@
-// The loading screen, the full-screen button, and the "turn your phone sideways" prompt.
-// The loading screen itself is plain HTML and CSS in index.html, so it is on screen before any
-// script has run; this file only moves its bar, changes its line of text, and fades it out once
-// the meadow has drawn its first frame.
+// What the game tells the opening as it comes up (opening/opening.js), the full-screen button, and the "turn your
+// phone sideways" prompt. Without an opening (a test's browser: boot.js) there is nobody to tell, and you are in at once.
 const $ = (id) => document.getElementById(id);
+let opening = null;
+export const useOpening = (o) => { opening = o; };
 
-/** Move the bar to `frac` (0..1) and, if given, change the line under the title. */
-export function loadingStep(frac, text) {
-  const bar = $('loadingBar'), label = $('loadingText');
-  if (bar) bar.style.width = `${Math.round(Math.max(0.04, Math.min(1, frac)) * 100)}%`;
-  if (label && text) label.textContent = text;
-}
+/** How far the world is (0..1), and if given, what is being done to it. */
+export function loadingStep(frac, text) { if (opening) opening.step(frac, text); }
 /** Let the browser draw what has changed before the next (blocking) piece of work. */
 export const paint = () => new Promise((resolve) => {
   let done = false;
@@ -17,33 +13,10 @@ export const paint = () => new Promise((resolve) => {
   requestAnimationFrame(() => setTimeout(go, 0));
   setTimeout(go, 60); // a hidden tab gets no animation frames: don't wait for one forever
 });
-/**
- * The meadow is on screen. The loading card turns into a start screen over the running (blurred)
- * scene, so the graphics settle on a smooth frame rate before you step in, and your tap lets the
- * browser play sound. A key, a click or a tap goes in; `onStart` is called then. (Automated test
- * browsers skip straight in.)
- */
-export function loadingDone(onStart = () => {}) {
-  const el = $('loading');
-  if (!el) { onStart(); return; }
-  loadingStep(1, 'Ready');
-  const go = () => {
-    if (el.classList.contains('done')) return;
-    el.classList.add('done');
-    window.removeEventListener('keydown', key, true);
-    setTimeout(() => { el.hidden = true; }, 800);
-    onStart();
-  };
-  const key = (e) => { if (e.key === 'Tab') return; e.preventDefault(); e.stopPropagation(); go(); };
-  if (navigator.webdriver) { go(); return; }
-  el.classList.add('ready');
-  const btn = $('startBtn');
-  btn.hidden = false;
-  btn.addEventListener('click', go);
-  el.addEventListener('pointerup', (e) => { if (e.target === el) go(); });
-  window.addEventListener('keydown', key, true);
-  setTimeout(() => btn.focus({ preventScroll: true }), 50);
-}
+/** The world is on screen, behind the opening: `onStart({ first })` is called as you come into it (`first`: for the first time). */
+export function loadingDone(onStart = () => {}) { if (opening) opening.ready(onStart); else onStart({ first: false, plain: true }); }
+/** Is the opening's picture over everything? The world then stands still and is not drawn. */
+export const covered = () => !!(opening && opening.covering);
 
 export function initScreen() {
   // ── full screen ──
@@ -67,12 +40,13 @@ export function initScreen() {
   }
 
   // ── a phone held upright ──
+  // (asked once, as the page opens. It came over the picture whenever the phone was turned while you walked, and under it the game went on; and every page is laid out for either way)
   const rotate = $('rotate'), skip = $('rotateSkip');
   if (rotate && window.matchMedia) {
-    const upright = window.matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 820px)');
+    const upright = window.matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 600px)');
     let skipped = false;
     try { skipped = sessionStorage.getItem('meadow-upright') === '1'; } catch (e) { /* private window */ }
-    const sync = () => { rotate.hidden = skipped || !upright.matches; };
+    const sync = () => { if (!upright.matches) skipped = true; rotate.hidden = skipped; };
     (upright.addEventListener ? upright.addEventListener('change', sync) : upright.addListener(sync));
     window.addEventListener('resize', sync); window.addEventListener('orientationchange', sync); // (some phones only report the turn this way)
     skip.addEventListener('click', () => { skipped = true; try { sessionStorage.setItem('meadow-upright', '1'); } catch (e) { /* private window */ } sync(); });

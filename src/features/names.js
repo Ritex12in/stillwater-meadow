@@ -7,9 +7,11 @@ import { clamp, rnd } from '../core/math.js';
 import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { animals } from '../characters/animals.js';
+import { farOff } from '../characters/dwell.js';
 import { activity } from '../systems/activity.js';
 import { setActionBlocker } from '../systems/actions.js';
 import { store, saveSoon, onSave, isReturning } from '../systems/save.js';
+import { arriving } from '../systems/flown.js';
 import { toast } from '../ui/hud.js';
 import { photoOn } from './photo.js';
 
@@ -46,14 +48,14 @@ export function initNames() {
   onSave((st) => { st.animals = animals.map((a) => ({ name: a.name || '', bond: Math.round(a.bond * 1000) / 1000, trust: a.trust, favKnown: !!a.favKnown, tamed: !!a.tamed, tamedAt: a.tamedAt || '' })); });
 
   // welcome back: bonded dogs run over to say hello
-  if (isReturning()) {
-    const greeters = animals.filter((a) => a.kind === 'dog' && a.tamed && a.bond > 0.3);
+  if (isReturning() && !arriving()) { // (nobody has been here before who has only just flown here)
+    const greeters = animals.filter((a) => a.kind === 'dog' && a.tamed && a.bond > 0.3 && !farOff(a)); // (you may wake on the other side of the world)
     greeters.forEach((a) => { a.state = 'follow'; a.timer = 45 + a.bond * 60; a.greet = true; });
     const named = greeters.map((a) => a.name).filter(Boolean);
-    let msg = 'Welcome back to the meadow.';
+    let msg = '';
     if (greeters.length === 1) msg = `Welcome back. ${named[0] || 'A dog'} runs over to greet you.`;
     else if (greeters.length > 1) msg = `Welcome back. ${named.length === greeters.length ? named.slice(0, -1).join(', ') + ' and ' + named[named.length - 1] : 'The dogs'} run over to greet you.`;
-    setTimeout(() => toast(msg, 5), 1200);
+    if (msg) setTimeout(() => toast(msg, 5), 1200); // (otherwise the day's card is the welcome: features/arrival.js)
   }
 
   const dialog = document.getElementById('nameDialog');

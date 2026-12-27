@@ -1,10 +1,12 @@
-// Taming (T): the cats and dogs aren't yours until they trust you, and trust is earned with fish.
+// Taming (T): the cats and dogs aren't yours until they trust you, and trust is earned with fish: a fish or two.
+// A tamed one is good company on the way: whoever follows you, or lies at your feet, gets on a machine with you (two of
+// them at most) and off again where you get off; a dog that walks with you smells ore and shows you where; and by whoever lies beside you the night is warmer.
 // Every fish adds a fixed amount (more for bigger fish, double for the animal's favourite, which you
 // learn the first time you feed it). Nothing here is luck: the same feeding always gives the same
-// trust, and trust is never lost. Cats need 8, dogs 5.
+// trust, and trust is never lost. Cats need 4, dogs 2.
 //
 // Dogs don't run: walk up and feed them by hand, though a dog won't take another for a minute while
-// it's chewing (bread works too, worth 1). Cats bolt when you come near, so you throw them a fish
+// it's chewing (bread works too, worth 1: it is a loaf of yours). Cats bolt when you come near, so you throw them a fish
 // and keep your distance, standing still, until they dare to eat it; as they trust you more they
 // let you closer, and in the end eat from your hand. At full trust the animal is tamed: you name
 // it, you can pet it, and it behaves like your pet (follows, joins you at the fire and the lake).
@@ -18,18 +20,25 @@ import { player, hero } from '../characters/player.js';
 import { animals } from '../characters/animals.js';
 import { activity } from '../systems/activity.js';
 import { registerAction, moving } from '../systems/actions.js';
-import { store, saveSoon } from '../systems/save.js';
+import { store, saveSoon, worldSeedText } from '../systems/save.js';
 import { spawnHeart } from '../world/effects.js';
 import { toast, onPanel } from '../ui/hud.js';
 import { creel, takeFish, fishValue, speciesName, SPECIES } from './fishing.js';
 import { askName } from './names.js';
 import { meow, bark } from './voices.js';
 import { photoOn } from './photo.js';
-import { emoteState } from './emotes.js';
+import { have, takeOf, nameOf } from '../systems/items.js';
+import { addWarmth } from '../systems/needs.js';
+import { ride } from '../systems/ride.js';
+import { taken, leftOf } from '../systems/taken.js';
+import { keep } from '../systems/kept.js';
+import { dayNow } from '../systems/clock.js';
+import { VEIN_CELL, veinOf } from '../world/veins.js';
+import { wayTo } from './discovery.js';
 
-export const NEED = { cat: 8, dog: 5 };
+export const NEED = { cat: 4, dog: 2 };
 const FAVOURITES = ['perch', 'bluegill', 'carp', 'minnow', 'trout', 'bluegill', 'perch']; // by animal, in build order
-const HAND = 1.6, THROW = 8, DOG_CHEW = 60, EAT_WAIT = 3, SAFE = 3;
+const HAND = 1.6, THROW = 8, DOG_CHEW = 12, SMELLS = 190, EAT_WAIT = 3, SAFE = 3;
 
 const label = (a) => a.name || `the ${a.desc}`;
 const Label = (a) => { const l = label(a); return l[0].toUpperCase() + l.slice(1); };
@@ -72,9 +81,9 @@ export function initPets() {
     a.favKnown = true;
     if (a.trust >= NEED[a.kind] && !a.tamed) {
       a.tamed = true;
-      a.tamedAt = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+      a.tamedAt = { day: dayNow(), world: worldSeedText }; // (the day of the journey, and on which planet: it may come along to another)
       a.bond = Math.max(a.bond, 0.35);
-      toast(`${Label(a)} eats the ${what} and trusts you now. It's yours!${fav}`, 5);
+      toast(`${Label(a)} eats the ${what} and trusts you now. ${a.kind === 'dog' ? 'It comes along, and smells ore from far off.' : 'It comes along, and keeps you warm at night.'}${fav}`, 6);
       hero.face.flash('love', 5);
       askName(a);
     } else if (a.tamed) {
@@ -101,12 +110,12 @@ export function initPets() {
     // a dog still chewing never gets in the way of anyone else
     return hand ? { a: hand, how: 'hand' } : cat ? { a: cat, how: 'throw' } : busy ? { a: busy, how: 'hand' } : null;
   };
-  const haveFood = (a) => creel().length > 0 || (a.kind === 'dog' && !a.tamed); // a dog you're winning over takes bread too
+  const haveFood = (a) => creel().length > 0 || (a.kind === 'dog' && !a.tamed && have('bread') > 0); // a dog you're winning over takes bread too
 
   const handFeed = (a) => {
     if (a.kind === 'dog' && a.chewT > 0) { toast(`${Label(a)} is still chewing. Try again in a little while.`); return; }
     const f = fishFor(a);
-    if (!f && a.kind === 'cat') return;
+    if (!f && (a.kind === 'cat' || !takeOf('bread', 1))) return;
     const amount = f ? worth(a, f) : 1, what = f ? speciesName(f.id) : 'bread';
     a.heading = Math.atan2(player.x - a.x, player.z - a.z);
     if (a.kind === 'dog') a.chewT = DOG_CHEW;
@@ -127,7 +136,7 @@ export function initPets() {
   };
 
   registerAction({
-    id: 'feed', key: 'KeyT', keyLabel: 'T', score: () => 5,
+    id: 'feed', key: 'KeyT', keyLabel: 'T', idle: true, score: () => 5,
     available: () => activity.free && target() && haveFood(target().a),
     disabled: () => { const t = target(); return t && t.a.kind === 'dog' && t.a.chewT > 0; },
     label: () => {
@@ -141,7 +150,7 @@ export function initPets() {
   // near an untamed animal with nothing to give: say how
   registerAction({
     id: 'feed-hint', key: 'KeyT', keyLabel: 'T', score: () => -5,
-    available: () => activity.free && creel().length === 0 && animals.some((a) => !a.tamed && a.kind === 'cat' && Math.hypot(a.x - player.x, a.z - player.z) < THROW),
+    available: () => activity.free && creel().length === 0 && animals.some((a) => !a.tamed && a.kind === 'cat' && Math.hypot(a.x - player.x, a.z - player.z) < 2.6), // (when you walk up to one: not as the first words of the game)
     disabled: () => true,
     label: () => 'Cats want fish: catch some first',
     run: () => {},
@@ -176,6 +185,7 @@ export function initPets() {
 
   // ── pets page in the journal ──
   const petList = document.getElementById('petList');
+  const since = (t) => (!t || !t.day ? 'Your pet' : `With you since day ${t.day}${t.world === worldSeedText ? '' : ` of World ${t.world}`}`);
   const renderPets = () => {
     petList.replaceChildren(...animals.map((a) => {
       const li = document.createElement('li');
@@ -184,7 +194,7 @@ export function initPets() {
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = a.name ? `${a.name}, the ${a.desc}` : `The ${a.desc}`;
       const st = document.createElement('span'); st.className = 'st';
       const fav = a.favKnown ? ` · loves ${speciesName(a.fav)}` : '';
-      st.textContent = a.tamed ? `Your pet since ${a.tamedAt || 'long ago'}${fav}` : `Trust ${a.trust}/${NEED[a.kind]}${fav}${a.kind === 'cat' ? ' · keeps its distance' : ''}`;
+      st.textContent = a.tamed ? `${since(a.tamedAt)}${fav}` : `Trust ${a.trust}/${NEED[a.kind]}${fav}${a.kind === 'cat' ? ' · keeps its distance' : ''}`;
       li.append(sw, nm, st);
       return li;
     }));
@@ -192,10 +202,10 @@ export function initPets() {
   onPanel('journal', (open) => { if (open) renderPets(); });
 
   // ── your pets keep you company ──
-  // Sit down (on a seat, on the grass, or lying back) and the tamed animals nearby come and settle round you.
+  // Sit down, or lie back, and the tamed animals nearby come and settle round you.
   // Stand idle for a while and your cats come to wind round your legs. Now and then one gives you a heart.
   hooks.frame.push((dt) => {
-    const settled = player.sitAmt > 0.6 || emoteState.ground > 0.6 || player.lieAmt > 0.6, idle = player.idleT > 4 && activity.free;
+    const settled = player.sitAmt > 0.6 || player.downAmt > 0.6 || player.lieAmt > 0.6, idle = player.idleT > 4 && activity.free;
     let slot = 0;
     for (const a of animals) {
       if (!a.tamed) continue;
@@ -214,6 +224,33 @@ export function initPets() {
     }
   });
 
+  // ── on the way with you ──
+  // (whoever comes on a machine is out of sight meanwhile, and where you are: features/crew.js and main.js take it along as one that follows)
+  let riding = false, noseIn = 3, cell = 0, quietFor = 20;
+  const by = (a) => Math.hypot(a.x - player.x, a.z - player.z), worn = () => ride.on && ride.kind.home === 'worn';
+  hooks.frame.push((dt) => {
+    const on = ride.on && !worn();
+    if (on !== riding) {
+      riding = on;
+      if (on) animals.filter((a) => a.tamed && by(a) < 9 && (a.state === 'follow' || a.state === 'rest' || (a.goal && a.goal.src === 'you') || by(a) < 3)).sort((a, b) => by(a) - by(b)).slice(0, 2).forEach((a) => { a.aboard = true; a.goal = null; a.state = 'follow'; a.timer = 60; a.root.visible = false; });
+      else for (const a of animals) if (a.aboard) {
+        a.aboard = false; a.root.visible = true; a.speed = 0; let x = player.x, z = player.z;
+        for (let k = 0; k < 12; k++) { const w = player.rot + Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5, q = { x: player.x + Math.sin(w) * 1.6, z: player.z + Math.cos(w) * 1.6 }; if (animalWalkable(q.x, q.z) && !animals.some((o) => o !== a && Math.hypot(o.x - q.x, o.z - q.z) < 0.7)) { x = q.x; z = q.z; break; } }
+        Object.assign(a, { x, z, home: { x, z }, hasTarget: false, state: 'follow', timer: 60 }); a.root.position.set(x, groundAt(x, z), z);
+      }
+    }
+    for (const a of animals) if (a.aboard) { a.x = player.x; a.z = player.z; }
+    // a dog beside you smells what lies in the ground about you: one square of the land at a time, and one find in half a minute
+    quietFor -= dt; if (ride.on || !activity.free || (noseIn -= dt) > 0) return; noseIn = 0.4;
+    const dog = animals.find((a) => a.kind === 'dog' && a.tamed && a.state === 'follow' && by(a) < 12); if (!dog || quietFor > 0) return;
+    const n = cell++ % 9, v = veinOf(Math.floor(player.x / VEIN_CELL) + n % 3 - 1, Math.floor(player.z / VEIN_CELL) + Math.floor(n / 3) - 1), d = v ? Math.hypot(v.x - player.x, v.z - player.z) : Infinity;
+    if (d > SMELLS || d < 18 || taken.known.some((k) => k.id === v.id) || leftOf(v.id, v.all) <= 0) return;
+    taken.known.push(keep({ id: v.id, good: v.good, x: v.x, z: v.z, all: v.all, day: dayNow() })); saveSoon(); quietFor = 30;
+    dog.heading = Math.atan2(v.x - dog.x, v.z - dog.z); bark(dog.x, dog.z, dog.scale || 1, 2); spawnHeart(dog);
+    toast(`${Label(dog)} has a scent: ${nameOf(v.good).replace(/^./, (c) => c.toLowerCase())}, ${Math.round(d / 10) * 10} m to the ${wayTo(player.x, player.z, v.x, v.z)}. It is on your map.`, 5);
+  });
+  addWarmth((x, z) => { let n = 0; for (const a of animals) if (a.tamed && !a.aboard && Math.hypot(a.x - x, a.z - z) < 2.6) n++; return n ? 7 + 3 * Math.min(2, n - 1) : 0; });
+
   // ── fetch (Y): throw a stick for a tamed dog; it runs it down and brings it back ──
   const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.5, 6).rotateZ(Math.PI / 2), std('#7a5230'));
   stick.castShadow = true; stick.visible = false; scene.add(stick);
@@ -226,8 +263,13 @@ export function initPets() {
     return best;
   };
   const endFetch = () => { if (fetch.dog && fetch.dog.goal && fetch.dog.goal.src === 'fetch') fetch.dog.goal = null; fetch.dog = null; fetch.phase = 'none'; };
+  // the throwing arm: wound up, then flung straight
+  hooks.pose.push((dt) => {
+    if (!player.throwT) return; player.throwT = Math.max(0, player.throwT - dt); const k = player.throwT / 0.5, e = Math.sin((1 - k) * Math.PI);
+    hero.arms[1].rotation.x = lerp(hero.arms[1].rotation.x, -2.2 + (1 - k) * 1.4, e); hero.arms[1].rotation.y *= 1 - e; hero.elbows[1].rotation.x = lerp(hero.elbows[1].rotation.x, -0.9 * k, e);
+  });
   registerAction({
-    id: 'fetch', key: 'KeyY', keyLabel: 'Y', score: () => 2,
+    id: 'fetch', key: 'KeyY', keyLabel: 'Y', idle: true, score: () => 2,
     available: () => activity.free && fetch.phase === 'none' && !!fetchDog(),
     label: () => `Throw a stick for ${label(fetchDog())}`,
     run: () => {
@@ -300,8 +342,8 @@ export function initPets() {
       }
       f.mesh.rotation.set(0, f.age * 0.1, Math.PI / 2);
       const pd = Math.hypot(player.x - f.x, player.z - f.z), still = !moving() && player.move < 0.3;
-      // a curious cat (trust 6+) dares to eat sooner and with you closer
-      const safe = a.trust >= 6 ? 1.5 : SAFE, waitFor = a.trust >= 6 ? 0.6 : EAT_WAIT;
+      // a curious cat (trust 3) dares to eat sooner and with you closer
+      const safe = a.trust >= 3 ? 1.5 : SAFE, waitFor = a.trust >= 3 ? 0.6 : EAT_WAIT;
       if (f.eating >= 0) { // eating: done unless you rush it
         if (pd < safe - 0.8 && player.move > 0.3) { a.goal = null; f.eating = -1; f.wait = 0; continue; }
         f.eating += dt;

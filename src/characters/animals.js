@@ -4,10 +4,13 @@
 // but don't follow; a tamed animal behaves like a pet.
 import { scene } from '../core/render.js';
 import { TAU, rng, rand, rnd, clamp, damp, angDiff, turnTo } from '../core/math.js';
-import { lakePoint, heightAt, groundAt, animalWalkable, DOCK_A } from '../core/shape.js';
+import { lakePoint, heightAt, rawHeight, groundAt, animalWalkable, DOCK_A } from '../core/shape.js';
+import { whenNear } from '../core/footing.js';
 import { pushOut } from '../core/state.js';
 import { makeDog, makeCat } from './rigs.js';
+import { PETS } from './cast.js';
 import { player } from './player.js';
+import { dwell, settle, farOff } from './dwell.js';
 import { treeSpots } from '../world/vegetation.js';
 import { wx } from '../systems/weather.js';
 
@@ -22,10 +25,18 @@ function spotNear(cx, cz, r, random = rnd) {
   return { x: cx, z: cz };
 }
 
+/** Set an animal down elsewhere (dwell.js), its own ground with it; what it was about is forgotten, but one that follows you still does. */
+function setDown(a, to) {
+  const p = to(a.x, a.z), h = to(a.home.x, a.home.z);
+  Object.assign(a, { x: p.x, z: p.z, home: { x: h.x, z: h.z }, target: { x: p.x, z: p.z }, hasTarget: false, heading: a.heading + p.yaw, goal: null, speed: 0 });
+  if (a.state !== 'follow') { a.state = 'idle'; a.timer = 2; }
+  a.root.position.x = p.x; a.root.position.z = p.z;
+}
 function addAnimal(kind, rig, near, range, desc) {
-  const p = spotNear(near.x, near.z, 6, rng);
+  // (if you begin far from home, its place there is found once you come: that asks about the land)
+  const away = farOff(near), p = away ? { x: near.x, z: near.z } : spotNear(near.x, near.z, 6, rng);
   rig.root.scale.setScalar(rig.scale);
-  rig.root.position.set(p.x, heightAt(p.x, p.z), p.z);
+  rig.root.position.set(p.x, away ? rawHeight(p.x, p.z) : heightAt(p.x, p.z), p.z);
   scene.add(rig.root);
   animals.push(Object.assign(rig, {
     kind, home: { x: p.x, z: p.z }, range, x: p.x, z: p.z,
@@ -35,6 +46,8 @@ function addAnimal(kind, rig, near, range, desc) {
     radius: (rig.radius || (kind === 'dog' ? 0.42 : 0.28)) * (rig.scale || 1), nudgeT: 0, tilt: 0,
     desc, tamed: false, trust: 0, cornerT: 0, cornerCool: 0,
   }));
+  dwell(rig, (to) => setDown(rig, to));
+  if (away) whenNear(p.x, p.z, () => { const q = spotNear(rig.home.x, rig.home.z, 6); settle(rig, q.x, q.z); });
 }
 
 export function buildAnimals() {
@@ -42,14 +55,13 @@ export function buildAnimals() {
   const homeA = lakePoint(DOCK_A - 0.43, 1.2);
   const homeB = lakePoint(DOCK_A - 0.73, 1.22);
   const homeC = lakePoint(DOCK_A + 1.02, 1.6);
-  // (after the owner's sheets: the first dog is the sheet's puppy, the first cat the sheet's calico)
-  addAnimal('dog', makeDog({ coat: '#f6eee2', patch: '#d98a4a' }), homeA, 22, 'white-and-ginger dog');
-  addAnimal('dog', makeDog({ coat: '#f3efe8', patch: '#3a3330', bandana: '#3f8f86', scale: 0.9 }), homeB, 20, 'black-and-white dog');
-  addAnimal('dog', makeDog({ coat: '#e2b46a', patch: '#b9853f', paw: '#f6ead6', bandana: '#4a6fb0', scale: 0.8 }), homeC, 18, 'little golden dog');
-  addAnimal('cat', makeCat({ fur: '#fbf6ee', patch: '#e58c3f', eye: '#8a6a2a' }), homeA, 12, 'calico cat');
-  addAnimal('cat', makeCat({ fur: '#8f9298', belly: '#e9e7e2', eye: '#d9c14a', collar: '#3f6fa0' }), homeB, 12, 'grey cat');
-  addAnimal('cat', makeCat({ fur: '#2d2a29', belly: '#f1ede6', eye: '#d6c23a', collar: '#c4473a' }), lakePoint(DOCK_A - 1.05, 1.5), 9, 'black cat');
-  addAnimal('cat', makeCat({ fur: '#e8a35a', belly: '#fbf2e4', patch: '#c9783a', eye: '#6f9a3a' }), homeC, 12, 'ginger cat');
+  addAnimal('dog', makeDog(PETS.puppy), homeA, 22, 'white-and-ginger dog');
+  addAnimal('dog', makeDog(PETS.piebald), homeB, 20, 'black-and-white dog');
+  addAnimal('dog', makeDog(PETS.golden), homeC, 18, 'little golden dog');
+  addAnimal('cat', makeCat(PETS.calico), homeA, 12, 'calico cat');
+  addAnimal('cat', makeCat(PETS.grey), homeB, 12, 'grey cat');
+  addAnimal('cat', makeCat(PETS.black), lakePoint(DOCK_A - 1.05, 1.5), 9, 'black cat');
+  addAnimal('cat', makeCat(PETS.ginger), homeC, 12, 'ginger cat');
 }
 
 const setTarget = (a, x, z) => { a.target.x = x; a.target.z = z; a.hasTarget = true; };
@@ -59,11 +71,11 @@ const CAT_FLEE_SPEED = 4.0; // faster than your walk (2.7), slower than your run
 /** Distance at which this untamed cat bolts, given how you're moving (0: it won't). */
 function fleeRadius(a, dp) {
   const tr = a.trust;
-  if (tr >= 6) return 0;                                    // curious: keeps a step away instead
+  if (tr >= 3) return 0;                                    // curious: keeps a step away instead
   const toCat = Math.atan2(a.x - player.x, a.z - player.z);
   const headOn = player.move > 0.3 && Math.abs(angDiff(player.rot, toCat)) < 0.6;
   const running = player.move > 3.5;
-  let r = tr <= 2 ? 7 : (running || headOn ? 4 : 0);        // wary cats only mind running or a straight approach
+  let r = tr <= 1 ? 7 : (running || headOn ? 4 : 0);        // wary cats only mind running or a straight approach
   const behind = Math.abs(angDiff(a.heading, Math.atan2(player.x - a.x, player.z - a.z))) > 2.2;
   if (behind || player.move < 0.2) r *= 0.5;                // creeping up from behind, or standing still
   return dp < 30 ? r : 0;
@@ -110,8 +122,10 @@ function shelterSpot(a) {
 }
 
 export function updateAnimal(a, dt, t) {
+  if (a.aboard) return; // (on a machine with you: features/pets.js)
   const dxp = player.x - a.x, dzp = player.z - a.z;
   const dp = Math.hypot(dxp, dzp);
+  if (farOff(a)) { if (a.state === 'follow') { a.state = 'idle'; a.timer = 3; a.home = { x: a.x, z: a.z }; } return; } // (it rests till you come; one that followed you has lost you)
   let want = 0, wantSit = 0;
   a.petAmt = damp(a.petAmt, a.petted ? 1 : 0, 4, dt);
   if (a.nudgeT > 0) a.nudgeT -= dt;
@@ -187,7 +201,7 @@ export function updateAnimal(a, dt, t) {
         a.state = 'idle'; a.timer = Math.max(a.timer, 1); a.sitting = true;
         a.heading = turnTo(a.heading, Math.atan2(dxp, dzp), dt * 3);
       }
-    } else if (!a.tamed && a.trust >= 6 && dp < 2) {
+    } else if (!a.tamed && a.trust >= 3 && dp < 2) {
       // a curious cat: lets you near, but keeps a step away
       const ang = Math.atan2(a.x - player.x, a.z - player.z);
       setTarget(a, a.x + Math.sin(ang) * 1.2, a.z + Math.cos(ang) * 1.2);
@@ -278,7 +292,7 @@ export function separateAnimals() {
   const free = (a) => a.speed > 0.1 || a.sit < 0.1;
   const shove = (a, dx, dz) => { const x = a.x + dx, z = a.z + dz; if (animalWalkable(x, z)) { a.x = x; a.z = z; a.root.position.x = x; a.root.position.z = z; } };
   for (let i = 0; i < animals.length; i++) {
-    const a = animals[i];
+    const a = animals[i]; if (farOff(a)) continue;
     const px = a.x - player.x, pz = a.z - player.z, pd = Math.hypot(px, pz), pmin = a.radius + 0.3;
     if (pd < pmin && pd > 1e-4 && free(a) && !a.petted) shove(a, (px / pd) * (pmin - pd), (pz / pd) * (pmin - pd));
     for (let j = i + 1; j < animals.length; j++) {

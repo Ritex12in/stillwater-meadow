@@ -1,4 +1,4 @@
-// Journeys: to a waystone or a harbour (asleep or not), home or your camp, not at once but along the trails, skating at
+// Journeys: to a survey stone (read or not), home or your camp, not at once but along the trails, skating at
 // speed, the camera filming it (the owner, 2026-12-03: "instead of teleporting player can now go through walkable path
 // with cinematic camera movement not by walking but with skate or other mode with good speed. teleport will also be an
 // option"; then "also give actions and animations"; then, after trying it, "i wanted for all", "camera movement need
@@ -6,97 +6,90 @@
 // skating on the ground, at a real speed (CRUISE) and skippable; you watch, and any move key stops you where you are;
 // the camera smooth, with few cuts.
 //
-// The way: core/shape.js journeyWay, along the trails, found over a few frames before you set off. If there is none,
-// you travel there at once as before (or, to a place you could not travel to, you are told so).
-// On the way, skates or a skateboard with a thruster, as the forces have it (the owner, 2026-12-04: "no more walking,
-// it will be more on physics when to use skate and when to use board"): on skates you push; where your pushing could not
-// hold a fair speed (a steep climb, sand, snow) the board comes, its jet carrying you, hovering over sand and snow; where
-// the going lets you skate well again, or runs downhill, back on the skates. The board is not carried: it spins into
-// being under you in a hop and goes the same way. Stairs you hop, a step or two or more at a time. On skates a tuck and a
+// The way: core/shape.js journeyWay, along the trails, found over a few frames before you set off. If there is none, you are told so.
+// On what you have made yourself (the machines, docs/around-the-world.md): on skates you push, twice as fast as you run; where your pushing cannot
+// carry you (a steep climb, sand, snow) they fold away and you go on foot, and on again after it. With the thruster board you hover over all of that, at
+// CRUISE. How you stand, push and jump on them is machines/skater.js, where the same rider goes freely too (machines/worn.js). Either comes in a hop,
+// spun into being under you, and goes the same way. Stairs you hop, a step or two or more at a time. On skates a tuck and a
 // carve; on the board a carve, a manual across a bridge, off a crest a boost into a big air; jumps, spins, grabs and
 // kickflips now and then (Space and R too); a slalom through a wood; a wave to the places you pass, and moments of your
 // own (a stop to think, a breather looking out at the view, pointing at a lake, a stretch, a wobble after a hard
 // landing); a cheer when you arrive. The camera is a film's, and never cuts: a rig about you that eases from one framing
 // to the next, far and wide where the land opens, high over the trees in a wood or by a mountainside, choosing the side
-// with the finer view (C asks for the next). T arrives at once; X or a move key stops.
+// with the finer view (C asks for the next). T passes over the rest of the way: you are there, and the time it takes is gone; X or a move key stops.
 import * as THREE from 'three';
-import { reduceMotion } from '../core/env.js';
-import { damp, clamp, lerp, turnTo } from '../core/math.js';
-import { journeyWay, groundAt, walkable, landNear, riverNear, height, lakesNear, seaAt, groveAt, biomesAt, snowOf, snowCold, coldAt, moistAt, crossingAt } from '../core/shape.js';
-import { std } from '../core/materials.js';
+import { reduceMotion, freeTravel } from '../core/env.js';
+import { damp, clamp, turnTo } from '../core/math.js';
+import { journeyWay, groundAt, walkable, landNear, riverNear, height, lakesNear, seaAt, groveAt, crossingAt } from '../core/shape.js';
+import { placeOf, spotOf, onRefold } from '../core/fold.js';
 import { solar, sunDir } from '../systems/time.js';
 import { hooks } from '../core/state.js';
-import { camera, scene } from '../core/render.js';
-import { player, hero } from '../characters/player.js';
-import { gesture } from '../characters/kidpose.js';
+import { camera } from '../core/render.js';
+import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
 import { camState } from '../systems/input.js';
 import { toast, togglePanel } from '../ui/hud.js';
 import { treeSpots } from '../world/vegetation.js';
 import { travelToPoint, chime } from './waypoints.js';
+import { DAY } from '../systems/clock.js';
+import { advance, pace } from '../systems/needs.js';
+import { owns, ride as riding, getOff, say } from '../systems/ride.js';
+import { J, rand, pointAt, headingAt, wrapA, gradeAt, surfaceAt, skateHold, stairsAt, hopStairs, setGear, fresh, clocks, stand, trick, faces, gear, showBoard, putAway, pose, G, AIR, PUSH, THRUST, DRAG, HOVER_DRAG, STAIR_V } from '../machines/skater.js';
 
-/** Cruising speed (m/s), how fast it gathers and sheds speed (m/s²), and how slow the sharpest bend takes it. */
-export const CRUISE = 20;
+/** How fast you go (m/s) with the board; on skates; and, where they cannot go, on foot. */
+export const CRUISE = 20, SKATING = 12, RUNNING = 4.8;
 const BRAKE = 9, GRIP = 14, PLAN_MS = 8, END_SHORT = 0.3; // (GRIP: how hard a bend may push you sideways, m/s²)
+const TO_FEET = 3, TO_SKATES = 6; // (skates you could hold no more than this on: you go on foot; and back on them where you could go this fast)
 
-const J = { plan: null, on: false, to: null, pts: null, cum: null, len: 0, s: 0, v: 0, t: 0, armed: false, heading: 0, base: 0, turn: 0,
-  trick: null, nextTrick: 8, waved: new Set(), wave: 0, push: 0, tuck: 0, phase: 0, gear: 'skates', gearT: 0, swap: null, weave: 0, side: 0, lat: 0, rest: 0, land: 0, shot: 'behind', shotT: 0, shotLen: 8, held: 0, fix: null, cam: new THREE.Vector3(), look: new THREE.Vector3(), seed: 1 };
 let bring = () => {}, lastEnd = null;
-const rand = () => { J.seed = (J.seed * 16807) % 2147483647; return J.seed / 2147483647; };
-
-// ── the way ──
-/** The point `s` metres along the way. */
-function pointAt(s) {
-  const c = J.cum, P = J.pts, n = P.length;
-  if (s <= 0) return { x: P[0][0], z: P[0][1] };
-  if (s >= c[n - 1]) return { x: P[n - 1][0], z: P[n - 1][1] };
-  let lo = 0, hi = n - 1;
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= s) lo = m; else hi = m; }
-  const u = (s - c[lo]) / Math.max(1e-6, c[hi] - c[lo]);
-  return { x: P[lo][0] + (P[hi][0] - P[lo][0]) * u, z: P[lo][1] + (P[hi][1] - P[lo][1]) * u };
-}
-/** Which way the way runs at `s` (as player.rot: 0 toward +z), over `ahead` metres. */
-function headingAt(s, ahead = 6) {
-  const a = pointAt(s - ahead * 0.3), b = pointAt(s + ahead);
-  return Math.atan2(b.x - a.x, b.z - a.z);
-}
-const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // ── setting off, and ending ──
+// The plane shows the land as it lies about you, and far ahead, across a corner of the sheet, that may be another part of the ball
+// once you are nearer (core/fold.js). So a journey knows its goal by its place on the ball, and a way that runs into such a part is found afresh.
+const noted = (p) => ({ ...p, on: placeOf(p.x, p.z), by: Number.isFinite(p.ax) ? placeOf(p.ax, p.az) : placeOf(p.x, p.z) }); // (`ax, az`: where you stand when you are there)
+const afresh = (p) => { const s = spotOf(p.on), q = spotOf(p.by); return { ...p, ...s, ax: q.x, az: q.z }; };
+onRefold((changed) => { if (J.plan) J.plan.cut = true; if (J.on && J.pts.some(([x, z], i) => J.cum[i] > J.s && changed(x, z))) J.cut = true; });
+/** Have you what it takes for a journey: skates, or the thruster board (machines/recipes.js)? The map (ui/map.js) asks before it offers one. */
+export const journeyReady = () => freeTravel || !!owns('skates') || !!owns('board');
 /** Set off for a place (`p` from features/waypoints.js travelPoints). False if you cannot now. */
 export function startJourney(p) {
   if (!p || J.plan || J.on) return false;
+  if (!journeyReady()) { toast('That is a long way on foot. With skates you could go there along the trails: you make them at a bench.', 4.5); return false; }
+  if (riding.on && riding.kind.home === 'worn') getOff(true); // (you have them on already)
   if (!activity.free || player.mode || player.seat) { toast('Finish what you are doing first.', 2.5); return false; }
   togglePanel('mapPanel', false);
-  J.plan = { it: journeyWay(player.x, player.z, p), p, t0: performance.now() };
+  J.plan = { it: journeyWay(player.x, player.z, p), p: noted(p), cut: false };
   toast(`Finding the way to ${p.name}…`, 2);
   return true;
 }
 function begin(p, w) {
   if (!w || w.pts.length < 2 || !activity.enter('journey')) {
-    // (a place you can travel to: at once, as before; one you have not woken or been to: not at all)
-    if (p.asleep) toast(`No way along the paths to ${p.name} from here.`, 3.5);
-    else { toast(`No way over the land to ${p.name}: you travel there at once.`, 3.5); travelToPoint(p); }
+    if (!travelToPoint(p)) toast(`No trail leads to ${p.name} from here.`, 3.5); // (nobody travels at once, but in a test: waypoints.js)
     return;
   }
   const cum = [0];
   for (let i = 1; i < w.pts.length; i++) cum.push(cum[i - 1] + Math.hypot(w.pts[i][0] - w.pts[i - 1][0], w.pts[i][1] - w.pts[i - 1][1]));
-  Object.assign(J, { on: true, to: p, pts: w.pts, cum, len: Math.max(1, cum[cum.length - 1] - (p.kind === 'waystone' ? END_SHORT : 0)), passes: w.passes || [], s: 0, v: 0, t: 0, armed: false, trick: null, nextTrick: 9, wave: 0, push: 1, tuck: 0, shot: 'behind', shotT: 0, shotLen: 8, held: 0, fix: null, quick: false, slow: false, lost: 0, gear: 'skates', gearT: 0, swap: null, weave: 0, side: 0, lat: 0, land: 0, arrive: undefined, restDone: undefined, afterRest: false, moment: null, hop: null, calm: 0, weak: 0, strong: 0, hold: 0, low: undefined, lowAt: 0, lookAt: null, face: undefined, thrust: 0, hover: 0, surface: 'ground', surfT: 0, manual: false, wasManual: false, seed: (Math.round(Math.abs(p.x * 7 + p.z * 13)) % 2147483646) + 1 });
-  J.waved = new Set(); J.done = { jump: 0, spin: 0, wave: 0, grab: 0, air360: 0, kickflip: 0, boost360: 0, boostgrab: 0, swap: 0, board: 0, hops: 0, maxHop: 0, manual: 0, think: 0, look: 0, point: 0, stretch: 0, wobble: 0, cheer: 0 }; J.shots = new Set(['behind']);
+  Object.assign(J, { on: true, cut: false, to: p, pts: w.pts, cum, len: Math.max(1, cum[cum.length - 1] - (p.kind === 'waystone' ? END_SHORT : 0)), passes: w.passes || [], armed: false, shot: 'behind', shotT: 0, shotLen: 8, held: 0, fix: null, quick: false, slow: false, lost: 0, restDone: undefined, afterRest: false, low: undefined, lowAt: 0, jet: !!owns('board') });
+  fresh('skates', (Math.round(Math.abs(p.x * 7 + p.z * 13)) % 2147483646) + 1);
+  J.waved = new Set(); J.shots = new Set(['behind']);
   baseFov = camera.fov; letterbox(true);
   C0.copy(camera.position); camera.getWorldDirection(L0); L0.multiplyScalar(10).add(C0); J.look.copy(L0); J.ease = 0; J.px = undefined; AN.on = false; // (the camera eases from where it was)
   Object.assign(want, FRAMINGS.behind); Object.assign(rig, FRAMINGS.behind, { yaw: headingAt(0) });
-  J.base = J.heading = headingAt(0); player.rot = J.base; J.gy = undefined;
+  J.base = J.heading = headingAt(0); player.rot = J.base;
   player.ride = ride; player.slide = null;
   document.body.classList.add('journeying');
   showBoard(true);
-  J.surface = surfaceAt(player.x, player.z); J.wheelK = 0; J.boardK = 0;
-  J.gear = skateHold(Math.max(gradeAt(0, 8), gradeAt(6, 8)), J.surface) < TO_BOARD ? 'board' : 'skates'; J.swap = { to: J.gear, t: 0 };
+  J.surface = surfaceAt(player.x, player.z);
+  J.gear = J.jet ? 'board' : holds(0) < TO_FEET ? 'feet' : 'skates'; J.swap = { to: J.gear, t: 0 };
   const km = J.len / 1000;
-  toast(`Skating to ${p.name}: ${km < 1 ? Math.round(J.len) + ' m' : km.toFixed(1) + ' km'} along the paths. T to arrive now, X or a move key to stop.`, 5);
+  toast(`${J.jet ? 'On the board' : 'Skating'} to ${p.name}: ${km < 1 ? Math.round(J.len) + ' m' : km.toFixed(1) + ' km'} along the paths. ${say('T to pass over the rest, X or a move key to stop', 'The stick stops you')}.`, 5);
 }
-/** End the journey: arrived, stopped where you are, or (`skip`) carried the rest of the way at once. */
+/** How long the rest of the way takes (hours of the game), at the pace you have kept so far. */
+const hoursLeft = () => (J.len - J.s) / (J.t > 15 ? clamp(J.s / J.t, 3, CRUISE) : J.jet ? 16 : 9) * 24 / DAY;
+/** The speed skates could hold on what lies just ahead of `s`. */
+const holds = (s) => { const q = pointAt(s + 8); return skateHold(Math.max(gradeAt(s, 8), gradeAt(s + 6, 8)), surfaceAt(q.x, q.z)); };
+/** End the journey: arrived, stopped where you are, or (`skip`) the rest of the way passed over, its hours gone. */
 function end(how) {
   if (!J.on) return;
   const p = J.to;
@@ -111,61 +104,27 @@ function end(how) {
   camState.yaw = Math.atan2(camera.position.x - player.x, camera.position.z - player.z);
   if (how === 'skip' || reduceMotion) { camera.fov = baseFov; camera.updateProjectionMatrix(); J.hand = 1; }
   else { J.hand = 0; HC.copy(camera.position); HL.copy(J.look); HF = camera.fov; }
-  showBoard(false); skates(0);
+  putAway();
   lastEnd = { how, at: Math.round(J.s), of: Math.round(J.len) };
-  if (how === 'skip') { travelToPoint(p); return; }
+  if (how === 'skip') { advance(hoursLeft()); travelToPoint({ ...afresh(p), paid: true, how: J.jet ? 'On to' : 'Skating on to' }); return; }
   bring(player.x, player.z);
-  if (how === 'arrived') { chime(523); toast(p.kind === 'home' ? `${p.name} · home` : `You have skated to ${p.name}.`, 3.5); }
-  else toast('You stop here.', 2);
+  if (how === 'arrived') { chime(523); toast(p.kind === 'home' ? `${p.name} · home` : J.jet ? `You have come to ${p.name}.` : `You have skated to ${p.name}.`, 3.5); }
+  else if (how !== 'cut') toast('You stop here.', 2);
 }
 
 // ── each frame, carried along (characters/player.js calls this in place of walking) ──
-// Skates or the board, as the going has it, by the forces (the owner, 2026-12-04: "no more walking, it will be more on
-// physics when to use skate and when to use board ... Player can apply force which may not be enough to get require
-// speed then he will switch to board. enough speed or slope, switch to skate"). On skates you push, with a force that
-// falls off as you go faster; against you, the slope, the ground's drag (a little on a trail, much in snow, more in sand)
-// and the air. Looking ahead, the speed your pushing could hold there is worked out: too slow (a steep climb, sand, snow),
-// and out comes the board, its jet carrying you; once the going would let you skate well again (or it runs downhill),
-// back on the skates. On stairs, on skates or the board, you hop them, one step or two or more at a time ("while using
-// skate or board on stairs, player will jump step by step"). And now and then you stop to think, point at what you see,
+// By the forces (the owner, 2026-12-04: "it will be more on physics when to use skate and when to use board"). On skates you push, with a force that
+// falls off as you go faster; against you, the slope, the ground's drag (a little on a trail, much in snow, more in sand) and the air. Looking ahead, the
+// speed your pushing could hold there is worked out: too slow, and the skates fold away and you go on foot; back on them once the going lets you skate well
+// again. The board, once you have built one, has a jet to carry it over all of that. On stairs, on skates or the board, you hop them, one step or two or more at
+// a time ("while using skate or board on stairs, player will jump step by step"). And now and then you stop to think, point at what you see,
 // stretch, or wobble after a hard landing ("add more personality to character, i liked when character stopped and think").
-const G = 9.8, AIR = 0.0016;
-const PUSH = { a: 3.2, v: 26 }, THRUST = { a: 3.8, v: 24 }, CRUISE_PUSH = 21, CRUISE_JET = 17;
-const DRAG = { ground: 0.02, snow: 0.22, sand: 0.4 }, HOVER_DRAG = 0.012;
-const TO_BOARD = 9, TO_SKATES = 12, STAIRS = 0.2, RISER = 0.3, STAIR_V = 9;
-/** The rise of the ground along the way, from `s` over `d` metres (signed: up is +). */
-function gradeAt(s, d = 5) {
-  const a = pointAt(s), b = pointAt(s + d);
-  return (height(b.x, b.z) - height(a.x, a.z)) / d;
-}
-const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-/** What the ground is: sand (the desert, a beach), snow, or ground. */
-function surfaceAt(x, z) {
-  const h = height(x, z), B = biomesAt(x, z, h);
-  if (Math.max(B.desert * (1 - smoothstep(170, 280, h)), B.beach) > 0.5) return 'sand';
-  if (snowOf(snowCold(coldAt(x, z, h), moistAt(x, z))) > 0.5) return 'snow';
-  return 'ground';
-}
-/** The speed pushing on skates could hold on this grade and ground: where the push, falling off with speed, meets what holds you back. */
-function skateHold(grade, surface) {
-  const f = (v) => PUSH.a * Math.max(0, 1 - v / PUSH.v) - (G * grade + DRAG[surface] * G + AIR * v * v);
-  if (f(0) <= 0) return 0;
-  let lo = 0, hi = 40;
-  for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; }
-  return lo;
-}
-/** Are there stairs at `s` (world/trailstones.js lays them where a trail is steep, and not on sand or snow)? */
-const stairsAt = (s) => Math.abs(gradeAt(s - 1, 4)) > STAIRS && J.surface === 'ground';
-function setGear(g) {
-  if (g === J.gear) return;
-  J.gear = g; J.gearT = 0; J.swap = { to: g, t: 0 }; J.done.swap++;
-  if (g === 'board') J.done.board++;
-}
 function ride(dt, input) {
   if (!J.on) return false;
+  if (J.cut) { const p = afresh(J.to); end('cut'); startJourney(p); return false; }
   if (input.mag < 0.05) J.armed = true; // (keys held as you set off do not stop you: only one pressed after)
   else if (J.armed) { end('stopped'); return false; }
-  J.t += dt; J.gearT += dt; J.calm += dt;
+  clocks(dt);
   const left = J.len - J.s;
   if (J.arrive !== undefined) { J.arrive += dt; J.v = 0; player.move = 0; gear(dt); if (J.arrive > 1.4) { end('arrived'); return false; } return true; }
   // a moment of your own: stopped (a breather, a think) you stand; pointing or stretching you ride on
@@ -175,44 +134,37 @@ function ride(dt, input) {
   if (J.surfT <= 0) {
     J.surfT = 0.25;
     J.surface = surfaceAt(player.x, player.z);
-    const ahead = Math.max(gradeAt(J.s, 8), gradeAt(J.s + 6, 8)), hold = skateHold(ahead, surfaceAt(pointAt(J.s + 8).x, pointAt(J.s + 8).z));
-    J.hold = hold;
-    if (J.gear === 'skates' && hold < TO_BOARD && J.v < TO_BOARD + 3) J.weak = (J.weak || 0) + 0.25; else J.weak = 0;
-    if (J.gear === 'board' && (hold > TO_SKATES || (ahead < -0.04 && J.surface === 'ground'))) J.strong = (J.strong || 0) + 0.25; else J.strong = 0;
-    if (J.weak >= 0.5 && !J.hop) setGear('board');
-    if (J.strong >= 1.5 && !J.hop && J.surface === 'ground') setGear('skates');
+    const hold = J.hold = holds(J.s);
+    J.weak = J.gear === 'skates' && !stairsAt(J.s + 2) && hold < TO_FEET ? (J.weak || 0) + 0.25 : 0;
+    J.strong = J.gear === 'feet' && hold > TO_SKATES && J.surface === 'ground' ? (J.strong || 0) + 0.25 : 0;
+    if (J.weak >= 0.5 && !J.hop) setGear('feet');
+    if (J.strong >= 1 && !J.hop && holds(J.s + 10) > TO_FEET && holds(J.s + 24) > TO_FEET) setGear('skates'); // (not for a few steps of good ground)
   }
-  if (J.swap) { J.swap.t += dt; if (J.swap.t > 0.55) J.swap = null; }
-  const slope = gradeAt(J.s, 6), onBoard = J.gear === 'board', drag = onBoard ? (J.surface === 'ground' ? DRAG.ground : HOVER_DRAG) : DRAG[J.surface];
+  const slope = gradeAt(J.s, 6), onBoard = J.gear === 'board', afoot = J.gear === 'feet', drag = onBoard ? (J.surface === 'ground' ? DRAG.ground : HOVER_DRAG) : DRAG[J.surface];
   // the forces: your push or the jet, against the slope, the ground's drag and the air
-  const cruise = onBoard ? CRUISE_JET : CRUISE_PUSH, pushing = J.v < cruise - 0.3;
+  const cruise = onBoard ? CRUISE : afoot ? RUNNING * pace() * clamp(1 - slope * 0.9, 0.45, 1) : SKATING * pace(), pushing = J.v < cruise;
   const drive = !pushing ? 0 : onBoard ? THRUST.a * Math.max(0, 1 - J.v / THRUST.v) : PUSH.a * Math.max(0, 1 - J.v / PUSH.v);
-  let a = drive - G * slope - drag * G - AIR * J.v * J.v;
+  let a = afoot ? clamp((cruise - J.v) * 3, -6, 4) : drive - G * slope - drag * G - AIR * J.v * J.v;
   // and the limits: no faster round a bend than the grip allows; not too fast down the stairs; slowing to arrive
   let bend = 0; for (let k = 0; k < 4; k++) bend = Math.max(bend, Math.abs(wrapA(headingAt(J.s + (k + 1) * 6, 3) - headingAt(J.s + k * 6, 3))) / 6);
   let cap = Math.min(26, Math.sqrt(GRIP / Math.max(bend, 1e-4)), Math.sqrt(2 * BRAKE * Math.max(0, left)) + 0.3);
-  if (J.hop || stairsAt(J.s + 2)) cap = Math.min(cap, STAIR_V);
+  if (!afoot && (J.hop || stairsAt(J.s + 2))) cap = Math.min(cap, STAIR_V);
   J.braking = J.v > cap + 0.5;
   if (J.braking) a = Math.min(a, -BRAKE);
-  const least = left < 3 ? 0 : onBoard && !J.swap ? 4 : 2.5; // (never slower than a roll, but to a stop at the end)
+  const least = left < 3 || afoot ? 0 : onBoard && !J.swap ? 4 : 2.5; // (never slower than a roll, but to a stop at the end)
   J.v = clamp(J.v + a * dt, Math.min(least, cap), Math.max(cap, least));
-  J.push = damp(J.push, !onBoard && pushing && !J.hop ? 1 : 0.15, 3, dt);
-  J.tuck = damp(J.tuck, slope < -0.05 && J.v > 18 && !J.hop ? 1 : 0, 3, dt);
+  J.push = damp(J.push, !onBoard && pushing && !J.hop ? 1 : 0.35, 3, dt);
+  J.tuck = damp(J.tuck, slope < -0.05 && J.v > (onBoard ? 18 : 13) && !J.hop ? 1 : 0, 3, dt);
   J.phase += dt * (2.2 + J.v * 0.08) * J.push;
   const boost = J.trick && J.trick.boost ? Math.sin(Math.PI * clamp(J.trick.t / J.trick.dur, 0, 1)) : 0;
   J.thrust = damp(J.thrust || 0, onBoard ? Math.max(boost * 1.8, pushing ? 1 : 0.35) : 0, 6, dt);
   J.hover = damp(J.hover || 0, onBoard && J.surface !== 'ground' ? 1 : 0, 3, dt);
   J.s = Math.min(J.len, J.s + J.v * dt);
   // stairs: hops, one, two or more steps at a time by your speed, landing on a step
-  if (!J.hop && stairsAt(J.s + 0.5) && !J.trick && !J.swap) {
-    const g = gradeAt(J.s, 4), tread = RISER / Math.max(Math.abs(g), 0.05), n = clamp(Math.round(J.v / (g > 0 ? 3 : 2.6)), 1, g > 0 ? 3 : 4);
-    const L = Math.min(n * tread, Math.max(1, left - 2)), p0 = pointAt(J.s), p1 = pointAt(J.s + L);
-    J.hop = { s0: J.s, L, n, t: 0, dur: clamp(L / Math.max(J.v, 3), 0.3, 0.75), y0: groundAt(p0.x, p0.z), y1: groundAt(p1.x, p1.z), h: 0.22 + 0.09 * n + Math.max(0, groundAt(p1.x, p1.z) - groundAt(p0.x, p0.z)) * 0.35 };
-    J.done.hops++; if (n > J.done.maxHop) J.done.maxHop = n;
-  }
+  if (!afoot && !J.hop && stairsAt(J.s + 0.5) && !J.trick && !J.swap) hopStairs(left);
   if (J.hop) { J.hop.t += dt; J.s = Math.min(J.len, J.hop.s0 + J.hop.L * clamp(J.hop.t / J.hop.dur, 0, 1)); if (J.hop.t >= J.hop.dur) { J.land = 0.22; if (J.hop.n >= 3 && rand() < 0.5) moment('wobble'); J.hop = null; } }
   // a slalom on a straight through a wood: a weave within the trail's width
-  const trees = J.v > 12 && bend < 0.02 && !J.hop ? woodsNear() : 0;
+  const trees = J.v > 9 && bend < 0.02 && !J.hop ? woodsNear() : 0;
   J.weave = damp(J.weave, trees >= 3 ? 1 : 0, 1.5, dt);
   const p = pointAt(J.s), hd = headingAt(J.s, 6), nx = Math.cos(hd), nz = -Math.sin(hd);
   J.side = damp(J.side, J.weave * Math.sin(J.t * 2.1) * 0.75, 5, dt);
@@ -227,24 +179,8 @@ function ride(dt, input) {
   J.heading = wrapA(J.heading + wrapA(headingAt(J.s, clamp(rig.d * 1.6, 14, 60)) - J.heading) * Math.min(1, dt * 2));
   tricks(dt, slope);
   moments(dt, slope, left);
-  const T = J.trick, u = T ? clamp(T.t / T.dur, 0, 1) : 0, spin = T && T.spin ? u * u * (3 - 2 * u) * Math.PI * 2 * T.spin : 0;
-  const stance = onBoard && J.boardK > 0.5 ? -Math.PI / 2 : 0;
-  J.face = J.face === undefined ? J.base + stance : J.face + wrapA(J.base + stance - J.face) * Math.min(1, dt * 8);
-  player.rot = J.face + spin;
-  // how high you stand: on the skates' wheels or the board's deck (higher hovering); in a hop, its arc from step to step
-  const here = groundAt(player.x, player.z), hop = T && T.h ? 4 * T.h * u * (1 - u) : 0;
-  const swapHop = J.swap ? Math.sin(Math.PI * clamp(J.swap.t / 0.55, 0, 1)) * 0.4 : 0;
-  const up = onBoard ? (BOARD_UP * BS + 0.02) * J.boardK + LIFT * (1 - J.boardK) + HOVER * J.hover + Math.sin(J.t * 3.1) * 0.025 * J.hover : LIFT * J.wheelK + (BOARD_UP * BS + 0.02) * J.boardK;
-  if (J.hop) {
-    const hu = clamp(J.hop.t / J.hop.dur, 0, 1);
-    J.gy = J.hop.y0 + (J.hop.y1 - J.hop.y0) * hu + up;
-    player.y = J.gy + 4 * J.hop.h * hu * (1 - hu);
-  } else {
-    J.gy = J.gy === undefined || Math.abs(J.gy - here - up) > 0.4 ? here + up : damp(J.gy, here + up, 30, dt);
-    player.y = J.gy + hop + swapHop;
-  }
-  J.land = Math.max(0, (J.land || 0) - dt);
-  player.move = 0; player.vx = player.vz = 0; player.slide = null;
+  stand(dt);
+  player.move = afoot ? J.v : 0; player.vx = player.vz = 0; player.slide = null;
   J.lookAt = lookTarget();
   faces(slope);
   gear(dt);
@@ -275,17 +211,6 @@ function moments(dt, slope, left) {
   // now and then on a quiet stretch: a stop to think (which way? what was that?), or a stretch riding on
   if (quiet && J.calm > 45 && J.s - (J.restDone ?? -1e9) > 300 && rand() < dt * 0.07) { moment(rand() < 0.7 ? 'think' : 'stretch'); }
 }
-/** The face for the moment (over the calm one characters/player.js sets): grit pushing up a climb, joy at speed and in the air, wonder at a big air or a sight, a think, a wobble's worry. */
-const MOMENT_FACE = { think: 'think', look: 'love', point: 'wow', stretch: 'sleepy', wobble: 'worried' };
-function faces(slope) {
-  if (!hero || !hero.face) return;
-  const T = J.trick, f = J.moment ? MOMENT_FACE[J.moment.kind]
-    : T ? (T.h > 1.6 ? 'wow' : 'happy')
-    : J.hop ? 'grit'
-    : J.push > 0.6 && slope > 0.06 ? 'grit'
-    : J.v > 17 || J.land > 0 ? 'happy' : null;
-  if (f) hero.face.flash(f, 0.25);
-}
 /** How many trees stand within 9 m of you (for the slalom: a wood to weave through). */
 function woodsNear() { let n = 0; for (const t of treeSpots) if (Math.abs(t.x - player.x) < 9 && Math.abs(t.z - player.z) < 9) n++; return n; }
 /** A lake or a place off to the side, near enough to turn your head to: its bearing from the way you go, or null. */
@@ -311,11 +236,11 @@ function tricks(dt, slope) {
   J.manual = J.gear === 'board' && J.boardK > 0.95 && !J.trick && !J.hop && crossingAt(player.x, player.z) !== null; // (across a bridge on the back wheels)
   if (J.manual && !J.wasManual) J.done.manual++;
   J.wasManual = J.manual;
-  if (J.trick || J.len - J.s < 30 || J.s < 15 || J.swap || J.hop || (J.moment && J.moment.kind !== 'point')) return;
+  if (J.trick || J.gear === 'feet' || J.len - J.s < 30 || J.s < 15 || J.swap || J.hop || (J.moment && J.moment.kind !== 'point')) return;
   const onBoard = J.gear === 'board';
   // a crest: the ground rising, then falling away just ahead, and speed enough: off it
   const now = gradeAt(J.s - 2, 4), next = gradeAt(J.s + 4, 5);
-  if (J.v > 11 && now > 0.02 && next < -0.08) { trick(onBoard ? (rand() < 0.5 ? 'boost360' : 'boostgrab') : (rand() < 0.45 ? 'air360' : 'grab')); return; }
+  if (J.v > 9.5 && now > 0.02 && next < -0.08) { trick(onBoard ? (rand() < 0.5 ? 'boost360' : 'boostgrab') : (rand() < 0.45 ? 'air360' : 'grab')); return; }
   // a river just ahead: over it
   const ah = pointAt(J.s + J.v * 0.35), rv = riverNear(ah.x, ah.z);
   if (rv && rv.d < rv.w / 2 + 1 && crossingAt(ah.x, ah.z) === null) { trick(rand() < 0.3 ? 'spin' : 'jump'); return; }
@@ -325,372 +250,12 @@ function tricks(dt, slope) {
     if (!J.waved.has(key) && Math.hypot(q.x - player.x, q.z - player.z) < 28) { J.waved.add(key); trick('wave'); return; }
   }
   J.nextTrick -= dt;
-  if (J.nextTrick <= 0 && Math.abs(J.turn) < 0.25 && Math.abs(slope) < 0.08 && J.v > 12) {
+  if (J.nextTrick <= 0 && Math.abs(J.turn) < 0.25 && Math.abs(slope) < 0.08 && J.v > 9.5) {
     const r = rand();
     trick(onBoard ? (r < 0.35 ? 'kickflip' : r < 0.55 ? 'spin' : r < 0.8 ? 'grab' : 'jump') : (r < 0.35 ? 'spin' : r < 0.65 ? 'grab' : 'jump'));
     J.nextTrick = 9 + rand() * 10;
   }
 }
-function trick(kind) {
-  if (!J.on || J.trick || J.hop || J.swap || J.arrive !== undefined || (J.moment && J.moment.stop)) return;
-  if (J.gear === 'board' && J.boardK < 0.95 && kind !== 'wave') return;
-  J.done[kind] = (J.done[kind] || 0) + 1;
-  const fast = clamp(J.v / CRUISE, 0.6, 1.3);
-  J.trick = kind === 'wave' ? { kind, t: 0, dur: 1.8, h: 0 }
-    : kind === 'spin' ? { kind, t: 0, dur: 0.95, h: 1.15, spin: 1 }
-    : kind === 'kickflip' ? { kind, t: 0, dur: 0.85, h: 1.0, flip: rand() < 0.5 ? 1 : -1 }
-    : kind === 'grab' ? { kind, t: 0, dur: 0.95 * fast, h: 1.35 * fast, grab: 1 }
-    : kind === 'air360' ? { kind, t: 0, dur: 1.05 * fast, h: 1.5 * fast, spin: rand() < 0.5 ? 1 : -1 }
-    : kind === 'boost360' ? { kind, t: 0, dur: 1.35 * fast, h: 2.4 * fast, spin: rand() < 0.5 ? 1 : -1, boost: 1 }
-    : kind === 'boostgrab' ? { kind, t: 0, dur: 1.3 * fast, h: 2.2 * fast, grab: 1, boost: 1 }
-    : { kind, t: 0, dur: 0.7, h: 0.85 };
-}
-
-// ── the rider's pose, over the standing pose (characters/player.js poseHero calls hooks.pose after it) ──
-// On skates, a skater's crouch: each stroke a push of one leg out and back while the other glides, the arms swinging
-// across; a carve leaning deep into a fast bend, a hand trailing by the ground. On the board, across it, front foot
-// forward, looking over the front shoulder; a carve, a tuck, a manual; in the air a grab, a kickflip under you, a boost on
-// the jet with the front arm thrown forward. On stairs, a hop from step to step, crouched to spring and to land. Between
-// skates and board a hop, knees drawn up. And moments of your own: stopped to think, a hand to the chin, looking about;
-// a breather, a hand to the brow; pointing at a lake or a place; a stretch; a wobble, arms wheeling, after a hard
-// landing. Arriving, a cheer.
-function pose() {
-  if (!J.on || !hero) return;
-  poseBody();
-  levelSkates();
-  feet();
-}
-/**
- * The skates flat on the ground, all four wheels down (the owner, 2026-12-04: "why player is on front wheel of skate
- * always"): they were fixed to the shin, and in a skater's crouch the shin leans forward, so the skate tipped onto its
- * front wheel. Each is turned back to lie along the ground under you, whatever the leg does, as a boot holds the foot
- * flat while the shin leans.
- */
-const QP = new THREE.Quaternion(), QD = new THREE.Quaternion(), LE = new THREE.Euler(0, 0, 0, 'YXZ');
-function levelSkates() {
-  if (!hero.inline || J.wheelK < 0.02) return;
-  hero.root.updateMatrixWorld(true);
-  hero.root.getWorldQuaternion(QD);
-  const air = J.trick && J.trick.h ? Math.sin(Math.PI * clamp(J.trick.t / J.trick.dur, 0, 1)) : 0;
-  LE.set(-Math.atan(gradeAt(J.s - 0.3, 1)) * (1 - air), 0, 0); QP.setFromEuler(LE); QD.multiply(QP); // (along the slope; in the air, level)
-  for (const g of hero.inline) { g.parent.getWorldQuaternion(QP); g.quaternion.copy(QP.invert().multiply(QD)); }
-}
-const head = (k, base = 0) => { const look = J.lookAt !== null && J.lookAt !== undefined ? clamp(J.lookAt, -0.9, 0.9) : 0; k.head.rotation.y = lerp(k.head.rotation.y, base + look, 0.5); };
-/** How far into a moment (0 to 1 and back to 0 at its ends: eased in and out). */
-const momentW = (M, ease = 0.35) => Math.min(1, M.t / ease) * Math.min(1, (M.dur - M.t) / ease);
-function poseBody() {
-  const k = hero, M = J.moment;
-  if (J.arrive !== undefined) { gesture(k, 'cheer', Math.min(1, J.arrive * 3), player.t || 0); return; }
-  if (M && M.stop) {
-    const w = momentW(M, 0.45);
-    if (M.kind === 'look') {
-      const a = wrapA(J.restView - player.rot);
-      k.head.rotation.y = lerp(k.head.rotation.y, clamp(a, -1.1, 1.1), w);
-      k.chest.rotation.y = lerp(k.chest.rotation.y, clamp(a, -1.1, 1.1) * 0.35, w);
-      k.arms[1].rotation.x = lerp(k.arms[1].rotation.x, -2.2, w); k.arms[1].rotation.z = lerp(k.arms[1].rotation.z, 0.35, w); k.elbows[1].rotation.x = lerp(k.elbows[1].rotation.x, -1.9, w); // (a hand to the brow)
-      k.arms[0].rotation.z = lerp(k.arms[0].rotation.z, -0.35, w); k.elbows[0].rotation.x = lerp(k.elbows[0].rotation.x, -1.2, w);                                           // (the other on the hip)
-    } else {
-      // thinking: a hand to the chin, the other arm across under its elbow; the head tipped, looking one way then the other
-      const a = wrapA(J.restView - player.rot), glance = M.t < M.dur * 0.5 ? clamp(a, -0.9, 0.9) : -clamp(a, -0.9, 0.9) * 0.6;
-      k.head.rotation.y = lerp(k.head.rotation.y, glance, w * Math.min(1, M.t * 1.5));
-      k.head.rotation.z = lerp(k.head.rotation.z, 0.18, w);
-      k.head.rotation.x = lerp(k.head.rotation.x, -0.12, w);
-      k.arms[1].rotation.x = lerp(k.arms[1].rotation.x, -1.05, w); k.arms[1].rotation.z = lerp(k.arms[1].rotation.z, -0.35, w); k.elbows[1].rotation.x = lerp(k.elbows[1].rotation.x, -2.25, w); // (the hand to the chin)
-      k.arms[0].rotation.x = lerp(k.arms[0].rotation.x, -0.55, w); k.arms[0].rotation.z = lerp(k.arms[0].rotation.z, 0.5, w); k.elbows[0].rotation.x = lerp(k.elbows[0].rotation.x, -1.6, w);    // (the other across, holding its elbow)
-      k.body.rotation.z = lerp(k.body.rotation.z, Math.sin(M.t * 1.7) * 0.04, w); // (weight from foot to foot)
-    }
-    if (J.gear === 'board') { k.legs[0].rotation.z = -0.25; k.legs[1].rotation.z = 0.25; } // (stood astride the board)
-    return;
-  }
-  if (J.swap) {
-    // the change: a hop, knees up, arms out; the wheels folding or flicking out, the board appearing under you or going
-    const w = Math.sin(Math.PI * clamp(J.swap.t / 0.55, 0, 1));
-    k.knees.forEach((kn) => { kn.rotation.x = lerp(kn.rotation.x, 1.25, w); }); k.legs.forEach((l) => { l.rotation.x = lerp(l.rotation.x, -0.75, w); });
-    k.body.position.y -= 0.05 * w;
-    k.arms.forEach((a, i) => { a.rotation.z = lerp(a.rotation.z, (i ? 1 : -1) * 1.0, w); a.rotation.x = lerp(a.rotation.x, -0.3, w); });
-    head(k);
-    return;
-  }
-  if (J.gear === 'board') onBoard(); else onSkates();
-  if (J.hop) hopPose();
-  if (M) momentPose(M);
-}
-/** A hop up or down the stairs, over the gait's pose: crouched to spring, knees drawn up over the steps, crouched to land. */
-function hopPose() {
-  const k = hero, u = clamp(J.hop.t / J.hop.dur, 0, 1), up = Math.sin(Math.PI * u), sq = Math.max(0, 1 - u * 6) + Math.max(0, u * 6 - 5); // (a squat at each end)
-  k.knees.forEach((kn) => { kn.rotation.x += 0.55 * up + 0.45 * sq; });
-  k.legs.forEach((l) => { l.rotation.x -= 0.45 * up + 0.25 * sq; });
-  k.body.position.y -= 0.08 * sq;
-  k.chest.rotation.x += 0.15 * sq + 0.1 * up;
-  k.arms.forEach((a, i) => { a.rotation.z += (i ? 1 : -1) * 0.5 * up; a.rotation.x -= 0.5 * up; });
-}
-/** A moment riding on: pointing, stretching, a wobble. */
-function momentPose(M) {
-  const k = hero, w = momentW(M, M.kind === 'wobble' ? 0.15 : 0.3);
-  if (M.kind === 'point' && M.dir !== null) {
-    // the arm on that side out toward it, the head turned to it
-    const i = M.dir > 0 ? 0 : 1, sd = i ? 1 : -1, a = clamp(Math.abs(M.dir), 0.4, 1.6);
-    k.arms[i].rotation.x = lerp(k.arms[i].rotation.x, -1.45, w); k.arms[i].rotation.z = lerp(k.arms[i].rotation.z, sd * a * 0.75, w); k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, -0.08, w);
-    k.head.rotation.y = lerp(k.head.rotation.y, clamp(M.dir, -1.2, 1.2), w);
-  } else if (M.kind === 'stretch') {
-    // both arms up over the head, a lean back, a yawn of a stretch
-    k.arms.forEach((a, i) => { a.rotation.x = lerp(a.rotation.x, -2.85, w); a.rotation.z = lerp(a.rotation.z, (i ? 1 : -1) * 0.3, w); k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, -0.25, w); });
-    k.chest.rotation.x = lerp(k.chest.rotation.x, -0.2, w);
-    k.head.rotation.x = lerp(k.head.rotation.x, -0.45, w);
-  } else if (M.kind === 'wobble') {
-    // after a hard landing: the arms wheeling, the body rocking, then caught
-    const r = M.t * 15, fade = 1 - M.t / M.dur;
-    k.arms.forEach((a, i) => { a.rotation.x = lerp(a.rotation.x, Math.sin(r + i * Math.PI) * 1.4 - 1.0, w); a.rotation.z = lerp(a.rotation.z, (i ? 1 : -1) * 1.3, w); k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, -0.2, w); });
-    k.body.rotation.z += Math.sin(M.t * 11) * 0.16 * fade;
-    k.chest.rotation.x += Math.sin(M.t * 8) * 0.15 * fade;
-  }
-}
-/** On skates. */
-function onSkates() {
-  const k = hero, T = J.trick, u = T ? clamp(T.t / T.dur, 0, 1) : 0, air = T && T.h ? Math.sin(Math.PI * u) : 0;
-  const s = Math.sin(J.phase), push = J.push * (1 - air), tuck = J.tuck * (1 - air);
-  const carve = clamp((J.lat - 6) / 8, 0, 1) * (1 - air), lean = clamp(-J.turn * 0.25, -0.4, 0.4) * (1 + carve * 0.6);
-  const balance = clamp(Math.abs(J.turn) * 0.9, 0, 1), sway = s * 0.12 * push, land = clamp(J.land / 0.3, 0, 1);
-  const climb = clamp((gradeAt(J.s, 6) - 0.03) / 0.1, 0, 1) * push; // (pushing uphill: lower, more forward, longer strokes)
-  const B = 0.12 + 0.06 * tuck + 0.08 * climb; // (the hips tip forward a little; the thighs are turned back by as much, so they stay under you)
-  k.legs.forEach((leg, i) => {
-    const sd = i ? 1 : -1, out = Math.max(0, i ? -s : s) * push * (1 - carve) * (1 + 0.3 * climb); // (this leg pushing: out to its side and back)
-    const grabL = T && T.grab && i === 0 ? air : 0;
-    leg.rotation.set(-0.55 - B + out * 0.95 - 0.3 * tuck - 0.75 * air - 0.35 * grabL, 0, sd * out * 0.55);
-    k.knees[i].rotation.x = 1.15 - out * 0.9 + 0.35 * tuck + 0.75 * air + 0.4 * carve + 0.6 * land + 0.5 * grabL + 0.2 * climb;
-    // (the shin leaning forward no more than about 20° on the ground, so the shoe sits in its skate: the knee bends less)
-    const lean = B + leg.rotation.x + k.knees[i].rotation.x - 0.35;
-    if (lean > 0) k.knees[i].rotation.x -= lean * (1 - air);
-  });
-  k.body.position.y += -0.12 - 0.06 * tuck + 0.05 * air - 0.08 * carve - 0.1 * land - 0.04 * climb;
-  k.body.rotation.x = B;
-  k.body.rotation.z = lean + sway * 0.5;
-  k.body.rotation.y = sway * 0.6;
-  k.chest.rotation.x = 0.42 + 0.22 * tuck - 0.3 * air + 0.15 * carve + 0.25 * land + 0.15 * climb;
-  k.chest.rotation.y = -sway * 1.4;
-  const inside = J.turn > 0 ? 0 : 1; // (which hand is on the inside of the bend)
-  k.arms.forEach((a, i) => {
-    const sd = i ? 1 : -1, sw = (i ? s : -s) * (0.75 + 0.35 * climb) * push;
-    a.rotation.x = lerp(lerp(-sw, 1.1, tuck), -0.5, air);
-    a.rotation.z = sd * lerp(lerp(0.25 + 1.05 * balance + Math.max(0, sw) * 0.25, 0.3, tuck), 1.9, air);
-    k.elbows[i].rotation.x = lerp(lerp(-0.55, -0.2, tuck), -0.1, air);
-    if (carve > 0.01) {
-      if (i === inside) { a.rotation.x = lerp(a.rotation.x, 0.5, carve); a.rotation.z = lerp(a.rotation.z, sd * 0.15, carve); k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, 0, carve); } // (the hand down, trailing by the ground)
-      else { a.rotation.x = lerp(a.rotation.x, -1.2, carve); a.rotation.z = lerp(a.rotation.z, sd * 1.3, carve); }                                                                  // (the other up and out)
-    }
-    if (T && T.grab && i === 0) { a.rotation.x = lerp(a.rotation.x, 0.9, air); a.rotation.z = lerp(a.rotation.z, sd * 0.2, air); k.elbows[i].rotation.x = lerp(k.elbows[i].rotation.x, -0.6, air); } // (a hand reaching down to the skate)
-  });
-  k.head.rotation.x = -0.28 - 0.12 * tuck + 0.15 * air; // (looking ahead, not at the ground)
-  head(k);
-  if (J.wave > 0.01) gesture(k, 'wave', J.wave, player.t || 0);
-}
-/** On the board. */
-function onBoard() {
-  const k = hero, T = J.trick, u = T ? clamp(T.t / T.dur, 0, 1) : 0, air = T && T.h ? Math.sin(Math.PI * u) : 0;
-  const tuck = J.tuck * (1 - air), land = clamp(J.land / 0.3, 0, 1), carve = clamp((J.lat - 6) / 8, 0, 1) * (1 - air);
-  const lean = clamp(J.turn * 0.32, -0.45, 0.45) * (1 + carve * 0.5); // (toes or heels into the bend)
-  const manual = J.manual ? 1 : 0, boost = T && T.boost ? air : 0, jet = clamp(J.thrust || 0, 0, 1) * (1 - air);
-  const crouch = 0.75 + 0.35 * tuck + 0.25 * carve + 0.55 * land + 0.8 * air + 0.15 * jet;
-  // legs: apart along the board, the front (left) one forward of you, knees bent
-  k.legs[0].rotation.set(-0.35 - 0.3 * tuck - 0.6 * air - (T && T.grab ? 0.3 * air : 0), 0, -0.3 - 0.06 * air);
-  k.legs[1].rotation.set(-0.35 - 0.3 * tuck - 0.6 * air - 0.25 * manual, 0, 0.3 + 0.06 * air + (T && T.flip ? 0.25 * air : 0));
-  k.knees[0].rotation.x = crouch; k.knees[1].rotation.x = crouch - 0.2 * manual;
-  k.body.position.y += -0.1 - 0.06 * tuck - 0.08 * carve - 0.1 * land;
-  k.body.rotation.x = lean * 0.6 - 0.15 * manual;
-  k.body.rotation.z = Math.sin(J.t * 1.3) * 0.03 * (1 - air);
-  k.body.rotation.y = 0;
-  // the chest turned toward the way, the head looking along it over the front shoulder; leaning into the jet's push
-  k.chest.rotation.x = 0.22 + 0.3 * tuck + lean * 0.4 + 0.15 * carve - 0.1 * manual + 0.2 * land + 0.12 * jet;
-  k.chest.rotation.y = 0.45 + 0.2 * tuck;
-  k.head.rotation.x = -0.15 - 0.1 * tuck;
-  head(k, 1.0);
-  // arms: the front one out toward the way, the back one behind
-  k.arms[1].rotation.set(-0.35 - 1.2 * boost, 0, 1.0 - 0.5 * tuck);
-  k.elbows[1].rotation.x = -0.35 + 0.25 * boost;
-  k.arms[0].rotation.set(0.35 + 0.5 * tuck, 0, -0.85);
-  k.elbows[0].rotation.x = -0.45;
-  if (carve > 0.01) { k.arms[0].rotation.x = lerp(k.arms[0].rotation.x, 1.0, carve); k.arms[0].rotation.z = lerp(k.arms[0].rotation.z, -0.2, carve); k.elbows[0].rotation.x = lerp(k.elbows[0].rotation.x, 0, carve); } // (a hand trailing by the ground)
-  if (T && T.grab) { k.arms[0].rotation.x = lerp(k.arms[0].rotation.x, 1.25, air); k.arms[0].rotation.z = lerp(k.arms[0].rotation.z, -0.05, air); k.elbows[0].rotation.x = lerp(k.elbows[0].rotation.x, -0.3, air); } // (a hand down to the board)
-  if (J.wave > 0.01) gesture(k, 'wave', J.wave, player.t || 0);
-}
-/**
- * Your feet where they stand (the owner, 2026-12-04: "foot with skate going down in ground while skating"; "make sure
- * board stays above ground"): with the pose set, on skates the lowest wheel against the ground under it, on the board
- * the lower sole against its deck, and you raised or lowered to stand there (not in the air of a trick or a hop, nor in a change).
- */
-const W0 = new THREE.Vector3();
-function feet() {
-  if (!hero || (J.trick && J.trick.h) || J.swap || J.hop) return;
-  hero.root.updateMatrixWorld(true);
-  const R = hero.root.position;
-  if (J.gear === 'board') {
-    if (!board.g || J.boardK < 0.95) return;
-    if (!hero.soles) hero.soles = hero.knees.map((kn) => { const o = new THREE.Object3D(); o.position.set(0, -hero.dims.shin, 0.05); kn.add(o); return o; });
-    const top = board.g.position.y + (BOARD_UP + 0.012) * BS;
-    let low = Infinity;
-    for (const o of hero.soles) { o.getWorldPosition(W0); low = Math.min(low, player.y + (W0.y - R.y)); }
-    if (low < Infinity) player.y += clamp(top - low, -0.15, 0.3);
-    return;
-  }
-  if (!hero.inline || J.wheelK < 0.95) return;
-  let need = -Infinity;
-  for (const g of hero.inline) for (const w of g.userData.wheels) {
-    w.getWorldPosition(W0);
-    // (where it will be with you where you are this frame: the root is still where it was the last, up to a metre back at speed)
-    const x = player.x + (W0.x - R.x), z = player.z + (W0.z - R.z), bottom = player.y + (W0.y - R.y) - 0.045;
-    need = Math.max(need, groundAt(x, z) - bottom);
-  }
-  if (need > -Infinity) player.y += clamp(need, -0.05, 0.3);
-}
-
-// ── the gear: the skates' wheels in your soles; the board, there under your feet when the going calls for it ──
-// (the owner, 2026-12-04: "no need to show board on back"): it comes in a hop, spun into being under you with a flash
-// of its jet, and goes the same way, shrinking to nothing as the wheels flick out.
-const LIFT = 0.09; // (how much the skates lift you)
-const wheelGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.03, 14).rotateZ(Math.PI / 2), wheelMat = new THREE.MeshStandardMaterial({ color: '#f2c84c', roughness: 0.5 });
-const hubGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.034, 8).rotateZ(Math.PI / 2), hubMat = new THREE.MeshStandardMaterial({ color: '#e8eaee', metalness: 0.6, roughness: 0.3 });
-const frameGeo = new THREE.BoxGeometry(0.05, 0.035, 0.4), frameMat = new THREE.MeshStandardMaterial({ color: '#3a3f4b', roughness: 0.45, metalness: 0.3 });
-const strapGeo = new THREE.TorusGeometry(0.075, 0.016, 6, 16).rotateX(Math.PI / 2), strapMat = new THREE.MeshStandardMaterial({ color: '#e0505f', roughness: 0.5 });
-/** The skates, made once for each rig: a frame and four wheels under each sole, a strap at the ankle; they fold away (`k` 0) into the sole. */
-function skates(k) {
-  if (!hero) return;
-  if (!hero.inline) {
-    const F = -hero.dims.shin;
-    hero.inline = hero.knees.map((kn) => {
-      const g = new THREE.Group(), f = new THREE.Mesh(frameGeo, frameMat), st = new THREE.Mesh(strapGeo, strapMat);
-      f.position.set(0, -0.02, 0.06); g.add(f);
-      st.position.set(0, 0.16, 0.0); g.add(st);
-      for (let i = 0; i < 4; i++) { const z = -0.08 + i * 0.095, w = new THREE.Mesh(wheelGeo, wheelMat), h = new THREE.Mesh(hubGeo, hubMat); w.position.set(0, -0.05, z); h.position.copy(w.position); g.add(w, h); g.userData.wheels = (g.userData.wheels || []).concat(w); }
-      g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-      g.position.set(0, F, 0); // (the group at the sole: folding it shrinks it up into the shoe)
-      kn.add(g);
-      return g;
-    });
-  }
-  for (const g of hero.inline) { g.visible = k > 0.02; g.scale.set(1, Math.max(0.02, k), Math.max(0.3, k)); }
-}
-/** Each frame: the skates' wheels out or folded, the board there under your feet or not (coming and going in a spin), the jet, the spray. */
-function gear(dt) {
-  const swapK = J.swap ? clamp(J.swap.t / 0.4, 0, 1) : 1, skating = J.gear === 'skates' && J.arrive === undefined;
-  J.wheelK = damp(J.wheelK ?? 1, skating && swapK > 0.5 ? 1 : 0, 14, dt); // (folding at the top of the hop, out again as you land)
-  skates(J.wheelK);
-  if (hero && hero.inline) for (const gr of hero.inline) for (const w of gr.userData.wheels) w.rotation.x -= (skating ? J.v : 0) * dt / 0.045; // (the wheels turn as you go)
-  J.boardK = damp(J.boardK ?? 0, J.gear === 'board' && J.arrive === undefined ? 1 : 0, 9, dt);
-  placeBoard(dt);
-}
-/** The board under your feet: pitched to the slope, rolled in a carve, flipped in a kickflip, round in a 360, nose up in a manual. */
-const BE = new THREE.Euler(0, 0, 0, 'YXZ'), BW = new THREE.Vector3();
-function feetPose(pos, q) {
-  const T = J.trick, u = T ? clamp(T.t / T.dur, 0, 1) : 0;
-  const here = groundAt(player.x, player.z), slope = gradeAt(J.s - 0.5, 1.5);
-  let yaw = J.base, pitch = -Math.atan(slope), roll = clamp(J.turn * 0.25, -0.35, 0.35);
-  if (T && T.flip) roll += u * Math.PI * 2 * T.flip;
-  if (T && T.spin) yaw += u * u * (3 - 2 * u) * Math.PI * 2 * T.spin;
-  if (T && T.kind === 'jump') pitch += Math.sin(Math.PI * 2 * u) * 0.35;
-  if (J.hop) pitch += Math.sin(Math.PI * 2 * clamp(J.hop.t / J.hop.dur, 0, 1)) * 0.3; // (an ollie: the tail popped, the nose up, then level to land)
-  if (J.manual) pitch += 0.28;
-  const hop = T && T.h ? 4 * T.h * u * (1 - u) : 0;
-  const k = J.boardK, appear = (1 - k) * Math.PI * 2.5; // (coming or going: spinning in under you)
-  pos.set(player.x, Math.max(here + HOVER * J.hover, J.gy - BOARD_UP * BS - 0.02) + hop * (T && T.grab ? 0.92 : 1), player.z);
-  if (J.hop) pos.y = J.gy - BOARD_UP * BS - 0.02 + (player.y - J.gy) * 0.96;
-  BE.set(pitch, yaw + appear, roll); q.setFromEuler(BE);
-}
-function placeBoard(dt) {
-  if (!board.g) return;
-  const k = J.boardK;
-  board.g.visible = k > 0.02;
-  feetPose(board.g.position, board.g.quaternion);
-  board.g.scale.setScalar(BS * Math.min(1, k * 1.15));
-  if (k > 0.9) {
-    // (the board above the ground, always: the owner, "make sure board stays above ground": each wheel's lowest point
-    // against the ground under it, over a hump or a hollow or across a slope, and the board raised till none is below)
-    board.g.updateMatrixWorld(true);
-    let need = 0;
-    for (const w of board.wheels) { w.getWorldPosition(BW); need = Math.max(need, groundAt(BW.x, BW.z) + 0.005 - (BW.y - 0.036 * BS)); }
-    if (need > 0) { board.g.position.y += need; board.g.updateMatrixWorld(true); }
-  }
-  // the flame: its length and width by the thrust, flickering, and a burst as it comes; the nozzle's glow
-  const burst = J.swap && J.gear === 'board' ? Math.sin(Math.PI * clamp(J.swap.t / 0.55, 0, 1)) * 1.4 : 0;
-  const t = Math.max(J.thrust || 0, burst) * (k > 0.3 ? 1 : 0), fl = 0.85 + 0.3 * Math.sin(J.t * 41) * Math.sin(J.t * 23);
-  board.flame.scale.set(0.7 + t * 0.7, 0.7 + t * 0.7, Math.max(0.01, t * fl * 1.1)); board.core.scale.set(1, 1, Math.max(0.01, t * fl * 0.6));
-  board.flame.visible = board.core.visible = t > 0.05;
-  board.nozzle.emissiveIntensity = 0.3 + t * 2.2;
-  // the spray: sand or snow behind as you hover
-  const bx = board.g.position.x - Math.sin(J.base) * 0.5, bz = board.g.position.z - Math.cos(J.base) * 0.5, by = groundAt(bx, bz) + 0.05;
-  if (k > 0.9 && J.hover > 0.5 && J.v > 3) emit(bx, by, bz, J.surface === 'snow' ? 'snow' : 'sand', clamp(J.v / 12, 0.4, 1.4), dt);
-  updateSpray(dt);
-}
-
-// ── the board: a skateboard with a thruster (the owner, 2026-12-04: "how about a skateboard which has thruster, walking
-// only on stairs, sands and snow need skateboard thrust because can't skate on it"; "we can have cool pose and animation
-// and stunt with skate board"). Drawn in code: a deck with both tails turned up, grip on top, a stripe; two trucks and
-// four wheels; at the tail a jet pod whose nozzle glows and whose flame (two cones, blue and a white core) grows with the
-// thrust and flickers. Over sand and snow it hovers on its jet and kicks up a spray. ──
-const BOARD_UP = 0.12;          // (the deck's top above the ground, on its wheels)
-const HOVER = 0.24;             // (and how much higher it rides on its jet over sand and snow)
-const BS = 1.3;                 // (the board drawn a third larger than a real one: beside a child of these proportions a real one was lost)
-const board = { g: null, deck: null, wheels: [], flame: null, core: null, nozzle: null, spray: null };
-function buildBoard() {
-  const g = new THREE.Group(), deckMat = std('#ef6d3a', { flatShading: false }), grip = std('#2a2e36'), metal = std('#c9ccd2', { metalness: 0.6, roughness: 0.35 }), wheelMat = std('#7fe3cf'), pod = std('#59606c', { metalness: 0.5, roughness: 0.4 });
-  const deck = new THREE.Group();
-  const mid = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.022, 0.62), deckMat); deck.add(mid);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(0.235, 0.006, 0.6), grip); top.position.y = 0.014; deck.add(top);
-  for (const e of [1, -1]) {
-    const tail = new THREE.Group(); tail.position.z = e * 0.31; tail.rotation.x = -e * 0.38;
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.022, 0.16), deckMat); t.position.z = e * 0.075; tail.add(t);
-    const tg = new THREE.Mesh(new THREE.BoxGeometry(0.235, 0.006, 0.15), grip); tg.position.set(0, 0.014, e * 0.075); tail.add(tg);
-    deck.add(tail);
-  }
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.024, 0.62), std('#ffd25a')); deck.add(stripe);
-  deck.position.y = BOARD_UP - 0.014; g.add(deck);
-  for (const e of [1, -1]) {
-    const truck = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.05), metal); truck.position.set(0, BOARD_UP - 0.05, e * 0.24); g.add(truck);
-    for (const sd of [1, -1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.034, 12).rotateZ(Math.PI / 2), wheelMat); w.position.set(sd * 0.115, 0.036, e * 0.24); g.add(w); board.wheels.push(w); }
-  }
-  // the jet: a pod under the tail, its nozzle glowing, a flame out behind
-  const jet = new THREE.Group(); jet.position.set(0, BOARD_UP - 0.06, -0.36);
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.2, 12).rotateX(Math.PI / 2), pod); jet.add(body);
-  const nozzleMat = new THREE.MeshStandardMaterial({ color: '#1c2a33', emissive: '#5fd8ff', emissiveIntensity: 0.4 });
-  const nozzle = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 6, 14), nozzleMat); nozzle.position.z = -0.1; jet.add(nozzle);
-  const fMat = new THREE.MeshBasicMaterial({ color: '#69dcff', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
-  const cMat = new THREE.MeshBasicMaterial({ color: '#fff4c8', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.5, 12, 1, true).translate(0, 0.25, 0).rotateX(-Math.PI / 2), fMat); flame.position.z = -0.1;
-  const core = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.28, 10, 1, true).translate(0, 0.14, 0).rotateX(-Math.PI / 2), cMat); core.position.z = -0.1;
-  jet.add(flame, core); g.add(jet);
-  g.traverse((o) => { if (o.isMesh && o.material !== fMat && o.material !== cMat) { o.castShadow = true; o.receiveShadow = true; } });
-  g.scale.setScalar(BS);
-  scene.add(g);
-  Object.assign(board, { g, deck, flame, core, nozzle: nozzleMat });
-  // a spray of sand or snow kicked up behind: one pool of points
-  const N = 90, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.14, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false }));
-  pts.frustumCulled = false; scene.add(pts);
-  board.spray = { pts, pos, col, vel: new Float32Array(N * 3), life: new Float32Array(N), n: N, next: 0, acc: 0 };
-}
-function showBoard(on) { if (!board.g && on) buildBoard(); if (board.g) { board.g.visible = on; board.spray.pts.visible = on; } }
-/** Throw a few bits from a spot: sand, snow or sparks. */
-function emit(x, y, z, kind, k, dt) {
-  const S = board.spray; S.acc += k * dt * (kind === 'spark' ? 90 : 60);
-  const c = kind === 'snow' ? [0.95, 0.97, 1] : kind === 'sand' ? [0.86, 0.72, 0.5] : [1, 0.75, 0.3];
-  while (S.acc >= 1) {
-    S.acc -= 1;
-    const i = S.next; S.next = (S.next + 1) % S.n;
-    S.pos.set([x + (rand() - 0.5) * 0.3, y, z + (rand() - 0.5) * 0.3], i * 3);
-    S.vel.set([(rand() - 0.5) * 2.2, 0.8 + rand() * (kind === 'spark' ? 2.5 : 1.8), (rand() - 0.5) * 2.2], i * 3);
-    S.col.set(c, i * 3); S.life[i] = kind === 'spark' ? 0.35 : 0.8;
-  }
-}
-function updateSpray(dt) {
-  const S = board.spray; if (!S) return;
-  for (let i = 0; i < S.n; i++) {
-    if (S.life[i] <= 0) { S.pos[i * 3 + 1] = -9999; continue; }
-    S.life[i] -= dt; S.vel[i * 3 + 1] -= 6 * dt;
-    for (let a = 0; a < 3; a++) S.pos[i * 3 + a] += S.vel[i * 3 + a] * dt;
-  }
-  S.pts.geometry.attributes.position.needsUpdate = true; S.pts.geometry.attributes.color.needsUpdate = true;
-}
-
 // ── the camera: one smooth move to the next, and never a cut (the owner: "smooth, few cuts"; then "more camera work,
 // distant view, more focus on showing beautiful environment while travelling like movies"; then, 2026-12-04, "no more
 // cuts, all smooth movement"; "better to have camera on distant if there are trees or mountain because they are
@@ -927,6 +492,7 @@ function letterbox(on) {
 function planning() {
   const P = J.plan;
   if (!P) return;
+  if (P.cut) { P.p = afresh(P.p); P.it = journeyWay(player.x, player.z, P.p); P.cut = false; }
   const t0 = performance.now();
   try {
     for (;;) {
@@ -941,6 +507,8 @@ function planning() {
 export const journeyView = () => ({ planning: !!J.plan, on: J.on, to: J.to && J.to.id, s: Math.round(J.s), len: Math.round(J.len), v: +J.v.toFixed(2), shot: J.shot, gear: J.gear, moment: J.moment && J.moment.kind, hop: !!J.hop, hold: +(J.hold || 0).toFixed(1), lag: +(J.lag || 0).toFixed(1), az: Math.round(rig.az), d: Math.round(rig.d), surface: J.surface, hover: +(J.hover || 0).toFixed(2), thrust: +(J.thrust || 0).toFixed(2), trick: J.trick && J.trick.kind, waved: J.waved.size, tricks: J.done ? Object.assign({}, J.done) : null, shots: J.shots ? [...J.shots] : [], last: lastEnd, pts: J.pts && J.on ? J.pts.length : 0 });
 export const journeyPoints = () => (J.pts ? J.pts.map((p) => p.slice()) : []);
 export const stopJourney = () => end('stopped');
+/** It breaks off without a word (you faint: features/sleep.js). */
+export const dropJourney = () => end('cut');
 export const skipJourney = () => end('skip');
 export const journeyMoment = (kind) => moment(kind); // (for tools: a moment of your own, now)
 
@@ -950,10 +518,11 @@ export function initJourney(bringCompanions) {
   hooks.frame.push(planning);
   hooks.pose.push(pose);
   hooks.camera.unshift(cameraHook);
-  const on = () => J.on;
-  registerAction({ id: 'journey-jump', key: 'Space', keyLabel: 'Space', score: () => 50, available: on, label: () => 'Jump', run: () => trick('jump') });
-  registerAction({ id: 'journey-spin', key: 'KeyR', keyLabel: 'R', score: () => 50, available: on, label: () => 'Spin', run: () => trick('spin') });
-  registerAction({ id: 'journey-view', key: 'KeyC', keyLabel: 'C', score: () => 50, available: () => on() && !reduceMotion, label: () => 'Change view', run: () => { const i = ORDER.indexOf(J.shot); nextShot(ORDER[(i + 1) % ORDER.length]); J.quick = true; J.held = 14; } });
-  registerAction({ id: 'journey-skip', key: 'KeyT', keyLabel: 'T', score: () => 50, available: () => on() && !J.to.asleep, label: () => 'Arrive now', run: () => end('skip') });
-  registerAction({ id: 'journey-stop', key: 'KeyX', keyLabel: 'X', score: () => 50, available: on, label: () => 'Stop here', run: () => end('stopped') });
+  const on = () => J.on, either = () => J.on || J.free, first = (v) => () => say(50, v); // (on a touch screen these are round buttons, and one that you tap again and again keeps its place: the lowest)
+  const ICON = { jump: '<path d="M12 16V4M7.500 8.500L12 4l4.500 4.500M5 20h14"/>', spin: '<path d="M18.900 13.500a7 7 0 1 1-1.900-6.300M18.500 3.500v4.500H14"/>', view: '<path d="M4 8h11v9H4zM15 11.500l5-3v8l-5-3"/>', skip: '<path d="M5 6l7 6-7 6zM13 6l7 6-7 6z"/>', stop: '<path d="M7 7h10v10H7z"/>' };
+  registerAction({ id: 'journey-jump', icon: () => ICON.jump, key: 'Space', keyLabel: 'Space', score: first(2000), available: either, label: () => 'Jump', run: () => trick('jump') });
+  registerAction({ id: 'journey-spin', icon: () => ICON.spin, key: 'KeyR', keyLabel: 'R', score: first(1999), available: either, label: () => 'Spin', run: () => trick(J.gear === 'board' && rand() < 0.5 ? 'kickflip' : 'spin') });
+  registerAction({ id: 'journey-view', icon: () => ICON.view, key: 'KeyC', keyLabel: 'C', score: () => 50, available: () => on() && !reduceMotion, label: () => 'Change view', run: () => { const i = ORDER.indexOf(J.shot); nextShot(ORDER[(i + 1) % ORDER.length]); J.quick = true; J.held = 14; } });
+  registerAction({ id: 'journey-skip', icon: () => ICON.skip, key: 'KeyT', keyLabel: 'T', score: () => 50, available: on, label: () => { const h = hoursLeft(); return `Pass over the rest (${h < 1 ? Math.max(5, Math.round(h * 12) * 5) + ' min' : h.toFixed(1) + ' h'})`; }, run: () => end('skip') });
+  registerAction({ id: 'journey-stop', icon: () => ICON.stop, key: 'KeyX', keyLabel: 'X', score: () => 50, available: on, label: () => 'Stop here', run: () => end('stopped') });
 }

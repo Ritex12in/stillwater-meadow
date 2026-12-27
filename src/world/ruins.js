@@ -678,14 +678,13 @@ export function ruinFor(variant, sandy = false, { kind = null, ground = null, ch
 }
 export const RUIN_KINDS = Object.keys(MAKERS);
 
-/** The ground under a building looked up once on a grid (every 0.5 m, out to `reach`) and read between: a stone asks
- * for it many times. */
-function gridded(ground, reach) {
-  const S = 0.5, n = Math.ceil((2 * reach) / S) + 1, v = new Float32Array(n * n);
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) v[i * n + j] = ground(-reach + i * S, -reach + j * S);
+/** The ground under a building looked up on a grid (every `S` metres), each corner of it once, when it is first asked for, and read between: a stone
+ * asks for it many times. */
+export function gridded(ground, S = 0.5) {
+  const known = new Map(), at = (i, j) => { const k = i * 8192 + j; let h = known.get(k); if (h === undefined) known.set(k, h = ground(i * S, j * S)); return h; };
   return (x, z) => {
-    const fx = Math.min(n - 1.001, Math.max(0, (x + reach) / S)), fz = Math.min(n - 1.001, Math.max(0, (z + reach) / S)), i = Math.floor(fx), j = Math.floor(fz), a = fx - i, b = fz - j;
-    return (v[i * n + j] * (1 - a) + v[(i + 1) * n + j] * a) * (1 - b) + (v[i * n + j + 1] * (1 - a) + v[(i + 1) * n + j + 1] * a) * b;
+    const i = Math.floor(x / S), j = Math.floor(z / S), a = x / S - i, b = z / S - j;
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
   };
 }
 
@@ -835,7 +834,7 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
   // (a castle stands whole but is old: no decay, its weathering its own; docs/castles.md)
   const wAge = wearAge === null ? age : wearAge;
   const ruin = yield* decaySteps(plan, stones, age), keep = ruin.keep, sink = ruin.bury; yield;
-  const T1 = performance.now(), M = new Mason(plan.seed ^ 0x51ed, sandy, ground && gridded(ground, REACH + 1.5)); M.exact = true; M.check = check; M.trueGround = ground; const T2 = performance.now();
+  const T1 = performance.now(), M = new Mason(plan.seed ^ 0x51ed, sandy, ground && gridded(ground)); M.exact = true; M.check = check; M.trueGround = ground; const T2 = performance.now();
   if (palette) { M.base = palette; M.tone2 = palette.map((v, i) => v * [0.92, 0.86, 0.8][i]); } // (a stone of its own: the ice castle's pale one)
   M.snow = snow; yield; // (what floats is judged on the ground itself, not the grid)
   // (weathering, step 4: north is -z in the world; the building is turned `turn` about the upright where it stands)
@@ -888,7 +887,8 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
     const y0 = st.c * ch - sink;
     if (st.kind === 'core') { // (rubble in plenty of mortar: a mortar block with a rough stone in it)
       if (!shows(st)) return;
-      lay(st.run, st.a, st.b, st.n0 - 0.03, st.n1 + 0.03, y0 - 0.03, ch + 0.03, 0, { flat: coreMortar, gap: 0, rough: 0 }); // (one with the core under it)
+      const lap = st.b - st.a < 0.25 ? 0.05 : 0; // (a sliver beside an arch: its mortar runs into the joints about it, so it sits on the jamb)
+      lay(st.run, st.a - lap, st.b + lap, st.n0 - 0.03, st.n1 + 0.03, y0 - 0.03, ch + 0.03, 0, { flat: coreMortar, gap: 0, rough: 0 }); // (one with the core under it)
       const w = st.b - st.a, m = (st.a + st.b) / 2 + M.r(-0.1, 0.1) * w;
       lay(st.run, m - w * 0.36, m + w * 0.36, st.n0 - 0.02, st.n1 + 0.02, y0 + ch * M.r(0.05, 0.25), ch * M.r(0.55, 0.75), 0.3, { gap: 0.04, rough: 0.3, tone: true, wear: wear.wear(i) });
       tops[i] = y0 + ch;
@@ -1004,7 +1004,7 @@ export function* buildingSteps(variant, sandy = false, { type = null, ground = n
   yield;
   // ivy: rooted at a wall's foot (not in a doorway), climbing only while there is wall on that face to climb
   const faceAt = (r, side, u, y) => {
-    const c = Math.floor((y + sink) / ch); if (c < 0) return true;
+    const c = Math.max(0, Math.floor((y + sink) / ch)); // (where the ground falls away the lowest course reaches down to it, but not across an arch or a doorway)
     const t = runOf[r].t; return (at.get(r * 1000 + c) || []).some((s) => s.a - 0.02 <= u && u <= s.b + 0.02 && (side > 0 ? s.n1 > t / 2 - 0.12 : s.n0 < -t / 2 + 0.12));
   };
   /** The top, as drawn, of the stone of that face at (u, y): a leaf keeps within reach of it (a short rubble stone ends well under its course). */

@@ -1,13 +1,13 @@
-// Settled lakes and the landmarks that follow you: the jetty with its boat, the fire, the bench.
+// Settled lakes and the landmarks that follow you: the jetty, the fire, the bench.
 import { test, expect } from './harness.js';
-import { open, step, teleport, press, actions, noErrors } from './helpers.js';
+import { open, holdLevel, step, teleport, press, actions, noErrors } from './helpers.js';
 
-const settled = (page) => page.evaluate(() => window.__meadow.settled(3000));
+const settled = (page, r = 3000) => page.evaluate((r) => window.__meadow.settled(r), r);
 
 test('settled lakes lie far apart, each with its own landmarks; the home lake has them all', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer&settlements=1', '#12');
-  const a = await settled(page);
-  expect(a.length, 'a fair number within three kilometres').toBeGreaterThan(8);
+  const a = await settled(page, 5000);
+  expect(a.length, 'a fair number within five kilometres, much of which is sea').toBeGreaterThan(8);
   let gap = Infinity;
   for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) gap = Math.min(gap, Math.hypot(a[i].x - a[j].x, a[i].z - a[j].z));
   expect(gap, 'no two within sight of each other').toBeGreaterThan(480);
@@ -21,24 +21,26 @@ test('settled lakes lie far apart, each with its own landmarks; the home lake ha
   expect(new Set(a.map((L) => Math.round(L.turn * 10))).size, 'they face different ways').toBeGreaterThan(4);
   // a jetty stands on dry land at one end and deep water at the other, with the mooring beyond it
   for (const L of a.filter((q) => q.kit.dock).slice(0, 5)) {
-    const j = await page.evaluate((id) => { const m = window.__meadow, g = m.geo; m.moveAnchor(id); const root = g.dockAt(-1, 0), end = g.dockAt(8, 0), moor = g.dockAt(9.85, 0); return { root: g.height(root.x, root.z), end: g.height(end.x, end.z), moor: g.height(moor.x, moor.z), deck: g.onDock(end.x, end.z), boat: m.boatShown() }; }, L.id);
+    const j = await page.evaluate((id) => { const m = window.__meadow, g = m.geo; m.moveAnchor(id); const root = g.dockAt(-1, 0), end = g.dockAt(8, 0), moor = g.dockAt(9.85, 0); return { root: g.height(root.x, root.z), end: g.height(end.x, end.z), moor: g.height(moor.x, moor.z), deck: g.onDock(end.x, end.z) }; }, L.id);
     expect(j.root, `${L.name}: the jetty leaves dry land`).toBeGreaterThan(0.2);
     expect(j.end, `${L.name}: and ends over water`).toBeLessThan(-0.3);
     expect(j.moor).toBeLessThan(-0.3);
-    expect(j.deck && j.boat).toBe(true);
+    expect(j.deck).toBe(true);
   }
   await open(page, 'weather=clear&season=summer&settlements=1', '#12');
-  expect(await settled(page), 'the same on another visit').toEqual(a);
+  expect(await settled(page, 5000), 'the same on another visit').toEqual(a);
   noErrors(errors);
 });
 
 test('the landmarks follow you from lake to lake: everything works there, and nothing is left behind', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer&settlements=1', '#12');
+  await holdLevel(page, 'low');
   await page.evaluate(() => { window.__meadow.pack.add('rod'); });
   const there = (await settled(page)).find((L) => L.id !== 'home' && L.kit.dock && L.kit.fire && L.kit.bench);
   await page.evaluate((id) => { window.__meadow.visitLake(id); }, there.id);
   await step(page, 0.5);
   expect(await page.evaluate(() => window.__meadow.anchor())).toBe(there.id);
+  expect(await page.evaluate(() => { const m = window.__meadow, h = m.waypoints.points.find((p) => p.kind === 'home'); return Math.hypot(h.ax - m.home.x, h.az - m.home.z) - m.home.rmax; }), 'the way home leads to the home lake, not to this one').toBeLessThan(60);
   // the bench: its seat is at the lake's bench spot, and you can sit on it
   const b = await page.evaluate(() => { const g = window.__meadow.geo, s = g.bench(); return { x: s.x, z: s.z, rot: s.rot, off: Math.hypot(s.x - g.BENCH_SPOT.x, s.z - g.BENCH_SPOT.z), dry: g.height(s.x, s.z) }; });
   expect(b.off).toBeLessThan(0.01);
@@ -48,20 +50,17 @@ test('the landmarks follow you from lake to lake: everything works there, and no
   expect((await actions(page)).map((x) => x.id)).toContain('sit');
   // the fire: light it
   const f = await page.evaluate(() => window.__meadow.geo.FIRE_SPOT);
-  await teleport(page, f.x + 1.5, f.z);
-  await step(page, 0.4);
-  expect((await actions(page)).map((x) => x.id)).toContain('campfire');
+  let lit = false;
+  for (let a = 0; a < 6.2 && !lit; a += 0.8) { await teleport(page, f.x + Math.cos(a) * 1.5, f.z + Math.sin(a) * 1.5); await step(page, 0.4); lit = (await actions(page)).some((x) => x.id === 'campfire'); } // (beside a log E sits you down: between two of them it lights the fire)
+  expect(lit, 'the fire can be lit').toBe(true);
   await press(page, 'KeyE', 0.5);
   expect(await page.evaluate(() => window.__meadow.fire.on)).toBe(true);
-  // the jetty: you stand on its deck, can cast from it, and can board the boat at its end
-  const d = await page.evaluate(() => { const m = window.__meadow, g = m.geo, p = g.dockAt(5, 0), s = { x: g.dockDir.z, z: -g.dockDir.x }; return { p, s, board: m.BOARD_POINT }; });
+  // the jetty: you stand on its deck, and can cast from it
+  const d = await page.evaluate(() => { const m = window.__meadow, g = m.geo, p = g.dockAt(5, 0), s = { x: g.dockDir.z, z: -g.dockDir.x }; return { p, s }; });
   await teleport(page, d.p.x, d.p.z, d.s.x, d.s.z);
   await step(page, 0.5);
   expect(await page.evaluate(() => { const m = window.__meadow; return m.geo.onDock(m.player.x, m.player.z) && m.player.y > 0.4; }), 'standing on the deck').toBe(true);
   expect((await actions(page)).map((x) => x.id)).toContain('fish-cast');
-  await teleport(page, d.board.x, d.board.z);
-  await step(page, 0.5);
-  expect((await actions(page)).map((x) => x.id)).toContain('board');
   // there and back, again and again: the same seats, the same obstacles, the same scene
   const round = () => page.evaluate((id) => {
     // (a second of ticks: long enough for clothes to change if it is winter at the far lake)
@@ -75,7 +74,7 @@ test('the landmarks follow you from lake to lake: everything works there, and no
   const second = await round(), third = await round();
   expect(second.away.anchor).toBe(there.id);
   expect(second.home.anchor).toBe('home');
-  expect(second.home.counts.seats).toBe(6);
+  expect(second.home.counts.seats, 'the bench, three chairs, two logs at the lake’s fire, and the log of your own camp').toBe(7);
   expect(third.away.counts, 'nothing piles up at the far lake').toEqual(second.away.counts);
   expect(third.home.counts, 'nor at home').toEqual(second.home.counts);
   noErrors(errors);
@@ -106,43 +105,27 @@ test('walking, the landmarks move only when the old lake is well behind you, and
   noErrors(errors);
 });
 
-test('each place keeps its own: a bouquet left on one bench is not on another, and waits for you', async ({ page }) => {
-  const errors = await open(page, 'weather=clear&season=summer&settlements=1', '#11');
-  await step(page, 1.5);
-  for (let k = 0; k < 3; k++) {
-    const f = await page.evaluate(() => { const m = window.__meadow; return m.flowers().filter((it) => it.shown).sort((a, b) => Math.hypot(a.x - m.player.x, a.z - m.player.z) - Math.hypot(b.x - m.player.x, b.z - m.player.z))[0]; });
-    await teleport(page, f.x + 0.4, f.z);
-    await press(page, 'KeyG', 0.8);
-  }
-  expect(await page.evaluate(() => window.__meadow.pack.tie()), 'tied into a bouquet in the backpack').toBe(true);
-  const b = await page.evaluate(() => window.__meadow.geo.bench());
-  await teleport(page, b.x + Math.sin(b.rot) * 1.3, b.z + Math.cos(b.rot) * 1.3);
-  await press(page, 'KeyG', 0.3);
-  const left = await page.evaluate(() => window.__meadow.store.benchBouquet);
-  expect(left.length, 'flowers on the home bench').toBe(3);
-  const there = (await settled(page)).find((L) => L.id !== 'home' && L.kit.bench);
-  // at another lake the bench is bare
-  await page.evaluate((id) => { window.__meadow.visitLake(id); }, there.id);
-  await step(page, 0.3);
-  const away = await page.evaluate(() => { const s = window.__meadow.store; return { anchor: s.anchor, bench: s.benchBouquet, kept: s.places.home.benchBouquet }; });
-  expect(away.anchor).toBe(there.id);
-  expect(away.bench).toBeNull();
-  expect(away.kept).toEqual(left);
-  // leave, close the game, come back: you are still at the other lake, its bench still bare, the home bouquet still kept
+test('each place keeps its own fire: one left burning at home is not at another lake, and waits for you', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=summer&settlements=1', '#21');
+  await step(page, 0.5);
+  const c = await page.evaluate(() => window.__meadow.geo.FIRE_SPOT);
+  await teleport(page, c.x + 1.0, c.z + 0.6, -1, -0.6);
+  await press(page, 'KeyE', 0.3);
+  const fire = () => page.evaluate(() => { const m = window.__meadow, k = (m.store.places || {}).home; return { at: m.anchor(), on: !!m.fire.on, kept: !!(k && k.fire > 0) }; });
+  expect((await fire()).on, 'lit').toBe(true);
+  const there = (await settled(page)).find((L) => L.id !== 'home' && L.kit.fire);
+  await page.evaluate((id) => { window.__meadow.visitLake(id); }, there.id); await step(page, 0.3);
+  expect(await fire(), 'cold there, kept for home').toEqual({ at: there.id, on: false, kept: true });
+  // close the game and come back: still so
   await page.reload();
   await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 });
-  const again = await page.evaluate(() => { const m = window.__meadow, s = m.store; return { anchor: m.anchor(), bench: s.benchBouquet || null, kept: s.places.home.benchBouquet }; });
-  expect(again.anchor).toBe(there.id);
-  expect(again.bench).toBeNull();
-  expect(again.kept).toEqual(left);
-  // home: the bouquet is on the bench where you left it
-  await page.evaluate(() => { window.__meadow.visitLake('home'); });
-  await step(page, 0.3);
-  expect(await page.evaluate(() => window.__meadow.store.benchBouquet)).toEqual(left);
+  expect(await fire()).toEqual({ at: there.id, on: false, kept: true });
+  await page.evaluate(() => { window.__meadow.visitLake('home'); }); await step(page, 0.3);
+  expect(await fire(), 'burning where you left it').toMatchObject({ at: 'home', on: true });
   noErrors(errors);
 });
 
-test('a lake with no jetty has none: no deck to stand on, no boat to board, and its woods are the same with or without the landmarks', async ({ page }) => {
+test('a lake with no jetty has none: no deck to stand on, and its woods are the same with or without the landmarks', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer&settlements=1', '#12');
   const all = await settled(page), bare = all.find((L) => !L.kit.dock);
   // the woods round it, before the landmarks have ever been there
@@ -160,14 +143,11 @@ test('a lake with no jetty has none: no deck to stand on, no boat to board, and 
       const by = (p, reach) => Math.abs(p.x) < 1e5 && Math.hypot(t.x - p.x, t.z - p.z) < reach;
       if (g.lakeT(t.x, t.z) < 1.2 || by(g.FIRE_SPOT, 5) || by(g.BENCH_SPOT, 3.5)) inClearing++;
     }
-    return { anchor: m.anchor(), kit: m.kit, deck, inClearing, boat: m.boatShown(), acts: m.actions().map((a) => a.id), far: Math.abs(m.BOARD_POINT.x) > 1e5 };
+    return { anchor: m.anchor(), kit: m.kit, deck, inClearing };
   }, bare);
   expect(look.anchor).toBe(bare.id);
   expect(look.kit.dock).toBe(false);
   expect(look.deck, 'no unseen jetty anywhere about the lake').toBe(0);
-  expect(look.boat).toBe(false);
-  expect(look.far, 'the boarding point is put away').toBe(true);
-  expect(look.acts).not.toContain('board');
   expect(look.inClearing, 'no tree stands where its landmarks go').toBe(0);
   expect(await woods(), 'the woods are the same now the landmarks are here').toBe(before);
   noErrors(errors);
@@ -224,7 +204,7 @@ test('the shrine stands at the shrine site nearest you: level ground the land ke
   expect(Math.abs(there.y - grove.y), 'you stand on its level ground').toBeLessThan(0.3);
   expect(there.counts.objects, 'nothing was made or thrown away').toBe(first.counts.objects);
   // its hall is in the way there, and no longer where it stood before
-  const blocked = await page.evaluate(([g, h]) => { const m = window.__meadow; return [m.blockedAt(g.x, g.z), m.blockedAt(h.x, h.z)]; }, [grove, nearest]);
+  const blocked = await page.evaluate(([g, h]) => { const m = window.__meadow; return [g, h].map((s) => m.blockedAt(s.x + s.fx * 1.2, s.z + s.fz * 1.2)); }, [grove, nearest]); // (the front of the hall: one goes up its steps now, and stands on the deck before it)
   expect(blocked).toEqual([true, false]);
   // walking on from it, it stays while it is in sight, and has moved on once another site is nearer and this one far behind
   await page.evaluate((s) => { const m = window.__meadow; m.player.x = s.x + 100; m.player.z = s.z; for (let i = 0; i < 90; i++) m.tick(1 / 30); }, grove);
@@ -402,18 +382,18 @@ test('ruins in the world: each ruin site has its building, of its biome\'s types
     const sites = SH.sitesNear(H.x, H.z, 8000, 'ruin').sort((a, b) => Math.hypot(a.x - H.x, a.z - H.z) - Math.hypot(b.x - H.x, b.z - H.z));
     const groundOf = (s) => { const cs = Math.cos(s.turn), sn = Math.sin(s.turn), y0 = s.y - 0.05; return (lx, lz) => SH.groundAt(s.x + lx * cs + lz * sn, s.z - lx * sn + lz * cs) - y0; };
     // 1. as the world makes them (world/ruins.js siteBuilding, the call world/landmarks.js makes): of the biome's types, nothing on air
-    const bad = [], types = {}, wrongType = [];
+    const bad = [], types = {}, wrongType = [], blocks = {};
     for (const s of sites.slice(0, 40)) {
       const sandy = BI.biomesAt(s.x, s.z, s.y).desert > 0.5, it = RU.siteBuilding(s, sandy, groundOf(s), false, 'list'); let q; while (!(q = it.next()).done);
-      const b = q.value, t = b.plan.type; types[t] = (types[t] || 0) + 1;
+      const b = q.value, t = b.plan.type; types[t] = (types[t] || 0) + 1; blocks[s.id] = b.blocks.length;
       if (!(sandy ? PL.DESERT_TYPES : PL.PLAINS_TYPES).includes(t)) wrongType.push({ id: s.id, t, sandy });
       if (b.floating.stones || b.floating.tufts || b.floating.leaves) bad.push({ id: s.id, t, ...b.floating, list: undefined, tuftList: undefined });
       b.group.traverse((o) => o.geometry && o.geometry.dispose()); b.outline.geometry.dispose();
     }
     Object.assign(out, { sites: sites.length, types, wrongType, bad });
-    // 2. in the world: the nearest ruin site, seen from 200 m: made over frames; then from 40 m, standing, blocking the way
+    // 2. in the world: the nearest ruin site with a good deal still standing, seen from 200 m: made over frames; then from 40 m, standing, blocking the way
     QM.setQuality('high');
-    const s = sites[0], form = () => L.landmarkForms().find((f) => f.id === s.id), go = (x, z) => { m.travelTo(x, z); m.tick(1); };
+    const s = sites.find((q) => blocks[q.id] > 5), form = () => L.landmarkForms().find((f) => f.id === s.id), go = (x, z) => { m.travelTo(x, z); m.tick(1); };
     go(s.x + 200, s.z);
     let ticks = 0; while (!form() && ticks < 900) { m.tick(1 / 30); ticks++; }
     go(s.x + 40, s.z); for (let i = 0; i < 3; i++) m.tick(1 / 30);
@@ -427,11 +407,11 @@ test('ruins in the world: each ruin site has its building, of its biome\'s types
     QM.setQuality('high'); m.tick(1);
     // 5. a ruin still being made when you go away: dropped, nothing left standing or queued
     const s2 = sites.find((q) => Math.hypot(q.x - s.x, q.z - s.z) > 2000), f2 = () => L.landmarkForms().find((f) => f.id === s2.id);
-    go(s2.x + 200, s2.z); out.queued = L.landmarksPending();
+    go(s2.x + 200, s2.z); out.queued = L.landmarksPending(s2.id);
     go(H.x, H.z); for (let i = 0; i < 3; i++) m.tick(1 / 30);
-    out.left = { pending: L.landmarksPending(), standing: !!f2(), first: !!form() };
+    out.left = { pending: L.landmarksPending(s2.id), standing: !!f2(), first: !!form() }; // (home's own dome and mill are being made again just then)
     // 6. arriving beside one (travelling to a place): there at once, blocking the way
-    const s3 = sites.find((q) => Math.hypot(q.x - s.x, q.z - s.z) > 2000 && Math.hypot(q.x - s2.x, q.z - s2.z) > 2000) || s2, f3 = () => L.landmarkForms().find((f) => f.id === s3.id);
+    const s3 = sites.find((q) => blocks[q.id] > 5 && Math.hypot(q.x - s.x, q.z - s.z) > 2000 && Math.hypot(q.x - s2.x, q.z - s2.z) > 2000) || s2, f3 = () => L.landmarkForms().find((f) => f.id === s3.id);
     go(s3.x + 30, s3.z); out.arrived = f3() ? { near: f3().near, blocks: f3().blocks } : null;
     return out;
   });

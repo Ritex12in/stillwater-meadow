@@ -5,27 +5,30 @@
 // comes in to a place, lit at dusk. Away from the paths the wild stays wild. (The blossom groves keep their own stone
 // lanterns, world/trailside.js; signposts stay out, the owner had them taken away on 2026-12-05.)
 //
-// The seed fixes them (from the trails, the rivers and the land), nothing is kept in the save, and they block nothing.
+// The seed fixes them (from the trails, the rivers and the land), nothing is kept in the save, and nobody is shut in by them: you and your friend hop over a fence, on foot and on skates (fenceAhead), cats and dogs slip under its rails, and wheels glance off (offRails) and go round its end.
 // Each has a full shape and a Low one (boxes); nothing is drawn beyond REACH.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
-import { trailsNear, heightAt, walkable, lakeT, riverNear, riversNear, bridgesOf, seatNear, siteAt, groveAt, moistAt, dryOf, coldAt, snowCold, snowOf, biomesAt } from '../core/shape.js';
+import { trailsNear, trailAt, heightAt, walkable, lakeT, riverNear, riversNear, bridgesOf, seatNear, siteAt, groveAt, moistAt, dryOf, coldAt, snowCold, snowOf, biomesAt } from '../core/shape.js';
 import { std, weatherize, mergeGeos } from '../core/materials.js';
 import { hash, smooth, clamp } from '../core/math.js';
+import { lot } from '../core/fold.js';
+import { aloft } from './aloft.js';
 
 const REACH = 130, FENCE_MAX = 700, LAMP_MAX = 48, OFF = 2.6, BLOCK = 28;
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
 
 // ───────────── shapes ─────────────
-/** One length of fence along +x from 0 to 1 m (scaled to its length): a split post at its start and two rails. */
+/** One length of fence along +x from 0 to 1 m (scaled to its length): a split post at its start and two rails. The post is made a quarter as wide along the rails as it is to be, for a length is about 4 m and draws all of it out alike (else it is a board). */
+const THIN = 0.25;
 function fenceGeo(low) {
   const parts = [];
   if (low) {
-    parts.push(new THREE.BoxGeometry(0.14, 1.1, 0.14).translate(0, 0.55, 0));
+    parts.push(new THREE.BoxGeometry(0.14 * THIN, 1.1, 0.14).translate(0, 0.55, 0));
     for (const y of [0.45, 0.85]) parts.push(new THREE.BoxGeometry(1, 0.08, 0.06).translate(0.5, y, 0));
   } else {
     // a six-sided post, a little thicker at the foot, its top cut to a shallow point
-    parts.push(new THREE.CylinderGeometry(0.065, 0.08, 1.05, 6).translate(0, 0.525, 0), new THREE.ConeGeometry(0.068, 0.1, 6).translate(0, 1.1, 0));
+    parts.push(new THREE.CylinderGeometry(0.065, 0.08, 1.05, 6).translate(0, 0.525, 0).scale(THIN, 1, 1), new THREE.ConeGeometry(0.068, 0.1, 6).translate(0, 1.1, 0).scale(THIN, 1, 1));
     // two split rails, each a slightly twisted five-sided log, sagging a little in the middle
     for (const [y, tw] of [[0.45, 0.2], [0.86, -0.15]]) {
       const g = new THREE.CylinderGeometry(0.045, 0.05, 1, 5, 2).rotateZ(Math.PI / 2).rotateX(tw).translate(0.5, y, 0.035), p = g.attributes.position;
@@ -38,7 +41,7 @@ function fenceGeo(low) {
 }
 /** Snow lying on a length of fence: a white cap on the post and on each rail. */
 function capGeo(low) {
-  const parts = [new THREE.BoxGeometry(0.16, 0.05, 0.16).translate(0, low ? 1.12 : 1.15, 0)];
+  const parts = [new THREE.BoxGeometry(0.16 * THIN, 0.05, 0.16).translate(0, low ? 1.12 : 1.15, 0)];
   for (const y of [0.45, 0.86]) parts.push(new THREE.BoxGeometry(0.98, 0.05, 0.1).translate(0.5, y + (low ? 0.06 : 0.05), low ? 0 : 0.035));
   const g = mergeGeos(parts.map((q) => (q.index ? q.toNonIndexed() : q))); g.computeVertexNormals();
   return g;
@@ -97,22 +100,24 @@ export function fenceSpots(x, z, r = REACH) {
       if (!on || Math.hypot(s.px[k] - x, s.pz[k] - z) > r) continue;
       const [ax, az] = off(k), [bx, bz] = off(k + 1), len = Math.hypot(bx - ax, bz - az);
       if (len < 1 || len > 7 || !clear(ax, az) || !clear(bx, bz) || !clear((ax + bx) / 2, (az + bz) / 2) || !tame(ax, az) || !tame(bx, bz)) continue;
+      if ([0, 0.25, 0.5, 0.75, 1].some((q) => trailAt(ax + (bx - ax) * q, az + (bz - az) * q) > 0.5)) continue; // (nor across another path that comes in here: it would shut it for wheels)
       const ya = heightAt(ax, az), yb = heightAt(bx, bz);
       if (Math.abs(yb - ya) > len * 0.3 || Math.abs(ya - heightAt(s.px[k], s.pz[k])) > 0.9) continue; // (only on gentle ground: not down a steep bank, nor above or below the trail on a hillside)
-      out.push({ x: ax, z: az, y: ya - 0.05, len, ry: Math.atan2(-(bz - az), bx - ax), pitch: Math.atan2(yb - ya, len), snow: snow > 0.5, tint: 0.85 + 0.3 * hash(Math.round(ax * 3), Math.round(az * 3)) });
+      out.push({ x: ax, z: az, y: ya - 0.05, len, ry: Math.atan2(-(bz - az), bx - ax), pitch: Math.atan2(yb - ya, len), snow: snow > 0.5, tint: 0.85 + 0.3 * lot(ax, az, 3) });
     }
   }
   return out;
 }
-/** The lantern posts near a spot: at each end of each footbridge (one side, by turns), and where a trail comes in to a place. */
+const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/** The lantern posts near a spot: at each end of each footbridge (one side, by turns), and where a trail comes in to a place. (Of two within 6 m of each other the first stands: by name, however the face lies.) */
 export function lampSpots(x, z, r = REACH) {
   const out = [];
   const put = (px, pz, ry) => { if (Math.hypot(px - x, pz - z) <= r && walkable(px, pz) && !wet(px, pz) && groveAt(px, pz) < 0.5 && !out.some((o) => Math.hypot(o.x - px, o.z - pz) < 6)) out.push({ x: px, z: pz, y: heightAt(px, pz) - 0.05, ry }); };
-  for (const rv of riversNear(x, z, r + 20)) for (const b of bridgesOf(rv)) {
+  for (const rv of riversNear(x, z, r + 20).slice().sort(byId)) for (const b of bridgesOf(rv)) {
     if (b.grove > 0.5) continue; // (a garden bridge in a grove is lit by the grove's own lanterns)
     for (const e of [-1, 1]) { const d = b.half + 1.2, side = e, px = b.x + b.ux * d * e - b.uz * 1.5 * side, pz = b.z + b.uz * d * e + b.ux * 1.5 * side; put(px, pz, Math.atan2(b.ux, b.uz) + (side > 0 ? 0 : Math.PI)); }
   }
-  for (const s of trailsNear(x, z, r)) {
+  for (const s of trailsNear(x, z, r).slice().sort(byId)) {
     if (s.inner || s.ring) continue;
     const n = s.px.length, at = (end) => Math.ceil(((end && end.out) || 6) + 4) / 4 | 0; // (just beyond the place's levelled ground)
     for (const [end, k] of [[s.a, at(s.a)], [s.b, n - 1 - at(s.b)]]) {
@@ -125,9 +130,42 @@ export function lampSpots(x, z, r = REACH) {
 }
 
 // ───────────── drawing ─────────────
-let posts = [];
+let posts = [], rails = [];
 /** The tops of the fence posts standing near a spot (for the songbirds to perch on, world/critters.js). */
 export const fencePostsNear = (x, z, r) => posts.filter((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < r * r);
+/** How far off a rail fence crosses your way (dx, dz: which way you go, of length 1), if it does within `far` metres; else null. (You hop over it: characters/moves.js. Until 2026-12-26 one walked through it as through air.) */
+export function fenceAhead(x, z, dx, dz, far) {
+  let at = null;
+  for (const [ax, az, ux, uz] of rails) {
+    const px = ax - x, pz = az - z; if (px * px + pz * pz > 100) continue;
+    const across = dx * uz - dz * ux; if (Math.abs(across) < 1e-3) continue; // (it runs the way you go)
+    const d = (px * uz - pz * ux) / across, k = (px * dz - pz * dx) / across;
+    if (d >= 0 && d <= far && k >= 0 && k <= 1 && (at === null || d < at)) at = d;
+  }
+  return at;
+}
+/**
+ * Keep something round (`p`: its middle, `r`: how wide) on its own side of the rails: that is the side it came from, (x0, z0), however fast it goes. `fx, fz, long`: which way it points, and how far it reaches that way. True if a rail held it. Wheels are held so (systems/ride.js rollOn).
+ */
+export function offRails(p, wide, x0, z0, fx = 0, fz = 0, long = wide) {
+  let held = false;
+  for (const [ax, az, ux, uz] of rails) {
+    const px = p.x - ax, pz = p.z - az; if (px * px + pz * pz > 144) continue; const l = Math.hypot(ux, uz), dx = ux / l, dz = uz / l, on = px * dx + pz * dz, off = px * dz - pz * dx, was = (x0 - ax) * dz - (z0 - az) * dx, sd = was < 0 ? -1 : 1, r = wide + (long - wide) * Math.abs(fx * dz - fz * dx);
+    if (off * sd >= r) continue; // (on its side, and clear of it)
+    if (on >= 0 && on <= l) { const by = sd * r - off; p.x += dz * by; p.z -= dx * by; held = true; continue; }
+    const ex = p.x - ax - (on < 0 ? 0 : ux), ez = p.z - az - (on < 0 ? 0 : uz), d = Math.hypot(ex, ez); if (d < wide && d > 1e-4) { p.x += ex / d * (wide - d); p.z += ez / d * (wide - d); held = true; } // (by the post at its end)
+  }
+  return held;
+}
+/** How high the upper rail runs of a fence that passes within `r` metres of a spot (the highest of them), or null where there is none: the camera looks over it (systems/camera.js). */
+export function railBy(x, z, r) {
+  let top = null;
+  for (const [ax, az, ux, uz, y, up] of rails) {
+    const px = x - ax, pz = z - az; if (px * px + pz * pz > 100) continue;
+    const k = clamp((px * ux + pz * uz) / (ux * ux + uz * uz), 0, 1); if ((px - ux * k) ** 2 + (pz - uz * k) ** 2 < r * r) top = Math.max(top === null ? -1e9 : top, y + up * k + 0.92);
+  }
+  return top;
+}
 let fence = null, caps = null, lamp = null, glass = null, low = false, lastX = NaN, lastZ = NaN, nFence = 0, nLamp = 0, shapes = null;
 function build() {
   shapes = { fence: [fenceGeo(false), fenceGeo(true)], cap: [capGeo(false), capGeo(true)], lamp: [lampGeo(false), lampGeo(true)], glass: [glassGeo(false), glassGeo(true)] };
@@ -142,7 +180,7 @@ function build() {
 }
 /** Fences and lanterns by the trails near (x, z) set out (refilled when you have moved 30 m). */
 export function updatePathside(x, z, now = false) {
-  if (!now && Math.hypot(x - lastX, z - lastZ) < 30) return;
+  if (!now && (aloft() || Math.hypot(x - lastX, z - lastZ) < 30)) return;
   lastX = x; lastZ = z;
   const fs = fenceSpots(x, z), ls = lampSpots(x, z);
   if (!fs.length && !ls.length && !fence) return;
@@ -150,7 +188,7 @@ export function updatePathside(x, z, now = false) {
   fs.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
   let nc = 0;
   nFence = Math.min(FENCE_MAX, fs.length);
-  posts = fs.slice(0, nFence).map((f) => ({ x: f.x, y: f.y + 1.15, z: f.z }));
+  posts = fs.slice(0, nFence).map((f) => ({ x: f.x, y: f.y + 1.15, z: f.z })); rails = fs.slice(0, nFence).map((f) => [f.x, f.z, Math.cos(f.ry) * f.len, -Math.sin(f.ry) * f.len, f.y, Math.sin(f.pitch) * f.len]);
   for (let i = 0; i < nFence; i++) {
     const f = fs[i];
     M.compose(P.set(f.x, f.y, f.z), Q.setFromEuler(E.set(0, f.ry, f.pitch, 'YZX')), S.set(f.len, 1, 1));

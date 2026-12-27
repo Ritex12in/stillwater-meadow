@@ -8,8 +8,9 @@ export const audio = {
   ctx: null,
   enabled: false,
   master: null,
+  out: null,                          // behind it: what is really heard
   buses: {},
-  volumes: { master: 0.9, ambience: 1, animals: 1, music: 0.6, ui: 0.8 },
+  volumes: { master: 0.9, ambience: 1, animals: 1, music: 0.8, ui: 0.8 },
   whiteBuf: null,
   brownBuf: null,
   listener: { x: 0, z: 0, yaw: 0 },   // updated from the camera each frame
@@ -35,7 +36,9 @@ function createContext() {
   audio.ctx = ctx;
   audio.master = ctx.createGain();
   audio.master.gain.value = 0;
-  audio.master.connect(ctx.destination);
+  // (a hard stop a little under full, for a storm, a jet and its boom at once: what lies below it is not touched. Such a node also makes everything louder by a fixed amount, which is taken off again behind it)
+  const stop = ctx.createDynamicsCompressor(), even = ctx.createGain(); stop.threshold.value = -4; stop.knee.value = 0; stop.ratio.value = 20; stop.attack.value = 0.002; stop.release.value = 0.2; even.gain.value = 10 ** (-3.8 * 0.6 / 20);
+  audio.master.connect(stop).connect(even).connect(ctx.destination); audio.out = even;
   for (const name of ['ambience', 'animals', 'music', 'ui']) {
     const g = ctx.createGain();
     g.gain.value = audio.volumes[name];
@@ -119,10 +122,11 @@ function buildBeds() {
   const filter = (type, f, q = 1) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
   const gain = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; };
   const lfo = (f, depth, param, type = 'sine') => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; const g = gain(depth); o.connect(g).connect(param); o.start(); };
+  // (a slow swell, `f` times a second, between `low` and 1: a gain of its own, never added to the bed's, or it is heard where the bed is silent: the heath's wind blew all over the world like that)
+  const swell = (f, low) => { const g = gain((1 + low) / 2); lfo(f, (1 - low) / 2, g.gain); return g; };
 
-  beds.wind = gain(0.22);
-  loop(audio.brownBuf).connect(filter('lowpass', 420)).connect(beds.wind).connect(out);
-  lfo(0.07, 0.1, beds.wind.gain);
+  beds.wind = gain(0.13);
+  loop(audio.brownBuf).connect(filter('lowpass', 420)).connect(swell(0.07, 0.4)).connect(beds.wind).connect(out);
 
   beds.water = gain(0);
   const waterF = filter('bandpass', 700, 0.8);
@@ -144,22 +148,20 @@ function buildBeds() {
   // the desert's high whistling wind, the sea's slow surf on the coast and the cliffs, lush country's insect hum, the
   // ember country's low rumble, the heath's open wind, the north's hollow wind
   beds.whistle = gain(0);
-  const wf = filter('bandpass', 1700, 6); loop(audio.whiteBuf, 0.8).connect(wf).connect(beds.whistle).connect(out);
-  lfo(0.09, 500, wf.frequency); lfo(0.05, 0.4, beds.whistle.gain);
+  const wf = filter('bandpass', 1700, 6); loop(audio.whiteBuf, 0.8).connect(wf).connect(swell(0.05, 0.25)).connect(beds.whistle).connect(out);
+  lfo(0.09, 500, wf.frequency);
   beds.surf = gain(0);
-  const sg = gain(0.5); loop(audio.brownBuf, 1.2).connect(filter('bandpass', 480, 0.6)).connect(sg).connect(beds.surf).connect(out);
-  lfo(0.11, 0.5, sg.gain);
+  loop(audio.brownBuf, 1.2).connect(filter('bandpass', 480, 0.6)).connect(swell(0.11, 0)).connect(beds.surf).connect(out);
   beds.hum = gain(0);
   const hum = ctx.createOscillator(); hum.type = 'sawtooth'; hum.frequency.value = 520; hum.start();
   const humAm = gain(0.4); lfo(0.3, 0.4, humAm.gain); hum.connect(filter('bandpass', 900, 3)).connect(humAm).connect(beds.hum).connect(out);
   beds.rumble = gain(0);
   loop(audio.brownBuf, 0.5).connect(filter('lowpass', 110)).connect(beds.rumble).connect(out);
   beds.moor = gain(0);
-  const mf = filter('lowpass', 900); loop(audio.brownBuf, 1.1).connect(mf).connect(beds.moor).connect(out);
-  lfo(0.04, 0.6, beds.moor.gain); lfo(0.13, 300, mf.frequency);
+  const mf = filter('lowpass', 900); loop(audio.brownBuf, 1.1).connect(mf).connect(swell(0.04, 0.3)).connect(beds.moor).connect(out);
+  lfo(0.13, 300, mf.frequency);
   beds.hollow = gain(0);
-  loop(audio.brownBuf, 0.6).connect(filter('bandpass', 260, 2)).connect(beds.hollow).connect(out);
-  lfo(0.06, 0.5, beds.hollow.gain);
+  loop(audio.brownBuf, 0.6).connect(filter('bandpass', 260, 2)).connect(swell(0.06, 0.2)).connect(beds.hollow).connect(out);
 }
 
 /** A short tone at the listener, panned at random: a frog's croak, a bell, a crystal tinkle (the countries' voices). */
@@ -207,30 +209,30 @@ function chirp(day) {
   }
 }
 
-/** Steer the ambient beds from the world state. `s` = { nearWater, day, eve, rain, storm, snow, wind, bugs, moods }. */
+/** Steer the ambient beds from the world state. `s` = { nearWater, day, eve, rain, storm, snow, wind, bugs, moods, birds (false: they have gone) }. */
 export function updateBeds(dt, s) {
   if (!playing()) return;
   const k = 1 - Math.exp(-2 * dt);
   const to = (node, v) => { node.gain.value += (v - node.gain.value) * k; };
-  to(beds.water, (0.03 + s.nearWater * 0.12) * (1 - s.snow * 0.5));
+  to(beds.water, (0.02 + s.nearWater * 0.085) * (1 - s.snow * 0.5));
   to(beds.crickets, s.eve * 0.012 * (1 - s.rain) * (1 - s.snow) * s.bugs);
-  to(beds.rain, s.rain * 0.2 + s.storm * 0.08);
+  to(beds.rain, s.rain * 0.11 + s.storm * 0.05);
   to(beds.gale, s.storm * 0.28 + s.wind * 0.04);
   const m = s.moods || {}, g = (k) => m[k] || 0, calm = (1 - s.storm) * (1 - s.rain * 0.6);
   // (the general wind gives way where a country has a wind of its own)
-  beds.wind.gain.value = (0.22 * (1 - s.snow * 0.6) + s.wind * 0.08) * (1 - 0.5 * Math.min(1, g('desert') + g('heath') + g('tundra') + g('snow')));
-  to(beds.whistle, g('desert') * 0.05 * (0.6 + s.wind) + g('volcanic') * 0.015);
-  to(beds.surf, (g('coast') * 0.16 + g('cliffs') * 0.09) * calm);
+  beds.wind.gain.value = (0.13 * (1 - s.snow * 0.6) + s.wind * 0.08) * (1 - 0.5 * Math.min(1, g('desert') + g('heath') + g('tundra') + g('snow')));
+  to(beds.whistle, g('desert') * 0.17 * (0.6 + s.wind) + g('volcanic') * 0.03);
+  to(beds.surf, (g('coast') * 0.3 + g('cliffs') * 0.17) * calm);
   to(beds.hum, (g('lush') * 0.006 + g('swamp') * 0.008 + g('plains') * 0.003) * s.day * s.bugs * calm);
   to(beds.rumble, g('volcanic') * 0.2);
   to(beds.moor, g('heath') * 0.18 * (0.7 + s.wind * 0.6));
-  to(beds.hollow, (g('tundra') + g('snow') * 0.7) * 0.12 * (0.6 + s.wind * 0.8));
+  to(beds.hollow, (g('tundra') + g('snow') * 0.7) * 0.34 * (0.6 + s.wind * 0.8));
   countryVoices(dt, m, s);
   // birdsong: most in lush country and the meadow, little on the heath, none in the desert, the ember country or the snow
   const song = s.moods ? Math.max(0, g('meadow') + g('lush') * 1.4 + g('plains') + g('heath') * 0.5 + g('enchanted') * 0.8 + g('cliffs') * 0.4 + g('coast') * 0.4 + g('swamp') * 0.5 + g('tundra') * 0.2 + Math.max(0, 1 - Object.values(m).reduce((a, b) => a + b, 0))) : 1;
   nextChirp -= dt;
   if (nextChirp <= 0) {
-    if (s.day > 0.3 && s.rain < 0.2 && s.snow < 0.4 && s.storm < 0.1 && song > 0.1) chirp(s.day);
+    if (s.birds !== false && s.day > 0.3 && s.rain < 0.2 && s.snow < 0.4 && s.storm < 0.1 && song > 0.1) chirp(s.day);
     nextChirp = 1.5 + (rnd() * 5) / Math.max(s.day, 0.2) / Math.max(0.15, Math.min(1.6, song));
   }
 }

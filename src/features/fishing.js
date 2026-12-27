@@ -3,22 +3,24 @@
 // before the real bite pulls it under: strike on a nibble and you scare the fish off, wait too long
 // after the bite and it's gone. Then the fight: hold R to reel, ease off while the fish pulls, and
 // keep the line's tension out of the red without letting it go slack. Every species fights in its
-// own fixed pattern, so you can learn them; the journal (J) notes how each one fights.
+// own fixed pattern, so you can learn them; the travel log (J) notes how each one fights.
 // Catches go into your backpack (8 fish at most) to feed the cats and dogs; with 8 you let them go.
 // Different fish bite at different times, weathers and seasons. In winter you fish through the ice.
 import * as THREE from 'three';
-import { scene } from '../core/render.js';
-import { TAU, clamp, lerp, damp, rnd } from '../core/math.js';
-import { lakeT, lakeAt, lakeIce, lakeChill, groveAt, biomesAt, onIce, waterAhead, animalWalkable, onDock, heightAt, riverNear, riverIce, riverChill } from '../core/shape.js';
+import { scene, camera } from '../core/render.js';
+import { coarsePointer, say } from '../core/env.js';
+import { TAU, clamp, lerp, damp, rnd, angDiff } from '../core/math.js';
+import { lakeT, lakeAt, lakeIce, lakeChill, groveAt, biomesAt, onIce, waterAhead, animalWalkable, onDock, heightAt, riverNear, riverIce, riverChill, seaAt, tarnDepth } from '../core/shape.js';
 import { std } from '../core/materials.js';
 import { clock } from '../core/clock.js';
 import { hooks, seasonState, world } from '../core/state.js';
 import { player, hero } from '../characters/player.js';
 import { animals } from '../characters/animals.js';
-import { boatSeat, ferry } from '../characters/boat.js';
 import { activity } from '../systems/activity.js';
 import { registerAction, bindKey, moving } from '../systems/actions.js';
-import { camForward } from '../systems/input.js';
+import { camForward, camState } from '../systems/input.js';
+import { seaLift } from '../systems/doom.js';
+import { ride } from '../systems/ride.js';
 import { store } from '../systems/save.js';
 import { timeCtl } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
@@ -28,6 +30,8 @@ import { itemKind, units, count, add, take, roomFor } from '../systems/pack.js';
 import { ICONS } from '../ui/icons.js';
 import { plop, meow } from './voices.js';
 import { hasRod } from './rod.js';
+import { costText } from '../systems/items.js';
+import { recipeOf } from '../systems/recipes.js';
 
 const hour = () => timeCtl.hour;
 const isDawn = () => hour() > 4.8 && hour() < 8.5;
@@ -55,6 +59,10 @@ export const SPECIES = [
   { id: 'bowfin', name: 'Bowfin', color: '#55603e', len: [40, 80], tier: 3, hint: 'Dark swamp water', w: () => 1.8 + (isNight() ? 1 : 0), fight: [[2.0, 1.2], [0.6, 0.6], [2.4, 1.3]], note: 'thrashing, then heavy pulls' },
   { id: 'glowfin', name: 'Moonlit Glowfin', color: '#7fe8ff', len: [18, 36], tier: 2, hint: 'Enchanted lakes, by night', w: () => (isNight() ? 3 : 0.1), fight: [[0.9, 0.7], [0.9, 0.7], [1.6, 1.2]], note: 'shimmering dashes' },
   { id: 'ember', name: 'Ember Carp', color: '#e8502a', len: [35, 70], tier: 3, hint: 'Warm water by the volcano', w: () => 1.4, fight: [[2.4, 1.2], [1.2, 0.6]], note: 'hot-tempered runs' },
+  // fish of the sea, and only there (`shape`: how wide, high and long they are, against the others)
+  { id: 'mackerel', name: 'Mackerel', color: '#3f86a0', len: [18, 38], tier: 1, sea: true, shape: [0.85, 0.72, 1.05], hint: 'Close by the shore of the sea', w: () => (isNight() ? 1 : 3), fight: [[0.6, 1.1]], note: 'quick, shivering runs' },
+  { id: 'bream', name: 'Sea Bream', color: '#dc9c98', len: [20, 48], tier: 2, sea: true, shape: [0.9, 1.45, 0.86], hint: 'The sea, some way out', w: () => (isDay() ? 2.4 : 1.4), fight: [[0.5, 0.7], [0.9, 1.0]], note: 'short, hard digs' },
+  { id: 'cod', name: 'Cod', color: '#9c9468', len: [40, 110], tier: 3, sea: true, shape: [1.12, 1.02, 1], hint: 'Deep sea, best from a boat', w: () => (isDay() ? 1.4 : 2.6), fight: [[2.3, 1.3], [1.2, 1.0]], note: 'slow and heavy, like a full bucket' },
 ];
 /**
  * How much a fish belongs to the lake you are fishing (its country): trout, pike and char in cold
@@ -62,6 +70,7 @@ export const SPECIES = [
  * groves; the pupfish in desert pools; the glowfin and the ember carp only in their wonders.
  */
 function countryOf(s, L) {
+  if (s.sea || L.sea) return s.sea && L.sea ? 1 : 0;
   const c = Math.max(-0.6, Math.min(1, lakeChill(L))), cold = Math.max(0, c), warm = Math.max(0, -c) / 0.6, B = L.biomes || (L.biomes = biomesAt(L.x, L.z, 1)), grove = L.grove !== undefined ? L.grove : (L.grove = groveAt(L.x, L.z));
   switch (s.id) {
     case 'bluegill': return (1 - cold * 0.8) * (1 + warm * 0.5);
@@ -108,10 +117,12 @@ function pickSpecies(depthT, where = null) {
   const L = where || lakeAt(player.x, player.z), river = !!(where && where.river);
   const ws = SPECIES.map((s) => (depthT > DEPTH[s.tier] ? 0 : Math.max(0, s.w()) * Math.max(0, countryOf(s, L)) * (river ? (RIVER_LIKES[s.id] ?? 1) : icy() && s.id !== 'burbot' ? 0.4 : 1)));
   let r = rnd() * ws.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < SPECIES.length; i++) { r -= ws[i]; if (r <= 0) return SPECIES[i]; }
-  return SPECIES[6];
+  for (let i = 0; i < SPECIES.length; i++) { r -= ws[i]; if (r <= 0 && ws[i] > 0) return SPECIES[i]; }
+  return where && where.sea ? spOf('mackerel') : SPECIES[6];
 }
-const relaxed = () => !!(store.settings && store.settings.relaxedFishing);
+/** How much is forgiven: how long you may take to strike (times), how hard the fish pulls (times), and how long the line may be too tight or slack (seconds). More of it by finger: a thumb is slower, and covers part of what it holds.
+ * With mouse and keys the pull itself is not softened: at 0.8, and 2 s too tight, whoever never let go landed the smallest fish all the same. */
+const EASE = coarsePointer ? { strike: 1.8, pull: 0.6, tight: 2.5, slack: 3.5 } : { strike: 1.4, pull: 1, tight: 1.5, slack: 3 };
 
 // ── fish you carry (in the backpack) to feed the animals ──
 /** The fish you're carrying: [{ id, cm }]. */
@@ -129,10 +140,10 @@ export function takeFish(prefer) {
   renderCreel();
   return t ? { id: t.key, cm: t.unit } : null;
 }
-let creelEl = null;
+let creelEl = null, countFor = 0; // (for how many seconds more the count of your fish is to be seen)
 function renderCreel() {
   if (!creelEl) return;
-  creelEl.hidden = !hasRod();
+  creelEl.hidden = !hasRod() || (F.state === 'idle' && countFor <= 0); // (it stood under the name of the game from the first rod to the last day)
   creelEl.textContent = `Fish ${count('fish')}/${CREEL_MAX}`;
 }
 
@@ -140,12 +151,12 @@ function makeFish(sp, cm) {
   const L = cm / 100;
   const g = new THREE.Group();
   const mat = std(sp.color, sp.id === 'koi' ? { emissive: '#7a3c00', emissiveIntensity: 0.4 } : { metalness: 0.2, roughness: 0.5 });
-  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), mat);
-  body.scale.set(L * 0.09, L * 0.17, L * 0.5);
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), mat), [w, h, l] = sp.shape || [1, 1, 1];
+  body.scale.set(L * 0.09 * w, L * 0.17 * h, L * 0.5 * l);
   const tail = new THREE.Mesh(new THREE.ConeGeometry(L * 0.14, L * 0.22, 4).rotateX(Math.PI / 2), mat);
-  tail.position.z = -L * 0.55;
+  tail.position.z = -L * 0.55 * l;
   const fin = new THREE.Mesh(new THREE.ConeGeometry(L * 0.06, L * 0.18, 3), mat);
-  fin.position.set(0, L * 0.17, -L * 0.05); fin.rotation.x = -0.6;
+  fin.position.set(0, L * 0.17 * h, -L * 0.05); fin.rotation.x = -0.6;
   g.add(body, tail, fin);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
@@ -153,11 +164,11 @@ function makeFish(sp, cm) {
 
 const F = {
   state: 'idle', t: 0, from: new THREE.Vector3(), to: new THREE.Vector3(), biteIn: 0, fish: null, sp: null, cm: 0, buddy: null, iceHole: false, quietT: 0,
-  power: 0, depth: 1, nibbles: 0, nibbleIn: 0, nibOn: 0, tens: 0, prog: 0, pull: false, pattern: 0, patternT: 0, redT: 0, slackT: 0, kept: false, tapped: false,
+  power: 0, depth: 1, nibbles: 0, nibbleIn: 0, nibOn: 0, tens: 0, prog: 0, pull: false, pattern: 0, patternT: 0, redT: 0, slackT: 0, kept: false, tapped: false, afloat: false,
 };
 export const fishingState = () => F.state;
 /** For tests: the fight's numbers. */
-export const fishingInfo = () => ({ state: F.state, tension: F.tens, progress: F.prog, pulling: F.pull, power: F.power, species: F.sp && F.sp.id, river: !!F.where, floatY: F.to.y });
+export const fishingInfo = () => ({ state: F.state, tension: F.tens, progress: F.prog, pulling: F.pull, power: F.power, species: F.sp && F.sp.id, river: !!(F.where && F.where.river), sea: !!(F.where && F.where.sea), afloat: F.afloat, floatY: F.to.y, float: { x: F.to.x, z: F.to.z } });
 
 // R held (keyboard) or the on-screen Reel button held (touch)
 let rHeld = false, touchHeld = false;
@@ -182,9 +193,11 @@ export function initFishing() {
   const gauge = document.createElement('div');
   gauge.className = 'gauge glass';
   gauge.hidden = true;
-  gauge.innerHTML = '<p class="g-label"></p><div class="g-bar"><i class="g-red"></i><b class="g-fill"></b></div><div class="g-prog"><b></b></div><button type="button" class="g-reel">Hold to reel</button>';
-  document.body.appendChild(gauge);
-  const gLabel = gauge.querySelector('.g-label'), gFill = gauge.querySelector('.g-fill'), gProgFill = gauge.querySelector('.g-prog b'), gReel = gauge.querySelector('.g-reel');
+  gauge.innerHTML = '<p class="g-label"></p><div class="g-bar"><i class="g-red"></i><b class="g-fill"></b></div><div class="g-prog"><b></b></div>';
+  // (by finger the reel's handle is at the right thumb, where "Strike!" was a moment ago: it came up in the middle of the glass, and by the time it was found the fish had slipped the hook)
+  const gReel = document.createElement('button'); gReel.type = 'button'; gReel.className = 'g-reel'; gReel.textContent = 'Hold to reel'; gReel.hidden = true;
+  document.body.append(gauge, gReel);
+  const gLabel = gauge.querySelector('.g-label'), gFill = gauge.querySelector('.g-fill'), gProgFill = gauge.querySelector('.g-prog b');
   const hold = (on) => (e) => { e.preventDefault(); touchHeld = on; if (!on) releaseCharge(); };
   gReel.addEventListener('pointerdown', hold(true));
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => gReel.addEventListener(ev, hold(false)));
@@ -226,9 +239,21 @@ export function initFishing() {
     if (!r || r.d > r.w / 2 - 0.35 || r.drop > 0.25 || riverIce(r.river) > 0.5) return null;
     return { river: true, id: r.river.id, x, z, lv: r.lv, chill: riverChill(r.river) }; // (what a fish there belongs to: see countryOf)
   };
+  /** The sea at a spot, where a float can lie, and how deep it is there; or null. */
+  const seaWater = (x, z) => { if (!(seaAt(x, z) > 0.25) || onDock(x, z)) return null; const h = heightAt(x, z), lv = seaLift(); return h < lv - 0.18 ? { sea: true, x, z, lv, deep: lv - h } : null; };
+  /** Do you sit in a boat that lies still (you may fish from it)? */
+  const afloat = () => ride.on && activity.is('ride') && ride.kind.home === 'water' && !ride.air && !ride.doze && ride.t > 1.5 && Math.abs(ride.v) < 0.45 && !(ride.kind.helm && ride.up > 0.05);
+  /** Is that spot in the boat, or right beside it? */
+  const onHull = (x, z) => { const dx = x - player.x, dz = z - player.z, s = Math.sin(player.rot), c = Math.cos(player.rot); return (ride.kind.blocks || []).some(([a, b, r]) => Math.hypot(dx * c - dz * s - a, dx * s + dz * c - b) < r + 0.7); };
   /** Where a cast of this power lands (null if there's no water ahead). */
   const castSpot = (power = 0) => {
     const f = camForward(), want = 3 + power * 6;
+    if (ride.on) { // (from the boat: over its side, on whatever water it lies)
+      for (let d = Math.max(3.2, want); d < 13; d += 0.5) {
+        const x = player.x + f.x * d, z = player.z + f.z * d; if (onHull(x, z)) continue; const s = seaWater(x, z); if (s) return { x, z, ice: false, y: s.lv + 0.05, sea: s };
+        if (!icy() && isWater(x, z)) return { x, z, ice: false }; const rv = riverWater(x, z); if (rv) return { x, z, ice: false, y: rv.lv + 0.05, river: rv }; if (d > want + 3) return null;
+      } return null;
+    }
     if (icy() && onIce(player.x, player.z)) {
       const x = player.x + f.x * 1.4, z = player.z + f.z * 1.4;
       return lakeT(x, z) < 0.97 ? { x, z, ice: true } : null;
@@ -243,10 +268,12 @@ export function initFishing() {
       const x = player.x + f.x * d, z = player.z + f.z * d, rv = riverWater(x, z);
       if (rv) return { x, z, ice: false, y: rv.lv + 0.05, river: rv };
     }
+    // or the sea, from its shore: its edge is flat, so if need be the cast goes further out than you meant
+    for (const d of [want, want - 0.8, want - 1.6, want + 1, want + 2, want + 3.2, want + 4.5, want + 6]) { if (d < 2.4) continue; const x = player.x + f.x * d, z = player.z + f.z * d, s = seaWater(x, z); if (s) return { x, z, ice: false, y: s.lv + 0.05, sea: s }; }
     const p = icy() ? null : waterAhead(player, f, [5.5, 4.5, 6.5, 8, 3.5]);
     return p ? { x: p.x, z: p.z, ice: false } : null;
   };
-  const canFish = () => activity.free || (activity.is('sit') && player.seat === boatSeat && ferry.state === 'docked');
+  const canFish = () => activity.free || afloat(), craft = () => (ride.kind.flies ? ride.kind.the : 'the boat');
   const biteDelay = () => {
     let d = rnd(5, 12);
     if (isDawn() || isDusk()) d *= 0.6;
@@ -284,19 +311,27 @@ export function initFishing() {
   };
   const throwLine = () => {
     const spot = castSpot(F.power);
-    if (!spot) { stop('Face the water from the jetty or the shore to cast.'); return; }
+    if (!spot) { stop(F.afloat ? 'Look out over the water beside the boat to cast.' : 'Face the water from the jetty or the shore to cast.'); return; }
     F.iceHole = spot.ice;
     F.to.set(spot.x, spot.y ?? 0.05, spot.z);
-    F.where = spot.river || null;
-    F.depth = spot.river ? 0.8 : lakeT(spot.x, spot.z) * (player.seat === boatSeat ? 0.8 : 1); // the moored boat sits over deeper water; a river is never deep
+    F.where = spot.river || spot.sea || null;
+    F.depth = spot.river ? 0.8 : spot.sea ? (spot.sea.deep < 0.7 ? 1 : spot.sea.deep < 1.9 ? 0.8 : 0.6) : lakeT(spot.x, spot.z); // (a river is never deep; in the sea the big ones are where it is)
     F.state = 'cast'; F.t = 0;
     if (spot.ice) { hole.position.set(spot.x, 0.05, spot.z); hole.visible = true; }
     callBuddy();
   };
+  /** Why there is no fishing here: said when R is pressed. (R did nothing by the sea, and said nothing.) */
+  const whyNot = () => {
+    if (ride.on) return afloat() ? `Look out over the water beside ${craft()} to cast.` : `Let ${craft()} lie still first${ride.kind.helm && ride.up > 0.05 ? say(' (hold S till the sail is down)', ', with the sail down') : ''}: then you can fish from it.`;
+    if (icy() && lakeT(player.x, player.z) < 1.5) return 'The lake is frozen. Walk out onto the ice to fish through a hole.';
+    let tarn = false; for (let i = 0; i < 12; i++) for (const d of [3, 5.5, 8]) { const x = player.x + Math.sin(i * 0.5236) * d, z = player.z + Math.cos(i * 0.5236) * d; tarn = tarn || tarnDepth(x, z) > 0; if (seaWater(x, z) || riverWater(x, z) || (!icy() && isWater(x, z))) return 'Turn to the water to cast.'; }
+    const r = riverNear(player.x, player.z); if (r && r.d < r.w / 2 + 6) return riverIce(r.river) > 0.5 ? 'The river is frozen over. Where the water still runs there are fish.' : 'The water runs too fast here for a float. Try where it is calm.';
+    return `${tarn ? 'No fish live in so small a water. They' : 'There is no water here to fish in. Fish'} bite in lakes, in rivers and in the sea.`;
+  };
   const startCharge = () => {
-    if (!canFish() || !castSpot()) { toast(icy() ? 'The lake is frozen. Walk out onto the ice to fish through a hole.' : 'Face the water from the jetty, the shore or a river bank to cast.'); return; }
+    F.afloat = afloat(); if (!canFish() || !castSpot()) { toast(whyNot()); return; }
     if (!activity.enter('fish')) return;
-    if (!player.seat) { const f = camForward(); player.rot = Math.atan2(f.x, f.z); }
+    if (!player.seat && !F.afloat) { const f = camForward(); player.rot = Math.atan2(f.x, f.z); }
     rod.visible = true;
     if (icy() && onIce(player.x, player.z)) { F.power = 0; throwLine(); return; } // a hole needs no cast
     F.state = 'charge'; F.t = 0; F.power = 0;
@@ -324,35 +359,39 @@ export function initFishing() {
   registerAction({ id: 'fish-reel', key: 'KeyR', keyLabel: 'R', score: () => 900, available: () => F.state === 'wait', label: () => 'Reel in (wait for the float to go under)', run: strike });
   registerAction({ id: 'fish-throw', key: 'KeyR', keyLabel: 'R', score: () => 950, urgent: () => true, available: () => F.state === 'charge' && F.tapped, label: () => 'Cast!', run: throwLine });
   let spotCache = null;
-  registerAction({ // at the water without a rod: say where to get one
-    id: 'fish-norod', key: 'KeyR', keyLabel: 'R', score: () => -1,
-    available: () => !hasRod() && F.state === 'idle' && canFish() && !moving() && spotCache,
-    disabled: () => true,
-    label: () => 'No rod yet: the skipper has one',
-    run: () => {},
+  registerAction({ // at the water without a rod: R says where to get one (nothing comes up by itself: it seemed to answer whatever you had just done)
+    id: 'fish-norod', key: 'KeyR', keyLabel: 'R', score: () => -1, quiet: () => !coarsePointer,
+    available: () => !hasRod() && F.state === 'idle' && activity.free && !moving() && spotCache,
+    disabled: () => coarsePointer,
+    label: () => 'No rod yet: you make one at a workbench',
+    run: () => toast(`No rod yet. At a workbench you make one of ${costText(recipeOf('rod').cost)}.`),
   });
   registerAction({
     id: 'fish-cast', key: 'KeyR', keyLabel: 'R', score: () => 0,
-    available: () => hasRod() && F.state === 'idle' && canFish() && !moving() && spotCache,
-    label: () => (icy() && onIce(player.x, player.z) ? 'Fish through the ice' : 'Hold to cast a line'),
+    available: () => hasRod() && F.state === 'idle' && activity.free && !moving() && spotCache,
+    label: () => (icy() && onIce(player.x, player.z) ? 'Fish through the ice' : coarsePointer ? 'Cast a line' : 'Hold to cast a line'),
     run: startCharge,
   });
+  // (on a boat R is the helm's: X begins, and then it is R as everywhere)
+  registerAction({ id: 'fish-boat', key: 'KeyX', keyLabel: 'X', score: () => 1, available: () => hasRod() && F.state === 'idle' && afloat() && !!spotCache, label: () => `Fish from ${craft()}`, run: startCharge });
+  registerAction({ id: 'fish-boat-why', key: 'KeyX', keyLabel: 'X', score: () => -50, quiet: () => true, available: () => hasRod() && F.state === 'idle' && ride.on && activity.is('ride') && ride.kind.home === 'water' && !(afloat() && spotCache), label: () => 'Fish', run: startCharge }); // (it looks once more, and casts, or says why not)
+  registerAction({ id: 'fish-why', key: 'KeyR', keyLabel: 'R', score: () => -50, quiet: () => true, available: () => hasRod() && F.state === 'idle' && activity.free && !player.mode && !moving() && !spotCache, label: () => 'Fish', run: startCharge });
 
-  // journal
-  const listEl = document.getElementById('journalList'), sumEl = document.getElementById('journalSummary');
+  // the last part of the travel log: what you have caught
+  const listEl = document.getElementById('journalList'), sumEl = document.getElementById('fishSum');
   const renderJournal = () => {
     const caught = SPECIES.filter((s) => journal[s.id]);
-    sumEl.textContent = `${caught.length} of ${SPECIES.length} species`;
-    listEl.replaceChildren(...SPECIES.map((s) => {
+    sumEl.textContent = `${caught.length} of ${SPECIES.length}`;
+    listEl.replaceChildren(...(caught.length ? caught.map((s) => {
       const j = journal[s.id];
       const li = document.createElement('li');
-      li.className = j ? 'got' : '';
-      const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = j ? s.color : 'transparent';
-      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = j ? s.name : 'Not yet caught';
-      const st = document.createElement('span'); st.className = 'st'; st.textContent = j ? `${j.n} caught · best ${j.best} cm · fights in ${s.note}` : s.hint;
+      li.className = 'got';
+      const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = s.color;
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.name;
+      const st = document.createElement('span'); st.className = 'st'; st.textContent = `${j.n} caught · best ${j.best} cm · fights in ${s.note}`;
       li.append(sw, nm, st);
       return li;
-    }));
+    }) : [Object.assign(document.createElement('li'), { textContent: 'None yet.' })]));
   };
   onPanel('journal', (open) => { if (open) renderJournal(); });
   bindKey('KeyJ', () => togglePanel('journal'));
@@ -364,25 +403,44 @@ export function initFishing() {
     scene.add(F.fish);
   };
 
+  /**
+   * You cast the way you look, so the float went down straight behind your own back, and whether it dipped was not to be seen. While the line is out the view steps a little aside, to the side
+   * the float is on already, and comes back when the line is in (you cast the way it looks: else each cast would go further round). Turn the mouse, and it is yours until the next cast.
+   */
+  let turned = 0, stood = null, yours = false;
+  const lookPast = (dt) => {
+    if (stood !== null && Math.abs(angDiff(stood, camState.yaw)) > 1e-4) { yours = true; turned = 0; }
+    if (F.state === 'idle' || F.state === 'charge') yours = false;
+    let want = 0;
+    if (F.state === 'cast' || F.state === 'wait' || F.state === 'bite' || F.state === 'fight') {
+      if (yours) { stood = camState.yaw; return; }
+      const dx = F.to.x - player.x, dz = F.to.z - player.z, off = angDiff(camState.yaw - turned + Math.PI, Math.atan2(dx, dz)), least = lerp(0.8, 0.42, clamp((Math.hypot(dx, dz) - 1.2) / 2.4, 0, 1));
+      if (Math.abs(off) < least) want = off - (off < 0 ? -least : least);
+    }
+    const by = damp(turned, want, 2.4, dt) - turned; if (Math.abs(by) > 1e-5) { turned += by; camState.yaw += by; }
+    stood = turned || want ? camState.yaw : null;
+  };
+
   const tmp = new THREE.Vector3();
   let spotIn = 0;
   hooks.frame.push((dt, t) => {
     spotIn -= dt;
+    if (countFor > 0) countFor -= dt;
     if (spotIn <= 0) { spotCache = F.state === 'idle' && canFish() ? castSpot() : null; spotIn = 0.25; renderCreel(); }
     const busy = F.state !== 'idle' && F.state !== 'show' && F.state !== 'release';
     if (busy && moving() && !player.seat) stop('You reel in your line.');
-    if (F.state !== 'idle' && player.seat && player.seat !== boatSeat) stop();
-    if (F.state !== 'idle' && player.seat === boatSeat && ferry.state !== 'docked') stop('You reel in as the boat sets off.');
+    if (F.state !== 'idle' && (player.seat || activity.is('rest'))) stop(); // (rest: you have fainted)
     if (F.state !== 'idle' && F.iceHole && !icy()) stop('The ice is thawing. You pull your line out of the hole.');
+    if (F.afloat && F.state !== 'idle') heldOut();
     rod.updateMatrixWorld(true);
     tip.copy(tipLocal); rod.localToWorld(tip);
-    const held = rHeld || touchHeld;
+    const held = rHeld || touchHeld; if (dt > 0) lookPast(dt);
 
     if (F.state === 'charge') {
       F.t += dt;
       F.power = 1 - Math.abs(((F.t / 1.4) % 2) - 1); // swings out and back: let go at the right moment
       gauge.classList.add('casting'); gauge.classList.remove('fighting', 'pulling', 'danger');
-      gLabel.textContent = F.tapped ? 'Tap Cast! when the bar is where you want it' : 'Let go of R to cast: further out, bigger fish';
+      gLabel.textContent = F.tapped ? (coarsePointer ? 'Tap Cast! when the bar is where you want it' : 'Press R when the bar is where you want it') : 'Let go of R to cast: further out, bigger fish';
       gFill.style.width = `${F.power * 100}%`;
     } else if (F.state === 'cast') {
       F.t += dt / 0.8;
@@ -402,7 +460,7 @@ export function initFishing() {
       if (F.biteIn <= 0 && F.nibOn <= 0) {
         // the real bite: the float plunges; the strike window depends on what's down there
         F.sp = pickSpecies(F.depth, F.where);
-        F.state = 'bite'; F.t = BITE_WINDOW[F.sp.tier] * (relaxed() ? 1.8 : 1);
+        F.state = 'bite'; F.t = BITE_WINDOW[F.sp.tier] * EASE.strike;
         hero.face.flash('wow', 1.2);
         rippleAt(F.to.x, F.to.z, 0.8); plop(F.to.x, F.to.z, 1);
       }
@@ -415,10 +473,10 @@ export function initFishing() {
       const sp = F.sp, tier = sp.tier, pat = sp.fight[F.pattern % sp.fight.length];
       F.patternT += dt;
       if (F.pull ? F.patternT > pat[0] : F.patternT > pat[1]) { F.patternT = 0; if (F.pull) F.pattern++; F.pull = !F.pull; }
-      const soft = relaxed() ? 0.6 : 1, reelRate = reelRateOf(sp);
+      const reelRate = reelRateOf(sp);
       if (held) {
         F.prog += dt * reelRate * (F.pull ? 0.25 : 1);
-        F.tens += dt * (F.pull ? PULL_TENSION[tier] * soft : 0.12);
+        F.tens += dt * (F.pull ? PULL_TENSION[tier] * EASE.pull : 0.12);
       } else {
         F.tens -= dt * 0.55;
         if (F.pull) F.prog -= dt * TAKE[tier];
@@ -432,11 +490,11 @@ export function initFishing() {
       if (F.pull && rnd() < dt * 6) rippleAt(bob.x, bob.z, 0.4);
       gauge.classList.add('fighting'); gauge.classList.remove('casting');
       gauge.classList.toggle('pulling', F.pull); gauge.classList.toggle('danger', F.tens > 0.82);
-      gLabel.textContent = F.pull ? 'It\'s pulling! Ease off' : held ? 'Reeling…' : 'Hold R to reel';
+      gLabel.textContent = F.pull ? 'It\'s pulling! Ease off' : held ? 'Reeling…' : coarsePointer ? 'Now reel it in' : 'Hold R to reel';
       gFill.style.width = `${F.tens * 100}%`;
       gProgFill.style.width = `${F.prog * 100}%`;
-      if (F.redT > (relaxed() ? 2.5 : 1.5)) { stop('Snap! The line was pulled too tight and the fish is gone.'); hero.face.flash('sad', 3); }
-      else if (F.slackT > (relaxed() ? 3.5 : 2)) { stop('The line went slack and the fish slipped the hook.'); hero.face.flash('sad', 3); }
+      if (F.redT > EASE.tight) { stop('Snap! The line was pulled too tight and the fish is gone.'); hero.face.flash('sad', 3); }
+      else if (F.slackT > EASE.slack) { stop('The line went slack and the fish slipped the hook.'); hero.face.flash('sad', 3); }
       else if (F.prog >= 1) landed();
     } else if (F.state === 'reel') {
       F.t += dt / 0.9;
@@ -450,10 +508,10 @@ export function initFishing() {
         const j = journal[F.sp.id];
         journal[F.sp.id] = { n: (j ? j.n : 0) + 1, best: Math.max(j ? j.best : 0, F.cm) };
         F.kept = count('fish') < CREEL_MAX && roomFor('fish', F.sp.id) && add('fish', F.sp.id, F.cm);
-        renderCreel();
+        countFor = 8; renderCreel();
         const record = j && F.cm > j.best;
         const where = F.kept ? ` · into your backpack (${count('fish')}/${CREEL_MAX})` : count('fish') >= CREEL_MAX ? ` · you carry ${CREEL_MAX} fish already, so you let it go` : ' · your backpack is full, so you let it go';
-        toast(`${!j ? 'New species! ' : record ? 'New record! ' : ''}You caught a ${F.sp.name} · ${F.cm} cm${F.where ? ' in the river' : ''}${where}`, 4.5);
+        toast(`${!j ? 'New species! ' : record ? 'New record! ' : ''}You caught a ${F.sp.name} · ${F.cm} cm${F.where ? (F.where.sea ? ' in the sea' : ' in the river') : ''}${where}`, 4.5);
         hero.face.flash(!j || record ? 'love' : 'happy', 3.5);
         world.caughtAt = clock.elapsed; // (a friend watching cheers)
         if (F.buddy) {
@@ -480,15 +538,15 @@ export function initFishing() {
       F.fish.rotation.x = -Math.cos(k * Math.PI) * 1.2;
       if (k >= 1) { rippleAt(F.to.x, F.to.z, 0.9); plop(F.to.x, F.to.z, 1); stop(); }
     }
-    gauge.hidden = F.state !== 'charge' && F.state !== 'fight';
+    gauge.hidden = F.state !== 'charge' && F.state !== 'fight'; gReel.hidden = !coarsePointer || F.state !== 'fight'; if (F.state !== 'fight') touchHeld = false; // (the button goes from under the finger, and nothing tells that it was let go)
 
-    if (bobber.visible) bobber.position.copy(bob);
+    if (bobber.visible) { bobber.position.copy(bob); bobber.scale.setScalar(clamp(camera.position.distanceTo(bob) / 5, 1, 4.5)); } // (it is what you look at: far out it was five dots)
     if (line.visible) {
-      const arr = lineGeo.attributes.position.array, sag = F.state === 'wait' ? 0.35 : F.state === 'fight' ? 0.3 * (1 - F.tens) : 0.08;
+      const arr = lineGeo.attributes.position.array, sag = F.state === 'wait' ? (F.afloat ? 0.08 : 0.35) /* (over the bow of a boat, and not through it) */ : F.state === 'fight' ? 0.3 * (1 - F.tens) : 0.08;
       for (let i = 0; i < LINE_PTS; i++) {
         const s = i / (LINE_PTS - 1);
         arr[i * 3] = lerp(tip.x, bob.x, s);
-        arr[i * 3 + 1] = lerp(tip.y, bob.y + 0.05, s) - Math.sin(s * Math.PI) * sag;
+        arr[i * 3 + 1] = Math.max(Math.min(bob.y + 0.05, F.to.y), lerp(tip.y, bob.y + 0.05, s) - Math.sin(s * Math.PI) * sag); // (it lies on the water, and does not dive under it on its way to the float)
         arr[i * 3 + 2] = lerp(tip.z, bob.z, s);
       }
       lineGeo.attributes.position.needsUpdate = true;
@@ -501,7 +559,13 @@ export function initFishing() {
   });
 
   // arm and rod: rodWorld is the rod's angle from straight up toward the front
-  let armX = -0.85, rodWorld = 1.0;
+  let armX = -0.85, rodWorld = 1.0, waist = 0;
+  const unturned = new THREE.Quaternion(), outward = new THREE.Quaternion(), aim = new THREE.Euler(0, 0, 0, 'YXZ');
+  /** On a boat: the rod up and out to where the float is, however the seat has set you and however the boat rolls. (You sit low behind the planks: it is held a little steeper.) */
+  const heldOut = () => {
+    hero.arms[1].getWorldQuaternion(unturned).invert();
+    rod.quaternion.copy(unturned).multiply(outward.setFromEuler(aim.set(rodWorld - 0.25, F.state === 'charge' ? Math.atan2(camForward().x, camForward().z) : Math.atan2(F.to.x - player.x, F.to.z - player.z), 0)));
+  };
   hooks.pose.push((dt) => {
     if (F.state === 'idle') return;
     let wantArm = -0.85, wantRod = 1.0;
@@ -516,10 +580,10 @@ export function initFishing() {
     rodWorld = F.state === 'cast' ? wantRod : damp(rodWorld, wantRod, 8, dt);
     if (F.state === 'fight') hero.face.flash(F.pull ? 'wow' : 'grit', 0.25); // straining at the rod
     hero.arms[1].rotation.x = armX;
-    hero.arms[1].rotation.z = 0;
+    hero.arms[0].rotation.y = hero.arms[1].rotation.y = 0; hero.arms[1].rotation.z = 0;
     hero.elbows[0].rotation.x = hero.elbows[1].rotation.x = 0; // both arms straight on the rod
-    hero.chest.rotation.y = 0;
+    waist = damp(waist, F.afloat ? clamp(angDiff(player.rot, F.state === 'charge' ? Math.atan2(camForward().x, camForward().z) : Math.atan2(F.to.x - player.x, F.to.z - player.z)), -1.35, 1.35) : 0, 7, dt); hero.chest.rotation.y = waist;
     hero.arms[0].rotation.x = armX * 0.75; hero.arms[0].rotation.z = 0.28;
-    rod.rotation.x = rodWorld - hero.body.rotation.x - hero.chest.rotation.x - armX;
+    rod.rotation.set(rodWorld - hero.body.rotation.x - hero.chest.rotation.x - armX, 0, 0);
   });
 }

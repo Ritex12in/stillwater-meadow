@@ -5,9 +5,12 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { rnd, TAU } from '../core/math.js';
 
+/** A round room where nothing falls: its middle (x, z), its radius (0: none), and how high its roof is. The old observatory's (world/observatory.js). */
+export const dry = new THREE.Vector4(0, 0, 0, 0);
+
 const vertex = `
   uniform vec3 uCam; uniform vec3 uBox; uniform float uFall; uniform vec2 uDrift; uniform float uTime;
-  uniform float uSway; uniform float uStretch; uniform vec2 uSlant; uniform float uSize; uniform float uScale;
+  uniform vec4 uDry; uniform float uSway; uniform float uStretch; uniform vec2 uSlant; uniform float uSize; uniform float uScale;
   attribute vec3 aSeed; attribute float aSpeed; attribute float aPhase; attribute float aTail;
   varying vec3 vColor; varying float vTail;
   #include <fog_pars_vertex>
@@ -19,6 +22,7 @@ const vertex = `
     p.z += cos(uTime * 0.6 + aPhase * 1.3) * uSway * 0.6;
     vec3 lo = uCam - vec3(uBox.x * 0.5, uBox.y * 0.38, uBox.z * 0.5);
     p = mod(p - lo, uBox) + lo;
+    if (uDry.z > 0.0 && p.y < uDry.w && distance(p.xz, uDry.xy) < uDry.z) { gl_Position = vec4(3.0, 3.0, 3.0, 1.0); return; } // (under a roof; both ends of a streak ask the same spot)
     p.y += aTail * uStretch;            // rain streaks: second vertex trails above
     p.xz -= aTail * uSlant;
     #ifdef USE_COLOR
@@ -28,7 +32,7 @@ const vertex = `
     #endif
     vTail = aTail;
     vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
+    gl_Position = projectionMatrix * bent(mvPosition);
     gl_PointSize = uSize * uScale / max(-mvPosition.z, 0.1);
     #include <fog_vertex>
   }`;
@@ -79,6 +83,7 @@ export function makeFalling(o) {
     vertexShader: vertex, fragmentShader: fragment,
     transparent: true, depthWrite: false, fog: true, vertexColors: !!colors,
   });
+  mat.uniforms.uDry = { value: dry }; // (one for all: merge would have copied it)
   const obj = o.lines ? new THREE.LineSegments(geo, mat) : new THREE.Points(geo, mat);
   obj.frustumCulled = false;
   obj.visible = false;

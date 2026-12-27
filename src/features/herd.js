@@ -5,14 +5,15 @@
 // again later somewhere else. Not in the desert, the volcanic country, the swamp, the snow or a blossom grove (whose own
 // deer, features/wildlife.js, is there), and they lie hidden at night. Fewer on the lower settings.
 import { scene } from '../core/render.js';
-import { TAU, damp, mulberry32 } from '../core/math.js';
-import { heightAt, walkable, lakeT, trailDist, groveAt, coldAt, snowOf, HOME } from '../core/shape.js';
+import { TAU, mulberry32 } from '../core/math.js';
+import { heightAt, walkable, lakeT, trailDist, groveAt, coldAt, snowOf, intoWood, HOME } from '../core/shape.js';
 import { biomesAt } from '../core/biome.js';
+import { onRebase } from '../core/fold.js';
 import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { makeDeer, poseDeer } from '../characters/deer.js';
-import { woodAt } from '../world/wilds.js';
 import { cur } from '../systems/time.js';
+import { shy } from '../systems/doom.js';
 import { snort } from './voices.js';
 
 const KINDS = ['stag', 'doe', 'fawn', 'doe'];
@@ -27,8 +28,8 @@ function goodSpot(x, z) {
   if (h < 0.5) return false;
   const b = biomesAt(x, z, h);
   if (b.desert > 0.3 || b.volcanic > 0.3 || b.swamp > 0.4 || snowOf(coldAt(x, z, h)) > 0.3) return false;
-  const w = woodAt(x, z);
-  return w > 0.05 && w < 0.55; // (where the meadow meets the trees)
+  const w = intoWood(x, z);
+  return w > -0.3 && w < -0.03; // (where the meadow meets the trees: open ground before a wood's edge)
 }
 
 function place() {
@@ -66,6 +67,8 @@ export function buildHerd() {
 }
 export function setHerdSize(n) { herd.size = Math.max(0, Math.min(KINDS.length, n)); if (herd.shown) deer.forEach((d, k) => { d.g.visible = k < herd.size; }); }
 
+onRebase((dx, dz) => { for (const o of [herd, ...deer]) { o.x += dx; o.z += dz; } }); // (the plane laid anew: they stay where they are)
+
 let wait = 2;
 function updateHerd(dt) {
   if (!deer.length) return;
@@ -85,7 +88,7 @@ function updateHerd(dt) {
     fled = fled && d.state === 'bound' && d.t <= 0;
     const dp = Math.hypot(player.x - d.x, player.z - d.z);
     if (d.state !== 'bound') {
-      if (dp < (running ? 28 : 17)) {
+      if (dp < (running ? 28 : 17) * shy()) {
         // away: all of them, from you, in bounds
         deer.forEach((o) => { if (o.state !== 'bound') { o.state = 'bound'; o.t = 4.5; o.heading = Math.atan2(o.x - player.x, o.z - player.z) + rnd(-0.3, 0.3); } });
         snort(d.x, d.z);
@@ -120,7 +123,7 @@ function updateHerd(dt) {
   });
   if (fled) { herd.shown = false; herd.gone++; wait = 60; }
 }
-const turnTo = (a, b, k) => { let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI; return a + Math.max(-k, Math.min(k, d)); };
+const turnTo = (a, b, k) => { const d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI; return a + Math.max(-k, Math.min(k, d)); };
 
 /** For tests: where the herd is, how many are out, what each is doing. */
 export const herdView = () => ({ shown: herd.shown, x: herd.x, z: herd.z, size: herd.size, placed: herd.placed, fled: herd.gone, deer: deer.filter((d) => d.g.visible).map((d) => ({ kind: d.kind, state: d.state, x: +d.x.toFixed(1), z: +d.z.toFixed(1) })) });

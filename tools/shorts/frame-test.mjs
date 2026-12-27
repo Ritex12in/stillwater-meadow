@@ -18,12 +18,12 @@ await v.page.evaluate(() => { const m = window.__meadow; if (!m || !m.camState) 
 await v.page.waitForTimeout(2500);
 await v.page.screenshot({ path: 'e:/Games/_assets/shorts/frame-test-clean.png' });
 await v.page.evaluate((F) => {
-  const o = document.createElement('div'); o.id = 'shortsOver'; o.style.cssText = 'position:fixed;inset:0;z-index:99999;pointer-events:none;font-family:"Cormorant Garamond",Georgia,serif';
+  const o = document.createElement('div'); o.id = 'shortsOver'; o.style.cssText = 'position:fixed;inset:0;z-index:99999;pointer-events:none;font-family:"Bodoni Moda",Georgia,serif';
   const box = (css, text) => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;' + css; if (text) d.textContent = text; o.appendChild(d); return d; };
   box(`left:0;right:0;top:0;height:${F.top}px;background:rgba(220,40,40,0.28);color:#fff;font:600 30px sans-serif;display:grid;place-items:center`, `top ${F.top}px: the app's own header`);
   box(`left:0;right:0;bottom:0;height:${F.bottom}px;background:rgba(220,40,40,0.28);color:#fff;font:600 30px sans-serif;display:grid;place-items:center`, `bottom ${F.bottom}px: the app's caption, name and buttons`);
   box(`left:${F.side}px;right:${F.side}px;top:${F.top}px;bottom:${F.bottom}px;border:4px solid rgba(80,230,120,0.9)`);
-  box(`left:${F.side + 30}px;right:${F.side + 30}px;bottom:${F.bottom + 70}px;text-align:center;color:#fff;font:italic 600 76px/1.08 "Cormorant Garamond",Georgia,serif;text-shadow:0 3px 14px rgba(0,0,0,0.75),0 0 3px rgba(0,0,0,0.9)`, 'This character has no 3D model.');
+  box(`left:${F.side + 30}px;right:${F.side + 30}px;bottom:${F.bottom + 70}px;text-align:center;color:#fff;font:italic 600 76px/1.08 "Bodoni Moda",Georgia,serif;text-shadow:0 3px 14px rgba(0,0,0,0.75),0 0 3px rgba(0,0,0,0.9)`, 'This character has no 3D model.');
   document.body.appendChild(o);
 }, FRAME);
 await v.page.waitForTimeout(400);

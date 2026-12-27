@@ -1,7 +1,6 @@
 // Photo mode (P): hides the interface, frees the camera, offers soft filters and a focus blur,
 // and saves a PNG. Mouse or right-side drag to look, W A S D or the joystick to move,
 // Space / C up and down, scroll to zoom, Shift to move faster.
-import { playEmote } from './emotes.js';
 import { camera, canvas } from '../core/render.js';
 import { clamp } from '../core/math.js';
 import { heightAt } from '../core/shape.js';
@@ -9,8 +8,11 @@ import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
 import { bindKey } from '../systems/actions.js';
+import { dayNow } from '../systems/clock.js';
 import { keys, joy, camState } from '../systems/input.js';
 import { post } from '../systems/post.js';
+import { busy } from '../systems/needs.js';
+import { togglePanel } from '../ui/hud.js';
 import * as THREE from 'three';
 
 const FILTERS = [
@@ -21,8 +23,10 @@ const FILTERS = [
   { name: 'Mono', css: 'grayscale(1) contrast(1.15) brightness(1.02)', vignette: 0.35 },
 ];
 
-let on = false, filter = 0, saved = null;
+let on = false, filter = 0, saved = null, leave = () => {};
 export const photoOn = () => on;
+/** Leave photo mode, if you are in it (features/ending.js: the end of days takes the picture over). */
+export const leavePhoto = () => leave();
 
 const photoListeners = [];
 /** Call `fn(canvas)` with each photo saved (features/places.js makes postcards of them). */
@@ -46,7 +50,8 @@ export function initPhoto(renderNow) {
     focusBtn.setAttribute('aria-pressed', String(post.focus));
   };
   const enter = () => {
-    if (!activity.enter('photo')) return;
+    togglePanel('menuPanel', false); // (P goes straight there out of the menu too)
+    if (busy() || !activity.enter('photo')) return; // (not while hours go by: at the end of a night under sail the camera stood where the boat had been in the evening)
     on = true;
     saved = { dist: camState.dist, min: camState.minDist, max: camState.maxDist };
     camState.minDist = 0.8; camState.maxDist = 40;
@@ -66,6 +71,7 @@ export function initPhoto(renderNow) {
     vignette.style.opacity = '0';
     post.focus = false;
   };
+  leave = exit;
   const toggleFocus = () => { post.focus = !post.focus; applyFilter(); };
   const save = () => {
     if (!on) return;
@@ -91,7 +97,7 @@ export function initPhoto(renderNow) {
     }
     for (const fn of photoListeners) { try { fn(out); } catch (e) { console.error('photo', e); } }
     const d = new Date(), pad = (n) => String(n).padStart(2, '0');
-    const name = `stillwater-meadow-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
+    const name = `around-the-world-day-${pad(dayNow())}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
     out.toBlob((blob) => {
       if (!blob) return;
       const url = URL.createObjectURL(blob);
@@ -107,7 +113,7 @@ export function initPhoto(renderNow) {
   };
 
   bindKey('KeyP', () => (on ? exit() : enter()), { modal: true });
-  for (let i = 0; i < FILTERS.length; i++) bindKey('Digit' + (i + 1), () => { if (!on) return i < 4 && playEmote(i) ? undefined : false; filter = i; applyFilter(); }, { modal: true }); // (out of photo mode, 1-4 are the emotes)
+  for (let i = 0; i < FILTERS.length; i++) bindKey('Digit' + (i + 1), () => { if (!on) return false; filter = i; applyFilter(); }, { modal: true });
   bindKey('Enter', () => { if (!on) return false; save(); }, { modal: true });
   bindKey('KeyV', () => { if (!on) return false; toggleFocus(); }, { modal: true });
   document.getElementById('photoSave').addEventListener('click', save);
@@ -127,9 +133,10 @@ export function initPhoto(renderNow) {
     target.x += (fx * mf + rx * mr) * sp;
     target.z += (fz * mf + rz * mr) * sp;
     target.y += ((lift.up ? 1 : 0) - (lift.down ? 1 : 0)) * sp;
-    const r = Math.hypot(target.x, target.z);
-    if (r > 140) { target.x *= 140 / r; target.z *= 140 / r; }
-    target.y = clamp(target.y, Math.max(heightAt(target.x, target.z), 0) + 0.3, 60);
+    // (no further than 140 m from you. It was from the middle of the old valley, so anywhere else photo mode looked at that, over a kilometre off)
+    const dx = target.x - player.x, dz = target.z - player.z, r = Math.hypot(dx, dz);
+    if (r > 140) { target.x = player.x + (dx * 140) / r; target.z = player.z + (dz * 140) / r; }
+    target.y = clamp(target.y, Math.max(heightAt(target.x, target.z), 0) + 0.3, Math.max(60, player.y + 60)); // (on a hill, or in the air, as high above you as by the sea)
     const cp = Math.cos(camState.pitch), d = camState.dist, cam = camera.position;
     cam.set(target.x + Math.sin(yaw) * cp * d, target.y + Math.sin(camState.pitch) * d, target.z + Math.cos(yaw) * cp * d);
     cam.y = Math.max(cam.y, Math.max(heightAt(cam.x, cam.z), 0.02) + 0.25);

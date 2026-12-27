@@ -224,13 +224,14 @@ export function* supportSteps(plan, stones, { keep = null, half = false } = {}) 
     }
   }
   const chain = new Map();
-  for (const i of skews) { // (a gable's coping stone: held if steps stand under both its ends and its middle)
+  for (const i of skews) { // (a gable's coping stone: held if steps stand under both its ends and its middle, and one of them reaches up to it)
     const s = stones[i], side = Math.sign(Math.PI / 2 - s.ang), sl = Math.abs(Math.PI / 2 - s.ang), lo = s.cu + side * (s.w / 2) * Math.cos(sl);
     const step = (u, y) => { const cb = Math.floor(y / ch + 1e-6) - 1; return [cb, cb - 1].some((c) => (byC.get(c) || []).some((j) => held[j] && stones[j].run === s.run && u > stones[j].a - 0.15 && u < stones[j].b + 0.15)); };
-    const up = s.cu - side * (s.w / 2) * Math.cos(sl);
+    const up = s.cu - side * (s.w / 2) * Math.cos(sl), dy = (s.w / 2) * Math.sin(sl);
+    const meets = (u, y) => (byC.get(Math.ceil((y - 0.1) / ch) - 1) || []).some((j) => held[j] && stones[j].run === s.run && u > stones[j].a - 0.15 && u < stones[j].b + 0.15);
     // (and the coping runs up from the eaves: one stands only on the one below it)
     const prev = s.k ? chain.get(`${s.run}|${s.side}|${s.k - 1}`) : true;
-    held[i] = !!prev && step(s.cu, s.cy) && step(lo, s.cy - (s.w / 2) * Math.sin(sl)) && step(up, s.cy + (s.w / 2) * Math.sin(sl));
+    held[i] = !!prev && step(s.cu, s.cy) && step(lo, s.cy - dy) && step(up, s.cy + dy) && (meets(s.cu, s.cy) || meets(lo, s.cy - dy) || meets(up, s.cy + dy));
     chain.set(`${s.run}|${s.side}|${s.k}`, held[i]);
     share[i] = held[i] ? 1 : 0;
   }

@@ -7,7 +7,8 @@
 // Open /tools/studio/trees.html?fam=MapleTree&leaf=%236f9a3c (the loaded kit no longer has these families)
 import * as THREE from 'three';
 import { loadKit, fit } from '/src/core/assets.js';
-import { procTrees, cherryHero } from '/src/world/proctrees.js';
+import { procTrees } from '/src/world/proctrees.js';
+import { cherryHero } from '/src/world/blossomtrees.js';
 const q = new URLSearchParams(location.search), fam = q.get('fam') || 'MapleTree', tint = q.get('leaf') || '#6f9a3c', texName = { MapleTree: 'maple', BirchTree: 'birch', NormalTree: 'normal', Cherry: 'cherry' }[fam], count = fam === 'Cherry' ? 1 : 5;
 const kit = await loadKit(), gen = procTrees();
 if (fam === 'Cherry') { // the shrine's great cherry, alone

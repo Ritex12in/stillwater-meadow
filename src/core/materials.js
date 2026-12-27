@@ -17,7 +17,7 @@ export function turnWind(angle, x, z) {
   w.set(u, v, (w.z + (x * (WIND_DIR[0] - u) + z * (WIND_DIR[1] - v)) * 0.075) % (Math.PI * 2)); WIND_DIR[0] = u; WIND_DIR[1] = v;
 }
 export const gustU = { value: 1 };
-export const wxU = { wet: { value: 0 }, fresh: { value: 0 } };  // how wet surfaces are, and how much snow has fallen on them from the sky (the season's own comes by place: snowU, and the ground's and the grass's own reckoning)
+export const wxU = { wet: { value: 0 }, fresh: { value: 0 }, shine: { value: 1 } };  // how wet surfaces are, how much of the sun's or moon's disc is out to shine on them (main.js), and how much snow has fallen on them from the sky (the season's own comes by place: snowU, and the ground's and the grass's own reckoning)
 /** Where the season's snow lies on things round you (world/snowmap.js keeps it): a map from above; `at`: its corner (x, z), and 1 / its width. */
 /**
  * GLSL: the light on snow. Snow throws back nearly all the light that falls on it, and what it throws up falls back on it from everything about: under a polar winter's sun it came out grey (a player, 2026-12-27:
@@ -93,7 +93,7 @@ export function weatherize(mat, mode) {
   const baseKey = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
-    sh.uniforms.uWet = wxU.wet;
+    sh.uniforms.uWet = wxU.wet; if (mode === 'std') sh.uniforms.uShine = wxU.shine;
     // how much snow lies on it: what the season gives the place where it stands, or what has fallen from the sky. The ground and the grass know theirs, spot by spot
     if (!sh.fragmentShader.includes('#define SNOW_AMOUNT')) {
       if (mode === 'std') opensThings(sh); // (not the ground, which knows its own snow)
@@ -107,12 +107,12 @@ export function weatherize(mat, mode) {
     sh.fragmentShader = sh.fragmentShader.replace('void main() {', '#ifndef SNOW_COLOR\n#define SNOW_COLOR vec3(0.93, 0.95, 0.99)\n#endif\n#ifndef SNOW_HOLDS\n#define SNOW_HOLDS 0.0\n#endif\n' + SNOW_LIGHT_GLSL + 'float snowOn = 0.0;\nvoid main() {')
       .replace(/(vec3 outgoingLight = [^;]+;)/, '$1\n  if (snowOn > 0.0) outgoingLight = mix(outgoingLight, snowLit(outgoingLight), snowOn);');
     sh.fragmentShader = 'uniform float uWet;\n' + (mode === 'std'
-      ? sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      ? 'uniform float uShine;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec3 wN = inverseTransformDirection(normal, viewMatrix);
           float sAmt = SNOW_AMOUNT * max(smoothstep(0.3, 0.75, wN.y), SNOW_HOLDS); snowOn = sAmt;
           diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - uWet * 0.38), SNOW_COLOR, sAmt);
-          roughnessFactor = mix(roughnessFactor, 0.42, uWet * (1.0 - sAmt));
+          roughnessFactor = mix(roughnessFactor, mix(max(0.88, roughnessFactor), 0.52, uShine), uWet * (1.0 - sAmt)); // (under a covered sky wet ground is dark and dull: the light that comes through the clouds has no disc to mirror, and there lay a glaring white patch on the grass in the rain, by day and by the hidden moon)
         }`)
       : sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         snowOn = SNOW_AMOUNT * 0.85; diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - uWet * 0.3), vec3(0.93, 0.95, 0.99), snowOn);`));
@@ -801,7 +801,7 @@ export function blossomGlow(mat, k = 1) {
 export const neonU = { value: 0 };
 /**
  * Neon flowers: at night petals light up in their own colour, pushed to full saturation and
- * bright enough for the glow (bloom) to catch them. Green parts of a texture (stems, sepals) stay dark.
+ * bright enough for the glow (bloom) to catch them. Green parts of a texture (stems, sepals) stay dark. Near by it is a flower with a light in it: veins and folds stay, and what is turned from the sky is dimmer.
  * Added before the haze, so far-off flowers still melt into the night. Apply after addWind.
  */
 export function neonAtNight(mat, k = 1) {
@@ -815,8 +815,10 @@ export function neonAtNight(mat, k = 1) {
         vec3 vivid = nc / max(nm, 1e-3);
         vivid = mix(vec3(0.75, 0.85, 1.0), (vivid - nl / max(nm, 1e-3) * 0.6) / (1.0 - nl / max(nm, 1e-3) * 0.6 + 1e-3), smoothstep(0.04, 0.25, (nm - nl) / max(nm, 1e-3)));
         float petal = 1.0 - smoothstep(0.0, 0.06, nc.g - max(nc.r, nc.b));
-        // a white-hot core under the colour, like a neon tube, so the glow (bloom) haloes even deep violets
-        gl_FragColor.rgb = max(gl_FragColor.rgb, (vivid * 1.5 + 0.3) * petal * uNeon * ${(1.0 * k).toFixed(3)}); // (max, not add: petals still lit by the dusk do not blow out)
+        // from afar a white-hot core under the colour, like a neon tube, so the glow (bloom) haloes even deep violets; within some paces that was cut out of bright paper
+        float near = smoothstep(24.0, 8.0, 1.0 / gl_FragCoord.w), lit = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.3333)) / max(dot(nc, vec3(0.3333)), 0.02);
+        vec3 lamp = vivid * 1.5 + 0.3, flower = mix(nc, vivid * nm, 0.5) * (0.22 + 0.7 * nm * nm) * (0.65 + 0.6 * smoothstep(0.03, 0.22, lit));
+        gl_FragColor.rgb = max(gl_FragColor.rgb, mix(lamp, flower, near) * petal * uNeon * ${(1.0 * k).toFixed(3)}); // (max, not add: petals still lit by the dusk do not blow out)
       }
       #include <fog_fragment>`);
   };

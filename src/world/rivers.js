@@ -53,6 +53,7 @@ const VERT = BEND_GLSL + `
 const UNIFORMS = `
   uniform float uTime; uniform float uIce; uniform float uIceLight; uniform float uSnowIce; uniform float uLight; uniform float uRain;
   uniform vec4 uHeart;    // a grove's heart: its water's blue-violet, and how much of it (0 on every other river)
+  uniform float uMouth;   // 1: it runs into a lake (whose sheet ends by its own line from some 50 m off: world/water.js)
   uniform vec2 uStill;    // the level of the water it runs into; and how far above that it is all river again (there its bed is dry of that water)
   uniform vec3 deep; uniform vec3 shallow; uniform vec3 skyTop; uniform vec3 skyHorizon;
   uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun;
@@ -102,7 +103,7 @@ const FRAG = GRADE_GLSL + HAZE_GLSL + LAND_HAZE_GLSL + UNIFORMS + NOISE + ICE_SN
     c = mix(c, mix(vec3(0.94, 0.96, 0.97) * uLight, vec3(0.7, 0.9, 1.0), glow), foamCalm * (1.0 - vFall.x));
     c = mix(c, fallC, vFall.x);
     // frozen: pale ice, and the snow the wind has laid on it (as on a lake's)
-    float lies = uIce > 0.0 ? iceSnow(vWP.xz, uSnowIce) : 0.0;
+    float lies = uIce > 0.0 ? max(iceSnow(vWP.xz, uSnowIce), smoothstep(0.42, 0.8, edge + 0.55 * (vn(vWP.xz * 0.28) - 0.5) + 0.2 * (vn(vWP.xz * 1.6 + 5.0) - 0.5)) * smoothstep(0.05, 0.5, uSnowIce)) : 0.0; // (and most of it along the banks, in an uneven edge)
     vec3 ice = mix(mix(vec3(0.52, 0.65, 0.73), vec3(0.72, 0.82, 0.88), 0.5 + 0.2 * sin(vWP.x * 0.3 + sin(vWP.z * 0.2) * 2.0) + 0.3 * (vn(vWP.xz * 0.6) - 0.5)), vec3(0.95, 0.975, 1.01), lies) * max(uIceLight, 0.56) * mix(vec3(1.0), vec3(0.82, 0.9, 1.14), night); // (by night it holds the moon's light as the snow about it does: not a dark slab)
     ice = mix(ice, skyc * vec3(0.95, 1.0, 1.06), (0.12 + 0.3 * fres) * (1.0 - 0.8 * lies));
     // a frozen fall: a curtain of icicles, pale and streaked down its length, bright in the moonlight (not a flat grey slab)
@@ -118,7 +119,8 @@ const FRAG = GRADE_GLSL + HAZE_GLSL + LAND_HAZE_GLSL + UNIFORMS + NOISE + ICE_SN
     float iceA = mix(1.0 - smoothstep(0.8, 1.0, edge) * 0.7, 1.0 - smoothstep(0.5, 1.0, edge + (icicle - 0.5) * 0.7), vFall.x); // (a frozen fall's edges: ragged, in points)
     float a = mix(mix(calmA, fallA, vFall.x), iceA, uIce);
     // its mouth: the lower it has come toward the level of the sea or the lake, the more of that water there is, and less of the river; in tongues, drawn out by the current
-    if (vInto.x > 0.0) { float tongue = vn(vec2(across * 0.42, vFlow.x * 0.13 - uTime * 0.2)) - 0.5; a *= 1.0 - vInto.x * (1.0 - smoothstep(0.02, uStill.y, vWP.y - uStill.x + tongue * 0.4 * uStill.y) * smoothstep(0.0, 1.0, vInto.y + tongue * 0.8 * vInto.y)); }
+    float into = vInto.x * (1.0 - uMouth * smoothstep(52.0, 80.0, dist)); // (from farther off a lake's sheet ends at its shore: there the river goes on to it)
+    if (into > 0.0) { float tongue = vn(vec2(across * 0.42, vFlow.x * 0.13 - uTime * 0.2)) - 0.5; a *= 1.0 - into * (1.0 - smoothstep(0.02, uStill.y, vWP.y - uStill.x + tongue * 0.4 * uStill.y) * smoothstep(0.0, 1.0, vInto.y + tongue * 0.8 * vInto.y)); }
     gl_FragColor = vec4(meadowGrade(c), clamp(a, 0.0, 1.0));
   }`;
 // The falling sheet over a fall's face: clumps and ropes of white water standing off the face and moving faster than it.
@@ -265,7 +267,7 @@ function ribbon(r) {
   geo.setAttribute('aInto', new THREE.BufferAttribute(into, 2));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
-  const u = Object.assign({}, waterU, { uIce: { value: 0 }, uStill: { value: new THREE.Vector2(sea ? tide.up - 0.04 : 0.02, 0.85 * (RIVER_DEPTH + 0.022 * Math.max(0, r.w[r.n - 1] - 2.4))) }, uHeart: { value: new THREE.Vector4(0.48, 0.55, 0.74, r.heart ? 1 : 0) } });
+  const u = Object.assign({}, waterU, { uIce: { value: 0 }, uMouth: { value: L ? 1 : 0 }, uStill: { value: new THREE.Vector2(sea ? tide.up - 0.04 : 0.02, 0.85 * (RIVER_DEPTH + 0.022 * Math.max(0, r.w[r.n - 1] - 2.4))) }, uHeart: { value: new THREE.Vector4(0.48, 0.55, 0.74, r.heart ? 1 : 0) } });
   const mat = asWater(new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(ox, 0, oz);

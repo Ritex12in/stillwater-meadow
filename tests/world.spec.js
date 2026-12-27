@@ -301,6 +301,23 @@ test('flowers to pick grow wherever the land allows: far from home too, each rem
   noErrors(errors);
 });
 
+test('where no tree can grow, however wet, the land is not called a wood: tundra from the treeline on, in its air, on its card and in the log', async ({ page }) => {
+  const errors = await open(page);
+  const r = await page.evaluate(async () => {
+    const mod = (f) => import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/' + f))), S = await mod('core/shape.js'), F = await mod('core/fold.js'), { countryName } = await mod('features/flowers.js'), { moodsAtSpot } = await mod('features/seasons.js'), bare = [], wood = [];
+    for (let k = 0; k < 12000 && (bare.length < 9 || wood.length < 9); k++) { if (k % 2 ? wood.length > 8 : bare.length > 8) continue;
+      const s = F.spotOf(F.placeAt((k % 4 < 2 ? 1 : -1) * ((k % 2 ? 38 : 49) + (k * 0.618034 % 1) * 8), (k * 0.754878 % 1) * 360 - 180)), x = s.x, z = s.z, h = S.rawHeight(x, z); if (h < 6 || S.lushOf(S.rainAt(x, z)) < 0.9) continue;
+      const base = S.coldBase(x, z), c = S.coldAt(x, z, S.height(x, z) + S.ASPECT * S.northness(x, z, S.height(x, z), base), base), m = moodsAtSpot(x, z); if ((m.snow || 0) + (m.enchanted || 0) + (m.swamp || 0) + (m.cliffs || 0) + (m.coast || 0) + (m.volcanic || 0) > 0.05 || S.groveAt(x, z) > 0.05) continue;
+      if (c > 0.275 && c < 0.42 && bare.length < 9) bare.push({ lush: m.lush, tundra: m.tundra, log: countryName(x, z) }); else if (c > -0.2 && c < 0.2 && wood.length < 9) wood.push({ lush: m.lush, tundra: m.tundra, log: countryName(x, z) });
+    }
+    return { bare, wood };
+  });
+  expect(r.bare.length, 'wet land beyond the trees').toBeGreaterThan(5); expect(r.wood.length, 'and short of them').toBeGreaterThan(5);
+  for (const m of r.bare) { expect(m.tundra, JSON.stringify(m)).toBeGreaterThan(0.55); expect(m.lush).toBeLessThan(0.45); expect(m.log).toMatch(/^the (tundra|bare heights|snowfields)$/); }
+  for (const m of r.wood) { expect(m.lush, JSON.stringify(m)).toBeGreaterThan(0.55); expect(m.log).toBe('the lush woods'); }
+  noErrors(errors);
+});
+
 test('nature: trees give out at a treeline, north faces hold more snow, cold dry country is snowless tundra, and water greens dry country', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   const r = await page.evaluate(async () => {

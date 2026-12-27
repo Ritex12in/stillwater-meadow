@@ -183,3 +183,51 @@ test('islands: some of the bigger wild lakes have one, dry land off the deep mid
   expect(r.bare, 'a tree on each').toBe(0);
   noErrors(errors);
 });
+
+test('a lake from the air: the ground drawn coarse does not lie across its water, no blue is painted beyond its shore, and it is there from far off', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '');
+  const r = await page.evaluate(async () => {
+    const own = (f) => import(performance.getEntriesByType('resource').map((e) => e.name).find((q) => q.includes('/src/' + f))), T = await own('world/tilefill.js'), S = await own('core/shape.js');
+    const part = T.tileArrays(true), lakes = [S.HOME, ...S.lakesNear(160, 1200, 1500).slice(0, 5)], out = { ends: lakes.map((L) => +T.waterEnd(L).toFixed(3)) }, N = 48, V = N + 1;
+    const inside = (x, z, a, b, c) => { const d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (Math.abs(d) < 1e-7) return null; const u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (z - a[1])) / d, v = ((b[0] - a[0]) * (z - a[1]) - (x - a[0]) * (b[1] - a[1])) / d; return u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6 ? [1 - u - v, u, v] : null; };
+    for (const lv of [2, 3, 4]) {
+      const s = T.tileSize(lv), cs = s / N; let wet = 0, hidden = 0, dry = 0, blue = 0, holes = 0;
+      for (const L of lakes) {
+        const by = new Map(); // (spots over the lake and round it, by the tile they lie on)
+        for (let a = 0; a < 60; a++) for (let q = 1; q <= 24; q++) { const t = q / 16, p = L.point(a / 60 * Math.PI * 2, t); if ((t > 0.93 && t < 1) || (L.isle && t < 0.93)) continue; const k = Math.floor(p.x / s) + ':' + Math.floor(p.z / s); (by.get(k) || by.set(k, []).get(k)).push([p.x, p.z, t]); }
+        for (const [k, spots] of by) {
+          const [ix, iz] = k.split(':').map(Number), it = T.fillTile(part, lv, ix, iz); while (!it.next().done);
+          const at = (i, j) => { const o = (j * V + i) * 3; return [part.pos[o], part.pos[o + 2], part.pos[o + 1], part.clm[o + 2]]; };
+          for (const [x, z, t] of spots) {
+            const X = x - ix * s, Z = z - iz * s, ci = Math.floor(X / cs), cj = Math.floor(Z / cs); let w = null, tri = null;
+            for (let g = 0; g <= 2 && !w; g++) for (let j = Math.max(0, cj - g); j <= Math.min(N - 1, cj + g) && !w; j++) for (let i = Math.max(0, ci - g); i <= Math.min(N - 1, ci + g) && !w; i++) for (const T3 of [[at(i, j), at(i + 1, j), at(i, j + 1)], [at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]]) if ((w = inside(X, Z, ...T3))) { tri = T3; break; }
+            if (!w) { holes++; continue; }
+            const mix = (n) => w[0] * tri[0][n] + w[1] * tri[1][n] + w[2] * tri[2][n];
+            if (t < 0.96) { wet += t; if (mix(2) > 0.02) hidden += t; } else { dry += t; if (mix(3) > 0.5) blue += t; }
+          }
+        }
+      }
+      out[cs.toFixed(1)] = { hidden: +(hidden / wet).toFixed(4), blue: +(blue / dry).toFixed(4), holes };
+    }
+    // and from a kilometre and more, where its paint on the ground is all there is of it: is there any in its middle?
+    const many = S.lakesNear(160, 1200, 3600).filter((L) => S.seaAt(L.x, L.z) < 0.01).slice(0, 40); out.many = many.length; out.small = many.filter((L) => L.rmax < 28).length;
+    for (const lv of [4, 5, 6]) {
+      const s = T.tileSize(lv), cs = s / N, by = new Map(); let seen = 0, lost = 0; for (const L of many) { const k = Math.floor(L.x / s) + ':' + Math.floor(L.z / s); (by.get(k) || by.set(k, []).get(k)).push(L); }
+      for (const [k, list] of by) {
+        const [ix, iz] = k.split(':').map(Number), it = T.fillTile(part, lv, ix, iz); while (!it.next().done);
+        const at = (i, j) => { const o = (j * V + i) * 3; return [part.pos[o], part.pos[o + 2], part.pos[o + 1], part.clm[o + 2]]; };
+        for (const L of list) {
+          const X = L.x + 0.3 - ix * s, Z = L.z + 0.2 - iz * s, ci = Math.floor(X / cs), cj = Math.floor(Z / cs); let w = null, tri = null;
+          for (let g = 0; g <= 2 && !w; g++) for (let j = Math.max(0, cj - g); j <= Math.min(N - 1, cj + g) && !w; j++) for (let i = Math.max(0, ci - g); i <= Math.min(N - 1, ci + g) && !w; i++) for (const T3 of [[at(i, j), at(i + 1, j), at(i, j + 1)], [at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]]) if ((w = inside(X, Z, ...T3))) { tri = T3; break; }
+          if (!w) lost++; else if (w[0] * tri[0][3] + w[1] * tri[1][3] + w[2] * tri[2][3] > 0.5) seen++;
+        }
+      }
+      out['far' + cs.toFixed(0)] = { seen: +(seen / many.length).toFixed(3), lost };
+    }
+    return out;
+  });
+  const say = JSON.stringify(r); for (const e of r.ends) { expect(e, say).toBeGreaterThan(0.9); expect(e, say).toBeLessThan(1.05); }
+  for (const cs of ['4.8', '9.6', '19.2']) { expect(r[cs].holes, 'every spot has ground under it: ' + say).toBe(0); expect(r[cs].hidden, 'water under the ground (18 % at 19.2 m before): ' + say).toBeLessThan(0.02); expect(r[cs].blue, 'land painted as water (11 % before): ' + say).toBeLessThan(0.045); }
+  expect(r.small, 'small ones among them: ' + say).toBeGreaterThan(8); for (const cs of ['far19', 'far38', 'far77']) { expect(r[cs].lost, 'ground under each: ' + say).toBe(0); expect(r[cs].seen, 'blue in its middle (of small ones a twentieth, before the corner nearest it went there): ' + say).toBeGreaterThan(0.85); }
+  expect(errors).toEqual([]);
+});

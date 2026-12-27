@@ -4,11 +4,15 @@
 // the GPU; each frame only the trees' places are passed in. Not under a tree whose blossom is gone (a cherry in winter),
 // fewer in the rain. The petals around you in a grove (features/seasons.js) are as they were; these are under any cherry.
 import * as THREE from 'three';
-import { WIND_DIR } from '../core/materials.js';
+import { WIND_DIR, neonU } from '../core/materials.js';
 import { scene } from '../core/render.js';
 import { mulberry32 } from '../core/math.js';
+import { cur } from '../systems/time.js';
 import { CHERRY } from './kitplants.js';
 import { TREE_COLOURS } from './vegetation.js';
+
+/** How bright a petal in the air is just now: by day as the day is; it is thin, so before an evening sky it is as light as that is, and never a dark speck; by night it glows with the crowns (core/materials.js blossomGlow). */
+export const petalLight = () => { const h = cur.horizon; return Math.max(0.35 + 0.65 * Math.max(cur.day, 0.2), 0.4 + 0.6 * neonU.value, Math.min(1, 1.45 * (0.3 * h.r + 0.59 * h.g + 0.11 * h.b))); };
 
 const TREES = 12, MAX_PER = 40, REACH = 55;
 const H = 6.6 * CHERRY.tall; // (a wild cherry's height at s = 1: world/kitplants.js TREE_HEIGHT.blossom)
@@ -103,9 +107,9 @@ const WHITE = new THREE.Color(1, 1, 1);
 export function resizeCherryPetals(h) { if (mat) mat.uniforms.uScale.value = h / 2; }
 
 /**
- * Once a frame. `light` is how bright the day is on a petal (0..1 and more), `wind` and `rain` from the weather.
+ * Once a frame, with `wind` and `rain` from the weather.
  */
-export function updateCherryPetals(t, cam, light, wind, rain) {
+export function updateCherryPetals(t, cam, wind, rain) {
   if (!per) { if (pts) pts.visible = false; return; }
   if (!pts) build();
   spots.length = 0;
@@ -121,7 +125,7 @@ export function updateCherryPetals(t, cam, light, wind, rain) {
   mat.uniforms.uTime.value = t % 20000;
   mat.uniforms.uPer.value = (per / MAX_PER) * (1 - rain * 0.6);
   mat.uniforms.uDrift.value.set((0.1 + wind * 0.5) * WIND_DIR[0], (0.1 + wind * 0.5) * WIND_DIR[1]); // (with the one wind: materials.js WIND_DIR)
-  mat.uniforms.uLight.value.setScalar(light);
+  mat.uniforms.uLight.value.setScalar(petalLight());
 }
 /** For tests: petals a tree sheds at once, blossom trees drawn near, and how many of them are shedding now. */
 export const cherryPetalStats = () => ({ per, near: trees.length, shedding: Math.min(TREES, spots.length), drawn: !!(pts && pts.visible) });

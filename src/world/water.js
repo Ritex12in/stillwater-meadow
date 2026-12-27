@@ -14,6 +14,7 @@ import { skyU, DUSK_GLSL } from './sky.js';
 import { CLOUD_MIRROR_GLSL, cloudU, cloudNoise } from './skyclouds.js';
 import { GRADE_GLSL, HAZE_GLSL, LAND_HAZE_GLSL, HAZE_U, brightEnd } from '../core/atmosphere.js';
 import { BEND_GLSL, bendU } from '../core/bend.js';
+import { waterEnd } from './tilefill.js';
 import { iceTexture, ICE_TILE } from './icetex.js';
 
 /**
@@ -49,6 +50,7 @@ export const waterU = {
   lakeTint: { value: new THREE.Vector3(1, 1, 1) },   // the cast of this lake's water (turquoise on the heath, dark green in lush country)
   lakeIsle: { value: new THREE.Vector4(0, 0, 0, 1) }, // the lake's island, if it has one: middle, radius (0: none), and where its shore is in its radii
   lakeIsleP: { value: new THREE.Vector2() },         // (its shore's wobble)
+  lakeEnd: { value: 99 },        // where its water ends, in its own radii, for where the ground beside it is drawn too coarse to end it (world/tilefill.js); 99: it has no line of its own
   uRain: { value: 0 },
   uIce: { value: 0 },
   uIceLight: { value: 1 },
@@ -165,7 +167,7 @@ export function buildWater() {
       uniform float uTime; uniform float uRain; uniform float uIce; uniform float uIceLight; uniform float uSnowIce; uniform float uLight; uniform sampler2D tIce;
       uniform vec3 deep; uniform vec3 shallow; uniform vec3 skyTop; uniform vec3 skyHorizon;
       uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun; uniform vec4 fogCool;
-      uniform float fogNear; uniform float fogFar; uniform vec2 lakeC; uniform vec4 lakeShape; uniform vec3 lakePhase; uniform vec2 lakeStretch; uniform vec3 lakeTint; uniform vec4 lakeIsle; uniform vec2 lakeIsleP;
+      uniform float fogNear; uniform float fogFar; uniform vec2 lakeC; uniform vec4 lakeShape; uniform vec3 lakePhase; uniform vec2 lakeStretch; uniform vec3 lakeTint; uniform vec4 lakeIsle; uniform vec2 lakeIsleP; uniform float lakeEnd;
       uniform vec3 lampW[12]; uniform float lampAmt; uniform float uStars;
       uniform float isSea; uniform sampler2D seaMask; uniform vec4 seaBox;
       varying vec3 vWP;
@@ -229,6 +231,9 @@ export function buildWater() {
       void main() {
         vec2 p = vWP.xz;
         if (isSea > 0.5 && texture2D(seaMask, (p - seaBox.xy) / seaBox.zw).r < 0.004) discard; // (only over the sea)
+        // (near you the bank ends the water, further off its own line does: the ground there is drawn too coarse, and lies a little under it)
+        float rim = 1.0;
+        if (lakeEnd < 50.0) { float off = length(cameraPosition - vWP), w = 0.0016 * off / lakeShape.x; rim = 1.0 - smoothstep(52.0, 80.0, off) * smoothstep(-w, w, lakeT(p) - lakeEnd); if (rim < 0.01) discard; }
         // soft, irregular ripples: a few octaves of drifting noise, plus a long gentle swell
         vec4 rg = rippleGrad(p); vec2 swell = wave(p, normalize(vec2(1.0, 0.3)), 0.35, 0.6, 0.03), rings = ripples(p) * uRain * (1.0 - uIce);
         float still = 1.0 - uIce * 0.9;
@@ -355,13 +360,13 @@ export function buildWater() {
         vec3 seenAt = -away - vec3(0.0, curve, 0.0);
         c = mix(c, meadowHazeCool(meadowHaze(fogColor, fogGlow, seenAt, fogSun), seenAt, fogSun, fogCool) * A, landHaze(smoothstep(fogNear, fogFar, dist), dist, -away.y, cameraPosition.y));
         A = clamp(max(A, dot(c, vec3(0.34))), 0.0, 1.0); // (a glint is as bright over clear water as over deep)
-        gl_FragColor = vec4(meadowGrade(c / max(A, 0.002)), A);
+        gl_FragColor = vec4(meadowGrade(c / max(A, 0.002)), A * rim);
       }`,
   })));
   // A few sheets of water, lent to whichever lakes are nearest. Each has its own lake outline and
   // ice (a lake in snow country is frozen whatever the season); everything else is shared.
   for (let i = 0; i < SHEETS; i++) {
-    const u = Object.assign({}, waterU, { lakeC: { value: new THREE.Vector2() }, lakeShape: { value: new THREE.Vector4() }, lakePhase: { value: new THREE.Vector3() }, lakeStretch: { value: new THREE.Vector2() }, lakeTint: { value: new THREE.Vector3(1, 1, 1) }, lakeIsle: { value: new THREE.Vector4(0, 0, 0, 1) }, lakeIsleP: { value: new THREE.Vector2() }, uIce: { value: 0 } });
+    const u = Object.assign({}, waterU, { lakeC: { value: new THREE.Vector2() }, lakeShape: { value: new THREE.Vector4() }, lakePhase: { value: new THREE.Vector3() }, lakeStretch: { value: new THREE.Vector2() }, lakeTint: { value: new THREE.Vector3(1, 1, 1) }, lakeIsle: { value: new THREE.Vector4(0, 0, 0, 1) }, lakeIsleP: { value: new THREE.Vector2() }, uIce: { value: 0 }, lakeEnd: { value: 99 } });
     const mesh = make(u);
     mesh.receiveShadow = false;
     mesh.visible = false;
@@ -408,7 +413,7 @@ export function updateWater(x, z, now = false) {
     s.u.lakeShape.value.set(L.R0, L.A3, L.A5, L.A7);
     s.u.lakePhase.value.set(L.P3, L.P5, L.P7);
     s.u.lakeStretch.value.set(L.E, L.TH);
-    s.u.lakeTint.value.fromArray(L.tint);
+    s.u.lakeTint.value.fromArray(L.tint); s.u.lakeEnd.value = waterEnd(L);
     if (L.isle) { s.u.lakeIsle.value.set(L.isle.x, L.isle.z, L.isle.r, L.isle.shore); s.u.lakeIsleP.value.set(L.isle.p1, L.isle.p2); } else s.u.lakeIsle.value.set(0, 0, 0, 1);
   }
   for (const s of sheets) { s.mesh.visible = !!s.lake; if (s.lake && (s.u.uIce.value = lakeIce(s.lake)) > 0) waterU.tIce.value = iceTexture(); }

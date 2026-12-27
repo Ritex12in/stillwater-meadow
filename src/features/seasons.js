@@ -15,8 +15,9 @@ import { glowTex, neonU, WIND_DIR } from '../core/materials.js';
 import { redOf, bareU } from '../core/bare.js';
 import { hooks, seasonState as st, world } from '../core/state.js';
 import { rainAt } from '../core/lie.js';
-import { coldAt, coldBase, northness, ASPECT, HOME, lakeChill, height, rawHeight, groveAt, biomesAt, yearAt, yearOf, latitudeAt, beltOf, rainNow, seasonName, moistAt, snowCold, snowOf, tundraOf, hotLand, dryOf, lushOf, cliffsAt, rareAt, seaAt } from '../core/shape.js';
-import { seasonPhase, yearOfPhase, seasonValue, isCooling, phaseName, chillNow, snowFrom, iceFrom, flowersOut, leavesAt, seasonMix, SEASON_PHASE, ICE_LAG, seasonU, yearHereU, seasonHere, phaseHere } from '../core/year.js';
+import { coldAt, coldBase, northness, ASPECT, HOME, lakeChill, height, rawHeight, groveAt, biomesAt, yearAt, yearOf, latitudeAt, beltOf, rainNow, seasonName, moistAt, snowCold, snowOf, tundraOf, treeless, hotLand, dryOf, lushOf, cliffsAt, rareAt, seaAt } from '../core/shape.js';
+import { seasonPhase, yearOfPhase, seasonValue, isCooling, phaseName, chillNow, snowFrom, iceFrom, flowersOut, leavesAt, seasonMix, SEASON_PHASE, ICE_LAG, seasonU, yearHereU, shadeWayU, seasonHere, phaseHere } from '../core/year.js';
+import { shadeWay } from '../core/lie.js';
 import { yearNow, daysGone } from '../systems/clock.js';
 import { wx } from '../systems/weather.js';
 import { cur } from '../systems/time.js';
@@ -138,7 +139,7 @@ const hereYear = { A: 1, m: 0 };
 function readHere(x, z) {
   const up = aloft(), h = (up ? rawHeight : height)(x, z), base = coldBase(x, z), c = coldAt(x, z, up ? h : h + ASPECT * northness(x, z, h, base), base), y = Object.assign(hereYear, yearAt(x, z)), chill = chillNow(c, st.season, y), L = latitudeAt(x, z), year = yearOfPhase(st.phase);
   // the year here: for the grass, and the season's name where you stand (the tropics have a wet and a dry season)
-  yearHereU.value[0] = y.A; yearHereU.value[1] = y.m;
+  yearHereU.value[0] = y.A; yearHereU.value[1] = y.m; shadeWay(x, z, shadeWayU.value);
   st.seasonHere = seasonHere(st.season, y);
   st.phaseHere = phaseHere(st.phase, y);
   st.beltHere = beltOf(L);
@@ -187,7 +188,7 @@ export function moodsAt(x, z, h, base, c) {
   const take = (id, v) => { const k = Math.max(0, Math.min(left, v * left)); m[id] = (m[id] || 0) + k; left -= k; };
   take('coast', sea);
   take('volcanic', b.volcanic); take('desert', b.desert * smooth(0.3, 0.1, c)); /* (its rose heat is not the air of a cold one) */ take('swamp', b.swamp); take('enchanted', b.enchanted); take('coast', b.beach);
-  take('snow', sn); take('tundra', tundraOf(c, sn)); take('cliffs', cliffsAt(x, z));
+  take('snow', sn); take('tundra', Math.max(tundraOf(c, sn), 0.7 * treeless(c) * (1 - sn))); /* (so wet land without a tree is not "Lush woods") */ take('cliffs', cliffsAt(x, z));
   take('heath', dry * (1 - hot)); take('lush', lushOf(wet)); take('plains', Math.max(b.plains, dry * hot)); // (a savanna has the wide summer air of the plains, not the moor's mist and low grey lid)
   m.meadow = Math.max(0, left);
   return m;

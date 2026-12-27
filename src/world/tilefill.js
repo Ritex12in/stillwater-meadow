@@ -48,6 +48,27 @@ export const rockAmt = (h, slope, felt) => Math.max(smooth(0.7, 1.15, slope), sm
 /** The arrays of one tile: what each corner of its grid is like (and the skirt's, hung from its edges); `h` the heights alone, for whoever stands on it; `kin` the kind of trees at every KIN_STEPth corner: a number in FAM_KEYS (world/species.js); `trn` where a stand of turned trees is, which: a number in TURNED (core/fields.js) and one, at every corner, for a stand is no wider than a few of them. */
 export const tileArrays = (textured) => ({ pos: new Float32Array(VERTS * 3), nrm: new Float32Array(VERTS * 3), col: new Float32Array(VERTS * 3), spl: textured ? new Float32Array(VERTS * 4) : null, clm: new Float32Array(VERTS * 3), yr: new Float32Array(VERTS * 2), fld: new Uint8Array(VERTS * 4), look: new Float32Array(VERTS * 4), grv: new Float32Array(VERTS * 3), h: new Float32Array(GRID), kin: new Uint8Array(KIN * KIN), trn: new Uint8Array(GRID) });
 
+const ends = new WeakMap();
+/** Where a lake's water ends, in its own radii: its bank comes up through the sheet some way inside the lake's outline, further in the wider the lake is. (The middle one of twelve ways out; for world/water.js too.) */
+export function waterEnd(L) {
+  if (ends.has(L)) return ends.get(L);
+  const all = [], over = (a, t) => { const p = L.point(a, t); return height(p.x, p.z) > 0.02; };
+  for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; if (!over(a, 1.1) || over(a, 0.8)) continue; let lo = 0.8, hi = 1.1; for (let n = 0; n < 6; n++) { const m = (lo + hi) / 2; if (over(a, m)) hi = m; else lo = m; } all.push(hi); } // (not where a river runs in)
+  all.sort((p, q) => p - q); const e = all.length ? all[all.length >> 1] : 1; ends.set(L, e); return e;
+}
+const shore = { x: 0, z: 0, wet: false };
+/**
+ * Where a corner of a coarse tile goes that lies by a lake's shore: onto the shore. With cells of 5 to 20 m the land from the last wet corner to the first dry one ran across the lake's water, and seen from an
+ * aeroplane a round pond was a pale splinter with four or five corners. (`edge`: a corner on the tile's rim stays where it is, or the tile beside it would not fit. Both lie a little under the water, which ends by its own line there.)
+ * Of a lake no larger than such a cell the corner nearest its middle goes to the middle and is water (`wet`): its paint is all there is of a lake far off, and with every corner on its shore it was gone until you came near.
+ */
+function shoreBy(x, z, cs, h, edge) {
+  const L = lakeAt(x, z), d = Math.hypot(x - L.x, z - L.z); if (d < 2 || d > L.rmax * 1.12 + cs) return null;
+  if (L.rmax < 1.45 * cs && Math.abs(x - L.x) <= cs / 2 && Math.abs(z - L.z) <= cs / 2) { if (edge) return null; shore.x = L.x; shore.z = L.z; shore.wet = true; return shore; }
+  const r = d / L.t(x, z), to = waterEnd(L) * r + Math.min(r * (1 - Math.sqrt(1 - Math.min(1, 0.65 * cs / r) ** 2)), 0.35 * cs), off = d - to; // (a straight cell's side cuts a round shore: so much further out)
+  if (Math.abs(off) > 0.72 * cs || (edge && h < 0.02) || seaAt(x, z) > 0.01) return null;
+  shore.x = edge ? x : L.x + (x - L.x) * to / d; shore.z = edge ? z : L.z + (z - L.z) * to / d; shore.wet = false; return shore;
+}
 /** Fill a tile's arrays (`lv` its level, `ix` and `iz` which one). A generator: it yields every few rows so the work can be spread over frames; at the end it gives { lo, hi, drop } (its lowest and highest ground, and how far its skirt hangs). `trackless`: without the trails, for one many kilometres off. */
 export function* fillTile(part, lv, ix, iz, trackless = false) {
   if (trackless) withoutTrails(true);
@@ -67,12 +88,17 @@ export function* fillTile(part, lv, ix, iz, trackless = false) {
   for (let j = 0; j < V; j++) {
     left = null; if (j % each === 0) above.fill(null);
     for (let i = 0; i < V; i++) {
-      const k = j * V + i, o = (j + 1) * W + i + 1, h = hs[o], x = x0 + i * cs, z = z0 + j * cs;
+      const k = j * V + i, o = (j + 1) * W + i + 1, h0 = hs[o], x1 = x0 + i * cs, z1 = z0 + j * cs;
+      const sh = lv && h0 < 6 ? shoreBy(x1, z1, cs, h0, i === 0 || j === 0 || i === TILE_N || j === TILE_N) : null, h = sh ? (sh.wet ? -1 : 0.1) : h0, x = sh ? sh.x : x1, z = sh ? sh.z : z1;
       const dx = hs[o + 1] - hs[o - 1], dz = hs[o + W] - hs[o - W], slope = Math.hypot(dx, dz) / (2 * cs);
+      // (and the steepest of the six triangles that meet here. Measured from neighbour to neighbour, a corner at the foot of a wall saw half of it, and none where the wall runs slantwise: the
+      // grass went from there up the wall's own triangles, a row of green teeth along the foot of every cliff and along its rim)
+      const e1 = hs[o + 1], w1 = hs[o - 1], s1 = hs[o + W], n1 = hs[o - W], ne = hs[o - W + 1], sw = hs[o + W - 1];
+      const steep = sh ? 0 : Math.max(Math.hypot(e1 - h, s1 - h), Math.hypot(h - w1, h - n1), Math.hypot(ne - n1, h - n1), Math.hypot(e1 - h, e1 - ne), Math.hypot(h - w1, sw - w1), Math.hypot(s1 - sw, s1 - h)) / cs;
       const nl = 1 / Math.hypot(dx, 2 * cs, dz);
-      pos[k * 3] = i * cs; pos[k * 3 + 1] = h; pos[k * 3 + 2] = j * cs;
+      pos[k * 3] = sh ? x - x0 : i * cs; pos[k * 3 + 1] = sh ? -0.15 : h; pos[k * 3 + 2] = sh ? z - z0 : j * cs;
       nrm[k * 3] = -dx * nl; nrm[k * 3 + 1] = 2 * cs * nl; nrm[k * 3 + 2] = -dz * nl;
-      hOut[k] = h;
+      hOut[k] = h0;
       if (h < lo) lo = h;
       if (h > hi) hi = h;
       c.copy(g1).lerp(g2, smooth(0.35, 0.7, noise4(PATCHES, x, z)));
@@ -89,7 +115,7 @@ export function* fillTile(part, lv, ix, iz, trackless = false) {
       // (and a face too steep for anything to grow on, as the cliff of a grove's heart is: bare rock)
       // (seen from far off the ground is drawn too coarse to measure a 3 m wide cliff as steep: there, by a heart, it is the drop to the next point that tells)
       const ht = cs >= 2.4 ? heartAt(x, z, cs * 2) : null, sheer = Math.max(smooth(1.4, 2.4, slope), ht && Math.hypot(x - ht.x, z - ht.z) < ht.R * 1.3 + cs * 2 ? smooth(7, 14, Math.max(Math.abs(dx), Math.abs(dz))) : 0), // (only by the heart's own cliff: its reach grew to take in the peak behind it, and the peak's faces were drawn as cliff in blocks the size of the ground's squares)
-        wRock = Math.max(rockAmt(h, slope, felt) * 0.85, scree * 0.8, sheer * 0.95), wMoss = Math.max(smooth(0.35, 0.8, slope), smooth(14, 40, h)) * 0.6 * (1 - sheer * 0.7);
+        wRock = Math.max(rockAmt(h, slope, felt) * 0.85, scree * 0.8, sheer * 0.95, 0.8 * smooth(0.8, 1.4, steep)), wMoss = Math.max(smooth(0.35, 0.8, slope), smooth(14, 40, h)) * 0.6 * (1 - sheer * 0.7);
       // the climate here: snow lies longer on slopes facing north, and not on cliffs; lush country is a deeper green
       const rain = moistAt(x, z), dry = dryOf(rain), chill = coldAt(x, z, h + ASPECT * north, base), cold = snowCold(chill, rain) * (1 - smooth(0.9, 1.5, slope) * 0.55);
       // cold country where little snow lies (it is too dry) is tundra: low olive-brown moss and sedge
@@ -103,7 +129,8 @@ export function* fillTile(part, lv, ix, iz, trackless = false) {
         nrm[k * 3] = 0; nrm[k * 3 + 1] = 1; nrm[k * 3 + 2] = 0; }
       // (the paint of the water is laid from corner to corner: a corner of the sea with dry land beside it has none, or the blue ran up the beach in wedges, over the sea's own sheet; but far off, where a shoal may show through that sheet, it is better blue)
       const lap = pond && !rpond && lv < 4 && Math.max(hs[o - 1], hs[o + 1], hs[o - W], hs[o + W], hs[o - W + 1], hs[o + W - 1]) > 0.02 && (lv < 3 || seaAt(x, z) > 0); // (a lake is small: beyond where it has its sheet it would shrink by a square all round)
-      clm[k * 3] = cold; clm[k * 3 + 1] = dry; clm[k * 3 + 2] = lap ? 0 : pond;
+      // (and snow drifts into the hollows and lies longest there: by how the ground bends here, up to a twentieth of a metre in each, which its neighbours on the grid tell whatever its size)
+      clm[k * 3] = cold + (pond ? 0 : 1.2 * clamp(((hs[o - 1] + hs[o + 1] + hs[o - W] + hs[o + W]) / 4 - h) * 4 / (cs * cs), -0.05, 0.05)); clm[k * 3 + 1] = dry; clm[k * 3 + 2] = lap ? 0 : sh && !pond ? 0.3 : pond; // (0.3: at a lake's shore the paint has just ended)
       { const y = yearAt(x, z); yr[k * 2] = y.A; yr[k * 2 + 1] = y.m; }
       const bw = biomesAt(x, z, h, base, rain);
       // (and with it, how sheer the ground is: bare stone there, drawn over whatever the ground is)

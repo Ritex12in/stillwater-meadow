@@ -6,7 +6,7 @@ import { reduceMotion, debug } from './core/env.js';
 import { scene, camera, canvas, createRenderer } from './core/render.js';
 import './core/walk.js'; // (what is hidden or stands still is not reckoned anew for every picture)
 import { buildAhead, askAll, rehearse, shadersReady, askRest, tendShaders, shadersView } from './core/ahead.js';
-import { timeU, updateDetail, neonU, gustU, leafU, snowLitU } from './core/materials.js';
+import { timeU, updateDetail, neonU, gustU, leafU, snowLitU, wxU } from './core/materials.js';
 import { forms } from './core/sculpt.js';
 import { rareAt, rarePlacesNear, lakeT, lakePoint, walkable, dockAt, dockDir, onDock, FIRE_SPOT, SPAWN, WORLD, height, rawHeight, heightAt, shrineSitesNear, coldAt, moistAt, snowCold, dryOf, lushOf, snowOf, groveAt, lakesNear, groundAt, kitOf, KIT, BENCH_SPOT, HOME, landNear, riverNear, slopeAt, continentAt, latitudeAt, beltOf, seaAt } from './core/shape.js';
 import { travel, drift, rebase } from './core/fold.js';
@@ -352,6 +352,13 @@ const sunScreen = new THREE.Vector3();
 // a mist closes in (after the owner's picture of a cherry blossom valley: a third of it pink, a third of
 // it bright, almost none of it green). Eased in as you walk into one; less at night, and under snow.
 let groveAir = 0;
+// (how much of what lies within some 45 m of you is grove. By the spot you stand on alone, the sky went from blue to violet over nine metres, a step from one of its trees to the next)
+const about = { x: 1e9, z: 1e9, k: 0 };
+function groveAbout() {
+  const { x, z } = player; if (Math.hypot(x - about.x, z - about.z) < 1) return about.k;
+  let k = 2 * groveAt(x, z); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 45 : 26; k += groveAt(x + Math.sin(a) * r, z + Math.cos(a) * r); }
+  about.x = x; about.z = z; return (about.k = k / 10 * (1 - smooth(0.15, 0.6, seaAt(x, z))));
+}
 const airC = new THREE.Color(), coolC = new THREE.Color(), lumOf = (c) => 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
 // each country's mood (docs/beauty-and-discovery.md, step 1; the owner kept all of them, 2026-12-06): sky top and horizon (the
 // haze takes the horizon's colour), the sun's colour and glow, the fill light from the sky and the ground, how near the haze
@@ -459,10 +466,10 @@ function gradeOfPlace() {
  * light to itself. (It went by the frame, at any speed: under a jet the haze turned from blue to yellow-green all at once, over one stretch of heath.)
  */
 let airOn = 0, mistyAir = 0;
-function airTurns() { const dt = Math.min(0.25, Math.max(clock.elapsed - airOn, 1 / 240)); airOn = clock.elapsed; return 1 - Math.exp(-dt / (0.8 + 5 * smooth(12, 70, air.v) + 4 * smooth(40, 240, air.over))); }
+function airTurns() { const dt = Math.min(0.25, Math.max(clock.elapsed - airOn, 1 / 240)); airOn = clock.elapsed; return 1 - Math.exp(-dt / (0.8 + 5 * smooth(12, 70, air.v) + 4 * smooth(40, 240, air.over) + 3 * Math.min(1, 4 * about.k * (1 - about.k)))); } // (and slower at the edge of a grove, whose violet comes over sixty metres)
 function airOfPlace() {
   const turns = airTurns(), low = 1 - 0.55 * smooth(80, 420, air.over);
-  groveAir += ((seasonState.groveHere || 0) * (seasonState.winterHere ? 0.35 : 1) * low - groveAir) * turns;
+  groveAir += (groveAbout() * (seasonState.winterHere ? 0.35 : 1) * low - groveAir) * turns;
   // toward a colour, at about the brightness the thing already has (so night stays night), a little lifted
   const towardK = (c, hex, k, lift) => { airC.set(hex); c.lerp(airC.multiplyScalar(Math.min(1.7, (lumOf(c) + 0.03) / lumOf(airC) * lift)), k); };
   const here = seasonState.moodHere || {};
@@ -485,7 +492,7 @@ function airOfPlace() {
     if (cur.cloud) towardK(cur.cloud, '#eef2f5', 0.6 * m, 1);
     cur.fogNear *= 1 - 0.95 * m; cur.fogFar *= 1 - (0.8 - 0.06 * noon) * m; cur.lightI *= 1 - (0.6 - 0.14 * noon) * m; cur.hemiI *= 1 + 0.4 * m; cur.amb *= 1 + 0.6 * m;
   }
-  const g = smooth(0.15, 0.7, groveAir);
+  const g = smooth(0.06, 0.8, groveAir);
   if (g <= 0.002) return;
   const toward = (c, hex, k, lift = 1.12) => { airC.set(hex); c.lerp(airC.multiplyScalar(Math.min(1.7, (lumOf(c) + 0.03) / lumOf(airC) * lift)), k * g); };
   toward(cur.top, '#c3a2ea', 0.6); toward(cur.horizon, '#f8c3dd', 0.75, 1.2); toward(cur.glow, '#ffc7dc', 0.5);
@@ -522,7 +529,7 @@ function applySky() {
   groundU.autumn.value += ((seasonState.autumnHere || 0) - groundU.autumn.value) * 0.02; // leaves gather and melt away slowly
   scene.fog.color.copy(cur.horizon);
   // (in a blossom grove the distance is violet against the pink sky: the far cliffs and the peak of the owner's picture, `#8780b8`)
-  { const g = smooth(0.15, 0.7, groveAir); if (g > 0.002) { airC.set('#8f86c8'); scene.fog.color.lerp(airC.multiplyScalar(Math.min(1.7, lumOf(scene.fog.color) * 0.92 / lumOf(airC))), 0.6 * g); } }
+  { const g = smooth(0.06, 0.8, groveAir); if (g > 0.002) { airC.set('#8f86c8'); scene.fog.color.lerp(airC.multiplyScalar(Math.min(1.7, lumOf(scene.fog.color) * 0.92 / lumOf(airC))), 0.6 * g); } }
   scene.fog.near = cur.fogNear; scene.fog.far = cur.fogFar;
   waterU.fogColor.value.copy(cur.horizon);
   waterU.fogGlow.value.copy(cur.glow); waterU.fogSun.value.copy(sunDir);
@@ -532,6 +539,7 @@ function applySky() {
   waterU.deep.value.copy(cur.deep); waterU.shallow.value.copy(cur.shallow);
   waterU.sunDir.value.copy(lightDir);
   // (the glints on the water are the sun's or the moon's own: none where clouds or fog hide it, as the sky does, world/skyclouds.js, and none on a night without a moon)
+  wxU.shine.value = solar.disc * (1 - smooth(0.35, 0.75, wx.cloud)) * (1 - 0.8 * wx.rain) * Math.exp(-2 * wx.fog);
   waterU.sunColor.value.copy(waterLight.copy(cur.light).multiplyScalar(clamp(cur.lightI * 1.3, 0.45, 1.3) * solar.disc * (1 - smooth(0.35, 0.75, wx.cloud)) * Math.exp(-1.2 * wx.fog * wx.fog / Math.max(lightDir.y, 0.04))));
   waterU.uIceLight.value = (0.3 + 0.7 * Math.max(cur.day, 0.08)) * (1 - wx.cloud * 0.25);
   waterU.uLight.value = 0.3 + 0.7 * Math.max(cur.day, 0.1);
@@ -610,7 +618,7 @@ export function tick(dt) {
   runHooks(hooks.frame, 'a feature', dt, clock.elapsed, camera);
   sky.position.copy(camera.position);
   updateSkyClouds(dt, camera.position, wx.wind, 0.18 + wx.cloud * 0.95, cur.cloud, cur.top, cur.horizon, cloudsOfPlace(), cloudsAt.jump);
-  safe('cherry petals', () => updateCherryPetals(clock.elapsed, camera.position, Math.max(0.35 + 0.65 * Math.max(cur.day, 0.2), 0.4 + 0.6 * neonU.value), wx.wind, wx.rain));
+  safe('cherry petals', () => updateCherryPetals(clock.elapsed, camera.position, wx.wind, wx.rain));
   sunAim.set(camTarget.x, camTarget.y - 1.55, camTarget.z);
   placeSun(sunAim, lightDir);
   if (TREE_REACH.value < Infinity) TREE_REACH.value = cardsFrom(MODEL_FAR, renderer.domElement.height); // (the grown trees give way to their cards where those look as good)

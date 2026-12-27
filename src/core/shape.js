@@ -526,6 +526,8 @@ export const screeAt = (x, z, h) => slopeLook(x, z, h).scree;
 export const feltHeight = (x, z, h, north, base = coldBase(x, z)) => h + TREE_COLD * base + ASPECT * north;
 /** How far into the treeline band a spot is: 0 below it, 1 at the line and above (no trees). */
 export const aboveTrees = (felt) => smooth(TREELINE - 16, TREELINE, felt);
+/** The same from a spot's cold (coldAt, with the way its slope faces): too cold for any tree, however wet. What the globe calls tundra (core/goods.js kindOf) begins there. */
+export const treeless = (cold) => aboveTrees(cold / COLD_UP);
 /** How much a spot is tundra (0..1), from its cold (coldAt) and how much snow lies there the whole year (snowOf): all that asks, asks here (the ground, the grass, the plants, the finds, the map, the air). */
 export const tundraOf = (cold, snow = 0) => smooth(TREES_END, ALL_TUNDRA, cold) * (1 - snow);
 /** How much a height is a hill's or a mountain's (0 low land .. 1): above the treeline only the heights are bare rock, where frost and storms leave no soil. Low land just as cold keeps its soil, and is tundra. */

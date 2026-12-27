@@ -21,7 +21,7 @@ import { ICONS } from '../ui/icons.js';
 import { flowerColour, flowerName } from '../world/vegetation.js';
 import { flown } from '../systems/flown.js';
 import { flowersOut } from '../core/year.js';
-import { coldAt, height, moistAt, groveAt, biomesAt, snowCold, tundraOf, walkable } from '../core/shape.js';
+import { coldAt, height, moistAt, groveAt, biomesAt, snowCold, treeless, highGround, walkable } from '../core/shape.js';
 import { wayTo } from './discovery.js';
 
 const REGROW = 240;
@@ -43,7 +43,7 @@ export function countryName(x, z) {
   if (B.swamp > 0.5) return 'the swamp';
   if (groveAt(x, z) > 0.6) return 'a blossom grove';
   if (snowCold(c, w) > 0.55) return 'the snowfields';
-  if (tundraOf(c) > 0.5) return 'the tundra';
+  if (treeless(c) > 0.5) return highGround(h) > 0.3 ? 'the bare heights' : 'the tundra';
   if (c < -0.25) return w < 0.42 ? 'the warm dry hills' : 'the warm woods';
   if (w < 0.4) return 'the heath';
   if (w > 0.6) return 'the lush woods';

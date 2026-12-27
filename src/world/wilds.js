@@ -234,7 +234,7 @@ export function growRocks(ix, iz, trees = []) {
     // (more of them on the dry heath and in the cold, where little else stands)
     if (keep > 0.07 + rocky * 0.8 + smooth(30, 70, h) * 0.15 + dryOf(moistAt(x, z)) * 0.16 + snowOf(coldAt(x, z, h)) * 0.08) continue;
     const s = 0.4 + size * size * (1.1 + rocky * 1.3);
-    rocks.push({ cell: q.id, k, x, z, y: h - s * 0.25, s, sx: s * (0.9 + a * 0.6), sy: s * (0.55 + b * 0.35), sz: s * (0.9 + c * 0.4), ry: turn * TAU, rx: tilt * 0.4 - 0.2, color: ROCK_COLS[Math.floor(tint * ROCK_COLS.length)] });
+    rocks.push({ cell: q.id, k, x, z, y: h - s * (0.25 + 0.55 * Math.max(0, sl - 0.2)) /* (deeper on a slope, or its lower side showed its underside) */, s, sx: s * (0.9 + a * 0.6), sy: s * (0.55 + b * 0.35), sz: s * (0.9 + c * 0.4), ry: turn * TAU, rx: tilt * 0.4 - 0.2, color: ROCK_COLS[Math.floor(tint * ROCK_COLS.length)] });
   }
   // scree: many smaller stones heaped at the foot of a cliff (after the boulders, from the same
   // stream, so they move none of them; small enough not to stand in your way)

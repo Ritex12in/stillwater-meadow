@@ -2,7 +2,7 @@
 // goto command, and the tests). The land is searched outward from you in rings, as far as SEARCH_REACH; then the
 // whole ball is looked over, nearest first, on a net of points some 400 m apart. The wonders (crystal
 // grottos, the volcano) are building sites, found by their own rule.
-import { height, rawHeight, walkable, cliffsAt, sitesNear, moistAt, rainAt, coldAt, snowCold, snowOf, tundraOf, hotLand, dryOf, lushOf, groveAt, VOLCANO } from '../core/shape.js';
+import { height, rawHeight, walkable, cliffsAt, sitesNear, moistAt, rainAt, coldAt, snowCold, snowOf, tundraOf, treeless, hotLand, dryOf, lushOf, groveAt, VOLCANO } from '../core/shape.js';
 import { biomesAt } from '../core/biome.js';
 import { PLANET, BALL, SIDE, wayOut, spotOf, placeOfWay, wayFrom } from '../core/fold.js';
 import { aim, read, LW, LH } from '../core/planet.js';
@@ -19,7 +19,7 @@ const isLand = (p) => { aim(Math.asin(p[1]) * 180 / Math.PI, Math.atan2(p[2], p[
 const KINDS = [
   { id: 'meadow', name: 'Mild meadow', is: (c) => c.mild },
   { id: 'plains', name: 'Verdant plains', is: (c) => c.b.plains > ENOUGH },
-  { id: 'lush', name: 'Lush woods', is: (c) => c.lush > ENOUGH && c.snow < 0.3 },
+  { id: 'lush', name: 'Lush woods', is: (c) => c.lush > ENOUGH && c.snow < 0.3 && treeless(c.cold) < 0.2 },
   { id: 'heath', name: 'Golden heath', is: (c) => c.dry * (1 - c.hot) > ENOUGH && c.b.desert < 0.3 && c.snow < 0.3 },
   { id: 'savanna', name: 'Acacia savanna', is: (c) => c.dry * c.hot > ENOUGH && c.b.desert < 0.3 },
   { id: 'grove', name: 'Blossom grove', is: (c) => c.grove > ENOUGH },

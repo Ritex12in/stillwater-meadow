@@ -94,5 +94,19 @@ export const SEASON_GLSL = 'uniform vec2 uSeason;\nfloat seasonHere(vec2 y) { re
   + 'float droughtNow(float c, vec2 y) { return (1.0 - smoothstep(-0.4, 0.02, c)) * uSeason.y; }\n';
 /** The year where the camera is (`[A, m]`), for the grass: its field is small enough to share one. */
 export const yearHereU = { value: [1, 0] };
+/** And which way the shade lies there: a step over the ground toward the nearer pole (core/lie.js shadeWay). Snow holds out longest on what leans that way. */
+export const shadeWayU = { value: [0, -1] };
+/**
+ * The noise by which the ground is mottled and its snow lies in drifts and patches, in GLSL: the ground (world/terrain.js) and the grass (world/grassfield.js) both take it from here, so that a tuft
+ * has the snow of the ground it stands on. (Each had its own; the ground's was changed, and from then on every second tuft at a snow line was white on green ground or green on white.)
+ */
+export const NOISE_GLSL = `
+      // (wrapped first: far from the middle of the world the numbers get too big to scatter. Not by sin(): in places its numbers fall into rows, and a field of flowers from the air was a weave)
+      float gHash(vec2 p) { vec3 a = fract(vec3(mod(p, 1024.0).xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
+      float gNoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+`;
 /** The uniform the ground and grass read: the season value today, and the drought where you are. */
 export const seasonU = { value: [0, 0] };

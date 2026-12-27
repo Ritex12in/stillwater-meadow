@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { scene, camera } from '../core/render.js';
 import { mulberry32 } from '../core/math.js';
 import { onRefold, touchedBox } from '../core/fold.js';
-import { SEASON_GLSL, seasonU } from '../core/year.js';
+import { SEASON_GLSL, NOISE_GLSL, seasonU, shadeWayU } from '../core/year.js';
 import { quality } from '../systems/quality.js';
 import { wxU, neonU } from '../core/materials.js';
 import { heartSeat, heartLayout, setGroundSampler, sitesNear, SNOW_DRY } from '../core/shape.js';
@@ -58,6 +58,11 @@ const tileIndex = (() => {
   return new THREE.BufferAttribute(new Uint16Array(idx), 1);
 })();
 
+// What the ground casts its shadow with: without the skirts at the tiles' borders. A sun a few degrees up grazes the snow, and a wall three metres deep whose top lies level with the ground behind it
+// put the first metres behind each border in shade, more than half of the light gone within a step: a line across the land as straight as a ruler. (The skirt's lower corners are drawn at its upper ones.)
+const castMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+castMat.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute vec3 grove;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tif ( grove.y < - 999.0 ) transformed.y -= grove.y + 1000.0;'); };
+castMat.customProgramCacheKey = () => 'groundcast';
 let groundMat = null, textured = false, clearBed = false; // (clearBed: setGroundClear)
 
 // ── tiles ──
@@ -131,7 +136,7 @@ function takePart(filled = null) {
   if (textured) geo.setAttribute('splat', new THREE.BufferAttribute(part.spl, 4));
   geo.setIndex(tileIndex);
   geo.boundingSphere = new THREE.Sphere();
-  part.mesh = new THREE.Mesh(geo, groundMat);
+  part.mesh = new THREE.Mesh(geo, groundMat); part.mesh.customDepthMaterial = castMat;
   part.mesh.receiveShadow = true;
   farCasters.add(part.mesh); // (it casts in the near shadow map only: world/lights.js)
   part.mesh.visible = false;
@@ -155,7 +160,7 @@ function put(t, part, { lo, hi, drop }) {
   geo.boundingSphere.radius = Math.hypot(s / 2, s / 2, (hi - lo + drop) / 2); geo.boundingSphere.top = hi; // (top: so that a square behind the horizon is left out, core/bend.js)
   mesh.position.set(t.ix * s, 0, t.iz * s);
   mesh.updateMatrix();
-  mesh.castShadow = mesh.userData.castsNear = t.lv === 0;   // only the ground near you is inside the shadow square
+  mesh.castShadow = mesh.userData.castsNear = t.lv <= 1;   // only the ground near you is inside the shadow square. (The next size too: where the finer tiles were not ready yet, or toward a low sun, a tile that cast lay beside one that did not, and along their border the snow was cut into light and shade by a ruler)
   t.part = part; t.built = true; t.queued = false; t.mean = sum / GRID;
   if (t.lv === 0) fine.set(fineKey(t.ix, t.iz), t);
   madeTotal++;
@@ -407,7 +412,7 @@ function groundDetail(mat, textured) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uCam = camU;
     sh.uniforms.uFalls = fallsU; sh.uniforms.uShade = shadeU;
-    sh.uniforms.uSeason = seasonU;
+    sh.uniforms.uSeason = seasonU; sh.uniforms.uShadeWay = shadeWayU;
     sh.uniforms.uFreshSnow = wxU.fresh; sh.uniforms.uWoods = groundU.woods; sh.uniforms.uTreeShade = treeShadeU;
     sh.uniforms.uFieldAt = groundU.flowers; sh.uniforms.uHigh = groundU.high; sh.uniforms.uGrass = groundU.grass; sh.uniforms.uFieldOut = groundU.bloom;
     if (textured) {
@@ -430,19 +435,12 @@ function groundDetail(mat, textured) {
       if (grove.y < -999.0) worldPosition.y -= grove.y + 1000.0; // (the hem under a tile's edge asks for its shade at the edge, as the ground above it does: down where it hangs it lay in the shade of that ground, and drew the tiles' edges on the snow in thin dark lines)
       #endif
       #include <shadowmap_vertex>`);
-    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uHigh; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec3 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals, tSand;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\n#define TREE_SHADE vGround.xz, gWoodShade, distance(vGround.xz, uCam.xz)\nfloat gWoodShade = 0.0;\nvec2 gCrown = vec2(0.0);\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0, gField = 0.0, gGlint = 0.0;\n#define SNOW_HOLDS gField\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves;\nuniform float uBloom, uAutumn, uMix, uWaterT; uniform vec4 uDug[4], uEarth[4];\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
-      // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
-      float gHash(vec2 p) { vec3 a = fract(vec3(mod(p, 1024.0).xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); } // (not by sin(): in places its numbers fall into rows, and a field of flowers from the air was a weave)
-      #define gPick gHash
+    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uHigh; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec3 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade; uniform vec2 uShadeWay;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals, tSand;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\n#define TREE_SHADE vGround.xz, gWoodShade, distance(vGround.xz, uCam.xz)\nfloat gWoodShade = 0.0;\nvec2 gCrown = vec2(0.0);\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0, gField = 0.0, gGlint = 0.0;\n#define SNOW_HOLDS gField\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves;\nuniform float uBloom, uAutumn, uMix, uWaterT; uniform vec4 uDug[4], uEarth[4];\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `${NOISE_GLSL}      #define gPick gHash
       // the meadow's sunlit golden stretches and deep green ones, broad (the same noise the grass's tufts take: world/grassfield.js MEADOW_WARM)
       float mwH(vec2 p) { return fract(sin(dot(mod(p, 512.0), vec2(127.1, 311.7))) * 43758.5453); }
       float meadowWarm(vec2 p) { p = p / 46.0 + 11.0; vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         float n = mix(mix(mwH(i), mwH(i + vec2(1.0, 0.0)), f.x), mix(mwH(i + vec2(0.0, 1.0)), mwH(i + vec2(1.0, 1.0)), f.x), f.y);
         return smoothstep(0.3, 0.72, n); }
-      float gNoise(vec2 p) {
-        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), f.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), f.x), f.y);
-      }
       vec2 gRot(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
       // dots strewn about, one at most to a square (p: in squares, much: how many of the squares have one, r: how large they are, w: how much of a square a point of the screen covers)
       float gDots(vec2 p, float much, float r, float w) {
@@ -464,10 +462,10 @@ function groundDetail(mat, textured) {
       #define LAID(t, turn, size) SLOPED(t, gRot(q, turn) / size, gRot(qx, turn) / size, gRot(qy, turn) / size)
       ${textured ? `// a picture for land a long way off, laid larger the further it lies (\`lv\`: 0 its own size, 1 twice that, 2 four times): over from one size to the next by
       // degrees, each turned and shifted its own way, so it never shows as rows of one picture (uMix: over how much of the way both are looked up)
-      vec4 laidFar(sampler2D t, vec2 p, vec2 px, vec2 py, float size, float lv, float turn) {
+      vec4 laidFar(sampler2D t, vec2 p, vec2 px, vec2 py, float size, float lv, float turn, vec2 at) { // (at: where in the picture it begins)
         float l0 = floor(lv), k = smoothstep(0.5 - uMix, 0.5 + uMix, lv - l0), s = 1.0 / (size * exp2(l0)), a = turn * l0; vec4 c = vec4(0.0);
-        if (k < 1.0) c = SLOPED(t, gRot(p, a) * s + 0.37 * l0, gRot(px, a) * s, gRot(py, a) * s) * (1.0 - k);
-        if (k > 0.0) { a += turn; s *= 0.5; c += SLOPED(t, gRot(p, a) * s + 0.37 * (l0 + 1.0), gRot(px, a) * s, gRot(py, a) * s) * k; }
+        if (k < 1.0) c = SLOPED(t, gRot(p, a) * s + 0.37 * l0 + at, gRot(px, a) * s, gRot(py, a) * s) * (1.0 - k);
+        if (k > 0.0) { a += turn; s *= 0.5; c += SLOPED(t, gRot(p, a) * s + 0.37 * (l0 + 1.0) + at, gRot(px, a) * s, gRot(py, a) * s) * k; }
         return c;
       }` : ''}
       // a trail through the snow (the owner, 2026-12-04: "trail in snow region needs it's own texture"): trodden snow,
@@ -521,9 +519,10 @@ function groundDetail(mat, textured) {
           gWall = wall * smoothstep(0.35, 0.7, fn.y); gFace = face / (dot(face, vGround - uCam) > 0.0 ? -fl : fl); fn = normalize(mix(fn, gFace, gWall)); fw = fn * fn; fw *= fw; fw = max(fw / (fw.x + fw.y + fw.z) - (uMix < 0.2 ? 0.3 : 0.1), 0.0); // (Low: from one side nearly everywhere)
           // (never smaller than 24 m a picture: at 12 a crag nearby looked like a roof, shingle on shingle)
           float lv = max(1.0, 0.8 * log2(max(d, 1.0) / 30.0) + 1.2 * (broad - 0.5)), sum = 0.0, k; vec4 rk = vec4(0.0), r1;
-          if (fw.x > 0.0) { r1 = laidFar(tRock, vGround.zy, g3x.zy, g3y.zy, 12.0, lv, 0.0); k = fw.x * (0.25 + r1.a); rk += r1 * k; sum += k; }
-          if (fw.z > 0.0) { r1 = laidFar(tRock, vGround.xy, g3x.xy, g3y.xy, 12.0, lv, 0.0); k = fw.z * (0.25 + r1.a); rk += r1 * k; sum += k; }
-          if (fw.y > 0.0) { r1 = laidFar(tRock, q, qx, qy, 12.0, lv, 2.4); k = fw.y * (0.25 + r1.a); rk += r1 * k; sum += k; }
+          // (the two sides at different heights of the picture: at the same one, a wall that runs slantwise showed each block beside its own mirror image)
+          if (fw.x > 0.0) { r1 = laidFar(tRock, vGround.zy, g3x.zy, g3y.zy, 12.0, lv, 0.0, vec2(0.0)); k = fw.x * (0.25 + r1.a); rk += r1 * k; sum += k; }
+          if (fw.z > 0.0) { r1 = laidFar(tRock, vGround.xy, g3x.xy, g3y.xy, 12.0, lv, 0.0, vec2(0.41, 0.58)); k = fw.z * (0.25 + r1.a); rk += r1 * k; sum += k; }
+          if (fw.y > 0.0) { r1 = laidFar(tRock, q, qx, qy, 12.0, lv, 2.4, vec2(0.0)); k = fw.y * (0.25 + r1.a); rk += r1 * k; sum += k; }
           rk /= sum; stands = rk.a; level = smoothstep(0.6, 0.85, fn.y);
           if (d < 40.0) { // (close by, the same picture small over it, from the side it looks to most: else a slab a stride wide has nothing on it)
             vec2 pu = q, pux = qx, puy = qy; if (fw.x > max(fw.y, fw.z)) { pu = vGround.zy; pux = g3x.zy; puy = g3y.zy; } else if (fw.z > fw.y) { pu = vGround.xy; pux = g3x.xy; puy = g3y.xy; }
@@ -537,10 +536,19 @@ function groundDetail(mat, textured) {
           float beds = gNoise(vec2(vGround.y * 0.085 + 0.6 * broad, dot(q, vec2(0.011, 0.007))));
           rockC = rk.rgb * rk.rgb * (0.98 + 0.5 * beds) * mix(mix(vec3(1.0), vec3(1.2, 1.0, 0.78), clamp(vClime.y, 0.0, 1.0)), vec3(1.05, 1.04, 1.42), smoothstep(0.2, 0.8, vGrove)); // (and a grove's cliffs lilac, as in the owner's picture)
         }` : ''}
-        // the season's snow, by this spot's own chill today (core/year.js), or fresh snow from the sky
-        float seasonIn = chillNow(vClime.x, vYear) + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14;
-        gSnowAmt = max(uFreshSnow, 0.79 * smoothstep(0.47, 0.6, seasonIn) + 0.21 * smoothstep(0.6, 0.76, seasonIn)) * (1.0 - smoothstep(0.2, 0.6, vLook.w)); // (a thin cover where the winter is a mild one, and nothing seen through it in the deep cold; no snow lies on the volcano's warm black rock)
-        gField = smoothstep(0.47, 0.6, vClime.x + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14 + (stands - 0.5) * 0.4 * rockK - vLook.w) * (1.0 - gWall); gSnowAmt = max(gSnowAmt, gField); // (the snowfields of cold country, on the high peaks all year: they lie on steep land too)
+        // the season's snow, by this spot's own chill today (core/year.js), or fresh snow from the sky. Where there is only a little of it, it does not thin to a veil over the grass (it did until
+        // 2026-12-27, and a thaw was milk spilt on a meadow): it draws back into patches, each with an edge as sharp as the screen can show, which hold out longest on what leans from the sun, in a hollow (world/tilefill.js) and in a wood.
+        // (The grass reckons its tufts' snow the same way: world/grassfield.js coldOf)
+        float coolNow = chillNow(vClime.x, vYear), foot = max(length(qx), length(qy)), lie = (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14 * (1.0 - smoothstep(0.5, 1.5, foot));
+        if (min(abs(coolNow - 0.53), abs(vClime.x - 0.53)) < 0.32) {
+          vec3 un = inverseTransformDirection(vNormal, viewMatrix); lie += 0.25 * clamp(dot(un.xz, uShadeWay) / max(un.y, 0.3), -0.4, 0.4) + 0.05 * vWoods;
+          if (d < 45.0) lie += 0.045 * (gNoise(q * 3.3) - 0.5) * (1.0 - smoothstep(20.0, 45.0, d));
+          if (d < 18.0) lie += 0.018 * (gNoise(q * 11.0) - 0.5) * (1.0 - smoothstep(7.0, 18.0, d)); // (ragged, close by)
+        }
+        float seasonIn = coolNow + lie, edge = mix(clamp(0.7 * fwidth(seasonIn), 0.004, 0.065), 0.065, max(rockK, smoothstep(2.5, 8.0, foot))), snowK = smoothstep(0.535 - edge, 0.535 + edge, seasonIn);
+        vec2 rise = vec2(dFdx(seasonIn), dFdy(seasonIn)); // (how it goes up over the screen: which way a patch's edge faces)
+        gSnowAmt = max(uFreshSnow, snowK * (0.9 + 0.1 * smoothstep(0.6, 0.76, seasonIn))) * (1.0 - smoothstep(0.2, 0.6, vLook.w)); // (a thin cover where the winter is a mild one, and nothing seen through it in the deep cold; no snow lies on the volcano's warm black rock)
+        gField = smoothstep(0.535 - edge, 0.535 + edge, vClime.x + lie + (stands - 0.5) * 0.4 * rockK - vLook.w) * (1.0 - gWall); gSnowAmt = max(gSnowAmt, gField); // (the snowfields of cold country, on the high peaks all year: they lie on steep land too)
         ${textured ? "gSnowAmt *= 1.0 - mix(0.15, 0.04, smoothstep(30.0, 180.0, d)) * smoothstep(0.3, 0.7, vSplat.z); // (a path is trodden: its snow packed, drawn below as trodSnow, so it shows through the snowfields)" : ''}
         ${textured ? `
         float deserted = clamp(vLook.x / max(1.0 - vSplat.z, 0.15), 0.0, 1.0); // (the desert's weight is taken off the path: put back)
@@ -569,7 +577,7 @@ function groundDetail(mat, textured) {
             grass = mix(vec3(dot(grass, vec3(0.299, 0.587, 0.114))), grass, 0.86); // (and a little softer: the painted greens are loud) // (golden-green in broad sunlit stretches, deeper green between: the owner's meadow picture)
           }
           // (far off: larger and larger, and golden-green stretches and deep green ones over it, as near you, and broader)
-          if (farK > 0.0) grass = mix(grass, laidFar(tFine, q, qx, qy, 7.0, max(0.0, 0.5 * log2(d / 45.0) + 1.4 * (broad - 0.5)), 2.4).rgb * mix(vec3(0.9, 0.96, 0.93), vec3(1.17, 1.05, 0.82), meadowWarm(q) * 0.5 + gNoise(q * 0.0075 + 3.0) * 0.5), farK);
+          if (farK > 0.0) grass = mix(grass, laidFar(tFine, q, qx, qy, 7.0, max(0.0, 0.5 * log2(d / 45.0) + 1.4 * (broad - 0.5)), 2.4, vec2(0.0)).rgb * mix(vec3(0.9, 0.96, 0.93), vec3(1.17, 1.05, 0.82), meadowWarm(q) * 0.5 + gNoise(q * 0.0075 + 3.0) * 0.5), farK);
           // under the grass's blades (out to their reach) the ground is the deep grass's floor: darker, greener and less mottled, so
           // what shows between the blades reads as grass in its own shade, not bare turf (the owner, 2026-12-04: "grasses need rework")
           grass = mix(grass, mix(grass, vec3(dot(grass, vec3(0.299, 0.587, 0.114))), 0.35) * vec3(0.68, 0.74, 0.5), 0.75 * (1.0 - smoothstep(uGrass.x, uGrass.y, d))
@@ -592,6 +600,8 @@ function groundDetail(mat, textured) {
           float lies = gSnowAmt * (1.0 - gHem) * (1.0 - smoothstep(0.3, 0.6, vSplat.z)), nearBy = 1.0 - smoothstep(22.0, 70.0, d), wide = 1.0 - smoothstep(220.0, 700.0, d);
           if (lies * nearBy > 0.0) gCrown -= snowLean(gRot(q, 0.5) / 7.0, gRot(qx, 0.5) / 7.0, gRot(qy, 0.5) / 7.0, 0.5, 0.008) * (nearBy * lies);
           if (lies * wide > 0.0) gCrown -= snowLean(gRot(q, 0.62) / 71.0, gRot(qx, 0.62) / 71.0, gRot(qy, 0.62) / 71.0, 0.62, 0.014) * (1.1 * wide * lies); // (without the ripples: a metre from one to the next they were a ploughed field)
+          // (and a patch's edge: a hand high and rounded, bright toward the sun and dark on its other side)
+          if (nearBy > 0.0 && snowK * (1.0 - snowK) > 0.0) { float det = qx.x * qy.y - qx.y * qy.x; vec2 up = vec2(rise.x * qy.y - rise.y * qx.y, rise.y * qx.x - rise.x * qy.x) / (abs(det) < 1e-8 ? 1e-8 : det); gCrown -= up * min(0.2 * snowK * (1.0 - snowK) / edge, 0.6 / max(length(up), 1e-5)) * nearBy; }
           vec2 cell = floor(q * 22.0), spot = fract(q * 22.0) - 0.5;
           float glint = step(0.99, gPick(cell)) * smoothstep(0.42, 0.12, length(spot)) * (1.0 - smoothstep(4.0, 22.0, d));
           gGlint = glint * (0.5 + 0.5 * sin(dot(uCam.xz, vec2(3.1, 2.3)) + gPick(cell + 3.0) * 30.0)); // (a crystal that throws the sun back at you: only where the sun shines)

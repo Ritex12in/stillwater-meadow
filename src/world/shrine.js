@@ -18,6 +18,7 @@ import { homeShrineSite, shrineSiteAt, shrineSitesNear } from '../core/shape.js'
 import { std, weatherize, cutoutDepth, glowTex, softEdges, neonAtNight, mergeStatic } from '../core/materials.js';
 import { kit } from '../core/assets.js';
 import { cherryHero } from './blossomtrees.js';
+import { petalLight } from './cherrypetals.js';
 import { loneCrown } from './kitplants.js';
 import { world, obstacles, hooks } from '../core/state.js';
 import { cur } from '../systems/time.js';
@@ -78,7 +79,7 @@ function buildHall(g, mats) {
   for (let x = -3; x <= 3.01; x += 1) for (const z of [-2.36, 2.36]) if (z < 0 || Math.abs(x) > 1.2) add(g, box(0.09, 0.56, 0.09, x, 1.19, z), red);
   // roofs: a broad swept one, a smaller one above, a ridge with gold ends
   add(g, sweptRoof(4.3, 1.5, 1.12, 0.9).translate(0, 3.4, 0), roof);
-  add(g, box(3.0, 0.5, 2.0, 0, 4.75, 0), white);
+  add(g, box(3.0, 1.25, 2.0, 0, 4.375, 0), white); // (down to the lower roof: at its sides that lies a metre under its top, and the storey hung in the air)
   add(g, sweptRoof(2.7, 1.25, 1.1, 0.85).translate(0, 5.0, 0), roof);
   add(g, box(2.3, 0.16, 0.2, 0, 6.28, 0), roof);
   for (const x of [-1.2, 1.2]) add(g, new THREE.ConeGeometry(0.12, 0.45, 5).translate(x, 6.55, 0), gold);
@@ -350,7 +351,7 @@ export function buildShrine(lampSpots) {
     if (!near) return;
     if (detail !== wasDetail) { wasDetail = detail; casters.forEach((m) => { m.castShadow = detail; }); }
     if (!detail) return;
-    petalSets.forEach((p) => { p.u.uTime.value = t; p.u.uLight.value = 0.4 + 0.6 * cur.day; p.u.uSize.value = window.innerHeight * 1.2; });
+    petalSets.forEach((p) => { p.u.uTime.value = t; p.u.uLight.value = petalLight(); p.u.uSize.value = window.innerHeight * 1.2; });
     mats.light.emissiveIntensity = cur.eve * 2.2;
     glowMat.opacity = cur.eve * 0.8;
     mats.blossoms.forEach((b) => { b.emissiveIntensity = cur.eve * 0.14; }); // the blossom holds a faint glow after dark

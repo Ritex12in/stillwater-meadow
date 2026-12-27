@@ -28,6 +28,26 @@ test('every country has its own mood: the moods at a spot sum to one, each count
   expect(errors).toEqual([]);
 });
 
+test('the sky over a blossom grove comes on over a walk of some fifty metres, not from one tree to the next', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&seed=340', '');
+  const r = await page.evaluate(async () => {
+    const own = (f) => import(performance.getEntriesByType('resource').map((e) => e.name).find((q) => q.includes('/src/' + f))), S = await own('core/shape.js'), { skyU } = await own('world/sky.js'), m = window.__meadow, P = S.HOME, G = S.groveAt;
+    m.command('time 11');
+    // the edge of a grove with 120 m of open land before it
+    let e = null; for (let r = 60; r < 3000 && !e; r += 20) for (let k = 0; k < 40 && !e; k++) { const a = k / 40 * Math.PI * 2, x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r; if (S.seaAt(x, z) > 0.01 || G(x, z) < 0.9) continue; for (let q = 0; q < 16; q++) { const b = q / 16 * Math.PI * 2, out = (d) => G(x + Math.sin(b) * d, z + Math.cos(b) * d); if ([90, 110, 130, 150, 170, 190, 210].every((d) => out(d) < 0.02 && S.height(x + Math.sin(b) * d, z + Math.cos(b) * d) > 0.4)) { e = { x, z, b }; break; } } }
+    if (!e) return null;
+    const at = (d) => [e.x + Math.sin(e.b) * d, e.z + Math.cos(e.b) * d], rows = []; m.travelTo(...at(200), e.x, e.z); for (let i = 0; i < 200; i++) m.tick(1 / 30);
+    for (let k = 0; k <= 1270; k++) { const d = 200 - k * 0.15; [m.player.x, m.player.z] = at(d); m.tick(1 / 30); if (k % 10 === 0) { const c = skyU.topColor.value; rows.push([+d.toFixed(1), c.r, c.g, c.b]); } } // (at 4.5 m a second)
+    return rows;
+  });
+  expect(r, 'a grove with open land before it').toBeTruthy();
+  const far = (a, b) => Math.hypot(a[1] - b[1], a[2] - b[2], a[3] - b[3]), all = Math.max(...r.map((q) => far(q, r[r.length - 1]))); let most = 0, where = 0; for (let i = 6; i < r.length; i++) { const q = far(r[i], r[i - 6]); if (q > most) { most = q; where = r[i][0]; } }
+  // (on the way there the country before it may have a sky that changes too: what counts is how far it ever is from the grove's)
+  const say = `whole change ${all.toFixed(3)}, most of it within nine metres ${most.toFixed(3)} at ${where} m`; expect(all, 'the grove has a sky of its own: ' + say).toBeGreaterThan(0.05);
+  expect(most / all, say).toBeLessThan(0.42);
+  expect(errors).toEqual([]);
+});
+
 test('A. the middle layer: each country grows its own plants (heather on the heath, dry shrubs in the desert, straw and berries in the snow, reeds in the swamp), all drawn, with a cheaper Low form', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#16');
   // what grows in the 5 x 5 squares round each country's spot (from the land alone: the same every time)
@@ -542,6 +562,63 @@ test('M5. a mountain\'s crest is a line, not a row of teeth: rounded over a few 
   expect(r['9.6'].teeth, 'and beyond (3.2 before): ' + say).toBeLessThan(1.8);
   expect(Math.abs(r['9.6'].over), 'as high from afar as from near: ' + say).toBeLessThan(5);
   expect(errors).toEqual([]);
+});
+
+test('the ground of a wall is rock from its foot to its rim, however coarse it is drawn: no green teeth', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '');
+  const r = await page.evaluate(async () => {
+    const own = (f) => import(performance.getEntriesByType('resource').map((e) => e.name).find((q) => q.includes('/src/' + f))), T = await own('world/tilefill.js'), S = await own('core/shape.js');
+    const part = T.tileArrays(true), walls = [], out = {}, N = 48, V = N + 1;
+    for (let x = -3000; x < 3000; x += 60) for (let z = -3000; z < 3000; z += 60) { const h = S.height(x, z); if (h > 3 && Math.abs(S.height(x + 5, z) - h) + Math.abs(S.height(x, z + 5) - h) > 9) walls.push([x, z]); }
+    for (const lv of [0, 2, 3, 4]) {
+      const s = T.tileSize(lv), seen = new Map(); for (const [x, z] of walls) { const k = Math.floor(x / s) + ':' + Math.floor(z / s); seen.set(k, (seen.get(k) || 0) + 1); }
+      let steep = 0, green = 0;
+      for (const [k] of [...seen].sort((a, b) => b[1] - a[1]).slice(0, 5)) {
+        const it = T.fillTile(part, lv, ...k.split(':').map(Number)); while (!it.next().done);
+        const p = part.pos, tri = (a, b, c) => { // (a triangle as it is drawn: how steep, and how much rock its poorest corner has)
+          if (Math.min(p[a * 3 + 1], p[b * 3 + 1], p[c * 3 + 1]) < 1) return;
+          const ux = p[b * 3] - p[a * 3], uy = p[b * 3 + 1] - p[a * 3 + 1], uz = p[b * 3 + 2] - p[a * 3 + 2], vx = p[c * 3] - p[a * 3], vy = p[c * 3 + 1] - p[a * 3 + 1], vz = p[c * 3 + 2] - p[a * 3 + 2];
+          if (Math.hypot(uy * vz - uz * vy, ux * vy - uy * vx) / Math.max(1e-6, Math.abs(uz * vx - ux * vz)) < 1.4) return;
+          steep++; if (Math.min(part.spl[a * 4 + 3], part.spl[b * 4 + 3], part.spl[c * 4 + 3]) < 0.3) green++;
+        };
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = j * V + i; tri(o, o + 1, o + V); tri(o + 1, o + V + 1, o + V); }
+      }
+      out[(s / N).toFixed(1)] = { steep, green: green / steep };
+    }
+    return { walls: walls.length, ...out };
+  });
+  const say = JSON.stringify(r); expect(r.walls, say).toBeGreaterThan(10);
+  for (const cs of ['1.2', '4.8', '9.6', '19.2']) { expect(r[cs].steep, say).toBeGreaterThan(100); expect(r[cs].green, `cells of ${cs} m (3.6 % at 4.8 before, 18 % at 9.6): ` + say).toBeLessThan(0.01); }
+  expect(errors).toEqual([]);
+});
+
+test('a thaw: snow draws back into patches with an edge, not to a veil over the grass; it lies longest in the hollows, and a tuft has the snow of the ground it stands on', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=winter', '#11');
+  const r = await page.evaluate(async () => {
+    const url = (re) => performance.getEntriesByType('resource').map((e) => e.name).filter((x) => re.test(x)).pop(), own = (f) => import(url(new RegExp('/src/' + f + '\\.js'))), T0 = await import(url(/\/three(\.module)?\.js/)), THREE = T0.default && T0.default.Scene ? T0.default : T0;
+    const { scene } = await own('core/render'), S = await own('core/shape'), Y = await own('core/year'), T = await own('world/tilefill'), m = window.__meadow, gl = m.renderer, N = 256, W = 60, out = {};
+    // a spot in world 1's winter where half of the snow has gone, on open ground
+    const cold = (x, z) => S.snowCold(S.coldAt(x, z, S.height(x, z) + S.ASPECT * S.northness(x, z, S.height(x, z))), S.moistAt(x, z)), chill = (x, z) => Y.chillNow(cold(x, z), Y.seasonU.value[0], S.yearAt(x, z)); let at = null;
+    for (let d = 500; d < 2500 && !at; d += 30) for (let k = 0; k < 24 && !at; k++) { const x = m.player.x + Math.sin(k * 0.2618) * d, z = m.player.z + Math.cos(k * 0.2618) * d; if (S.height(x, z) > 3 && Math.abs(chill(x, z) - 0.53) < 0.01 && [[25, 0], [-25, 0], [0, 25], [0, -25]].every(([a, b]) => S.height(x + a, z + b) > 2 && Math.abs(chill(x + a, z + b) - 0.53) < 0.03)) at = [x, z]; }
+    out.at = at.map(Math.round); m.travelTo(...at); const t0 = performance.now(); do { m.tick(1 / 60); await new Promise((q) => setTimeout(q, 5)); } while ((m.ground.stats().queued || performance.now() - t0 < 1500) && performance.now() - t0 < 30000);
+    // the ground's own shader asked for its snow in place of its colour, from straight above: how much of the land is green, how much white, and how much neither
+    const tiles = [], hid = []; scene.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible) (o.geometry && o.geometry.attributes.clime ? tiles : hid).push(o); });
+    const mat = tiles[0].material, M = mat.clone(), sky = scene.background, was = gl.getRenderTarget(), to = new THREE.WebGLRenderTarget(N, N), px = new Uint8Array(N * N * 4), y = S.height(...at), cam = new THREE.OrthographicCamera(-W / 2, W / 2, W / 2, -W / 2, 1, 400);
+    M.onBeforeCompile = (sh, g) => { mat.onBeforeCompile.call(M, sh, g); const f = sh.fragmentShader, i = f.lastIndexOf('}'); sh.fragmentShader = f.slice(0, i) + ' gl_FragColor = vec4(gSnowAmt, gSnowAmt, gSnowAmt, 1.0); }'; }; M.customProgramCacheKey = () => 'amount-' + mat.customProgramCacheKey();
+    cam.position.set(at[0], y + 150, at[1]); cam.up.set(0, 0, -1); cam.lookAt(at[0], y, at[1]); cam.updateMatrixWorld();
+    const seen = () => { for (const o of hid) o.visible = false; for (const t of tiles) t.material = M; scene.background = null; gl.setRenderTarget(to); gl.setClearColor(0xff0000, 1); gl.clear(); gl.render(scene, cam); gl.readRenderTargetPixels(to, 0, 0, N, N, px); gl.setRenderTarget(was); for (const o of hid) o.visible = true; for (const t of tiles) t.material = mat; scene.background = sky; let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i] - px[i + 1] < 60) n++; return n / N / N; };
+    for (let k = 0; k < 400 && seen() < 0.9; k++) await new Promise((q) => setTimeout(q, 50)); // (what is new to the game is left out of the picture until its shader is ready: core/ahead.js)
+    let green = 0, white = 0; for (let i = 0; i < px.length; i += 4) { if (px[i + 1] < 20) green++; else if (px[i + 1] > 150) white++; } out.green = green / N / N; out.white = white / N / N; out.veil = 1 - out.green - out.white; to.dispose(); M.dispose();
+    // the cold laid on the ground's corners: in the hollows against on the swells
+    const part = T.tileArrays(true), lv = 1, s = T.tileSize(lv), V = Math.round(Math.sqrt(part.h.length)), cs = s / (V - 1), sum = [0, 0], n = [0, 0], ix = Math.floor(at[0] / s), iz = Math.floor(at[1] / s); { const it = T.fillTile(part, lv, ix, iz); while (!it.next().done); }
+    for (let j = 1; j < V - 1; j++) for (let i = 1; i < V - 1; i++) { const k = j * V + i, h = part.h, bend = ((h[k - 1] + h[k + 1] + h[k - V] + h[k + V]) / 4 - h[k]) * 4 / (cs * cs); if (Math.abs(bend) < 0.015 || h[k] < 1) continue; const q = bend > 0 ? 0 : 1; sum[q] += part.clm[k * 3] - cold((ix + i / (V - 1)) * s, (iz + j / (V - 1)) * s); n[q]++; }
+    out.hollows = n[0]; out.swells = n[1]; out.colder = sum[0] / n[0] - sum[1] / n[1];
+    // and one noise for both: a tuft stands in the same drift as its ground
+    const g = gl.getContext(), src = gl.info.programs.map((p) => [g.getShaderSource(p.vertexShader), g.getShaderSource(p.fragmentShader)]), has = (t) => !!Y.NOISE_GLSL && t.replace(/\s+/g, ' ').includes(Y.NOISE_GLSL.trim().replace(/\s+/g, ' ')); out.ground = src.filter(([, f]) => f.includes('gSnowAmt')).every(([, f]) => has(f)); out.tufts = src.filter(([v]) => v.includes('vSnowy')).every(([v]) => has(v)); return out;
+  }), say = JSON.stringify(r);
+  expect(r.white, 'there is snow: ' + say).toBeGreaterThan(0.12); expect(r.green, 'and bare grass: ' + say).toBeGreaterThan(0.12); expect(r.veil, 'and little that is neither (four tenths of it was): ' + say).toBeLessThan(0.2);
+  expect(Math.min(r.hollows, r.swells), 'hollows and swells to compare: ' + say).toBeGreaterThan(50); expect(r.colder, 'the hollows hold their snow longer: ' + say).toBeGreaterThan(0.02);
+  expect(r.ground && r.tufts, 'ground and grass reckon by one noise: ' + say).toBe(true); expect(errors).toEqual([]);
 });
 
 test('M6. snow by place: every tree, stone and roof wears the snow of the country it stands in, not of the spot where you stand, and a map that follows you says so, the same whichever way you came', async ({ page }) => {

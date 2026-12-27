@@ -3,7 +3,7 @@
 // the undergrowth (bushes, ferns, clover, mushrooms), which draws from its own random stream so
 // it can never move a tree or a flower.
 import * as THREE from 'three';
-import { lerp } from '../core/math.js';
+import { lerp, smooth } from '../core/math.js';
 
 import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, edgeOn, leafLight, windowed, neonAtNight, blossomGlow, pinkOf, neonU, underSnow } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
@@ -13,6 +13,7 @@ import { moistAt, dryOf } from '../core/shape.js';
 import { GROWN, KINDS } from './newtrees.js';
 import { blossomSpray, blossomBonsai } from './blossomtrees.js';
 import { twigCards, bareInWinter, bareShade } from '../core/bare.js';
+import { onQualityChange } from '../systems/quality.js';
 
 export const KIT_GRASS_FADE = [6, 22];   // detailed grass thins out from near you; the light tufts fill in
 export const KIT_FLOWER_FADE = [26, 54];
@@ -396,16 +397,48 @@ export function kitFlowerSlots(capacity) {
 
 // ───────────── undergrowth ─────────────
 /**
+ * The pack's round shrub, its middle filled. Its leaves lie on cards about an empty ball, all in one flat green: between them one saw the grass behind it, a speckled ball. Now a lump of dark
+ * shade stands in it, in the same mesh, drawn first and hiding what is behind (`leaf`: a spot of its picture that is all leaf); the few sprays quite inside that are left out; and each spray has a green
+ * of its own, darker the deeper it lies and the nearer to the ground.
+ */
+function filled(geo, leaf) {
+  const c = geo.boundingBox.getCenter(new THREE.Vector3()), R = geo.boundingBox.getSize(new THREE.Vector3()).multiplyScalar(0.5), p = geo.attributes.position, t = geo.attributes.uv, idx = geo.index.array;
+  const pos = [], nrm = [], uv = [], col = [], index = [], again = [], v = new THREE.Vector3(), rnd = (k) => { const h = Math.sin(k * 127.1 + 11.7) * 43758.5453; return h - Math.floor(h); };
+  const put = (u, w, shade, warm) => { pos.push(v.x, v.y, v.z); uv.push(u, w); col.push(shade * (1 + 0.1 * warm), shade, shade * (1 - 0.16 * warm)); v.sub(c); v.y = v.y * 0.7 + 0.3 * R.y; v.normalize(); nrm.push(v.x, v.y, v.z); return pos.length / 3 - 1; };
+  const low = (y) => lerp(0.62, 1, smooth(c.y - R.y * 0.75, c.y + R.y * 0.35, y));
+  const ball = new THREE.IcosahedronGeometry(1, 2).attributes.position;
+  for (let i = 0; i < ball.count; i++) { v.fromBufferAttribute(ball, i); const lump = 0.49 + 0.05 * Math.sin(v.x * 5 + 1) * Math.sin(v.y * 4 + 2) + 0.05 * Math.sin(v.z * 6 + v.x * 3); v.multiply(R).multiplyScalar(lump).add(c); index.push(put(leaf[0] + 0.004 * (i % 3), leaf[1] + 0.004 * (i % 2), 0.5 * low(v.y), 0)); }
+  pieces3(geo, false).forEach((tris, k) => {
+    const own = [...new Set(tris.flatMap((q) => [idx[q * 3], idx[q * 3 + 1], idx[q * 3 + 2]]))], out = own.map((i) => v.fromBufferAttribute(p, i).sub(c).divide(R).length()); if (Math.max(...out) < 0.5) return;
+    const tone = 0.9 + 0.24 * rnd(k), warm = rnd(k + 500) - 0.35, at = new Map(); own.forEach((i, n) => { v.fromBufferAttribute(p, i); at.set(i, put(t.getX(i), t.getY(i), tone * lerp(0.54, 1.14, smooth(0.42, 0.84, out[n])) * low(v.y), warm)); });
+    for (const q of tris) index.push(at.get(idx[q * 3]), at.get(idx[q * 3 + 1]), at.get(idx[q * 3 + 2]));
+    // (its leaves are thin toward the ground, on one side most: there each spray stands a second time, a little less than half way round)
+    const mean = own.reduce((s, i) => s + p.getY(i), 0) / own.length; if (mean > c.y + R.y * 0.3) return; const cs = Math.cos(2.5), sn = Math.sin(2.5), too = new Map();
+    own.forEach((i, n) => { v.fromBufferAttribute(p, i).sub(c); v.set(v.x * cs + v.z * sn, v.y, v.z * cs - v.x * sn).add(c); too.set(i, put(t.getX(i), t.getY(i), (1.94 - tone) * lerp(0.54, 1.14, smooth(0.42, 0.84, out[n])) * low(v.y), 0.3 - warm)); });
+    for (const q of tris) again.push(too.get(idx[q * 3]), too.get(idx[q * 3 + 1]), too.get(idx[q * 3 + 2]));
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.userData.less = index.length; g.setIndex(index.concat(again)); // (on Low without those that stand a second time)
+  g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+}
+/** Each leaf a little rounded: lighter in its middle, darker toward its edge, where the next one lies on it. Their picture is one flat grey; how far a spot is from the edge is read from the small, blurred copies of its own outline. */
+function leafRelief(mat) {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => { prev.call(mat, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 lx = dFdx(vUv) * 512.0, ly = dFdy(vUv) * 512.0; float fine = 1.0 - smoothstep(0.5, 2.5, 0.5 * log2(max(max(dot(lx, lx), dot(ly, ly)), 1e-6)));
+        diffuseColor.rgb *= mix(0.94, mix(0.66, 1.12, smoothstep(0.35, 0.95, texture2D(map, vUv, 3.6).a)), fine); }`); };
+  mat.customProgramCacheKey = () => key + '|relief'; return mat;
+}
+/**
  * Make the undergrowth's shapes and the slots it is drawn from: bushes (some in flower), ferns,
  * clover and mushrooms. world/wilds.js decides what grows in each square of land and refills
  * these for the squares closest to you.
  */
 export function buildUndergrowth() {
   const wind = (m, k) => addWind(m, k, UNDERGROWTH_FADE);
-  const bushPlain = roundNormals(first(fit(pieces('Bush_Common'), 1.0, 0.1), /Leaves/));
+  const bushPlain = filled(first(fit(pieces('Bush_Common'), 1.0, 0.1), /Leaves/), [0.44, 0.64]);
   const bushFl = fit(pieces('Bush_Common_Flowers'), 1.0, 0.1);
   Object.values(bushFl).forEach(roundNormals);
-  const leafMat = (map) => roundLit(leafLight(softEdges(weatherize(wind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.05), 'std'))));
+  const leafMat = (map) => roundLit(leafLight(softEdges(edgeOn(leafRelief(weatherize(wind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.05), 'std'))))));
   // (petals, ferns, clover and mushrooms lie under the snow where there is any: core/materials.js underSnow)
   const bloom = underSnow(softEdges(neonAtNight(bothSides(wind(new THREE.MeshLambertMaterial({ map: tex('flowers'), alphaTest: 0.5, vertexColors: true }), 0.05)), 0.8)));
   const leafy = underSnow(softEdges(bothSides(wind(new THREE.MeshLambertMaterial({ map: tex('leaves'), alphaTest: 0.5, vertexColors: true }), 0.3))));
@@ -414,12 +447,13 @@ export function buildUndergrowth() {
   // the two bushes are laid out on different leaf textures
   const wild = {
     bushes: slotSet([bushPlain], leafMat(tex('leaves_bush')), 480, { cast: true, colored: true, depthMat: cutoutDepth(tex('leaves_bush')) }),
-    bloomLeaves: slotSet([first(bushFl, /Leaves/)], leafMat(tex('leaves_round')), 200, { cast: true, colored: true, depthMat: cutoutDepth(tex('leaves_round')) }),
+    bloomLeaves: slotSet([filled(first(bushFl, /Leaves/), [0.42, 0.59])], leafMat(tex('leaves_round')), 200, { cast: true, colored: true, depthMat: cutoutDepth(tex('leaves_round')) }),
     bloomFlowers: slotSet([first(bushFl, /Flowers/)], bloom, 200),
     ferns: slotSet([shadeByHeight(first(fit(pieces('Fern_1'), 0.45), /Leaves/), 0.6, 1.1)], leafy, 900),
     clover: slotSet([shadeByHeight(first(fit(pieces('Clover_1'), 0.3), /Leaves/), 0.6, 1.1)], leafyNear, 300),
     shrooms: slotSet([first(fit(pieces('Mushroom_Common'), 0.22), /Mushroom/)], shroomMat, 520),
   };
+  onQualityChange((o) => { for (const s of [wild.bushes, wild.bloomLeaves]) { const g = s.meshes[0].geometry; g.setDrawRange(0, o.grass < 0.65 ? g.userData.less : Infinity); } });
   world.setWildUndergrowth = (list) => {
     wild.bushes.setItems(list.bushes, (b) => (b.flowers ? -1 : 0));
     wild.bloomLeaves.setItems(list.bushes, (b) => (b.flowers ? 0 : -1));

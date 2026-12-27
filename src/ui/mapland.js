@@ -13,7 +13,7 @@ import * as fold from '../core/fold.js';
 import { seasonState } from '../core/state.js';
 import { iceFrom, snowFrom } from '../core/year.js';
 import { shadeWay } from '../core/lie.js';
-import { rawHeight, seaAt, lakeAt, coldBase, coldAt, moistAt, snowCold, snowOf, tundraOf, highGround, dryOf, lushOf, groveAt, biomesAt, aboveTrees, feltHeight, ASPECT, riverNear, lakeChill, yearAt } from '../core/shape.js';
+import { rawHeight, seaAt, lakeAt, coldBase, coldAt, moistAt, snowCold, snowOf, tundraOf, treeless, highGround, dryOf, lushOf, groveAt, biomesAt, aboveTrees, feltHeight, ASPECT, riverNear, lakeChill, yearAt } from '../core/shape.js';
 import { CELL, SPAN, CELLS, ROW, pieceAt } from '../systems/explored.js';
 import { drawTrails } from './maptrails.js';
 
@@ -40,7 +40,7 @@ function colour(x, z, h, steep, shaded, lit, contour) {
   }
   const base = coldBase(x, z), rain = moistAt(x, z), cold = coldAt(x, z, h + ASPECT * shaded, base), snow = snowOf(snowCold(cold, rain)), bio = biomesAt(x, z, h, base, rain);
   set(C.meadow);
-  mix(C.lush, lushOf(rain)); mix(C.dry, dryOf(rain)); mix(C.plains, bio.plains * 0.8);
+  mix(C.lush, lushOf(rain) * (1 - treeless(cold))); mix(C.dry, dryOf(rain)); mix(C.plains, bio.plains * 0.8);
   mix(C.desert, bio.desert * (1 - smooth(170, 280, h))); mix(C.swamp, bio.swamp); mix(C.enchanted, bio.enchanted); mix(C.volcanic, bio.volcanic);
   mix(C.grove, groveAt(x, z) * 0.85);
   mix(C.tundra, tundraOf(cold, snow));

@@ -38,14 +38,20 @@ const steps = [
 ];
 const AIR = ['buggy', 'sailboat', 'seaplane'];
 if (PLAN !== 'sea') { steps.push(['A jet', AIR, { fuel: 60 }, ['jet'], 2]); AIR.push('jet'); } if (PLAN === 'sound') { steps.push(['The plane faster than sound', AIR.slice(), { fuel: 60 }, ['supersonic'], 2]); AIR.push('supersonic'); }
-for (const r of R.recipes().filter((q) => q.sort === 'rocket')) steps.push(['The rocket: ' + r.name.toLowerCase(), AIR, r.cost, [], 2, r.hours]);
+const take = (cost, back) => { const c = Object.assign({}, cost); for (const id in c) { const n = Math.min(c[id], back[id] || 0); if (n) back[id] -= n; c[id] -= n; if (!c[id]) delete c[id]; } return c; };
+{ // (whoever has a jet flies it as long as anything lies far off, then takes it apart: its engine is the rocket's pump. The plane faster than sound is built out of the jet, and ends the same way)
+  const last = PLAN === 'sea' ? null : AIR[AIR.length - 1], back = last ? Object.assign({}, R.recipeOf(last).cost) : {}; if (PLAN === 'sound') { const s = steps[steps.length - 1], j = Object.assign({}, R.recipeOf('jet').cost); s[5] = 0; s[6] = j; }
+  const order = last ? ['pad', 'hull', 'tanks', 'shield', 'guidance', 'cabin', 'engine', 'fuel'] : null, secs = R.recipes().filter((q) => q.sort === 'rocket'); if (order) secs.sort((a, b) => order.indexOf(a.id.slice(7)) - order.indexOf(b.id.slice(7)));
+  const cost = {}; for (const r of secs) cost[r.id] = r.id === 'rocket-engine' || r.id === 'rocket-fuel' ? take(r.cost, back) : r.cost; // (the rest of it comes back too late to be of use)
+  for (const r of secs) steps.push(['The rocket: ' + r.name.toLowerCase(), r.id === 'rocket-fuel' && last ? AIR.filter((m) => m !== last) : AIR, cost[r.id], [], 2, r.hours]);
+}
 
 /** What a list of things comes to in raw goods: a tool counts for what it is made of. */
 const rawAll = (cost, wood) => { const flat = {}; for (const [id, n] of Object.entries(cost)) { const r = R.madeBy(id) ? null : R.recipeOf(id); if (r) for (const [q, k] of Object.entries(r.cost)) flat[q] = (flat[q] || 0) + k * n; else flat[id] = (flat[id] || 0) + n; } return R.rawOf(flat, wood); };
 const COST = (id) => { const r = R.recipeOf(id); if (!r) { console.log(`(no recipe called ${id} yet: left out)`); return {}; } return r.cost; };
-const show = (s) => s / DAY / UP / BUSY, planOf = (list) => list.map(([name, have, wants, built, grade, more = 0]) => {
+const show = (s) => s / DAY / UP / BUSY, planOf = (list) => list.map(([name, have, wants, built, grade, more = 0, spare = null]) => {
   const cost = Object.assign({}, wants); let own = 0; for (const b of built) { for (const [id, n] of Object.entries(COST(b))) cost[id] = (cost[id] || 0) + n; own += (R.recipeOf(b) || {}).hours || 0; }
-  return { name, have, grade, more, own, ...rawAll(cost) };
+  return { name, have, grade, more, own, ...rawAll(spare ? take(cost, Object.assign({}, spare)) : cost) };
 });
 const PLANS = [planOf(steps), planOf(steps.filter((s) => s[3][0] !== 'buggy').map(([name, have, ...rest]) => [name, have.map((k) => (k === 'buggy' ? 'bicycle' : k)), ...rest]))];
 /** One plan on one planet (`cells`: where each thing lies): `day`, on which the rocket stands (`moored`: if the boat lay still by night), and what was done when (`lines`, `total`). */

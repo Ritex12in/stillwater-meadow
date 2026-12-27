@@ -185,7 +185,7 @@ export function roomHere(cost, x = player.x, z = player.z) {
   let free = freePlaces();
   const all = [packSlots(), ...chestsNear(x, z).map((c) => c.slots)]; for (const s of all.slice(1)) free += s.filter((q) => !q).length;
   for (const id in cost) { let left = cost[id]; for (const s of all) for (const q of s) if (isOf(q, id)) left -= most(id) - q.n; if (left > 0) free -= Math.ceil(left / most(id)); }
-  return free >= 0 || Object.entries(cost).every(([id, n]) => room(id) >= n);
+  return free >= 0 || (Object.keys(cost).length === 1 && Object.entries(cost).every(([id, n]) => room(id) >= n)); // (one thing alone has its room; of several each may have room and all together not, and the last of them were lost)
 }
 
 // ───────────── where it can stand ─────────────

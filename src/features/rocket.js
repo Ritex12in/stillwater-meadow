@@ -52,7 +52,7 @@ export const PARTS = [
   { id: 'pad', name: 'Pad and tower', says: 'A stone table for the ship to stand on, and a tower to climb up by.', cost: { stone: 120, brick: 40, steel: 30 }, hours: 8, after: [] },
   { id: 'hull', name: 'Hull', says: 'Four fins, ribs, and plates of aluminium over them.', cost: { aluminium: 60, seal: 12 }, hours: 12, after: ['pad'] },
   { id: 'tanks', name: 'Tanks', says: 'One for hydrogen, one for oxygen.', cost: { aluminium: 40, copperbar: 20 }, hours: 8, after: ['hull'] },
-  { id: 'engine', name: 'Engine', says: 'Try it out before you trust it. The first tries often fail.', cost: { titaniumbar: 30, copperbar: 15, steel: 10, gear: 4 }, hours: 12, after: ['hull'] },
+  { id: 'engine', name: 'Engine', says: 'A jet engine is its pump: the one out of your jet will do. Try it before you trust it, for the first tries often fail.', cost: { jetengine: 1, titaniumbar: 22, copperbar: 12, steel: 2 }, hours: 8, after: ['hull'] }, // (in all, the ore it took before the pump was one)
   { id: 'shield', name: 'Heat shield', says: 'Tiles of black glass: no fire can hurt them.', cost: { brick: 60, obsidian: 20 }, hours: 8, after: ['hull'] },
   { id: 'guidance', name: 'Guidance', says: 'The nose, with all that finds the way.', cost: { circuit: 8, wire: 10 }, hours: 6, after: ['hull'] },
   { id: 'cabin', name: 'Cabin and suits', says: 'Two seats behind a round window, two suits, food for the way, and room on the floor for the animals that follow you.', cost: { glass: 12, cloth: 16, seal: 8, ration: 10 }, hours: 8, after: ['hull'] },

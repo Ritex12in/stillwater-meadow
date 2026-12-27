@@ -139,7 +139,7 @@ on the map once found.
 | 1. Launch pad and tower | stone, iron | flat ground of your choice |
 | 2. Hull | aluminium, rubber seals | a smelter |
 | 3. Tanks | aluminium, copper | a welding bench |
-| 4. Engine | titanium, copper | a test stand; a failed test costs a day |
+| 4. Engine | titanium, copper, a jet engine for its pump | a test stand; a failed test costs a day |
 | 5. Heat shield | clay, black glass | a kiln |
 | 6. Guidance | crystals, copper, glass | an electronics bench |
 | 7. Cabin and suits | glass, flax, rubber | food and water for the journey |

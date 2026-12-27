@@ -134,6 +134,25 @@ test('workshop: what lies in a chest is at hand for what is made near it', async
   noErrors(errors);
 });
 
+test('workshop: a machine of yours is taken apart where it was made: all it was built of is yours again, and the fuel in it; not with its hold full, nor from afar', async ({ page }) => {
+  const errors = await start(page), said = () => page.locator('#toast').innerText(), mine = () => page.evaluate(() => window.__meadow.store.machines.map((q) => q.kind));
+  const first = (fn, arg) => page.evaluate(([f, a]) => new Function('it', 'a', `return (${f})(it, a)`)(window.__meadow.store.machines[0], a), [fn.toString(), arg]), apart = '#workPanel [data-do="apart"]';
+  await cmd(page, 'build machineshop now'); await cmd(page, 'make buggy'); await step(page, 0.6); expect(await mine()).toEqual(['buggy']);
+  // what else has an engine in it says that there is one to be had
+  await press(page, 'KeyN', 0.5); await page.click('#workPanel .wk-tabs [data-id="machine"]'); await page.click('#workPanel .wk-tile[data-id="seaplane"]'); await step(page, 0.3); await expect(page.locator('#workPanel .wk-what')).toContainText('take the buggy apart');
+  await page.click('#workPanel .wk-what [data-do="go"][data-id="buggy"]'); await step(page, 0.3); await expect(page.locator('#workPanel .wk-tile.chosen')).toHaveAttribute('data-id', 'buggy');
+  await first((it) => { it.hold[0] = { type: 'item', key: 'stone', n: 2 }; }); await page.click(apart); await step(page, 0.3); expect(await said()).toContain('Empty its hold first'); await first((it) => { it.hold[0] = null; });
+  /** (A kept thing has its place on the ball: to move it is to keep another.) */
+  const move = (dx) => page.evaluate(async (dx) => { const [K] = await window.__mod('systems/kept.js'), L = window.__meadow.store.machines, { face, a, b, turn, ...rest } = L[0]; void [face, a, b, turn]; L[0] = K.keep(Object.assign(rest, { x: L[0].x + dx, z: L[0].z, rot: L[0].rot })); }, dx);
+  await move(260); await page.click(apart); await step(page, 0.3); expect(await said()).toContain('Bring the buggy here first'); expect(await mine(), 'nothing has happened to it').toEqual(['buggy']); await move(-260); await first((it) => { it.fuel = 2; });
+  // two places left in the backpack: each of its parts has room, and all of them have not, for its own hold is no room for it. Nothing is lost
+  const fill = (n) => page.evaluate((n) => { const P = window.__meadow.store.pack; for (let i = 0; i < 24; i++) if (!P[i] || P[i].uid >= 9000) P[i] = i < n ? { uid: 9000 + i, type: 'item', key: 'stone', n: 20 } : null; }, n);
+  await fill(22); await page.click(apart); await step(page, 0.3); expect(await said()).toContain('There is no room for what it is made of'); expect(await mine(), 'and it stands').toEqual(['buggy']); await fill(0);
+  await page.click(apart); await step(page, 0.4); expect(await mine(), 'it is gone').toEqual([]); expect(await said()).toContain('taken apart');
+  const cost = await page.evaluate(async () => { const [R] = await window.__mod('systems/recipes.js'); return R.recipeOf('buggy').cost; }); for (const id in cost) expect(await have(page, id), id).toBe(cost[id]); expect(await have(page, 'fuel'), 'and the fuel').toBeGreaterThan(0);
+  await expect(page.locator(apart), 'there is no other').toHaveCount(0); noErrors(errors);
+});
+
 test('workshop: its list lies still, whatever is chosen or begun; it advises what makes the way shorter, keeps what you chose, and shows the way to the shore and to the ore', async ({ page }) => {
   const errors = await start(page); for (const k of ['bench', 'machineshop', 'furnace', 'chest', 'still', 'lab', 'windmill', 'splitter']) { await page.evaluate(() => { window.__meadow.player.rot += 0.8; }); await cmd(page, `build ${k} now`); }
   await cmd(page, 'goal fast'); await cmd(page, 'make buggy'); await step(page, 0.7); await page.evaluate(() => { const D = window.__meadow.store.goals.done; for (const g of window.__meadow.goals.all) if (g.id !== 'land-crystal') D[g.id] = 1; }); await step(page, 0.7); // (day 34 of a journey: a full yard, a buggy, and the crystal far off)

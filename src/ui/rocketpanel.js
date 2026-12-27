@@ -7,8 +7,9 @@ import './rocketpanel.css';
 import { coarsePointer } from '../core/env.js';
 import { player } from '../characters/player.js';
 import { ITEM, iconOf, nameOf, costText } from '../systems/items.js';
-import { makersOf } from '../systems/recipes.js';
+import { makersOf, recipeOf } from '../systems/recipes.js';
 import { atHand, shortOf } from '../systems/build.js';
+import { machines, kindOf } from '../systems/ride.js';
 import * as W from '../features/workshop.js';
 import { showLand } from '../features/goals.js';
 import { girth, PLACES } from '../world/rocketmodel.js';
@@ -55,7 +56,9 @@ const wayTo = (id) => { const way = W.whereLies(id); return way ? ` <button type
 /** What is missing, maker by maker: how much of it, out of how much, how long that takes where it is made, and where the land has the rest. ("60 hydrogen missing, made at the splitter from 2 clean ice" said neither that it is sixty of them nor that it is sixty hours.) */
 function missing(short, it) {
   const { by, raw } = makersOf(short), said = (ids) => ids.map((id) => `${short[id]} ${esc(nameOf(id).toLowerCase())}`).join(' and ');
-  const made = by.map((q) => { const lacks = shortOf(q.cost, it.x, it.z), land = Object.keys(lacks).filter((id) => ITEM[id] && ITEM[id].sort === 'raw' && W.whereLies(id)); return `<b>${said(q.ids)}</b> missing: ${esc(costText(q.cost))}, and ${esc(W.longAt(q))}.${land.slice(0, 2).map((id) => ` ${esc(nameOf(id))}:${wayTo(id)}`).join('')}`; });
+  /** The machine of yours that has the engine in it that is missing: it can be taken apart where it was made. */
+  const inside = (q) => { const m = q.r.hours >= 6 && machines().find((k) => ((recipeOf(k.kind) || {}).cost || {})[q.ids[0]]); return m ? ` Or take ${esc(kindOf(m.kind).the)} apart, at the ${esc(W.stationName(recipeOf(m.kind).at))}.` : ''; };
+  const made = by.map((q) => { const lacks = shortOf(q.cost, it.x, it.z), land = Object.keys(lacks).filter((id) => ITEM[id] && ITEM[id].sort === 'raw' && W.whereLies(id)); return `<b>${said(q.ids)}</b> missing: ${esc(costText(q.cost))}, and ${esc(W.longAt(q))}.${land.slice(0, 2).map((id) => ` ${esc(nameOf(id))}:${wayTo(id)}`).join('')}${inside(q)}`; });
   return [...made, ...raw.map((id) => `<b>${short[id]} ${esc(nameOf(id).toLowerCase())}</b> missing. ${esc((ITEM[id] || {}).says || '')}${wayTo(id)}`)];
 }
 function what() {

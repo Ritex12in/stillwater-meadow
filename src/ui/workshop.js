@@ -17,7 +17,7 @@ import { onPack, packSlots, kindOf, removeItem, add, addItem, addMany, count, SL
 import { ITEM, iconOf, nameOf, costText } from '../systems/items.js';
 import { recipes, recipeOf, madeBy, costOf, rawOf } from '../systems/recipes.js';
 import { HAND, builtNear, builtOf, builtKind, builtById, onBuilt, onPlacing, atHand, shortOf, laidBy, inHand, tillDone, takeDown, startPlacing, stopPlacing, putHere, turnIt, intoSlots, changed, modelOf } from '../systems/build.js';
-import { kindOf as machineOf, ride, getOff } from '../systems/ride.js';
+import { kindOf as machineOf, ride, getOff, takeApart } from '../systems/ride.js';
 import { togglePanel, onPanel, toast } from './hud.js';
 import { ARROWS, beside, typing } from './cells.js';
 
@@ -147,10 +147,15 @@ function drawList() {
 }
 /** What is no item of the list, and where it comes from. */
 const ELSE = { fish: 'From lakes and rivers: cast your line.' };
+/** A machine of yours that has a costly part in it (an engine): " or take the buggy apart", to click; or ''. */
+function orOutOf(id) {
+  const r = madeBy(id); if (!r || r.hours < 6) return ''; const m = (store.machines || []).find((q) => q.kind !== chosen && ((recipeOf(q.kind) || {}).cost || {})[id]); if (!m) return '';
+  return `, or <button type="button" data-do="go" data-id="${m.kind}">take ${esc((machineOf(m.kind) || {}).the || 'a machine')} apart</button>`;
+}
 /** Where something comes from, in a line. */
 function fromWhere(id) {
   const r = madeBy(id); if (!r) { const way = W.whereLies(id); return esc((ITEM[id] || {}).says || ELSE[id] || '') + (way ? ` <button type="button" data-do="way" data-id="${id}" title="Show me the way">${esc(way)}</button>.` : ''); }
-  return `<button type="button" data-do="go" data-id="${r.id}">${r.at === 'hand' ? 'Made by hand' : `Made at the ${esc(W.stationName(r.at))}`}</button>`;
+  return `<button type="button" data-do="go" data-id="${r.id}">${r.at === 'hand' ? 'Made by hand' : `Made at the ${esc(W.stationName(r.at))}`}</button>${orOutOf(id)}`;
 }
 function drawWhat() {
   const q = part('wk-what'), r = recipeOf(chosen); if (at && builtKind(at.kind).power) { drawSource(q); return; }
@@ -163,13 +168,14 @@ function drawWhat() {
   const all = most > 1 ? ` · ${said(most)}${r.hours ? ` in ${W.hoursText(long < 999 ? long : load)}` : ''}` : ''; // (how long it takes is known before the click)
   const other = away && r.at !== 'fire' ? builtOf(r.at).map((it) => Math.hypot(it.x - player.x, it.z - player.z)).sort((a, b) => a - b)[0] : 0;
   const raw = Object.keys(r.cost).some((id) => madeBy(id)) ? rawly(r) : null, on = one ? inHand(r) : null, afloat = !!r.shore && !!r.blocked(), by = lacks.length && !on ? laidBy(short) : null, nowhere = by ? lacks.filter((id) => !(by.has[id] >= short[id])) : lacks, inIt = by && (by.it.near ? `the hold of your ${by.it.name.toLowerCase()}` : `your chest${by.n > 1 ? 's' : ''}`); // (nowhere: what lies in no chest of yours either)
+  const mine = r.sort === 'machine' && owned(r) > 0 && (at || W.canAt(r)) ? '<button type="button" class="btn" data-do="apart" title="All it was built of is yours again">Take yours apart</button>' : ''; // (one of these is yours, and this is where it could be taken apart)
   set(q, `${pic(faceOf(r))}<div><h3>${esc(r.name)}</h3><p>${esc(r.says)}</p>${r.place ? '' : `<p class="how">${esc(how)}</p>`}</div>
     <div class="wide"><div class="wk-costs">${Object.entries(c).map(([id, n]) => { const h = atHand(id); return `<button type="button" class="wk-cost${h < n && !on ? ' lacks' : ''}" data-do="ask" data-id="${id}" title="${esc(nameOf(id))}">${pic(iconOf(id))}${h < n && !on ? `${h} / ${n}` : n}<small>${esc(nameOf(id).toLowerCase())}</small></button>`; }).join('')}</div>
     ${on ? `<p class="wk-on">One is in the making. ${esc(goesOn(on))}.</p>` : nowhere.length ? `<ul class="wk-from">${nowhere.slice(0, 4).map((id) => `<li><b>${short[id]} ${esc(nameOf(id).toLowerCase())}</b> &nbsp;${fromWhere(id)}</li>`).join('')}</ul>` : ''}
     ${by ? `<p class="wk-by">${nowhere.length ? `${esc(costText(by.has))} of it in ${esc(inIt)}` : `All it lacks lies in ${esc(inIt)}: ${esc(costText(by.has))}`}. ${esc(W.wayTo(by.it))}.</p>` : ''}
     ${raw ? `<div class="wk-raw">From the land ${Object.entries(raw.raw).map(([id, n]) => `<span title="${esc(nameOf(id))}. ${esc((ITEM[id] || {}).says || '')}">${pic(iconOf(id))}${n}</span>`).join('')}${raw.hours ? `<em>${W.hoursText(raw.hours + (r.hours || 0))} of work in all</em>` : ''}</div>` : ''}
-    <div class="wk-do">${afloat ? '<button type="button" class="btn primary" data-do="shore">Show me the way</button>' : r.place ? `<button type="button" class="btn primary" data-do="make" data-n="1"${why ? ' disabled' : ''}>Set it down${kbd('Enter')}</button>`
-    : one ? `<button type="button" class="btn primary" data-do="make" data-n="1"${why ? ' disabled' : ''}>Make it${kbd('Enter')}</button>`
+    <div class="wk-do">${afloat ? '<button type="button" class="btn primary" data-do="shore">Show me the way</button>' + mine : r.place ? `<button type="button" class="btn primary" data-do="make" data-n="1"${why ? ' disabled' : ''}>Set it down${kbd('Enter')}</button>`
+    : one ? `<button type="button" class="btn primary" data-do="make" data-n="1"${why ? ' disabled' : ''}>Make it${kbd('Enter')}</button>${mine}`
       : `<button type="button" class="btn primary" data-do="make" data-n="1"${why ? ' disabled' : ''}>Make ${said(1)}${kbd('Enter')}</button><button type="button" class="btn" data-do="make" data-n="5"${why || most < 5 ? ' disabled' : ''}>${said(5)}</button><button type="button" class="btn" data-do="make" data-n="${most}"${why || most < 2 ? ' disabled' : ''}>All${all}</button>`}
     ${why && (away || r.blocked()) ? `<span class="why">${esc(why)}.</span>${!afloat && away && r.at !== 'fire' ? (other ? `<span>Yours is ${far(other)} away.</span>` : `<button type="button" class="btn quiet" data-do="go" data-id="${r.at}">Build one</button>`) : ''}` : ''}</div></div>`);
   q.classList.toggle('small', !big);
@@ -235,6 +241,7 @@ const DO = {
   go: (d) => { const r = recipeOf(d.id); if (!r || r.hidden()) return; if (at && r.at !== at.kind) { at = null; loose = false; } tab = r.sort; pick(r.id); }, // (to the recipe of something it needs)
   ask: (d) => { const r = madeBy(d.id); if (r && r.id !== chosen) DO.go({ id: r.id }); else if (ITEM[d.id]) toast(`${nameOf(d.id)}. ${ITEM[d.id].says || ''}`, 4); },
   make: (d) => make(+d.n),
+  apart: () => { const why = takeApart(chosen); if (why) toast(`${why}.`); },
   shore: () => { if (W.showSea()) togglePanel('workPanel', false); },
   way: (d) => { if (W.showLand(d.id)) togglePanel('workPanel', false); },
   fetch: (d) => { const it = builtById(+d.it); if (it) W.fetchFrom(it); },

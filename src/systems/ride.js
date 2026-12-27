@@ -23,7 +23,8 @@ import { rideCam, endRideView, cameraWalls } from './camera.js';
 import { store, saveSoon, onSave } from './save.js';
 import { keep } from './kept.js';
 import { have, takeOf, costText } from './items.js';
-import { addHolds, HAND, builtNear, builtKind } from './build.js';
+import { recipeOf } from './recipes.js';
+import { addHolds, HAND, builtNear, builtKind, roomHere, giveHere, knocks } from './build.js';
 import { passHours, onClosed, addShelter, veil, needs, lowest, busy, play, advance, newWeather, hurry, WAKE_AT } from './needs.js';
 import { seaLift } from './doom.js';
 import { pointOf, farWords, hourWords } from './course.js';
@@ -275,6 +276,20 @@ function replace(it, more) {
 export function addMachine(kind, x, z, rot = 0, fuel = 0) {
   const K = kinds.get(kind), it = keep({ id: list().reduce((m, q) => Math.max(m, q.id || 0), 0) + 1, kind, x, z, rot, fuel, ...(K.hold ? { hold: Array(K.hold).fill(null) } : {}), ...(K.home === 'worn' ? { worn: true } : {}) });
   list().push(it); saveSoon(); soon = 0; return it;
+}
+/**
+ * Take a machine of yours apart: all it was built of is yours again, with the fuel that was in it. So none is a loss: its engine goes into the next, and the jet's at last into the rocket (features/rocket.js:
+ * until 2026-12-27 a jet cost four days and gave back one). It stands near you: a seaplane lies at the shore, and its machine shop may be some way up it. Null, or why not.
+ */
+const REACH_APART = 190;
+export function takeApart(kind) {
+  const K = kinds.get(kind), r = recipeOf(kind); if (!K || !r) return 'That cannot be taken apart'; const far = (q) => (q.worn ? 0 : Math.hypot(q.x - player.x, q.z - player.z));
+  const mine = list().filter((q) => q.kind === kind).sort((a, b) => far(a) - far(b)), it = mine.find((q) => !(ride.on && ride.it && ride.it.id === q.id)); if (!it) return mine.length ? 'Get off it first' : 'You have none'; if (far(it) > REACH_APART) return `Bring ${K.the} here first`;
+  if ((it.hold || []).some(Boolean)) return `Empty its hold first`;
+  const back = Object.assign({}, r.cost), burns = K.tank ? K.burnt || 'fuel' : '', left = burns ? Math.floor((it.fuel || 0) / K.burns[burns] + 0.02) : 0; if (left > 0) back[burns] = (back[burns] || 0) + left;
+  const l = list(), i = l.findIndex((q) => q.id === it.id), e = shown.get(it.id); l.splice(i, 1); if (!roomHere(back)) { l.splice(i, 0, it); return 'There is no room for what it is made of'; } // (asked when it is off the list: its own hold is no room for it)
+  if (e) away(e); boxes.delete(it.id); for (const id in back) giveHere(id, back[id]);
+  knocks(player.x, player.z, 3, 380); saveSoon(); toast(`${K.name} taken apart. You have ${costText(back)} back.`, 4); return null;
 }
 function block(id) { const e = shown.get(id); if (!e || e.ob.length) return; e.ob = e.K.blocks.map(([, , r]) => ({ x: 0, z: 0, r })); obstacles.push(...e.ob); lay(e); }
 function unblock(id) { const e = shown.get(id); if (!e) return; for (const o of e.ob) { const i = obstacles.indexOf(o); if (i >= 0) obstacles.splice(i, 1); } e.ob = []; }

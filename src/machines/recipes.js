@@ -27,7 +27,7 @@ function machine(id, at, cost, hours) {
     blocked: K.home !== 'water' ? () => null : () => { const by = builtNear(player.x, player.z, 40, at)[0]; return !by || shoreBy(id, by) ? null : `${K.flies ? `Its machine shop must stand by open water, within ${SHORE} m` : `Set a workbench within ${SHORE} m of a flat shore`}${theSea()}`; } });
 }
 // (in the list as soon as this file is loaded, as all recipes are: tools/planet/pace.mjs reckons the whole journey from it. The jet comes to some 90 hours at the stations and the
-// one faster than sound to some 120, with all their parts: what you use late must not cost as much as the rocket's own sections)
+// one faster than sound to some 120, with all their parts: what you use late must not cost as much as the rocket's own sections. And none is lost: systems/ride.js takeApart, features/rocket.js)
 machine('skates', 'bench', { steel: 2, cloth: 1 }, 1);
 machine('bicycle', 'bench', { plank: 4, steel: 4, rope: 1 }, 2);
 machine('board', 'bench', { engine: 1, aluminium: 4, circuit: 2 }, 3);

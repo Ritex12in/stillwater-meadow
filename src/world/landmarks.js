@@ -152,6 +152,14 @@ function place(c, s, kind) {
   setAbout(c);
   if (kind === 'waystone') lightStone(c); else if (kind === 'spring') clearPools();
 }
+/** The ship at anchor whose basket (world/ships.js) hangs within `r` metres of a spot, on the side toward it: `{ id, x, z (of the basket), d }`, or null. */
+export function shipBy(x, z, r) {
+  let best = null; for (const vs of made.ship || []) if (vs && vs.proto.basket) for (const c of vs.copies) if (c.site) {
+    const s = c.site, dx = x - s.x, dz = z - s.z; if (Math.hypot(dx, dz) > r + 20) continue;
+    const cs = Math.cos(s.turn), sn = Math.sin(s.turn), [out, bz] = vs.proto.basket, bx = dx * cs - dz * sn < 0 ? -out : out, wx = s.x + bx * cs + bz * sn, wz = s.z - bx * sn + bz * cs, d = Math.hypot(wx - x, wz - z);
+    if (d < r && (!best || d < best.d)) best = { id: s.id, x: wx, z: wz, d };
+  } return best;
+}
 /** A ship at anchor lies with her bow to the wind: so from afar she shows where it blows from. */
 const headUp = (s) => { const W = windAt(s.x, s.z); return Math.atan2(-W.x, -W.z); };
 /** No grass in the hot springs' water: a tuft of dry grass stood in the middle of each. */

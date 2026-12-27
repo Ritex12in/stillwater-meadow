@@ -6,11 +6,11 @@ import { Build, C } from '../machines/parts.js';
 import { TAU, clamp, lerp, smooth, mulberry32 } from '../core/math.js';
 import { buildingMats } from './buildings.js';
 
-/** Length, breadth, the height of the side amidships, how much it rises to the bow and to the stern, how deep it lies; `after`: how much of the length the raised deck aft takes, and how high it is; the masts: where (of the length, from the middle), how high, and their yards from the lowest: how high (of the mast), half as long as (of the breadth), and is its sail rolled up or loose. */
+/** Length, breadth, the height of the side amidships, how much it rises to the bow and to the stern, how deep it lies; `after`: how much of the length the raised deck aft takes, and how high it is; the masts: where (of the length, from the middle), how high, and their yards from the lowest: how high (of the mast), half as long as (of the breadth), and is its sail rolled up or loose; `hang`: how far before the middle the basket hangs at her side (of the length), clear of the ropes that hold the masts. */
 const KINDS = [
-  { L: 15, W: 4.8, side: 1.3, bow: 0.95, stern: 0.5, deep: 1.2, after: 0, up: 0, masts: [{ z: 0.08, h: 12.6, yards: [[0.5, 0.98, 'loose'], [0.86, 0.66, 'rolled']] }] },
-  { L: 21, W: 5.8, side: 1.6, bow: 1.15, stern: 0.6, deep: 1.6, after: 0.25, up: 1.15, masts: [{ z: 0.2, h: 14.6, yards: [[0.44, 0.96, 'rolled'], [0.8, 0.78, 'loose']] }, { z: -0.12, h: 16, yards: [[0.42, 0.98, 'rolled'], [0.79, 0.8, 'loose']], gaff: true }] },
-  { L: 27, W: 6.8, side: 1.85, bow: 1.35, stern: 0.8, deep: 1.9, after: 0.28, up: 1.45, masts: [{ z: 0.27, h: 16.8, yards: [[0.4, 0.94, 'rolled'], [0.68, 0.78, 'loose'], [0.88, 0.52, 'rolled']] }, { z: 0.02, h: 19, yards: [[0.38, 1, 'rolled'], [0.67, 0.82, 'loose'], [0.88, 0.56, 'loose']] }, { z: -0.27, h: 14, yards: [[0.72, 0.62, 'rolled']], gaff: true }] },
+  { L: 15, W: 4.8, side: 1.3, bow: 0.95, stern: 0.5, deep: 1.2, after: 0, up: 0, hang: -0.115, masts: [{ z: 0.08, h: 12.6, yards: [[0.5, 0.98, 'loose'], [0.86, 0.66, 'rolled']] }] },
+  { L: 21, W: 5.8, side: 1.6, bow: 1.15, stern: 0.6, deep: 1.6, after: 0.25, up: 1.15, hang: 0.02, masts: [{ z: 0.2, h: 14.6, yards: [[0.44, 0.96, 'rolled'], [0.8, 0.78, 'loose']] }, { z: -0.12, h: 16, yards: [[0.42, 0.98, 'rolled'], [0.79, 0.8, 'loose']], gaff: true }] },
+  { L: 27, W: 6.8, side: 1.85, bow: 1.35, stern: 0.8, deep: 1.9, after: 0.28, up: 1.45, hang: 0.09, masts: [{ z: 0.27, h: 16.8, yards: [[0.4, 0.94, 'rolled'], [0.68, 0.78, 'loose'], [0.88, 0.52, 'rolled']] }, { z: 0.02, h: 19, yards: [[0.38, 1, 'rolled'], [0.67, 0.82, 'loose'], [0.88, 0.56, 'loose']] }, { z: -0.27, h: 14, yards: [[0.72, 0.62, 'rolled']], gaff: true }] },
 ];
 /** The colours one is painted in: the band along the side, the line over it, the flag; and its cloth. */
 const PAINT = [['#3f6f8f', '#e6d9b8', '#c9523a'], ['#a8452f', '#e8d6a6', '#3f6f8f'], ['#4e7350', '#e9dcb9', '#dba23f'], ['#c08a35', '#5a2f28', '#a8452f'], ['#2f3b46', '#e3d3a2', '#dba23f']], CLOTH = [['#efe4cb', '#e4d6b8'], ['#e9dcc2', '#dccbaa'], ['#b9683f', '#ad5d38']];
@@ -151,6 +151,22 @@ function* stays(b, K, H, M, low) {
     yield;
   }
 }
+/**
+ * What hangs at her side for whoever comes by in a small boat: a basket on a line from a spar, just over the water, a cloth over it and a note on it (what is in it: features/comeupon.js); and beside it a ladder of rope.
+ * The same on either side. Returns where one hangs: how far out, how far before the middle.
+ */
+function basket(b, K, H, look, low) {
+  const z = K.hang * K.L, t = H.zt(z), top = H.rail(t), edge = H.half(t, top), out = edge + 0.66, y = 0.62, up = z + 0.86, WICKER = '#b98a4e', BAND = '#8d6236', line = { sides: 3, open: true };
+  for (const s of [1, -1]) {
+    for (const k of [-0.2, 0.2]) { b.rod([s * (edge - 0.1), top + 0.14, up + k], [s * (edge + 0.16), top + 0.03, up + k], 0.016, C.rope, line); b.rod([s * (edge + 0.16), top + 0.03, up + k], [s * (edge + 0.16), 0.08, up + k], 0.016, C.rope, line); }
+    const gap = low ? 0.5 : 0.32; for (let h = 0.2; h < top - 0.12; h += gap) b.rod([s * (edge + 0.16), h, up - 0.24], [s * (edge + 0.16), h, up + 0.24], 0.022, C.pale, { sides: low ? 3 : 5 });
+    b.rod([s * (edge - 0.5), top + 0.12, z], [s * (out + 0.08), top + 0.3, z], 0.05, C.oak, { sides: low ? 4 : 7, r2: 0.034 }); b.rod([s * out, top + 0.27, z], [s * out, y + 0.5, z], 0.014, C.rope, line);
+    b.turned([[0, 0], [0.18, 0], [0.23, 0.1], [0.265, 0.27], [0.23, 0.27]], [s * out, y, z], WICKER, { around: low ? 7 : 14 }); b.turned([[0.255, 0.265], [0.2, 0.335], [0.1, 0.375], [0, 0.385]], [s * out, y, z], look.paint[2], { around: low ? 7 : 14 });
+    b.ring([s * out, y + 0.27, z], 0.235, 0.017, BAND, { axis: 2, around: low ? 5 : 12, sides: low ? 3 : 5, kind: 'paint', arc: Math.PI }); b.box([0.016, 0.17, 0.13], [s * (out + 0.275), y + 0.15, z], C.cream);
+    if (!low) { for (const [h, r] of [[0.03, 0.192], [0.1, 0.236], [0.18, 0.254], [0.262, 0.268]]) b.ring([s * out, y + h, z], r, 0.013, BAND, { axis: 1, around: 14, sides: 4, kind: 'paint' }); b.ball([s * (out + 0.287), y + 0.12, z], 0.02, '#b8402f', { detail: 0 }); }
+  }
+  return [out, z];
+}
 /** The bowsprit, the stays that come down to it, a loose jib, the cable down to the anchor. */
 function bow(b, K, H, look, low) {
   const y = H.rail(1) + 0.05, z = H.along(1, H.rail(1)), out = K.L * 0.2, tip = [0, y + out * 0.36, z + out], M = K.masts[0], zm = M.z * K.L, foot = H.rail(H.zt(zm)) - 0.85, on = (k) => [0, lerp(y - 0.25, tip[1], k), lerp(z - 1.1, tip[2], k)], [c0, c1] = look.cloth, open = { sides: 3, open: true };
@@ -183,12 +199,12 @@ const lookOf = (variant) => { const R = mulberry32(4100 + variant * 29), paint =
 /** A ship made for its site a little at a time (world/landmarks.js runs it over frames); on Low a plainer one: broad planks, few ropes, nothing lying about on deck. */
 export function* shipSteps(variant, low = false) {
   const base = KINDS[variant % KINDS.length], big = 0.94 + (variant % 7) * 0.02, K = { ...base, L: base.L * big, W: base.W * (0.98 + (variant % 5) * 0.012) }, H = lines(K), look = lookOf(variant), b = new Build(variant + 3), glass = [];
-  yield* hull(b, K, H, look, low); yield; sternBoard(b, K, H, look, low, glass); yield; if (K.after) yield* afterdeck(b, K, H, look, low, glass); else house(b, K, H, look, low, glass); yield; clutter(b, K, H, low); yield; bow(b, K, H, look, low); yield;
+  yield* hull(b, K, H, look, low); yield; sternBoard(b, K, H, look, low, glass); yield; if (K.after) yield* afterdeck(b, K, H, look, low, glass); else house(b, K, H, look, low, glass); yield; clutter(b, K, H, low); yield; bow(b, K, H, look, low); const hangs = basket(b, K, H, look, low); yield;
   for (const M of K.masts) { yield* mast(b, K, H, M, look, low, look.brace); yield* stays(b, K, H, M, low); }
   // the flag at the stern, a pennant at the highest mast; a lantern
   const top = H.rail(0) + K.up, z0 = H.along(0, top), main = K.masts.reduce((p, q) => (q.h > p.h ? q : p)), ym = H.rail(H.zt(main.z * K.L)) - 0.85 + main.h; b.rod([0, top, z0 + 0.08], [0, top + 2.3, z0 - 0.35], 0.035, C.pale, { sides: 5 }); flag(b, [0, top + 2.25, z0 - 0.36], 1.5, 0.95, [look.paint[2], look.paint[1], look.paint[2]], low); flag(b, [0, ym + 0.45, main.z * K.L], 2.6, 0.3, [look.paint[2]], low, true); b.rod([0, ym, main.z * K.L], [0, ym + 0.5, main.z * K.L], 0.02, C.oak, { sides: 4 });
   { const x = K.up ? H.half(0, H.rail(0)) * 0.55 : 0.4, y = top + (K.up ? 0.55 : 0.5), z = z0 - 0.12; b.rod([x, top - 0.1, z0], [x, y, z], 0.03, C.iron, { kind: 'metal' }); b.drum([x, y + 0.42, z], 0.16, 0.08, GOLD, { axis: 1, sides: 6, r2: 0.05 }); b.drum([x, y + 0.02, z], 0.13, 0.05, GOLD, { axis: 1, sides: 6 }); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, c = (i + 1) / 6 * TAU, P = (q, e) => [x + Math.cos(q) * 0.12, y + e, z + Math.sin(q) * 0.12]; glass.push([P(c, 0.04), P(a, 0.04), P(a, 0.4), P(c, 0.4)]); } }
   yield; const group = new THREE.Group(); b.into(group); group.add(panes(glass)); yield; const outline = outlined(K, H, look, glass), blocks = []; for (let z = -K.L / 2 + 0.6; z < K.L / 2; z += K.W * 0.32) blocks.push([0, z, Math.max(0.7, H.half(H.zt(z), 0.6))]);
   const side = (s) => Array.from({ length: low ? 12 : 26 }, (_, i, n = low ? 11 : 25) => { const [x, , z] = H.at(i / n, 0.06, s); return [x, z]; }), line = [...side(1), ...side(-1).reverse().slice(H.half(1, 0.06) < 0.05 ? 1 : 0)]; // (where the water meets her side)
-  return { group, outline, blocks, line, radius: K.L / 2, height: main.h + K.side };
+  return { group, outline, blocks, line, basket: hangs, radius: K.L / 2, height: main.h + K.side };
 }

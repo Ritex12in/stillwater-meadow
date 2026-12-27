@@ -9,6 +9,7 @@ import { hooks, world } from '../core/state.js';
 import { angDiff } from '../core/math.js';
 import { curiosNear } from '../world/curios.js';
 import { ringShrine } from '../world/shrine.js';
+import { shipBy } from '../world/landmarks.js';
 import { player, hero } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
@@ -18,6 +19,7 @@ import { noRock } from '../systems/doom.js';
 import { busy, feed, needs } from '../systems/needs.js';
 import { costText } from '../systems/items.js';
 import { packSlots, take } from '../systems/pack.js';
+import { ride } from '../systems/ride.js';
 import { store, saveSoon } from '../systems/save.js';
 import { toast } from '../ui/hud.js';
 import { friend, friendNear, friendPose } from './friend.js';
@@ -97,12 +99,19 @@ const LOOK = {
   easel: { does: 'Look at the picture', lines: [
     ['It is this very place, nearly done. High up in the blue there is a small orange dot, and it is no slip of the brush.', { rock: true, face: 'think', she: ['So somebody else has seen it.', 'think'] }],
     ['The sky is finished, the flowers are not. The paint on the brush is still soft.']] },
+  // (at a ship's side, from a boat, or from a plane afloat: `alongside`)
+  ship: { does: 'Look into the basket at her side', snd: 'wood', lines: [
+    ['Nobody answers. But there is a note in the basket: For whoever comes by. We have gone to build a ship that needs no water. Take what keeps.', { gives: { ration: 2 }, rock: true, face: 'wow', she: ['So they are building one too.', 'think'] }],
+    ['Somebody has written on the lid how many sailed in her: eleven, and a cat. Under it lies food for a long way.', { gives: { ration: 2 }, she: ['I hope the cat has a good seat.', 'happy'] }],
+    ['A can of lamp oil, and a line to it: It burns in other things than lamps.', { gives: { fuel: 3 } }],
+    ['Rope and sailcloth, neatly folded. On top it says: She was a good ship. Wave to her when you go.', { gives: { rope: 2, cloth: 2 }, face: 'calm' }],
+    ['Bread, baked twice, so that it keeps. A gull has tried it, and given up.', { gives: { ration: 1 } }]] },
   igloo: { does: 'Crawl in for a moment', snd: 'breath', lines: [
     ['Not a breath of wind in here, and the light is blue. You come out warm.', { feed: [0, 0, 0.35] }],
     ['Somebody has drawn a fish on the wall, and under it a smaller one.', { feed: [0, 0, 0.35] }]] },
 };
 /** The kinds that answer here (for tests: with features/gather.js's and the well these are all there are). */
-export const ANSWERS = Object.keys(LOOK);
+export const ANSWERS = Object.keys(LOOK).filter((k) => k !== 'ship'); // (she is none of the wild's small things)
 
 const SOUNDS = {
   knock: (x, z) => { for (const [ms, f] of [[0, 420], [190, 460], [380, 400]]) setTimeout(() => burst(x, z, { freq: f, q: 7, attack: 0.002, release: 0.08, vol: 0.5 }), ms); },
@@ -133,11 +142,18 @@ function nextLine(kind) { const L = LOOK[kind].lines, n = mine().n[kind] || 0; f
 const still = (kind) => { const more = LOOK[kind].lines[LOOK[kind].lines.length - 1][1] || {}; return more.gives || more.feed || more.sleep ? [Infinity, ['', more]] : null; };
 const answerOf = (q) => (mine().seen[q.id] !== undefined ? null : nextLine(q.kind) || still(q.kind));
 
-let near = null, lookIn = 0, facing = null, bow = 0;
+let near = null, lookIn = 0, facing = null, bow = 0, hinted = '';
+/** How far off a ship's basket may hang (m, from the middle of your boat, which is six metres long): you are at her side. And from where you see that there is one. */
+const AT_HER_SIDE = 7.5, SEEN = 48;
+/** The ship at anchor at whose side you lie, or have come to stand on the ice, if there is still something in her basket for you. (Coming near, you are told of it.) */
+function alongside() {
+  const afloat = activity.is('ride') && ride.on && ride.wet && !ride.air; if (!afloat && !activity.free) return null; const s = shipBy(player.x, player.z, SEEN); if (!s || !answerOf({ id: s.id, kind: 'ship' })) return null;
+  if (s.d < (afloat ? AT_HER_SIDE : 2.6)) return afloat && Math.abs(ride.v) > 4.5 ? null : Object.assign(s, { kind: 'ship', r: 0.3, aboard: afloat }); if (afloat && hinted !== s.id && !busy()) { hinted = s.id; toast('A basket hangs at her side, just over the water.', 4.5); } return null;
+}
 const BOW = 1.9, bent = (k) => { const e = Math.sin(Math.min(1, (1 - bow / BOW) * 1.25) * Math.PI); k.body.rotation.x += 0.8 * e; k.body.position.y -= 0.03 * e; k.head.rotation.x += 0.15 * e; };
 /** The nearest that has something for you, within an arm's length of its edge. */
 function lookAbout() {
-  near = null; let bd = Infinity; if (!activity.free || player.mode || player.seat || player.move > 3.4) return;
+  near = alongside(); if (near) return; let bd = Infinity; if (!activity.free || player.mode || player.seat || player.move > 3.4) return;
   for (const q of curiosNear(player.x, player.z, 0.9)) { const K = LOOK[q.kind]; if (!K) continue; const D = Math.hypot(q.x - player.x, q.z - player.z), d = D - q.r; if ((K.within ? d > -0.25 : false) || d >= bd || !answerOf(q)) continue; near = q; bd = d; }
 }
 function look(q) {
@@ -147,7 +163,7 @@ function look(q) {
   if (more.feed) feed(...more.feed); if (more.sleep) needs.sleep = Math.min(1, needs.sleep + more.sleep);
   if (more.bow && !S.thanked) S.bowed = 1;
   if (K.snd) SOUNDS[K.snd](q.x, q.z);
-  if (!K.within) facing = { a: Math.atan2(q.x - player.x, q.z - player.z), t: 0.5 }; if (more.bow) bow = BOW; else player.pickT = 0.6;
+  if (!K.within && !q.aboard) facing = { a: Math.atan2(q.x - player.x, q.z - player.z), t: 0.5 }; if (more.bow) bow = BOW; else if (!q.aboard) player.pickT = 0.6;
   const got = more.gives ? `You take ${costText(more.gives)}.` : '', text = [says, got].filter(Boolean).join(' '); // (what it gave went into the backpack without a word, and was looked for in vain)
   hero.face.flash(more.face || 'happy', 3); if (text) toast(text, Math.max(5, text.length * 0.075));
   if (more.she) { const [text, mood] = more.she; soon(2.8, () => { if (friendNear(9)) friend.say(text, 5, mood); }); }
@@ -174,7 +190,7 @@ function pray() {
 
 export function initComeUpon() {
   registerAction({ id: 'shrine', key: 'KeyE', keyLabel: 'E', score: () => 4, available: () => atBox && rite <= 0 && activity.free && !busy(), label: () => { const g = gift(); return g ? `Put a ${g.type === 'flower' ? 'flower seed' : 'berry'} in the box` : 'Ring the bell'; }, run: pray });
-  registerAction({ id: 'look-closer', key: 'KeyE', keyLabel: 'E', score: () => 3.5, available: () => !!near && activity.free && !busy(), label: () => LOOK[near.kind].does, run: () => { if (near) look(near); } });
+  registerAction({ id: 'look-closer', key: 'KeyE', keyLabel: 'E', score: () => 3.5, available: () => !!near && (activity.free || near.aboard) && !busy(), label: () => LOOK[near.kind].does, run: () => { if (near) look(near); } });
   hooks.frame.push((dt) => {
     if ((lookIn -= dt) <= 0) { lookIn = 0.25; lookAbout(); atBox = beforeBox(); } if (rite > 0) rite -= dt;
     if (facing) { player.rot += angDiff(player.rot, facing.a) * Math.min(1, dt * 9); if ((facing.t -= dt) <= 0) facing = null; }

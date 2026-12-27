@@ -223,7 +223,7 @@ function pickBerries(t) {
 /** What lay there for whoever comes by. */
 /** Goods found at a spot, into your backpack: each is seen to rise from there. How many kinds found room (for none: that is said). */
 export function takeGoods(gives, x, z) {
-  let n = 0; for (const id in gives) { const k = give(id, gives[id]); if (!k) continue; if (id !== 'bread') gained(id, k); rises(x, heightAt(x, z) + 0.6 + n * 0.3, z, id, `+${k}`); n++; }
+  let n = 0; for (const id in gives) { const k = give(id, gives[id]); if (!k) continue; if (id !== 'bread') gained(id, k); rises(x, Math.max(0.2, heightAt(x, z)) + 0.6 + n * 0.3, z, id, `+${k}`); n++; } // (out at sea the ground lies far below)
   if (!n) full(); return n;
 }
 function takeGift(t) {

@@ -178,6 +178,17 @@ test('voyage: the ships at anchor are ships, a plainer one on Low; they lie with
   noErrors(errors);
 });
 
+test('voyage: at the side of a ship at anchor there is a basket with something in it, once from each ship; from farther off you are told of it, and E says nothing of land', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm on'); const site = await inside(page, ['core/shape.js'], ([S]) => { const s = S.sitesNear(S.HOME.x, S.HOME.z, 9000, 'ship')[0]; return s && { x: s.x, z: s.z, id: s.id }; }); expect(site).toBeTruthy();
+  await cmd(page, 'ride sailboat'); await put(page, site.x + 60, site.z, 0, 0); await step(page, 2); await inside(page, ['world/landmarks.js'], ([L]) => { L.updateLandmarks(window.__meadow.player.x, window.__meadow.player.z); L.finishLandmarks(); }); await step(page, 1);
+  const at = await inside(page, ['world/landmarks.js'], ([L], q) => { const s = L.shipBy(q.x + 8, q.z, 30); return s && { x: s.x, z: s.z, id: s.id, out: Math.hypot(s.x - q.x, s.z - q.z) }; }, site); expect(at.id).toBe(site.id); expect(at.out, 'it hangs at her side').toBeGreaterThan(2); expect(at.out).toBeLessThan(7);
+  const beside = (d) => put(page, at.x + (at.x - site.x) / at.out * d, at.z + (at.z - site.z) / at.out * d, 0, 0), offers = () => page.evaluate(() => window.__meadow.actions().filter((a) => a.key === 'KeyE').map((a) => a.id)), said = () => page.locator('#toast').innerText();
+  await beside(30); await step(page, 1); expect(await said()).toContain('A basket hangs at her side'); expect(await offers()).toEqual([]); await page.keyboard.press('KeyE'); await step(page, 0.3); expect(await said(), 'far from every shore').toContain('No land within reach'); await page.waitForTimeout(700); // (a press that found nothing is answered for half a second yet)
+  await beside(3); await step(page, 0.6); expect(await offers()).toEqual(['look-closer']); const had = await page.evaluate(() => window.__meadow.pack.count('item', 'ration')); await page.keyboard.press('KeyE'); await step(page, 0.4); expect(await said()).toContain('there is a note in the basket'); expect(await said(), 'and what you have').toContain('You take 2 packs of travel food.'); await step(page, 3); // (they come over the water to you)
+  expect(await page.evaluate(() => window.__meadow.pack.count('item', 'ration'))).toBe(had + 2); expect(await page.evaluate(() => window.__meadow.ride.on), 'you still sit in your boat').toBe(true); await step(page, 1); expect(await offers(), 'once').toEqual([]); await step(page, 6); await page.keyboard.press('KeyE'); await step(page, 0.3); expect(await said()).toContain('No land within reach');
+  noErrors(errors);
+});
+
 test('voyage: while hours go by under sail the clock never goes back, though the boat goes west; and behind it you see the open sea', async ({ page }) => {
   const errors = await open(page, 'weather=clear', ''); await cmd(page, 'ride sailboat'); await hourOf(page, 9); await fit(page);
   // a shore on one side, the open sea on the other, and a course to the west

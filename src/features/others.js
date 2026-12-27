@@ -14,6 +14,7 @@ import { wx } from '../systems/weather.js';
 import { registerCommand } from '../ui/console.js';
 import { toast } from '../ui/hud.js';
 import { shipClimbs } from '../world/meteors.js';
+import { wayTo } from './discovery.js';
 import { friend, friendNear, saidWith } from './friend.js';
 import { quiet, soon } from './omens.js';
 
@@ -31,8 +32,10 @@ const gone = () => Math.max(0, Math.floor(+store.others || 0)), due = () => FROM
 /** One goes up, somewhere before you, and leans over to the side the ball turns to: east. */
 function goUp() {
   const f = camForward(), yaw = Math.atan2(f.x, f.z), N = northAt(player.x, player.z), east = Math.cos(yaw) * -N.z - Math.sin(yaw) * N.x, n = gone(), at = daysGone(), seen = () => daysGone() - at < 0.08; // (what is said of it comes while its smoke is in the sky, or not at all)
-  shipClimbs(yaw - 0.25 * Math.sign(east), (0.35 + 0.6 * Math.abs(east)) * (Math.sign(east) || 1), 0.45); store.others = n + 1; saveSoon();
-  if (n === 0) soon(9, () => { if (!seen()) return; toast('Far off a light climbs into the sky, and it goes on climbing. That is no piece of the rock.', 7); hero.face.flash('wow', 4); });
+  const to = yaw - 0.25 * Math.sign(east), way = wayTo(player.x, player.z, player.x + Math.sin(to) * 90, player.z + Math.cos(to) * 90);
+  shipClimbs(to, (0.35 + 0.6 * Math.abs(east)) * (Math.sign(east) || 1), 0.45); store.others = n + 1; saveSoon();
+  if (n === 0) soon(9, () => { if (!seen()) return; toast(`Far off in the ${way} a light climbs into the sky, and it goes on climbing. That is no piece of the rock.`, 7); hero.face.flash('wow', 4); });
+  else soon(1, () => { if (seen()) toast(`Another light climbs into the sky, far off in the ${way}.`, 5); });
   if (SAYS[n]) soon(n === 0 ? 17 : 11, () => { if (seen() && friendNear(12)) friend.say(SAYS[n][0], 6, SAYS[n][1]); });
 }
 

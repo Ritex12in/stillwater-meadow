@@ -139,7 +139,7 @@ test('needs: starved, frozen or fallen from very high you faint; six hours are g
     await cmd(page, 'need all 0.8'); if (why !== 'fall') await cmd(page, `need ${why} 0`);
     const h = await hour(page), day = await page.evaluate(() => window.__meadow.days.now);
     if (why === 'fall') { await page.evaluate(() => window.__meadow.dropFrom(24)); await step(page, 4); } // (a roll takes the shock of 18 m, no more; and a tenth at a time you fall at half the pace: characters/moves.js takes no longer steps)
-    else await live(page, 0.75); // (a little over half an hour at nothing, and down you go)
+    else await live(page, 1.15); // (an hour at nothing, and down you go)
     expect(await activity(page), `down, for want of ${why}`).toBe('rest');
     await step(page, 13);
     expect(await activity(page)).toBe('free');

@@ -20,7 +20,8 @@ import { onQualityChange } from '../systems/quality.js';
 import { friend, friendNear, friendPose, friendLines, saidWith } from '../features/friend.js';
 import { fireNear } from '../features/campfire.js';
 import { tentNear } from '../features/camp.js';
-import { waterNear } from '../features/meals.js';
+import { waterNear, freshBy, ownHelp } from '../features/meals.js';
+import { wayText } from '../features/goals.js';
 import { toast } from './hud.js';
 
 const icon = (b) => `<g fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" transform="translate(9 9) scale(0.750)">${b}</g>`;
@@ -42,6 +43,16 @@ const WORDS = {
   sleep: ['I am yawning so much. Shall we camp soon?', 'I can hardly keep my eyes open.', 'You are getting tired. Sleep by a fire, or in your tent.'],
   air: ['It is hard to breathe up here.', 'My head is spinning. Let us go down again.', 'The air is thin up here. Further down it is better.'],
 };
+/** At nothing you faint within the hour: what is the matter, and what to do now. (Somebody fainted of thirst in the air: the one word "Thirsty" had stood there for seven hours, 2026-12-27.) */
+const LAST = {
+  food: ['You are faint with hunger.', 'Eat something now, or you will fall down.'],
+  water: ['Your head is swimming with thirst.', 'Drink now, or you will faint.'],
+  warmth: ['You are freezing.', 'Get to a fire or into your tent now, or you will faint.'],
+  sleep: ['Your eyes are falling shut.', 'Lie down now, or you will fall asleep where you are.'],
+  air: ['There is next to no air up here.', 'Go down now, or you will faint.'],
+};
+/** What helps: what you carry, or the way to the nearest fresh water, as soon as it is known (undefined: it is still being looked for). */
+const helps = (k) => { const own = ownHelp(k); if (own || k !== 'water') return own; if (atHand('water')) return ''; const q = freshBy(); return q === undefined ? undefined : q ? `Fresh water: ${wayText(q).replace(/^T/, 't')}.` : ''; };
 /** What she says instead where it is close by: a fire that burns, your tent, a shore. */
 const AT_HAND = { water: 'I am thirsty. Let us drink here.', warmth: 'Brr. Come closer to the fire.', sleep: 'I am yawning so much. Shall we turn in?' };
 const atHand = (k) => { if (k !== 'water') return !!(tentNear(12) || fireNear(player.x, player.z, 12)); const w = waterNear(player.x, player.z); return !!w && w.kind !== 'sea'; };
@@ -96,7 +107,7 @@ export function initNeeds() {
     if (shiver > 0.01) shiverPose(hero, shiver, beat.t);
     if (yawn > 0) { yawn -= dt; yawnPose(hero, smooth(0, 0.35, yawn) * smooth(2.1, 1.7, yawn)); }
   });
-  let every = 0; const wasLow = {};
+  let every = 0, urgent = null; const wasLow = {}; // (urgent: what the last word is about, till it is known what helps)
   hooks.frame.push((dt) => {
     const off = calm(), still = player.move < 0.3 && activity.free;
     // breath in the air below about 5 degrees (faster when you run), hers too
@@ -125,10 +136,12 @@ export function initNeeds() {
     row.classList.toggle('any', any > 0 || !!text);
     // a word from her as something gets low; the first time in a world a note says what to do, if she is not by you
     if (note && beat.t > note.at) { const q = note.of; note = null; if (!off && !busy() && needs[q] < 0.5 && !mending(q)) toast((sailing(q) ? ABOARD : WORDS[q])[2], 6); }
-    if (off || busy()) return; const told = needs.told || (needs.told = {});
+    if (off || busy()) { urgent = null; return; } const told = needs.told || (needs.told = {});
+    if (urgent && beat.t > urgent.at) { const { of: q, lv } = urgent, how = needs[q] > 0.25 ? '' : helps(q); if (how !== undefined) { urgent = null; if (needs[q] <= 0.25) toast(lv > 2 ? `${LAST[q][0]} ${how && ownHelp(q) ? how : `${LAST[q][1]} ${how}`}`.trim() : `${{ food: 'You are very hungry.', water: 'You are very thirsty.', warmth: 'You are very cold.', sleep: 'You are very tired.', air: 'The air is very thin here.' }[q]} ${how || LAST[q][1].replace(/ now, or.*/, '.')}`, lv > 2 ? 9 : 6); } }
     for (const q of NEEDS) {
-      const lv = needs[q] < 0.22 ? 2 : needs[q] < 0.45 ? 1 : 0; if (needs[q] > 0.55) wasLow[q] = 0; if (lv <= (wasLow[q] || 0) || mending(q)) continue; if (beat.t - saidAt < 9) break; wasLow[q] = lv; saidAt = beat.t;
-      const by = friend && friendNear(9) && !friend.st.dancing; if (by) { friend.say(wordOf(q, lv > 1), 4.5); spoken[q] = beat.t; } if (!told[q]) { told[q] = 1; note = { of: q, at: beat.t + (by ? 4.2 : 0) }; } break;
+      const lv = needs[q] <= 0.002 ? 3 : needs[q] < 0.22 ? 2 : needs[q] < 0.45 ? 1 : 0; if (needs[q] > 0.55) wasLow[q] = 0; else if (needs[q] > 0.12 && wasLow[q] > 2) wasLow[q] = 2; if (lv <= (wasLow[q] || 0) || mending(q)) continue; if (lv < 3 && beat.t - saidAt < 9) break; wasLow[q] = lv; saidAt = beat.t;
+      const by = friend && friendNear(9) && !friend.st.dancing && lv < 3 && Math.hypot(camera.position.x - friend.st.x, camera.position.z - friend.st.z) < 26; if (by) { friend.say(wordOf(q, lv > 1), 4.5); spoken[q] = beat.t; } // (from farther off nobody sees what she says)
+      if (!told[q] && lv < 2) { told[q] = 1; note = { of: q, at: beat.t + (by ? 4.2 : 0) }; } else if (lv > 1) { told[q] = 1; urgent = { of: q, lv, at: beat.t + (by ? 4.4 : 0) }; } break;
     }
   });
 }

@@ -117,16 +117,24 @@ const inSlots = (slots, id) => { let n = 0; for (const q of slots) if (isOf(q, i
 export const atHand = (id, x = player.x, z = player.z) => chestsNear(x, z).reduce((n, c) => n + inSlots(c.slots, id), have(id));
 /** What of a cost is not at hand: `{ id: how many }`, empty if all is. */
 export const shortOf = (cost, x = player.x, z = player.z) => Object.fromEntries(Object.entries(cost).map(([id, n]) => [id, n - atHand(id, x, z)]).filter(([, n]) => n > 0));
-/** What of a cost lies in chests of yours too far off to be at hand: `{ it: the chest, has: { id: how many }, far (m), n (chests) }`: the one with the most kinds of it, the nearest of these, and those that stand about it; or null. (Of three chests side by side only one was told of, and planks that lay in the next were said to be missing.) */
+/** All you own, wherever it is: on you, in your chests and in your machines' holds, done at your stations or in the making there: `{ id: how many }`. */
+export function owned() {
+  const all = {}, put = (id, n) => { if (n > 0) all[id] = (all[id] || 0) + n; }, slots = (list) => { for (const q of list) if (q && q.type === 'item') put(q.key, q.n); };
+  slots(packSlots()); for (const it of store.built) { if (Array.isArray(it.slots)) slots(it.slots); for (const id in it.out || {}) if (id[0] !== '*') put(id, it.out[id]); for (const j of it.jobs || []) { const r = recipeOf(j.r); for (const id in (r && r.gives) || {}) put(id, j.n * r.gives[id]); } }
+  for (const fn of holds) for (const h of fn(player.x, player.z, 1e9)) slots(h.slots); return all;
+}
+/** Every chest of yours, and every hold. */
+const stores = () => [...store.built.filter((it) => Array.isArray(it.slots)), ...holds.flatMap((fn) => fn(player.x, player.z, 1e9))];
+/** What of a cost lies in chests of yours too far off to be at hand: `{ it: the chest, has: { id: how many }, far (m), n (chests) }`: the one with the most kinds of it, the nearest of these, and those that stand about it; or null. (`it` may be a machine: then it is in its hold.) (Of three chests side by side only one was told of, and planks that lay in the next were said to be missing.) */
 export function laidBy(cost) {
-  let best = null;
-  for (const it of store.built) {
-    if (!Array.isArray(it.slots) || Math.hypot(it.x - player.x, it.z - player.z) <= HAND) continue;
+  let best = null; const all = stores();
+  for (const it of all) {
+    if (Math.hypot(it.x - player.x, it.z - player.z) <= HAND) continue;
     const has = {}; for (const id in cost) { const n = Math.min(cost[id], inSlots(it.slots, id)); if (n > 0) has[id] = n; }
     const k = Object.keys(has).length; if (!k) continue; const { far } = wayFrom(player.x, player.z, it.x, it.z); if (!best || k > best.k || (k === best.k && far < best.far)) best = { it, has, far, k, n: 1 };
   }
-  if (best) for (const it of store.built) {
-    if (it === best.it || !Array.isArray(it.slots) || Math.hypot(it.x - best.it.x, it.z - best.it.z) > 45 || Math.hypot(it.x - player.x, it.z - player.z) <= HAND) continue;
+  if (best) for (const it of all) {
+    if (it === best.it || Math.hypot(it.x - best.it.x, it.z - best.it.z) > 45 || Math.hypot(it.x - player.x, it.z - player.z) <= HAND) continue;
     let more = 0; for (const id in cost) { const n = Math.min(cost[id] - (best.has[id] || 0), inSlots(it.slots, id)); if (n > 0) { best.has[id] = (best.has[id] || 0) + n; more = 1; } } best.n += more;
   }
   return best;
@@ -436,7 +444,7 @@ let days = daysGone(), ticked = 0, here = null;
 /** What E would work on: the nearest thing with a use, by its edge, and rather one before you than one at your back (in a close yard you may stand nearer to the furnace than to the shop you are looking at). */
 function besideYou() {
   let best = null, bd = 1e9;
-  for (const v of views.values()) { const K = v.K; if (!K.use || v.level !== 2) continue; const dx = v.it.x - player.x, dz = v.it.z - player.z, D = Math.hypot(dx, dz), d = D - K.r, faced = (dx * Math.sin(player.rot) + dz * Math.cos(player.rot)) / (D || 1); if (d >= K.reach + (faced > 0.7 ? 0.8 : 0) || (K.can && !K.can(v.it))) continue; const by = d + 0.6 * (1 - faced); if (by < bd) { bd = by; best = v.it; } }
+  for (const v of views.values()) { const K = v.K; if (!K.use || v.level !== 2) continue; const dx = v.it.x - player.x, dz = v.it.z - player.z, D = Math.hypot(dx, dz), d = D - K.r, faced = (dx * Math.sin(player.rot) + dz * Math.cos(player.rot)) / (D || 1); if (d >= K.reach + (faced > 0.7 ? 1.6 : 0) || (K.can && !K.can(v.it))) continue; const by = d + 0.6 * (1 - faced); if (by < bd) { bd = by; best = v.it; } }
   return best;
 }
 let begun = false;

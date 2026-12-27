@@ -233,6 +233,10 @@ seeds and company while there is time (`features/crew.js`).
 The camera knows how much room a machine takes (`machines/bulk.js`). When you get off, the view goes round until nothing hides you, unless you turn it yourself: after a jet's landing you had stood behind its wing. It does
 not stand in a furnace or a workshop's roof any more but over it, and in a wood with no free spot the leaves open further before the lens (`systems/camera.js`).
 
+The one at sea was never told that one can fly, and fainted of thirst with a single word on the screen. Now there is a goal to build a seaplane once its metal has been in your hands, and to fly it; when a need is very
+low, and again at nothing, a sentence says what is the matter and what helps, or the way to the nearest fresh water, and an hour is left for it (`ui/needs.js`, `freshBy` in `features/meals.js`). What the rocket still takes of
+an ore counts all you own, in whatever form and wherever it lies (`owned` in `systems/build.js`): ore that had gone into a seaplane was ticked off. In the last two weeks the birds are gone, as your friend has always said.
+
 ## 8. What could go wrong
 
 - **A seam where two faces meet, or a jump when a square changes.** Step 1 exists to find out. For the ground's height and climate there

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, mulberry32 } from '../core/math.js';
 import { heightAt, walkable, lakeT, riverNear, groveAt } from '../core/shape.js';
-import { shy } from '../systems/doom.js';
+import { doom, shy } from '../systems/doom.js';
 import { aloft } from './aloft.js';
 
 const R = mulberry32(0xC2177E5);
@@ -118,6 +118,7 @@ function place(c, cx, cz, moods) {
 export function updateCritters(dt, who, moods = {}, day = 1) {
   const seen = { rabbit: 0, bird: 0, lizard: 0 }, room = {};
   for (const k of KINDS) room[k] = Math.round(counts[k] * Math.max(0, Math.min(1, LIVES[k](moods)))); // (as many as the country has room for)
+  if (doom.stage >= 4) room.bird = 0; // (the last two weeks: features/omens.js)
   for (const c of all) {
     const allowed = !aloft() && seen[c.kind] < room[c.kind] && (c.kind === 'rabbit' ? day > 0.15 : day > 0.3);
     if (!allowed) { c.m.visible = false; c.state = 'gone'; continue; }

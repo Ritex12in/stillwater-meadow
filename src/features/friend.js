@@ -83,7 +83,8 @@ export function initFriend() {
   const chat = () => {
     for (const fn of friendLines) { const l = fn(); if (l) return l; }
     const L = [], lit = fireNear(st.x, st.z, 60);
-    if (!has('rod')) L.push('A long stick and a bit of rope: at the workbench that makes a fishing rod. I could eat a fish soup.');
+    if (store.rocket && store.rocket.done && store.rocket.done.length > 7) L.push('I went once round our lake this morning, to say goodbye. It took no notice.', 'Is there a lake where we are going? I should like there to be a lake.', 'It is so tall. I have never lived in anything with a point.');
+    else if (!has('rod')) L.push('A long stick and a bit of rope: at the workbench that makes a fishing rod. I could eat a fish soup.');
     else if (!species()) L.push('You have a rod now! The fish bite best early, and when the sun goes down.');
     else L.push('Shall we fish a little? A pot of soup keeps us going for a day.');
     const dog = tamed().find((a) => a.kind === 'dog'), cat = tamed().find((a) => a.kind === 'cat');

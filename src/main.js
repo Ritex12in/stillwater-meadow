@@ -588,7 +588,7 @@ export function tick(dt) {
   safe('footprints', () => updateFootprints(dt, walkersNow(), wx.cover > 0.35 || (seasonState.moodHere && seasonState.moodHere.snow > 0.45), bareSand, wx.snow, sunDir)); // (on foot on the ground; footprints.js lays one each stride you cover)
   safe('effects', () => updateEffects(dt, cur.day));
   safe('precipitation', () => updatePrecip(dt, clock.elapsed, camera, cur, sunDir, solar.sunElev));
-  safe('sound', () => updateBeds(dt, { nearWater: 1 - smooth(1.0, 1.9, lakeT(player.x, player.z)), day: cur.day, eve: cur.eve, rain: wx.rain, storm: wx.storm, snow: wx.snow, wind: wx.wind, bugs: seasonState.bugs, moods: moodW })); // (moods: each country's own bed and voices, step 2)
+  safe('sound', () => updateBeds(dt, { nearWater: 1 - smooth(1.0, 1.9, lakeT(player.x, player.z)), day: cur.day, eve: cur.eve, rain: wx.rain, storm: wx.storm, snow: wx.snow, wind: wx.wind, bugs: seasonState.bugs, moods: moodW, birds: doom.stage < 4 })); // (moods: each country's own bed and voices, step 2)
   runHooks(hooks.frame, 'a feature', dt, clock.elapsed, camera);
   sky.position.copy(camera.position);
   updateSkyClouds(dt, camera.position, wx.wind, 0.18 + wx.cloud * 0.95, cur.cloud, cur.top, cur.horizon, cloudsOfPlace(), cloudsAt.jump);

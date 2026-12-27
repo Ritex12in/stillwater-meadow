@@ -209,7 +209,7 @@ function chirp(day) {
   }
 }
 
-/** Steer the ambient beds from the world state. `s` = { nearWater, day, eve, rain, storm, snow, wind, bugs, moods }. */
+/** Steer the ambient beds from the world state. `s` = { nearWater, day, eve, rain, storm, snow, wind, bugs, moods, birds (false: they have gone) }. */
 export function updateBeds(dt, s) {
   if (!playing()) return;
   const k = 1 - Math.exp(-2 * dt);
@@ -232,7 +232,7 @@ export function updateBeds(dt, s) {
   const song = s.moods ? Math.max(0, g('meadow') + g('lush') * 1.4 + g('plains') + g('heath') * 0.5 + g('enchanted') * 0.8 + g('cliffs') * 0.4 + g('coast') * 0.4 + g('swamp') * 0.5 + g('tundra') * 0.2 + Math.max(0, 1 - Object.values(m).reduce((a, b) => a + b, 0))) : 1;
   nextChirp -= dt;
   if (nextChirp <= 0) {
-    if (s.day > 0.3 && s.rain < 0.2 && s.snow < 0.4 && s.storm < 0.1 && song > 0.1) chirp(s.day);
+    if (s.birds !== false && s.day > 0.3 && s.rain < 0.2 && s.snow < 0.4 && s.storm < 0.1 && song > 0.1) chirp(s.day);
     nextChirp = 1.5 + (rnd() * 5) / Math.max(s.day, 0.2) / Math.max(0.15, Math.min(1.6, song));
   }
 }

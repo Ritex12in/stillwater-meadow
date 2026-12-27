@@ -27,9 +27,9 @@ import { dayNow, daysLeft, hoursText } from '../systems/clock.js';
 import { have, ITEM, iconOf, costText } from '../systems/items.js';
 import { recipeOf, recipes, madeBy, rawOf } from '../systems/recipes.js';
 import { packView } from '../systems/pack.js';
-import { builtOf, builtKind, builtNear, shortOf, atHand, laidBy, inHand } from '../systems/build.js';
+import { builtOf, builtKind, builtNear, shortOf, owned, laidBy, inHand } from '../systems/build.js';
 import { taken, leftOf } from '../systems/taken.js';
-import { seaShore, berthFor, waterAt } from '../systems/ride.js';
+import { ride, seaShore, berthFor, waterAt } from '../systems/ride.js';
 import { needs, raised, here, calm } from '../systems/needs.js';
 import { doom, noRock } from '../systems/doom.js';
 import { cur, timeCtl, solar } from '../systems/time.js';
@@ -87,7 +87,7 @@ export const makings = () => Math.max(1, (now && now.makes && now.makes()) || 1)
 /** The one to do now, or null. */
 export const goalNow = () => (now ? { id: now.id, says: say(now.says) } : null);
 /** For the tests: how the line stands, and every goal with whether it is done. */
-export const goalsView = () => ({ now: goalNow(), shown: shown && shown.id, keys: keyStep, all: list.map((g) => ({ id: g.id, order: g.order, part: g.part, says: say(g.says), done: !!mine().done[g.id], skip: g.skip() })) });
+export const goalsView = () => ({ now: goalNow(), shown: shown && shown.id, keys: keyStep, all: list.map((g) => ({ id: g.id, order: g.order, part: g.part, says: say(g.says), done: !!mine().done[g.id], skip: g.skip(), of: g.of ? g.of() : null })) });
 
 // ── The first keys ─────────────────────────────────────────────
 const seen = { walk: 0, look: 0, run: 0, leapt: false, x: 0, z: 0, yaw: 0 };
@@ -229,7 +229,7 @@ function moves(w) {
 function follow() {
   const T = tracked(); if (T) { led = T; after = 30; if (told && told.id === T.id && told.w.vein && !mine().star && farTo(T) < 260 && !anyPanelOpen()) { mine().star = 1; saveSoon(); toast('A star of light hangs over every find. Walk to this one.', 6); } } else if (!led || !after-- || (after === 29 && farTo(led) > 14)) { led = null; return; } // (let go of far from it: you did not want it any more)
   const g = led.id.startsWith('land:') ? T && forLand(led.id.slice(5)) : led.id.startsWith('goal:') && list.find((q) => 'goal:' + q.id === led.id); if (!g || (!g.mark && !open(g))) { if (g && T) track(null); led = null; return; }
-  let w; afresh = true; try { w = g.where(); } finally { afresh = false; } if (w && wayFrom(led.x, led.z, w.x, w.z).far > 15 && moves(w)) mark(g, w);
+  let w; afresh = true; try { w = g.where(); } finally { afresh = false; } if (w && wayFrom(led.x, led.z, w.x, w.z).far > 15 && moves(w)) { const was = told && told.w; mark(g, w); if (was && was.land && w.vein && !anyPanelOpen()) toast(`${w.name}, seen from here: ${wayText(w).replace(/^T/, 't')}. The mark leads there now.`, 6); }
 }
 /** Where a goal leads just now: where its mark stands, if you follow it. */
 const placeFor = (g) => { const T = tracked(); if (T && told && T.id === 'goal:' + g.id && told.id === T.id) return { ...told.w, x: T.x, z: T.z }; const m = made(g); return m && m.h < 1.5 ? at(m.at, `Your ${builtKind(m.at.kind).name.toLowerCase()}`) : g.where(); };
@@ -240,6 +240,9 @@ export const goalSpot = () => (now ? placeFor(now) : null);
 // ── The goals themselves ───────────────────────────────────────
 const tool = (name) => packView().some((it) => it && it.type === 'tool' && String(it.key).includes(name)), low = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const stands = (kind) => builtOf(kind).length > 0, machine = (...kinds) => (store.machines || []).some((m) => kinds.includes(m.kind));
+const AIRCRAFT = ['supersonic', 'jet', 'seaplane'];
+/** An aeroplane of yours, or undefined. */
+const wings = () => (store.machines || []).find((m) => AIRCRAFT.includes(m.kind));
 /** The fastest thing you have that flies, or undefined. */
 const fleet = () => ['supersonic', 'jet', 'seaplane', 'balloon'].find((k) => machine(k));
 /** How to come by the first thing that is still missing of a cost: "Cloth: made at the workbench, of 3 flax. Flax: from grassland and mild lands, to the south, 250 m." */
@@ -253,7 +256,7 @@ export function comeBy(short, deep = 0) {
 const lacks = (id) => {
   const r = recipeOf(id); if (!r || !r.cost) return ''; const m = shortOf(r.cost); if (!Object.keys(m).length) return `It takes ${costText(r.cost)}, and you have it all.`;
   const by = laidBy(m), rest = by ? Object.fromEntries(Object.entries(m).map(([k, n]) => [k, n - (by.has[k] || 0)]).filter(([, n]) => n > 0)) : m;
-  return `Still missing: ${costText(m)}.${by ? ` In your chest, ${km(by.far)} to the ${wayTo(player.x, player.z, by.it.x, by.it.z)}, ${Object.keys(rest).length ? `you have ${costText(by.has)} of it` : 'you have all of it'}.` : ''} ${comeBy(rest)}`;
+  return `Still missing: ${costText(m)}.${by ? ` In ${by.it.near ? `the hold of your ${by.it.name.toLowerCase()}` : 'your chest'}, ${km(by.far)} to the ${wayTo(player.x, player.z, by.it.x, by.it.z)}, ${Object.keys(rest).length ? `you have ${costText(by.has)} of it` : 'you have all of it'}.` : ''} ${comeBy(rest)}`;
 };
 /** A long way on foot: what one does before it. */
 const longWalk = (w) => (w && !calm() && !(store.machines || []).length && wayFrom(player.x, player.z, w.x, w.z).far > 1200 ? ' It is a long walk: drink before you go, and take something to eat along.' : '');
@@ -269,12 +272,16 @@ export const FAR = { sand: 'from the desert', copper: 'from young mountains', ru
 const STEEL = new Set(['titanium', 'obsidian', 'crystal']);
 let takes = null;
 /** How much of a thing the rocket takes, with the stations and the power without which it cannot be built; and how much you have gathered in all (or have at hand). */
-const wanted = (key) => { if (!takes) { const sum = {}; for (const r of [...recipes('pad'), ...['still', 'lab', 'splitter', 'windmill'].map(recipeOf)]) for (const id in r ? r.cost : {}) sum[id] = (sum[id] || 0) + r.cost[id]; takes = rawOf(sum).raw; } return Math.max(4, Math.ceil(takes[key] || 0)); };
-const got = (key) => Math.max(taken.got[key] || 0, atHand(key)), enough = (key) => got(key) >= wanted(key);
+const costs = (list) => { const sum = {}; for (const r of list) for (const id in r ? r.cost : {}) sum[id] = (sum[id] || 0) + r.cost[id]; return sum; }, BUILDS = ['still', 'lab', 'splitter', 'windmill'];
+const wanted = (key) => { if (!takes) takes = rawOf(costs([...recipes('pad'), ...BUILDS.map(recipeOf)])).raw; return Math.max(4, Math.ceil(takes[key] || 0)); };
+/** How much of a thing is still to be brought: for what of the rocket and of those stations does not stand yet, less all you own, in whatever form and wherever it lies. (What had gone into a seaplane counted as brought, and the ore for the tanks was ticked off.) */
+let ask = null, askAt = -9;
+const still = (key) => { if (!ask || Math.abs(clock - askAt) > 0.4) { askAt = clock; const up = (store.rocket && store.rocket.done) || []; ask = rawOf(costs([...recipes('pad').filter((r) => !up.includes(r.id.replace('rocket-', ''))), ...BUILDS.filter((id) => !(stands(id) || (id === 'windmill' && stands('waterwheel')))).map(recipeOf)]), owned()).raw; } return takes && takes[key] ? Math.ceil(ask[key] || 0) : Math.max(0, wanted(key) - (taken.got[key] || 0)); };
+const got = (key) => Math.max(0, wanted(key) - still(key)), enough = (key) => wanted(key) > 0 && still(key) <= 0;
 /** What there is to say of a far land's good. */
 function ofLand(key) {
   const L = landOf(key), c = L && countryOf(PLANET, L.lat, L.lon + PLANET.home.lon), cold = c && (c.warm + c.cold) / 2 - c.high * LAPSE < 2;
-  return `${ITEM[key].says} ${STEEL.has(key) && !have('pick-steel') ? 'Only a steel pick gets it out: make one at the workbench. ' : ''}${cold && !needs.clothes ? 'It is cold there: make warm clothes first, at the workbench. ' : ''}The rocket, and what builds it, take ${wanted(key)} of it.`;
+  return `${ITEM[key].says} ${STEEL.has(key) && !have('pick-steel') ? 'Only a steel pick gets it out: make one at the workbench. ' : ''}${cold && !needs.clothes ? 'It is cold there: make warm clothes first, at the workbench. ' : ''}The rocket, and what builds it, take ${wanted(key)} of it${got(key) ? `: ${still(key)} still to bring` : ''}.`;
 }
 
 /** Is there sea within some 60 m of you? */
@@ -316,6 +323,8 @@ function theGoals() {
   addGoal({ id: 'boat', order: 410, part: 'sea', says: 'Build a sailing boat', more: () => `${benchBySea() ? 'At the workbench by the sea.' : `The workbench must stand by a flat shore, within 150 m of the sea: set up another one down there (${costText(recipeOf('bench').cost)}).`} ${lacks('sailboat')}`, pic: 'boat', offers: ['make:sailboat'], skip: noBoat, done: crosses, where: () => { const b = benchBySea(); return b ? at(b, 'Your workbench by the sea') : at(seaShore(player.x, player.z), 'The sea'); } });
   addGoal({ id: 'sail', order: over.length ? place(over[0]) - 0.2 : 420, part: 'sea', says: 'Cross the sea to another land', more: () => `${cap(names(over))}: the nearest is there. The trade winds blow west near the equator, and the westerlies bring you home.`, pic: 'globe', skip: () => !over.length, done: () => { const c = continentAt(player.x, player.z); return !!c && c.id !== land && seaAt(player.x, player.z) < 0.05 && (c.continent || far.some(([, L]) => L.land === c.id)); }, where: () => landSpot(over[0]) }); // (on its shore; and a bare islet is no land)
   addGoal({ id: 'fast', order: fly ? place(fly[0]) - 0.4 : 590, part: 'lands', says: 'Build something faster', more: () => `A balloon is made at the workbench, and goes with the wind. A buggy, a seaplane and a jet have engines: those are built in a machine shop${stands('machineshop') ? '' : ` (${costText(recipeOf('machineshop').cost)})`}. The faster you are, the more of the days are left.`, pic: 'plane', skip: () => far.every(([key]) => enough(key)), done: () => machine('buggy', 'balloon', 'seaplane', 'jet', 'supersonic') });
+  // (nothing said that one can fly, nor what for: a player with a boat and a buggy was sent twenty kilometres over the sea, and told to build skates, 2026-12-27)
+  addGoal({ id: 'fly', order: 505.5, part: 'lands', says: () => (wings() ? 'Learn to fly' : 'Build a seaplane, and fly'), more: () => (wings() ? `Get into your ${kindOf(wings().kind).name.toLowerCase()} and go flat out: it lifts off by itself when it is fast enough. Fill it up before you go.` : `It is over hills and sea in hours where a boat takes days, and comes down on any open water. It is built in a machine shop within 150 m of such water${stands('machineshop') ? '' : ` (${costText(recipeOf('machineshop').cost)})`}. ${lacks('seaplane')}`), pic: 'plane', offers: ['make:seaplane'], skip: () => !fly || far.every(([key]) => enough(key)), ready: () => !!wings() || ['bauxite', 'copper', 'sand'].every(everHad), done: () => ride.on && ride.air && AIRCRAFT.includes(ride.kind.id) && ride.alt > 12, where: () => { const w = wings(); return w ? at(w, `Your ${kindOf(w.kind).name.toLowerCase()}`) : forIt('seaplane') || theStation('machineshop'); } });
   far.forEach(([key]) => addGoal({ id: 'land-' + key, order: place(key), part: 'lands', says: `Bring back ${ITEM[key].name.toLowerCase()}`, more: () => ofLand(key), pic: { item: key }, of: () => [got(key), wanted(key)], done: () => enough(key), where: () => landSpot(key) }));
   // last of all, so that it is the one to do when all the others wait: hours in which the rocket's parts are in the making and nothing needs you. (Nothing here sent anybody round the world, which the game is named after; a player who
   // went of their own accord called it the best of all, 2026-12-27)
@@ -339,7 +348,7 @@ function drawPage() {
   const parts = [];
   if (now) {
     const card = el('div', 'g-now'), t = el('div'), h = el('h3', '', say(now.says)); t.append(h, el('p', '', more + longWalk(W)));
-    if (W && way) { const row = el('p', 'g-way'), on = ledTo(now.id) || (W.key && ledTo(W.key)), b = el('button', 'btn', on ? 'Shown on the compass' : 'Show me the way'); b.type = 'button'; b.disabled = !!on; b.addEventListener('click', () => { mark(now, W); follow(); drawn = ''; drawPage(); }); row.append(el('span', '', `${W.name ? `${cap(W.name)}: ${low(way)}` : way}.`), b); t.append(row); if (long) t.append(el('p', 'g-long', long)); if (W.key) t.append(el('p', 'g-long', 'A star of light hangs over every find, and is seen from 300 m.')); }
+    if (W && way) { const row = el('p', 'g-way'), on = ledTo(now.id) || (W.key && ledTo(W.key)), b = el('button', 'btn', on ? 'Shown on the compass' : 'Show me the way'); b.type = 'button'; b.disabled = !!on; b.addEventListener('click', () => { mark(now, W); follow(); drawn = ''; drawPage(); }); row.append(el('span', '', `${W.name ? `${cap(W.name)}: ${low(way)}` : way}.`), b); t.append(row); if (long) t.append(el('p', 'g-long', long)); if (W.key) t.append(el('p', 'g-long', W.land ? 'That is a land rich in it. When you come near, the mark goes on to a find, and a star of light hangs over that.' : 'A star of light hangs over every find, and is seen from 300 m.')); }
     card.append(picOf(now), t); parts.push(card);
   } else parts.push(el('p', 'g-none', 'Nothing presses. Go and look round.'));
   const soon = next.slice(0, 3); if (soon.length) { const ul = el('ul', 'g-next'); soon.forEach((g) => {
@@ -359,11 +368,12 @@ function build() {
   bindKey('KeyO', () => togglePanel('goalsPanel')); // (it is in the menu as well: index.html)
 }
 
+let clock = 0; // (seconds of play, for what is reckoned anew only now and then)
 export function initGoals() {
   if (line) return; build(); theGoals(); setAsked(() => now && now.offers);
   hooks.frame.push((dt) => {
     if (doneT > 0 && (doneT -= dt) <= 0) { doneT = 0; now = choose(); put(null); quietFor = Math.max(quietFor, 0.7); }
-    if ((pollIn -= dt) <= 0) { pollIn = 0.5; poll(); } hunt(dt);
+    clock += dt; if ((pollIn -= dt) <= 0) { pollIn = 0.5; poll(); } hunt(dt);
     if (keyStep >= 0) { firstKeys(dt); return; }
     if (!begun) begun = true; // (a visit that did not come by the opening)
     if (quietFor > 0) { quietFor -= dt; return; }

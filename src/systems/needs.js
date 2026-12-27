@@ -31,7 +31,7 @@ export const COSY = 12, WORTH = { clothes: 22, walk: 3, run: 7, wind: -7, wet: -
 /** From how high the air gets thin, and where there is none to speak of (m; a metre here is fifteen of Earth's). */
 const THIN = [180, 480];
 /** Hours at nothing before you faint, and what each is left at when you wake. */
-const LAST_OUT = 0.6; export const WAKE_AT = 1 / 3;
+const LAST_OUT = 1; export const WAKE_AT = 1 / 3;
 
 /** "Calm journey" in the settings: no hunger, cold or thirst at all. */
 export const calm = () => !!store.settings.calm;

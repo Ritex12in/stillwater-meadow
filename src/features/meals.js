@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, damp, lerp, smooth, turnTo, rnd, angDiff } from '../core/math.js';
 import { heightAt, walkable, lakeAt, lakeIce, riverNear, riverIce, tarnDepth, onDock, lakesNear, riversNear } from '../core/shape.js';
+import { folds } from '../core/fold.js';
 import { hooks } from '../core/state.js';
 import { player, hero, sitDown, standUp } from '../characters/player.js';
 import { poseExtras } from '../characters/kidpose.js';
@@ -62,6 +63,17 @@ recipe({ id: 'snow', name: 'Melted snow', says: 'A pot of clean snow over the fi
 /** The order in which food is offered when you are hungry: what keeps longest last. And how many of one are a meal (at most). */
 const FIRST = ['soup', 'cooked', 'bread', 'berries', 'ration'], MEAL = { berries: 6 };
 const nextFood = () => FIRST.find((id) => have(id) > 0) || null;
+let fresh0 = null; // (what has been looked over: from where, how far out, and what was found)
+/** The nearest fresh water you do not see: `{ x, z }` on its shore; null: none within 1.7 km; undefined: still being looked for, a ring at a time, as long as somebody asks. */
+export function freshBy() {
+  const { x, z } = player; if (!fresh0 || fresh0.folds !== folds || Math.hypot(fresh0.x - x, fresh0.z - z) > 90) fresh0 = { x, z, folds, r: 0, q: undefined };
+  const F = fresh0; if (F.q !== undefined) return F.q; F.r = F.r ? F.r * 2 : 425; let best = null, near = Infinity;
+  for (const L of lakesNear(x, z, F.r)) { const D = Math.hypot(L.x - x, L.z - z) || 1, d = D * (1 - 1 / Math.max(1, L.t(x, z))); if (d < near) { near = d; best = { x: x + ((L.x - x) / D) * d, z: z + ((L.z - z) / D) * d }; } }
+  for (const v of riversNear(x, z, 120)) for (let i = 0; i < v.n; i += 3) { const d = Math.hypot(v.x[i] - x, v.z[i] - z); if (d < near) { near = d; best = { x: v.x[i], z: v.z[i] }; } }
+  if (best && near < F.r - 60) F.q = best; else if (F.r >= 1700) F.q = best; return F.q;
+}
+/** What of yours helps at once against hunger or thirst, in words; or ''. */
+export const ownHelp = (k) => (k === 'food' && nextFood() ? say('F eats what you carry.', 'Eat of what you carry.') : k === 'water' && sips() > 0 ? say('F drinks from your flask.', 'Drink from your flask.') : '');
 /** F with nothing to eat or drink by it: why, and what would help. */
 function nothingBy() {
   const thirsty = needs.water < 0.6, hungry = needs.food < 0.6;

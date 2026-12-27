@@ -7,6 +7,7 @@ import { std, mergeStatic } from '../core/materials.js';
 import { hooks, world } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { farOff } from '../characters/dwell.js';
+import { doom } from '../systems/doom.js';
 import { spawnRipple } from '../world/effects.js';
 import { quack } from './voices.js';
 
@@ -63,7 +64,7 @@ export function initDucks() {
   });
 
   hooks.frame.push((dt, t) => {
-    const fz = frozen() || farOff(world.lifeLake || HOME); // (or so far off that nobody sees them)
+    const fz = frozen() || doom.stage >= 4 || farOff(world.lifeLake || HOME); // (gone, as all birds are in the last two weeks: features/omens.js; or so far off that nobody sees them)
     for (const d of ducks) {
       d.g.visible = !fz;
       if (fz) continue;

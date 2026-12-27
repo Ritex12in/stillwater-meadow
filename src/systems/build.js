@@ -27,7 +27,7 @@ import { daysGone } from './clock.js';
 import { activity } from './activity.js';
 import { registerAction } from './actions.js';
 import { camForward } from './input.js';
-import { cameraWalls } from './camera.js';
+import { cameraWalls, bulks } from './camera.js';
 import { onQualityChange } from './quality.js';
 import { voice, noise } from './audio.js';
 import { recipe, recipeOf } from './recipes.js';
@@ -447,6 +447,10 @@ export const roundShow = (begin, end) => { rounds.push([begin, end]); };
 
 export function initBuild() {
   if (begun) return; begun = true;
+  bulks.push((x, y, z) => {
+    for (const it of store.built) { const dx = it.x - x, dz = it.z - z; if (dx > 4 || dx < -4 || dz > 4 || dz < -4 || it.bare) continue; const K = kinds.get(it.kind); if (!K || !K.blocks.length || dx * dx + dz * dz > (K.r * 0.95) ** 2) continue; const top = heightAt(it.x, it.z) + K.tall; if (y < top) return top; }
+    return null;
+  });
   // what stands is in the camera's way as a wall is (low down, to see the sky, it stood behind the furnace); but for what is close by you: over that it looks, and a camp is full of such things
   cameraWalls.push((x, y, z, you) => (x - you.x) ** 2 + (z - you.z) ** 2 > 15 && store.built.some((it) => {
     const dx = it.x - x, dz = it.z - z; if (dx > 4 || dx < -4 || dz > 4 || dz < -4) return false;

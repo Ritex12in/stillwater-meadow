@@ -687,21 +687,22 @@ export function softEdges(mat) {
  * xyz: where you are as the camera sees it; w: how wide the window is where you stand (m; 0: shut).
  */
 export const windowU = { value: new THREE.Vector4(0, 0, -8, 0) };
+const lensU = { value: 2 }; // (and so far before the lens they are open altogether, m)
 const youAt = new THREE.Vector3(), youSeen = new THREE.Vector3();
-/** Open the leaves toward this spot, `wide` metres round it (systems/camera.js, each frame; 0: shut, for a picture that has you not in its middle). */
-export const openLeaves = (x, y, z, wide) => { youAt.set(x, y, z); windowU.value.w = wide; };
+/** Open the leaves toward this spot, `wide` metres round it (systems/camera.js, each frame; 0: shut, for a picture that has you not in its middle), and `lens` metres before the lens. */
+export const openLeaves = (x, y, z, wide, lens = 2) => { youAt.set(x, y, z); windowU.value.w = wide; lensU.value = lens; };
 /** Leaves, and trunks, that open so. */
 export function windowed(mat) {
   const prev = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r);
-    sh.uniforms.uYou = windowU;
-    sh.fragmentShader = 'uniform vec4 uYou;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    sh.uniforms.uYou = windowU; sh.uniforms.uLens = lensU;
+    sh.fragmentShader = 'uniform vec4 uYou; uniform float uLens;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (uYou.w > 0.0) {
         vec3 at = -vViewPosition; float away = length(uYou.xyz), along = dot(at, uYou.xyz) / away;
         // (how far beside your line of sight this leaf stands, had it been at your distance; it is in the way if it is nearer than you)
         float beside = length(at - uYou.xyz * (along / away)) * away / max(along, 0.4);
-        float open = max(smoothstep(uYou.w, uYou.w * 0.74, beside) * smoothstep(away - 0.3, away - 0.9, along), smoothstep(2.0, 1.0, length(at)));
+        float open = max(smoothstep(uYou.w, uYou.w * 0.74, beside) * smoothstep(away - 0.3, away - 0.9, along), smoothstep(uLens, uLens * 0.5, length(at)));
         if (open > 0.002 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < open) discard;
       }`);
   };

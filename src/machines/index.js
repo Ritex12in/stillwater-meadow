@@ -8,6 +8,7 @@ import { hooks } from '../core/state.js';
 import { initWake } from './wake.js';
 import { initLights } from './lights.js';
 import './recipes.js';
+import './bulk.js';
 import { initMachineMarks } from './marks.js';
 import { initHighSky } from './highsky.js';
 import { dial } from './dial.js';

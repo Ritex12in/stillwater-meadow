@@ -230,6 +230,9 @@ The launch was built for a pad in the open. In the middle of a wood its camera s
 round the ship open. The rock and its red light stay till the ship is in the cloud. Everything in your backpack comes along, and the rocket's page says who comes, what comes and what stays if you left now; two goals ask for
 seeds and company while there is time (`features/crew.js`).
 
+The camera knows how much room a machine takes (`machines/bulk.js`). When you get off, the view goes round until nothing hides you, unless you turn it yourself: after a jet's landing you had stood behind its wing. It does
+not stand in a furnace or a workshop's roof any more but over it, and in a wood with no free spot the leaves open further before the lens (`systems/camera.js`).
+
 ## 8. What could go wrong
 
 - **A seam where two faces meet, or a jump when a square changes.** Step 1 exists to find out. For the ground's height and climate there

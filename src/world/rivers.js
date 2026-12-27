@@ -40,11 +40,11 @@ export const NOISE = `
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
   }`;
 const VERT = BEND_GLSL + `
-  attribute vec2 aFlow;   // metres along the river, and across it (-1 .. 1 half-widths)
+  attribute vec3 aFlow;   // metres along the river, across it (-1 .. 1 half-widths), and how far behind its beginning (half-widths: the round end of its spring)
   attribute vec2 aFall;   // how much this is a fall (0 calm .. 1 pouring), and foam below one
   attribute float aW;     // the river's width here
   attribute vec2 aInto;   // whether the water it runs into is drawn here too, under it (0 .. 1); and how much of the river is left so near its end
-  varying vec3 vWP; varying vec2 vFlow; varying vec2 vFall; varying float vW; varying vec2 vInto;
+  varying vec3 vWP; varying vec3 vFlow; varying vec2 vFall; varying float vW; varying vec2 vInto;
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
     vWP = wp.xyz; vFlow = aFlow; vFall = aFall; vW = aW; vInto = aInto;
@@ -58,13 +58,13 @@ const UNIFORMS = `
   uniform vec3 deep; uniform vec3 shallow; uniform vec3 skyTop; uniform vec3 skyHorizon;
   uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun;
   uniform float fogNear; uniform float fogFar;
-  varying vec3 vWP; varying vec2 vFlow; varying vec2 vFall; varying float vW; varying vec2 vInto;`;
+  varying vec3 vWP; varying vec3 vFlow; varying vec2 vFall; varying float vW; varying vec2 vInto;`;
 const FRAG = GRADE_GLSL + HAZE_GLSL + LAND_HAZE_GLSL + UNIFORMS + NOISE + ICE_SNOW_GLSL + MIRROR_GLSL + `
   // the water's surface: ripples drawn out along the current (finer and livelier on quick water)
   float surf(vec2 q) { return vn(q * vec2(1.5, 0.42)) * 0.55 + vn(q * vec2(3.1, 0.9) + 3.0) * 0.3 + vn(q * vec2(6.0, 2.2) - 7.0) * 0.15; }
   void main() {
     // the river's own frame: across (m) and along (m), everything drifting downstream
-    float across = vFlow.y * vW * 0.5, edge = abs(vFlow.y), speed = 1.1 + 5.0 * vFall.x;
+    float across = vFlow.y * vW * 0.5, edge = length(vFlow.yz), speed = 1.1 + 5.0 * vFall.x;
     vec2 q = vec2(across, vFlow.x - uTime * speed);
     float h0 = surf(q), hx = surf(q + vec2(0.07, 0.0)), hz = surf(q + vec2(0.0, 0.07));
     vec2 g = vec2(hx - h0, hz - h0) * (1.0 + 2.0 * vFall.x) * (1.0 - uIce * 0.9);
@@ -228,13 +228,15 @@ function stonesFor(r) {
 
 /** The ribbon of water along a river, with its falling sheets, its mist and its rocks hung from it. */
 function ribbon(r) {
-  const rows = [];
+  const rows = [], R0 = (r.w[0] / 2) * SIDE[SIDE.length - 1];
+  // the spring: the sheet begins as a half round that reaches under the ground about it, as its sides do (it was cut off straight, and from uphill one looked in under its edge)
+  if (!r.heart) for (let k = 5; k > 0; k--) { const a = (k / 5) * (Math.PI / 2); rows.push({ i: 0, f: 0, lv: r.lv[0], back: Math.sin(a) * R0, thin: Math.cos(a) }); }
   // a row of vertices across the river at each of its points; on a fall, one more just past the lip, so the water pours over it
   for (let i = 0; i < r.n; i++) {
     rows.push({ i, f: 0, lv: r.lv[i] });
     if (r.fall[i] && i < r.n - 1) rows.push({ i, f: 0.22, lv: r.lv[i] });
   }
-  const NV = SIDE.length, pos = new Float32Array(rows.length * NV * 3), flow = new Float32Array(rows.length * NV * 2), fall = new Float32Array(rows.length * NV * 2), wid = new Float32Array(rows.length * NV);
+  const NV = SIDE.length, pos = new Float32Array(rows.length * NV * 3), flow = new Float32Array(rows.length * NV * 3), fall = new Float32Array(rows.length * NV * 2), wid = new Float32Array(rows.length * NV);
   // foam below each fall, thinning downstream (further below a tall one)
   const into = new Float32Array(rows.length * NV * 2), sea = r.end === 'sea', L = !sea && String(r.end).startsWith('lake:') ? lakeAt(r.x[r.n - 1], r.z[r.n - 1]) : null; // (a sheet of water lies there wherever the sea begins to be, and round a lake's middle: world/water.js)
   const met = (x, z) => (sea ? smooth(0.004, 0.03, seaAt(x, z)) : L ? smooth(1.2, 1.08, Math.hypot(x - L.x, z - L.z) / L.rmax) : 0), foamAt = new Float32Array(r.n);
@@ -246,13 +248,13 @@ function ribbon(r) {
     return { x: lerp(r.x), z: lerp(r.z), w: lerp(r.w), s: lerp(r.s), tx: tx / tl, tz: tz / tl };
   };
   rows.forEach((row, k) => {
-    const i = row.i, F = frame(i, row.f);
+    const i = row.i, F = frame(i, row.f), back = row.back || 0, thin = back ? row.thin : 1;
     const here = r.s[r.n - 1] - F.s < 160 ? met(F.x, F.z) : 0, left = smooth(0, 14, r.s[r.n - 1] - F.s);
     const pouring = r.fall[i] && row.f > 0 ? 1 : i > 0 && r.fall[i - 1] && row.f === 0 ? 1 : 0; // (the face of the fall: from just past the lip to its foot)
     for (let c = 0; c < NV; c++) {
-      const o = k * NV + c, u = SIDE[c], hw = (F.w / 2) * u;
-      pos[o * 3] = F.x - F.tz * hw - ox; pos[o * 3 + 1] = row.lv; pos[o * 3 + 2] = F.z + F.tx * hw - oz;
-      flow[o * 2] = F.s; flow[o * 2 + 1] = Math.max(-1, Math.min(1, u));
+      const o = k * NV + c, u = SIDE[c] * thin, hw = (F.w / 2) * u;
+      pos[o * 3] = F.x - F.tx * back - F.tz * hw - ox; pos[o * 3 + 1] = row.lv; pos[o * 3 + 2] = F.z - F.tz * back + F.tx * hw - oz;
+      flow[o * 3] = F.s - back; flow[o * 3 + 1] = Math.max(-1, Math.min(1, u)); flow[o * 3 + 2] = back / (F.w / 2);
       fall[o * 2] = pouring; fall[o * 2 + 1] = foamAt[i];
       wid[o] = F.w; into[o * 2] = here; into[o * 2 + 1] = left;
     }
@@ -261,7 +263,7 @@ function ribbon(r) {
   for (let k = 0; k < rows.length - 1; k++) for (let c = 0; c < NV - 1; c++) { const a = k * NV + c, b = a + 1, d = a + NV, e = d + 1; idx.push(a, d, b, b, d, e); }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aFlow', new THREE.BufferAttribute(flow, 2));
+  geo.setAttribute('aFlow', new THREE.BufferAttribute(flow, 3));
   geo.setAttribute('aFall', new THREE.BufferAttribute(fall, 2));
   geo.setAttribute('aW', new THREE.BufferAttribute(wid, 1));
   geo.setAttribute('aInto', new THREE.BufferAttribute(into, 2));

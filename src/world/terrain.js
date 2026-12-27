@@ -516,7 +516,8 @@ function groundDetail(mat, textured) {
         vec3 face = cross(g3y, g3x); float fl = max(length(face), 1e-9), wall = smoothstep(0.45, 0.28, abs(face.y) / fl) * (1.0 - gHem), sheer = max(max(vSplat.w, 0.85 * wall), bare);
         if (sheer > 0.01 || vLook.w > 0.2) {
           vec3 fn = inverseTransformDirection(vNormal, viewMatrix), fw;
-          gWall = wall * smoothstep(0.35, 0.7, fn.y); gFace = face / (dot(face, vGround - uCam) > 0.0 ? -fl : fl); fn = normalize(mix(fn, gFace, gWall)); fw = fn * fn; fw *= fw; fw = max(fw / (fw.x + fw.y + fw.z) - (uMix < 0.2 ? 0.3 : 0.1), 0.0); // (Low: from one side nearly everywhere)
+          gWall = wall * smoothstep(0.35, 0.7, fn.y); gFace = face / (dot(face, vGround - uCam) > 0.0 ? -fl : fl); fn = normalize(mix(fn, gFace, gWall)); fw = fn * fn; fw = (fw * fw + 0.02) * smoothstep(vec3(0.12), vec3(0.42), abs(gFace)); fw = max(fw / (fw.x + fw.y + fw.z) - (uMix < 0.2 ? 0.3 : 0.1), 0.0); // (Low: from one side nearly everywhere)
+          // (but from no side that the face itself is seen edge-on from: where two walls meet, the slope at the corner looks between them, and the picture was drawn out into stripes over a whole pillar)
           // (never smaller than 24 m a picture: at 12 a crag nearby looked like a roof, shingle on shingle)
           float lv = max(1.0, 0.8 * log2(max(d, 1.0) / 30.0) + 1.2 * (broad - 0.5)), sum = 0.0, k; vec4 rk = vec4(0.0), r1;
           // (the two sides at different heights of the picture: at the same one, a wall that runs slantwise showed each block beside its own mirror image)

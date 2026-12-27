@@ -130,15 +130,7 @@ export function cactus(variant) {
   return b.build();
 }
 
-// ───────────── the swamp's pools and lotus ─────────────
-/** A flat, irregular pool of still water, about 3 m across (scaled by its instance). */
-export function poolDisc(variant) {
-  const R = mulberry32(9700 + variant * 43), n = 14, pts = [];
-  for (let i = 0; i < n; i++) { const a = (i / n) * TAU, r = 1.2 + R() * 0.5 + Math.sin(a * 3 + variant) * 0.2; pts.push([Math.cos(a) * r, 0, Math.sin(a) * r]); }
-  const b = new Builder();
-  for (let i = 0; i < n; i++) b.tri([0, 0, 0], pts[(i + 1) % n], pts[i], 1, 1, 1, [0, 1, 0]);
-  return b.build();
-}
+// ───────────── the swamp's lotus (its pools: world/pools.js) ─────────────
 /** A lotus: a round pad and a flower of pointed petals open on it. White petals: tinted by the instance (they glow at night). */
 export function lotus(variant) {
   const R = mulberry32(9900 + variant * 47), b = new Builder(), green = [0.35, 0.55, 0.3];

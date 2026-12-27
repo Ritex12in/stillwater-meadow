@@ -5,7 +5,9 @@
 import * as THREE from 'three';
 import { std, weatherize, bothSides, slotSet, neonAtNight } from '../core/materials.js';
 import { world } from '../core/state.js';
-import { cactus, crystalCluster, glowMushroom, poolDisc, lotus } from './makers.js';
+import { cactus, crystalCluster, glowMushroom, lotus } from './makers.js';
+import { poolSheet, poolMaterial } from './pools.js';
+import { treadGrass } from './grassfield.js';
 import { palm, palmMats } from './palms.js';
 
 /** How many of each can be drawn at once. */
@@ -25,8 +27,7 @@ export function buildBiomeThings() {
     crystals: slotSet(Array.from({ length: V }, (_, i) => crystalCluster(i)), glowMat, SLOTS.crystals, { cast: true, colored: true }),
     stems: slotSet(shrooms.map((m) => m.stem), stemMat, SLOTS.mushrooms),
     caps: slotSet(shrooms.map((m) => m.cap), capMat, SLOTS.mushrooms, { colored: true }),
-    // dark still water, glossy, mirroring the sky a little
-    pools: slotSet([poolDisc(0), poolDisc(1)], new THREE.MeshStandardMaterial({ color: '#5f8c88', roughness: 0.06, metalness: 0.1, emissive: '#1d3a3a', emissiveIntensity: 0.35, polygonOffset: true, polygonOffsetFactor: -2 }), SLOTS.pools),
+    pools: slotSet([0, 1, 2, 3].map(poolSheet), poolMaterial(), SLOTS.pools, { receive: false }),
     lotus: slotSet([lotus(0), lotus(1)], neonAtNight(bothSides(new THREE.MeshLambertMaterial({ vertexColors: true })), 1.3), SLOTS.lotus, { colored: true }),
   };
   const kind = (it) => it.v % V;
@@ -38,7 +39,8 @@ export function buildBiomeThings() {
     sets.crystals.setItems(list.crystals, kind);
     sets.stems.setItems(list.mushrooms, kind);
     sets.caps.setItems(list.mushrooms, kind);
-    sets.pools.setItems(list.pools || [], (it) => it.v % 2);
+    sets.pools.setItems(list.pools || [], kind);
+    treadGrass((list.pools || []).map((p) => (p.tread ||= { x: p.x, z: p.z, r: p.s * 0.78 })), 'pools'); // (they come within reach farther out than the grass does: nothing of its map is worked out twice)
     sets.lotus.setItems(list.lotus || [], (it) => it.v % 2);
     return sets.palmTrunks.dropped + sets.palmCrowns.dropped + sets.cacti.dropped + sets.crystals.dropped + sets.stems.dropped + sets.caps.dropped + sets.pools.dropped + sets.lotus.dropped;
   };

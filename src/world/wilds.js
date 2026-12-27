@@ -38,6 +38,7 @@ import { store } from '../systems/save.js';
 import { cutIn, leftOf, onTaken, nameOf, stoneIn } from '../systems/taken.js';
 import { underVein } from './veins.js';
 import { swift } from './aloft.js';
+import { poolIn, inPool } from './pools.js';
 
 // The kinds of tree grown from code since (world/newtrees.js GROWN; the owner, 2026-12-03: "add them where you
 // suggested"), each with its colour and how much room its trunk takes (`br`, times its size):
@@ -470,7 +471,7 @@ export function picksNear(x, z, r) {
  * mushrooms in the enchanted wood. From a stream of its own, so nothing else moves.
  */
 export function growBiome(ix, iz) {
-  const c = cellOf(ix, iz, S), R = streamOf(c, 0x6B10E), x0 = ix * S, z0 = iz * S, out = { palms: [], cacti: [], crystals: [], mushrooms: [], pools: [], lotus: [] };
+  const c = cellOf(ix, iz, S), R = streamOf(c, 0x6B10E), x0 = ix * S, z0 = iz * S, out = { palms: [], cacti: [], crystals: [], mushrooms: [], pools: [], lotus: [], fringe: [] };
   const mx = x0 + S / 2, mz = z0 + S / 2, B = biomesAt(mx, mz, height(mx, mz));
   if (B.desert < 0.05 && B.enchanted < 0.05 && B.swamp < 0.05 && !(seaAt(mx, mz) > 0)) return out;
   const PALM = ['#4f8a3a', '#5b9440', '#46803a'].map(col);
@@ -488,18 +489,20 @@ export function growBiome(ix, iz) {
     else if (roll > 1 - b.enchanted * 0.5) {
       if (size < 0.3) out.crystals.push({ x, z, y: h - 0.05, s: 0.6 + size * 2.4, ry: turn * TAU, v, color: CRYS[Math.floor(tint * CRYS.length)] });
       else out.mushrooms.push({ x, z, y: h - 0.02, s: 0.8 + size * 1.2, ry: turn * TAU, v, color: MUSH[Math.floor(tint * MUSH.length)] });
-    } else if (roll < b.swamp * 0.3 && slopeOf(x, z) < 0.08) {
-      // a still pool in the swamp's low ground (on level ground only, standing on its highest edge), and lotus on some
-      const ps = 0.9 + size * 1.3;
-      let top = h; for (let e = 0; e < 6; e++) { const a = e * 1.047 + c.ang; top = Math.max(top, height(x + Math.cos(a) * ps * 1.6, z + Math.sin(a) * ps * 1.6)); }
-      if (top - h > 0.35) continue;
-      out.pools.push({ x, z, y: top + 0.1, s: ps, ry: turn * TAU, v });
-      for (let m = 0; m < Math.floor(tint * 4); m++) { const a = m * 2.4 - turn * TAU, d = ps * (0.3 + 0.15 * m); out.lotus.push({ x: x + Math.cos(a) * d, z: z + Math.sin(a) * d, y: top + 0.12, s: 1 + size * 0.5, ry: a, v: m, color: LOTUS[(v + m) % LOTUS.length] }); }
+    } else if (roll < b.swamp * 0.5) {
+      // a still pool in the swamp's low ground (world/pools.js: where the ground is even enough to hold one), apart from the others, with lotus on some and reeds in the mud round it
+      if (Math.abs(p - 0.5) > 0.41 || Math.abs(q - 0.5) > 0.41 || inPool(out.pools, x, z, 3)) continue; // (whole within its square, which keeps its own plants out of it)
+      const pool = poolIn(x, z, 1.5 + size * size * 3.6, turn * TAU, v); if (!pool || trailDist(x, z) < pool.s + 1.5) continue;
+      out.pools.push(pool);
+      for (let m = 0; m < Math.floor(tint * 4); m++) { const a = m * 2.4 - turn * TAU, o = pool.at(a, pool.s * (0.2 + 0.13 * m)); out.lotus.push({ x: o.x, z: o.z, y: o.y + 0.02, s: 1 + size * 0.5, ry: a, v: m, color: LOTUS[(v + m) % LOTUS.length] }); }
+      for (let m = 0, n = 3 + Math.floor(size * 6); m < n; m++) { const a = turn * TAU + (m < n / 2 ? 0 : 2.6) + m * 0.27, o = pool.at(a, pool.s * (0.66 + 0.2 * ((m * 0.618 + tint) % 1))), k = (m * 0.382 + size) % 1; out.fringe.push({ x: o.x, z: o.z, y: height(o.x, o.z) - 0.08, s: 0.8 + k * 0.45, ry: a * 5, keep: k, color: col('#ffffff').multiplyScalar(0.82 + k * 0.32) }); }
     }
   }
   return out;
 }
 
+/** Does it stand in the water of a pool of its square? */
+const sunk = (q, it) => !!q.biome && q.biome.pools.length > 0 && inPool(q.biome.pools, it.x, it.z);
 /** Distance from the camera to a square (0 inside it). */
 const away = (q, cx, cz) => Math.hypot(Math.max(q.ix * S - cx, 0, cx - q.ix * S - S), Math.max(q.iz * S - cz, 0, cz - q.iz * S - S));
 
@@ -583,8 +586,9 @@ export function updateWilds(cx, cz, all = false) {
     const mid = { heather: [], berry: [], berrySnow: [], berryBare: [], berrySnowBare: [], shrub: [], snowgrass: [], reeds: [] };
     squares.forEach((q) => {
       if (!q.close) return;
-      if (q.small) for (const k in all4) for (const it of q.small[k]) if (!underCurio(q.curio, it) && !onBuilt(it, k)) all4[k].push(it);
-      if (q.middle) for (const k in q.middle) { const to = all4[k] || mid[k]; for (const it of q.middle[k]) if (!underCurio(q.curio, it) && !onBuilt(it, k)) (picked(it) ? mid[k + 'Bare'] : to).push(it); }
+      if (q.small) for (const k in all4) for (const it of q.small[k]) if (!underCurio(q.curio, it) && !onBuilt(it, k) && !sunk(q, it)) all4[k].push(it);
+      if (q.middle) for (const k in q.middle) { const to = all4[k] || mid[k]; for (const it of q.middle[k]) if (!underCurio(q.curio, it) && !onBuilt(it, k) && !sunk(q, it)) (picked(it) ? mid[k + 'Bare'] : to).push(it); }
+      if (q.biome) for (const it of q.biome.fringe) if (!onBuilt(it, 'reeds')) mid.reeds.push(it);
     });
     smallCount = all4.bushes.length + all4.ferns.length + all4.shrooms.length + all4.clover.length + all4.flowers.length;
     middleCount = Object.values(mid).reduce((a, l) => a + l.length, 0);

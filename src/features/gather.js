@@ -68,6 +68,8 @@ const AWAY = { axe: 0.64, pick: 0.5, shovel: 0.55, sickle: 0.48, hands: 0.34 };
 const wideOf = (r) => r.s * (r.wide || 0.95);
 /** How far off a tree or a stone is offered (m, from its bark or its side): you walk up to it by yourself. And how much a stone of a path's edge gives: pieces off it, for it goes on holding up the path. */
 const REACH = 2, KERB = 4;
+/** And a find in the ground (m, from the nearest part of it, whichever way you look): it is broad, and one stands anywhere about it. */
+const FIND = 2.4;
 /** What somebody left lying in the wild (world/curios.js), and what you may take of it, once: `at`, where in it that lies (its own x and z). */
 const GIFTS = {
   picnic: { at: [-0.62, -0.35], gives: { bread: 2, berries: 6 }, does: 'Look into the basket', says: 'Bread and berries. Whoever spread this blanket will not come back for them.' },
@@ -96,7 +98,7 @@ function nearPart(v) {
 /** All that can be taken within reach: `{ sort, id, good, all, left, x, z, r, d (to its edge), of (the vein, tree, boulder, bush or bundle) }`. */
 function inReach() {
   const out = [], put = (o) => { if (o.left > 0) out.push(o); }; spent = null;
-  for (const v of veinsNear(player.x, player.z, 9)) { const left = leftOf(v.id, v.all), q = left > 0 || STAYS.has(v.good) ? nearPart(v) : null; if (!q || q.d >= 1.5) continue; Object.assign(q, { sort: 'vein', id: v.id, good: v.good, all: v.all, left, of: v }); if (left > 0) out.push(q); else if (q.d < 0.9) spent = q; }
+  for (const v of veinsNear(player.x, player.z, 9)) { const left = leftOf(v.id, v.all), q = left > 0 || STAYS.has(v.good) ? nearPart(v) : null; if (!q || q.d >= FIND) continue; Object.assign(q, { sort: 'vein', id: v.id, good: v.good, all: v.all, left, of: v }); if (left > 0) out.push(q); else if (q.d < 0.9) spent = q; }
   for (const q of curiosNear(player.x, player.z, 2)) {
     const G = GIFTS[q.kind]; if (!G) continue; const c = Math.cos(q.ry), n = Math.sin(q.ry), x = q.x + (G.at[0] * c + G.at[1] * n) * q.s, z = q.z + (G.at[1] * c - G.at[0] * n) * q.s;
     put({ sort: 'gift', id: 'g' + q.id, good: Object.keys(G.gives)[0], all: 1, left: leftOf('g' + q.id, 1), x, z, r: 0.25, d: Math.hypot(x - player.x, z - player.z) - 0.25, of: q });
@@ -117,7 +119,7 @@ function choose(only) {
   for (const t of inReach()) {
     if (only && !only(t)) continue;
     const dx = t.x - player.x, dz = t.z - player.z, D = Math.hypot(dx, dz) || 1, strict = STRICT[t.sort], c = (t.open && D < t.r) || (strict && t.d < 0.45) ? 1 : (dx * fx + dz * fz) / D; // (right at it, it is what you mean, whichever way you look)
-    if (c < (strict ? 0.3 : t.sort === 'vein' ? -2 : -0.2) || t.d > (strict ? REACH : 1.5)) continue; // (a bank is broad: beside it, looking along it, you mean it too)
+    if (c < (strict ? 0.3 : t.sort === 'vein' ? -2 : -0.2) || t.d > (strict ? REACH : t.sort === 'vein' ? FIND : 1.5)) continue; // (a bank is broad: beside it, looking along it, you mean it too)
     const s = t.d + (1 - c) * 0.9 - FIRST[t.sort] - (target && target.id === t.id ? 0.25 : 0); if (s < worst) { worst = s; pick = t; }
   }
   return pick || (only ? null : spent);

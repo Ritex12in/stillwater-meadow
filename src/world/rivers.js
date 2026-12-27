@@ -31,7 +31,8 @@ const REACH = 1000;            // rivers within this many metres have water draw
 const SIDE = [-1.25, -0.6, 0, 0.6, 1.25]; // across the ribbon, in half-widths (it reaches a little under the banks)
 const TALL = 4;                // a fall dropping more than this (m) is a tall one: slabs of rock beside it, more mist
 
-const NOISE = `
+/** GLSL: vn(vec2), a soft noise 0..1. */
+export const NOISE = `
   float vn(vec2 q) {
     vec2 i = mod(floor(q), 1024.0), j = mod(i + 1.0, 1024.0), f = fract(q); f = f * f * (3.0 - 2.0 * f); // (wrapped: far from the middle of the plane the numbers get too big for sin() to scatter)
     float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(vec2(j.x, i.y), vec2(127.1, 311.7))) * 43758.5453);

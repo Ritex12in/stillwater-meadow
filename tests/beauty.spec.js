@@ -65,6 +65,29 @@ test('A. the middle layer: each country grows its own plants (heather on the hea
   expect(errors).toEqual([]);
 });
 
+test('still pools lie in the ground of the swamp: no edge hangs over the grass, nothing grows in the water that does not belong there; and no stone step stands out of the hillside', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', '#16'), [x, z] = SPOTS.swamp;
+  const r = await page.evaluate(async ([x, z]) => {
+    const urls = performance.getEntriesByType('resource').map((e) => e.name), mod = (f) => import(urls.find((u) => new URL(u).pathname.endsWith('/src/' + f)) || '/src/' + f);
+    const m = window.__meadow, [{ world }, W, P, G, T, F, H] = await Promise.all(['core/state.js', 'world/wilds.js', 'world/pools.js', 'world/grassfield.js', 'world/trailstones.js', 'core/fold.js', 'core/shape.js'].map(mod)), Q = 57.6, out = { small: 0, inWater: [], grass: [] };
+    const got = {}; for (const k of ['setMiddleLayer', 'setWildUndergrowth', 'setWildFlowers', 'setPicks']) { const f = world[k]; world[k] = (l) => { got[k] = Array.isArray(l) ? l : Object.entries(l).filter(([n]) => n !== 'reeds').flatMap(([, v]) => v); return f(l); }; }
+    m.travelTo(x, z); for (let i = 0; i < 60; i++) m.tick(1 / 30); await new Promise((f) => setTimeout(f, 1500)); world.refreshSmall(); for (let i = 0; i < 90; i++) m.tick(1 / 30);
+    const pools = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) pools.push(...W.growBiome(Math.floor(x / Q) + i, Math.floor(z / Q) + j).pools);
+    out.pools = pools.length; out.lies = Math.max(...pools.flatMap((p) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const q = p.at(k * 0.785, p.s * 0.9); return Math.abs(q.y - H.heightAt(q.x, q.z)); })));
+    out.apart = Math.min(...pools.flatMap((p, i) => pools.slice(i + 1).map((q) => Math.hypot(p.x - q.x, p.z - q.z) - 0.72 * p.s))); for (const p of pools) { const g = G.grassLookAt(p.x, p.z); if (g) out.grass.push(g.grass); }
+    for (const list of Object.values(got)) for (const it of list) { out.small++; if (P.inPool(pools, it.x, it.z, -0.05)) out.inWater.push([Math.round(it.x), Math.round(it.z)]); }
+    const s = F.spotOf(F.placeAt(12.9, 9.3)); H.height(s.x, s.z); const steps = T.trailStones(s.x, s.z, 500).steps; out.steps = steps.length;
+    out.stands = Math.max(...steps.flatMap((q) => [1, -1].map((e) => { const d = 1.15 * q.w * e, ax = Math.cos(q.ry), az = -Math.sin(q.ry); return q.y + 0.135 + Math.tan(q.lean) * d - H.heightAt(q.x + ax * d, q.z + az * d); })));
+    // (a blade: the front of a step out of the ground at one end and under it at the other)
+    out.blade = Math.max(...steps.map((q) => { const c = [-1, 1].map((f) => [-1, 1].map((e) => { const d = 1.1 * q.w * e, ax = Math.cos(q.ry), az = -Math.sin(q.ry), fx = Math.sin(q.ry) * f * q.d / 2, fz = Math.cos(q.ry) * f * q.d / 2; return q.y + 0.17 + Math.tan(q.lean) * d - H.heightAt(q.x + ax * d + fx, q.z + az * d + fz); })), front = c[0][0] + c[0][1] > c[1][0] + c[1][1] ? c[0] : c[1]; return Math.abs(front[0] - front[1]); }));
+    return out;
+  }, [x, z]);
+  expect(r.pools, 'pools about the spot').toBeGreaterThan(3); expect(r.lies, 'their edges by the ground there (m)').toBeLessThan(0.2); expect(r.apart, 'none in another').toBeGreaterThan(0);
+  expect(r.small, 'small plants looked at').toBeGreaterThan(100); expect(r.inWater, 'and none stands in the water').toEqual([]); expect(Math.max(...r.grass), 'and hardly any grass').toBeLessThan(50);
+  expect(r.steps, 'steps of a trail along a rock').toBeGreaterThan(8); expect(r.stands, 'none stands out of the slope at its end (m)').toBeLessThan(0.36); expect(r.blade, 'and its front stands out by as much all along: no blade (m)').toBeLessThan(0.45);
+  expect(errors).toEqual([]);
+});
+
 test('along the paths: split-rail fences by stretches of trail in the open countries, snow-capped in the snow, and lantern posts at the footbridges, lit at dusk; none in the desert or a grove, boxes on Low', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '#20');
   const r = await page.evaluate(async () => {

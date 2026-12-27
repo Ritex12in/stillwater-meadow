@@ -48,13 +48,17 @@ ${NOISE3}
 ${GLOBE}
 void main() {
   vec2 p = vec2(vAt.x * uView.x, vAt.y), at = p - uView.zw; vec3 col = texture(uMist, vec2(at.x / 6.4, at.y / 3.6) + 0.5).rgb; col *= col * uLight / 16.0;
-  if (uReady > 0.0) {
+  if (uReady > 0.0 && uWhite < 0.995) { // (deep in the cloud nothing of it is seen: the graphics card is wanted by the world that waits below)
     vec3 ray = normalize(uRight * at.x + uUp * at.y - uEye * ${LENS.toFixed(3)}), eye = uEye * uFar; float b = dot(eye, ray), gap = length(eye - ray * b) - 1.0, dotSize = uView.y * uFar / ${LENS.toFixed(3)}, over = smoothstep(dotSize, -dotSize, gap);
     vec3 near = normalize(eye - ray * b); float inside = max(b * b - uFar * uFar + 1.0, 0.0); vec3 h = normalize(eye + ray * (-b - sqrt(inside)));
     vec3 ball = globe(h, -ray), sky = col * exp(-max(gap, 0.0) * 0.0) + airPast(near, max(gap, 0.0)); col = mix(col, mix(sky, ball, over), uReady);
   }
-  // down through the cloud
-  if (uWhite > 0.0) { float puff = fbm3(vec3(at * 2.2, uTime * 0.35), 5) * 0.7 + fbm3(vec3(at * 6.0, uTime * 0.6 + 9.0), 3) * 0.3, k = smoothstep(1.02 - uWhite * 1.25, 1.35 - uWhite * 1.1, puff + 0.2); col = mix(col, vec3(1.5, 1.62, 1.8), k); }
+  // down through the cloud: it comes towards you and goes by, lighter and darker, for as long as the world below takes
+  if (uWhite > 0.0) {
+    float k = 1.0; if (uWhite < 0.995) { float puff = fbm3(vec3(at * 2.2, uTime * 0.35), 5) * 0.7 + fbm3(vec3(at * 6.0, uTime * 0.6 + 9.0), 3) * 0.3; k = smoothstep(1.02 - uWhite * 1.25, 1.35 - uWhite * 1.1, puff + 0.2); }
+    float off = length(p) + 0.16; vec2 to = p / off; float drift = fbm3(vec3(to * 1.7, log(off) * 1.5 - uTime * 0.9), 4) * 0.68 + fbm3(vec3(to * 4.2 + 7.0, log(off) * 3.4 - uTime * 1.9), 3) * 0.32;
+    col = mix(col, mix(vec3(0.70, 0.83, 1.05), vec3(1.55, 1.66, 1.82), smoothstep(0.32, 0.62, drift)), k);
+  }
   col = 1.0 - exp(-col * 1.25); col = pow(col, vec3(0.4545)) * mix(uLight, 1.0, 0.0);
   col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0; o = vec4(col, 1.0);
 }`;

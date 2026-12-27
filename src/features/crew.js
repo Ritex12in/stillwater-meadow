@@ -8,6 +8,7 @@ import { packSlots, count } from '../systems/pack.js';
 import { ITEM, have } from '../systems/items.js';
 import { dayNow, clockHour } from '../systems/clock.js';
 import { builtOf } from '../systems/build.js';
+import { flowerKinds, flowerColour } from '../world/vegetation.js';
 import { friendView } from './friend.js';
 
 /** How near the pad someone has to be to come along (m), if they do not walk with you. */
@@ -21,30 +22,35 @@ const tame = () => animals.filter((a) => a.tamed);
 export const petsCome = () => tame().filter((a) => a.state === 'follow' || by(a));
 const called = (a) => a.name || `the ${a.kind}`, staying = () => { const f = friendView(), come = petsCome(); return [...(f && !friendComes() ? ['your friend'] : []), ...tame().filter((a) => !come.includes(a)).map(called)]; };
 const SEEDS = ['grain', 'flax'];
-/** What you carry that will grow, how many days it feeds you, and what your books hold. */
+/** The seeds your friend has packed, one of every flower, as she says by the finished ship (features/waytalk.js): they come if she does. */
+const theirs = () => (friendComes() ? Array.from({ length: flowerKinds() }, (_, k) => ['flower', k, 1, ['#' + flowerColour(k).getHexString()]]) : []);
+/** How many seeds you carry yourself: of flowers, grain and flax. */
+export const seedsHere = () => count('flower') + SEEDS.reduce((n, id) => n + have(id), 0);
+/** What you carry that will grow, how many days it feeds you, what else there is, and what your books hold. */
 function carried() {
-  let food = 0, meals = 0; for (const q of packSlots()) if (q && q.type === 'item' && ITEM[q.key] && ITEM[q.key].sort === 'food') { food += (ITEM[q.key].food || 0) * q.n; meals += q.n; }
+  let food = 0, other = 0; for (const q of packSlots()) if (q && q.type === 'item' && ITEM[q.key] && ITEM[q.key].sort === 'food') food += (ITEM[q.key].food || 0) * q.n; else if (q && q.type !== 'flower' && !(q.type === 'item' && SEEDS.includes(q.key))) other++;
   const seen = (o) => Object.keys(o || {}).length;
-  return { seeds: count('flower') + SEEDS.reduce((n, id) => n + have(id), 0), kinds: packSlots().filter((q, i, L) => q && q.type === 'flower' && L.findIndex((o) => o && o.type === 'flower' && o.key === q.key) === i).length, food, meals, fish: seen(store.journal), photos: seen(store.album), places: (store.found || []).length };
+  return { seeds: seedsHere(), theirs: theirs().length, food, more: other, fish: seen(store.journal), photos: seen(store.album), places: (store.found || []).length };
 }
 /** One line each for whoever and whatever comes, and for who stays: `[{ comes, says }]`. */
 export function whoComes() {
   const L = [], f = friendView(), pets = petsCome(), stay = tame().filter((a) => !pets.includes(a)), c = carried();
   if (f) L.push(friendComes() ? { comes: true, says: 'Your friend comes with you' } : { comes: false, says: 'Your friend is far off: they would stay here' });
   if (pets.length) L.push({ comes: true, says: `${cap(list(pets.map(called)))} ${pets.length > 1 ? 'come' : 'comes'} too` }); if (stay.length) L.push({ comes: false, says: `${cap(list(stay.map(called)))} ${stay.length > 1 ? 'are' : 'is'} far off, and would stay` });
-  const seeds = c.seeds; L.push(seeds ? { comes: true, says: `${some(seeds, 'seed')} for the new land${c.kinds ? `, of ${some(c.kinds, 'flower')} among them` : ''}` } : { comes: false, says: 'You carry no seeds: of flowers, grain or flax' });
+  L.push({ comes: true, says: 'All that is in your backpack comes along. Machines and chests stay' });
+  L.push(c.seeds ? { comes: true, says: `${some(c.seeds, 'seed')} for the new land${c.theirs ? `, and ${c.theirs} your friend has packed` : ''}` } : c.theirs ? { comes: true, says: `${c.theirs} seeds your friend has packed, one of every flower` } : { comes: false, says: 'You carry no seeds: of flowers, grain or flax' });
   L.push(c.food >= 1 ? { comes: true, says: `Food for ${some(Math.floor(c.food), 'day')}` } : { comes: false, says: 'You carry hardly any food' });
   return L;
 }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-/** What of your backpack comes to the new land: the seeds, and food for the first days. As the backpack holds it: `[[type, key, n]]`. */
-const along = () => packSlots().filter((q) => q && (q.type === 'flower' || (q.type === 'item' && (SEEDS.includes(q.key) || (ITEM[q.key] && ITEM[q.key].sort === 'food'))))).slice(0, 9).map((q) => [q.type, q.key, q.n]);
+/** What comes to the new land: all your backpack holds, and your friend's seeds. As the backpack holds it: `[[type, key, n, list]]` (list: what sets each of them apart, a flower's colour, a tool's wear). */
+const along = () => [...packSlots().filter(Boolean).map((q) => (q.list ? [q.type, q.key, q.n, q.list.slice()] : [q.type, q.key, q.n])), ...theirs()];
 /** All there is to tell on the last page; taken at the moment you leave. */
 export function account() {
   const c = carried(), pets = petsCome(), h = clockHour(), hour = ((Math.floor(h) % 24) + 24) % 24;
   return {
     day: dayNow(), at: `${hour}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`, km: ((store.rocket || {}).way || 0) / 1000, friend: friendComes(), pets: pets.map((a) => ({ kind: a.kind, name: a.name || '' })),
-    seeds: c.seeds, food: Math.floor(c.food), fish: c.fish, photos: c.photos, places: c.places,
+    seeds: c.seeds + c.theirs, food: Math.floor(c.food), more: c.more, fish: c.fish, photos: c.photos, places: c.places,
     along: along(), stay: staying(),
   };
 }

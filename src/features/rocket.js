@@ -15,6 +15,7 @@ import { reduceMotion } from '../core/env.js';
 import { std, weatherize } from '../core/materials.js';
 import { blow } from '../systems/weather.js';
 import { player } from '../characters/player.js';
+import { animals } from '../characters/animals.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep } from '../systems/kept.js';
 import { cur } from '../systems/time.js';
@@ -26,7 +27,7 @@ import { onSailed } from '../systems/ride.js';
 import { recipe, rawOf, makersOf } from '../systems/recipes.js';
 import { costText } from '../systems/items.js';
 import { hoursText } from '../systems/clock.js';
-import { addMany } from '../systems/pack.js';
+import { add, addMany } from '../systems/pack.js';
 import { buildKind, builtOf, setDown, takeDown, startPlacing, canStand, changed, spotOn, shortOf, coming, payHere, onBuilt, dust, viewOf } from '../systems/build.js';
 import { passHours, busy } from '../systems/needs.js';
 import { doom, noRock } from '../systems/doom.js';
@@ -37,6 +38,7 @@ import { showCard } from './discovery.js';
 import { friend, friendNear } from './friend.js';
 import { soon } from './omens.js';
 import { addGoal, comeBy, landSpot } from './goals.js';
+import { seedsHere } from './crew.js';
 import { longAt } from './workshop.js';
 import { SECTIONS, PLACES, girth, RocketModel, rocketU, rocketMat, chalkU, farGeo, balloonGeo, sectionModel, readyAhead } from '../world/rocketmodel.js';
 import { RocketFire } from '../world/rocketfire.js';
@@ -136,9 +138,11 @@ export function movePad() {
   return true;
 }
 
-/** Where launch.js holds the ship: how far it has risen (m), how far the arm has swung away, how far it has turned, how many are in it (0: nobody, it stands), and whether it flies in the cheap form (it stays as it began, whatever the quality does on the way). */
-export const flight = { up: 0, arm: 0, turn: 0, crew: 0, low: false };
+/** Where launch.js holds the ship: how far it has risen (m), how far the arm has swung away, how far it has turned, how many are in it (0: nobody, it stands), the coat of the pet at the window (a colour, or null), and whether it flies in the cheap form (it stays as it began, whatever the quality does on the way). */
+export const flight = { up: 0, arm: 0, turn: 0, crew: 0, pet: null, low: false };
 let laid = 0, unpacked = 0;
+/** So many seeds make a beginning in the new land. */
+const SEEDS_WANTED = 12;
 
 // ───────────── what is seen of it ─────────────
 // Drawn here, not by systems/build.js: whole near you, the cheap form in the middle distance, a few faces far off, and high over it a
@@ -257,12 +261,12 @@ const last = { x: NaN, z: 0 };
 const wentBy = (far) => { mine().way = (mine().way || 0) + far; last.x = player.x; last.z = player.z; }; // (a night under sail is one step: systems/ride.js)
 function goAlong() { const d = Math.hypot(player.x - last.x, player.z - last.z); if (d > 0.5 || !(d >= 0)) { if (d < 60) mine().way = (mine().way || 0) + d; last.x = player.x; last.z = player.z; } }
 function frame(dt, t, camera) {
-  goAlong(); if (unpacked > 0 && (unpacked -= dt) <= 0) toast('What you brought in the rocket is in your backpack: seeds, and food for the first days.', 6);
+  goAlong(); if (unpacked > 0 && (unpacked -= dt) <= 0) toast('What you brought in the rocket is in your backpack.', 6);
   chalkU.pix.value.set(window.innerWidth / 2, window.innerHeight / 2); rocketU.lit.value = smooth(0.25, 0.8, cur.eve); S.day = cur.day; S.reach = camera.far;
   const it = dress(camera.position); if (!it) { if (S.fire && S.fire.busy) { S.fire.begin(camera); S.fire.end(dt, t); } return; }
   laid -= dt; flyBalloon(t, camera.position);
   S.heat = damp(S.heat, 0, T ? 0.02 : 0.14, dt); rocketU.heat.value = Math.min(1, S.heat) * 0.9; const F = S.fire, m = S.model;
-  if (m) { const N = m.nodes; N.ship.position.y = flight.up; N.ship.rotation.y = flight.turn; N.suits.visible = !flight.crew; N.crew1.visible = flight.crew > 0; N.crew2.visible = flight.crew > 1; m.move(dt, t, { working: !!jobNow(), away: flight.arm }); }
+  if (m) { const N = m.nodes; N.ship.position.y = flight.up; N.ship.rotation.y = flight.turn; N.suits.visible = !flight.crew; N.crew1.visible = flight.crew > 0; N.crew2.visible = flight.crew > 1; N.crew3.visible = !!flight.pet; if (flight.pet) m.coat(flight.pet); m.move(dt, t, { working: !!jobNow(), away: flight.arm }); }
   if (F) { F.begin(camera); const w = windNow(); F.ground = S.y; F.wind.x = w.x * w.speed * 0.4; F.wind.z = w.z * w.speed * 0.4; }
   if (!flight.crew) { seeWork(dt, it); seeVapour(t); if (T) burnTest(dt, t); if (S.flash > 0 && F) { S.flash -= dt; F.light.put(F.axes, S.fx, S.fy, S.fz, 1.6 + Math.random(), 0.8, 0.8, 0.9, 1); } }
   if (hooks.rocketFire) hooks.rocketFire(dt, t, camera); // (features/launch.js puts its flame in here)
@@ -286,7 +290,11 @@ function tellGoals() {
   addGoal({ id: 'site', order: 700, part: 'rocket', says: 'Choose the place your rocket will stand', more: 'Level ground, sixteen metres across. In the workshop (N), under Build: the launch site.', done: () => !!thePad() || mine().done.length > 0, where, pic: 'rocket' });
   PARTS.forEach((p, i) => addGoal({ id: p.id, order: 710 + i * 5, part: 'rocket', says: p.id === 'fuel' ? 'Fill the tanks' : `Build the ${p.name.toLowerCase()}`, more: () => lacks(p.id), done: () => has(p.id), ready: () => !!thePad() && p.after.every((q) => has(q) || till(q) !== null), waits: () => { const h = till(p.id); return h === null ? null : `In the making: ${hoursText(h)} to go`; }, of: () => { const c = p.cost, it = thePad(), s = shortOf(c, it ? it.x : player.x, it ? it.z : player.z), all = Object.values(c).reduce((a, b) => a + b, 0); return [all - Object.values(s).reduce((a, b) => a + b, 0), all]; }, where, pic: { make: 'rocket-' + p.id } }));
   addGoal({ id: 'test', order: 727, part: 'rocket', says: 'Try out the engine', more: () => `At the pad, with ${costText(TRY)}. The first tries often fail; that costs a day, never the rocket.`, done: () => mine().good > 0, ready: () => has('engine'), waits: () => { const h = till(); return h ? `There is work on the pad: ${hoursText(h)} to go` : null; }, where, pic: { make: 'rocket-engine' } });
-  addGoal({ id: 'launch', order: 760, part: 'rocket', says: 'Climb in, and leave', more: 'Take along whom and what you want to keep: your friend, your pets, seeds, food.', done: () => !!mine().left, ready: () => rocketState().ready, where, pic: 'launch' });
+  // for the hours in which the pad and the stations are at work: who and what comes along. (It was told only at the very last, with the ship steaming on its pad)
+  const meanwhile = () => has('cabin') && !rocketState().ready, nearest = () => { const L = animals.filter((a) => !a.tamed).sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - (a.kind === 'dog' ? 400 : 0) - (Math.hypot(b.x - player.x, b.z - player.z) - (b.kind === 'dog' ? 400 : 0))); return L[0] || null; };
+  addGoal({ id: 'seeds', order: 750, part: 'rocket', says: 'Gather seeds for the new land', more: 'Of flowers, grain or flax. All that is in your backpack when you climb in comes with you.', pic: { item: 'grain' }, of: () => [Math.min(SEEDS_WANTED, seedsHere()), SEEDS_WANTED], done: () => seedsHere() >= SEEDS_WANTED, ready: meanwhile, skip: () => rocketState().ready });
+  addGoal({ id: 'company', order: 752, part: 'rocket', says: 'Make friends with a dog or a cat', more: 'Whoever is by you when you climb in comes along. A dog eats from your hand; a cat wants patience.', pic: 'dog', done: () => animals.some((a) => a.tamed), ready: meanwhile, skip: () => rocketState().ready, where: () => { const a = nearest(); return a ? { x: a.x, z: a.z, name: `The ${a.desc || a.kind}` } : null; } });
+  addGoal({ id: 'launch', order: 760, part: 'rocket', says: 'Climb in, and leave', more: 'Your friend and your pets come if they are by you, and so does all that is in your backpack. Machines and chests stay.', done: () => !!mine().left, ready: () => rocketState().ready, where, pic: 'launch' });
 }
 
 // ───────────── the beginning ─────────────
@@ -313,7 +321,7 @@ export function initRocket() {
   });
   initRocketPanel({ PARTS, partOf, has, heldUp, thePad, rocketState, jobNow, hoursText, hoursToGo, daysLeft: () => (noRock() ? Infinity : doom.left), canMove, movePad, noTry, tryEngine, mendEngine, TRY, MEND, look: (id) => { if (S.look !== id) { S.look = id; wake(); } }, launch: () => startLaunch() });
   if (store.brought && !store.begun) { // (you came here in the rocket: what you had with you is unpacked)
-    const got = store.brought.map(([type, key, n]) => addMany(type, key, n)).reduce((a, b) => a + (+b || 0), 0); delete store.brought; saveSoon(); if (got) unpacked = 40;
+    const each = (type, key, n, list) => { let k = 0; while (k < n && add(type, key, list[k])) k++; return k; }, got = store.brought.map(([type, key, n, list]) => (list ? each(type, key, n, list) : addMany(type, key, n))).reduce((a, b) => a + (+b || 0), 0); delete store.brought; saveSoon(); if (got) unpacked = 40;
   }
   markOnMap(() => { const it = thePad(); return it ? [{ id: 'rocket', kind: 'rocket', name: 'Your rocket', x: it.x, z: it.z, icon: 'M8 1.2c2 1.700 2.900 3.900 2.900 6.300v2.600l2 2v2.200l-2.900-1.300H6l-2.900 1.300v-2.200l2-2V7.500C5.100 5.100 6 2.900 8 1.200z', what: rocketState().ready ? 'It is ready' : `${mine().done.length} of 8 sections stand`, ink: '#ffd9a0', far: true }] : []; });
   { const it = thePad(), j = jobNow(); if (it) { layOut(it); readyAhead([...r.done, ...(j ? [j.id] : [])], S.lie, S.low); } } // (a third of a second when all stands: now, behind the opening, not as you walk up to it)

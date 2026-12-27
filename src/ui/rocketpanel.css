@@ -62,9 +62,9 @@
 .rk-try h4, .rk-go h4 { margin: 0; font: 700 14px/1.3 var(--font-ui); color: var(--ink); }
 .rk-try .rk-do, .rk-go .rk-do { margin-top: 10px; }
 .rk-go { background: linear-gradient(120deg, rgba(255, 122, 69, 0.2), rgba(255, 207, 122, 0.12)); box-shadow: inset 0 0 0 1px rgba(255, 180, 110, 0.32); }
-.rk-go ul { margin: 7px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; line-height: 1.4; }
-.rk-go li::before { content: "·"; margin-right: 8px; color: var(--sun); }
-.rk-go li.no { opacity: 0.72; }
+.rk-go ul, .rk-try ul { margin: 7px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; line-height: 1.4; }
+.rk-go li::before, .rk-try li::before { content: "·"; margin-right: 8px; color: var(--sun); }
+.rk-go li.no, .rk-try li.no { opacity: 0.72; }
 .rk-foot { margin-top: auto; padding-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; }
 @media (max-width: 760px) { .panel.rocket { grid-template: "head" auto "ship" 250px "what" minmax(0, 1fr) / minmax(0, 1fr); gap: 0; } .rk-what { padding-top: 12px; } }
 /* on a telephone: the names of the sections beside the ship, large enough for a finger, and what is to be pressed always in view */

@@ -118,6 +118,26 @@ test('rocket: an engine that fails costs a day and what mends it, and once it ha
   noErrors(errors);
 });
 
+test('leaving from the middle of a wood: the camera finds a place and a way without leaves; the rock and its light stay till the ship is in the cloud; and all you carry comes along', async ({ page }) => {
+  const errors = await start(page); await cmd(page, 'doom 70 20'); await give(page, { grain: 3, axe: 1 });
+  const wood = await page.evaluate(async () => {
+    const [B, V, P, K, A] = await window.__mod('systems/build.js', 'world/vegetation.js', 'systems/pack.js', 'features/rocket.js', 'characters/animals.js'), m = window.__meadow, p = m.player, near = (x, z) => V.treeSpots.filter((t) => Math.hypot(t.x - x, t.z - z) < 45).length; let best = null;
+    for (let x = -110; x <= 110; x += 6) for (let z = -110; z <= 110; z += 6) { const n = near(p.x + x, p.z + z); if ((!best || n > best.n) && B.canStand('pad', p.x + x, p.z + z, 0).ok) best = { x: p.x + x, z: p.z + z, n }; }
+    B.setDown('pad', best.x, best.z, 0.4, { quiet: true }); P.add('flower', 1, '#f19cb7'); K.rocketHere(); Object.assign(A.animals.find((a) => a.kind === 'dog'), { tamed: true, name: 'Pepper', state: 'follow' }); m.travelTo(best.x + 10, best.z + 8); return best;
+  });
+  expect(wood.n, 'trees about the pad').toBeGreaterThan(12); await cmd(page, 'rocket 8'); await step(page, 1.5);
+  const rock = () => page.evaluate(async () => { const [D] = await window.__mod('systems/doom.js'); return { on: D.doom.on, red: +D.doom.red.toFixed(3), left: +D.doom.left.toFixed(2), struck: D.struck() }; }), was = await rock(); expect(was.on).toBe(true); expect(was.red).toBeGreaterThan(0.1);
+  await cmd(page, 'rocket launch good'); await expect(page.locator('.la-words')).toContainText('Pepper first'); await till(page, 'count');
+  const [spots, crew, sum] = await page.evaluate(async () => { const [Q, K, C] = await window.__mod('features/launch.js', 'features/rocket.js', 'features/crew.js'); return [Q.launchSpots(), { n: K.flight.crew, pet: K.flight.pet }, C.account()]; });
+  expect(spots.map((s) => s.leafy), `not among leaves, all the way: ${JSON.stringify(spots)}`).toEqual([0, 0]); expect(crew.pet, 'the dog looks out as well').toBeTruthy();
+  expect(sum.along).toContainEqual(['flower', 1, 1, ['#f19cb7']]); expect(sum.along.some((q) => q[0] === 'item' && q[1] === 'grain' && q[2] === 3), 'the grain').toBe(true); expect(sum.along.some((q) => q[1] === 'axe'), 'the axe: ' + JSON.stringify(sum.along)).toBe(true);
+  await page.evaluate(async () => (await window.__mod('features/launch.js'))[0].launchView().skip()); await till(page, 'ground'); await step(page, 1); expect(await rock(), 'it stands in the sky as it stood').toMatchObject({ on: true, red: was.red, struck: false });
+  await page.keyboard.press('Escape'); await till(page, 'page'); await step(page, 0.3); expect((await rock()).on, 'and then it is behind you').toBe(false);
+  const name = await page.evaluate(async () => (await window.__mod('systems/save.js'))[0].worldSeedText); await expect(page.locator('.la-small')).toContainText('its name, ' + name); await expect(page.locator('.la-page dl')).toContainText('all else you carry');
+  await page.locator('.la-page [data-do=stay]').click(); await till(page, null); await expect(page.locator('#toast')).toContainText('You stayed'); await step(page, 0.3); expect((await rock()).on, 'and there it is again').toBe(true);
+  noErrors(errors);
+});
+
 test('rocket: "Not yet" in the middle of the count, and everything stands as it did', async ({ page }) => {
   const errors = await start(page);
   await cmd(page, 'rocket 8'); await give(page, { grain: 3 });

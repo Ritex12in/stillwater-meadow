@@ -226,6 +226,10 @@ are in the making and nothing needs you there is a last goal: once round the wor
 along the hillside, whichever way the trail crosses it (`world/trailstones.js`; they stood out of steep slopes like blades). On the way down to the world after "Continue" the cloud comes towards you and goes by; it
 was one flat white, for as long as a busy computer took.
 
+The launch was built for a pad in the open. In the middle of a wood its camera stood among leaves; now it looks for places from which no tree stands before the ship (`lookout` in `features/launch.js`), and the leaves
+round the ship open. The rock and its red light stay till the ship is in the cloud. Everything in your backpack comes along, and the rocket's page says who comes, what comes and what stays if you left now; two goals ask for
+seeds and company while there is time (`features/crew.js`).
+
 ## 8. What could go wrong
 
 - **A seam where two faces meet, or a jump when a square changes.** Step 1 exists to find out. For the ground's height and climate there

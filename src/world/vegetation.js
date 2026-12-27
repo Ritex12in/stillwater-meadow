@@ -120,6 +120,8 @@ export function flowerName(kind) {
   if (KIT_NAMES[kind]) return KIT_NAMES[kind];
   return (hasMeadow() && MEADOW_FLOWERS[kind] ? MEADOW_FLOWERS[kind].name : HAND_BUILT[kind]) || 'Flower';
 }
+/** Its own colour, as its seeds keep it. */
+export const flowerColour = (kind) => KIT_FLOWER_COLOURS[kind] || (hasMeadow() && MEADOW_FLOWERS[kind] ? MEADOW_FLOWERS[kind].colour : PETALS[kind % PETALS.length]);
 const hasMeadow = () => !!(kit && kit.models.Flower_1_Clump);
 function meadowFlowerGeos() {
   return MEADOW_FLOWERS.map(({ model }) => {

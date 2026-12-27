@@ -17,12 +17,14 @@ import { reduceMotion, say as word } from '../core/env.js';
 import { audio, playing } from '../systems/audio.js';
 import { activity } from '../systems/activity.js';
 import { hero, player } from '../characters/player.js';
-import { store, saveSoon, flush, goToWorld, randomSeed } from '../systems/save.js';
+import { store, saveSoon, flush, goToWorld, randomSeed, worldSeedText } from '../systems/save.js';
 import { daysGone, setDays, dayNow, yearNow } from '../systems/clock.js';
 import { sunDir, cur } from '../systems/time.js';
 import { restQuality } from '../systems/quality.js';
 import { leaveDoom, noRock, sizeAt, strikeWay, STRIKE } from '../systems/doom.js';
 import { treeSpots } from '../world/vegetation.js';
+import { cameraWalls, crownOf, inLeaves } from '../systems/camera.js';
+import { openLeaves } from '../core/materials.js';
 import { PLACES } from '../world/rocketmodel.js';
 import { RocketFire } from '../world/rocketfire.js';
 import { useOpening } from '../ui/loading.js';
@@ -50,10 +52,10 @@ function page() {
   document.body.append(el); const $ = (c) => el.querySelector(c), size = () => el.style.setProperty('--u', `${(window.innerHeight / 2) * Math.min(1, window.innerWidth / window.innerHeight / 1.32)}px`); size();
   return { el, sky: $('.la-sky'), shade: $('.la-shade'), count: $('.la-count'), words: $('.la-words'), foot: $('.la-foot'), on: $('[data-do=on]'), off: $('[data-do=off]'), last: $('.la-page'), size };
 }
-/** One line of the story at a time, as in the opening. */
+/** One line of the story at a time, as in the opening; the next waits till the last has faded (hurried along, two stood over each other). */
 function say(R, words) {
-  const w = R.page.words; for (const p of [...w.children]) { p.classList.remove('in'); setTimeout(() => p.remove(), 700); } if (!words) return;
-  const p = document.createElement('p'); p.textContent = words; w.append(p); void p.offsetWidth; p.classList.add('in');
+  const w = R.page.words, old = [...w.children]; clearTimeout(R.next); for (const p of old) { p.classList.remove('in'); setTimeout(() => p.remove(), 700); } if (!words) return;
+  const put = () => { const p = document.createElement('p'); p.textContent = words; w.append(p); void p.offsetWidth; p.classList.add('in'); }; if (old.length) R.next = setTimeout(put, 560); else put();
 }
 const feet = (R, on, off) => { R.page.on.textContent = on; R.page.off.textContent = off; R.page.foot.hidden = !on && !off; };
 
@@ -68,26 +70,44 @@ const hurry = (R, to) => { const n = R.now; if (n) n.t = Math.max(n.t, to === un
 /** The picture closes, or opens. */
 const shade = (R, to, secs) => { const s = R.page.shade; s.style.transitionDuration = `${secs}s`; void s.offsetWidth; s.style.opacity = to; return new Promise((r) => setTimeout(r, secs * 1000 + 30)); };
 
-/** A place to look from: about `far` metres off, `up` over the ground there, about `turn` round from the ship's front, where no hill and no tree stands between. `low`: what must be seen of the ship, from the ground up (m). */
-function lookout(far, up, turn, wide, low = 3) {
-  const S = rocketHere(), p = new THREE.Vector3(), best = new THREE.Vector3(); let least = Infinity, way = turn;
-  for (let i = 0; i < 31; i++) for (const m of [1, 0.82, 1.2]) {
-    const a = turn + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (wide / 15); inWorld(Math.sin(a) * far * m, 0, Math.cos(a) * far * m, p); const g = heightAt(p.x, p.z); if (g < 0.1) continue; p.y = g + up; let bad = Math.abs(a - turn) * 1.4 + Math.abs(m - 1) * 2 + Math.abs(g - S.y) * 0.12;
-    const dx = S.x - p.x, dz = S.z - p.z, L = Math.hypot(dx, dz); for (let k = 1; k < 9; k++) { const u = k / 9; bad += Math.max(0, heightAt(p.x + dx * u, p.z + dz * u) + 0.4 - lerp(p.y, S.y + low, u)) * 4; }
-    for (const t of treeSpots) { const ax = t.x - p.x, az = t.z - p.z; if (Math.abs(ax) > far * 1.3 || Math.abs(az) > far * 1.3) continue; const along = (ax * dx + az * dz) / L, off = Math.abs(ax * dz - az * dx) / L; if (along > -4 && along < L - 7 && off < 2.6 + along * 0.05) bad += along < 14 ? 7 : 1.6; }
-    if (bad < least) { least = bad; best.copy(p); way = a; }
+/** Where the camera is, `k` of its way (0..1): round the ship and slowly nearer and higher, or (`sweep` 0) in one place. */
+const eyeAt = (v, k, out) => { const a = v.turn + v.sweep * (k - 0.5), far = v.far * (v.sweep ? lerp(1, 0.84, smooth(0, 1, k)) : 1); inWorld(Math.sin(a) * far, 0, Math.cos(a) * far, out); out.y = lerp(v.y0, v.y1, k); return out; };
+/** What stands before the ship, seen from `p`: the land, walls, and the crowns and trunks of `trees`. `low`: what must be seen of the ship, from the ground up (m). Past `enough` it is reckoned no further. */
+function before(p, low, trees, enough) {
+  const S = rocketHere(), dx = S.x - p.x, dz = S.z - p.z, L = Math.hypot(dx, dz); let bad = inLeaves(p.x, p.y, p.z, trees) || cameraWalls.some((w) => w(p.x, p.y, p.z, S)) ? 9 : 0;
+  for (let k = 1; k < 9; k++) { const u = k / 9; bad += Math.max(0, heightAt(p.x + dx * u, p.z + dz * u) + 0.4 - lerp(p.y, S.y + low, u)) * 4; }
+  for (const t of trees) {
+    if (bad >= enough) break; const ax = t.x - p.x, az = t.z - p.z, on = (ax * dx + az * dz) / L; if (on < 0.5 || on > L - 5) continue;
+    const side = Math.abs(ax * dz - az * dx) / L, u = on / L, C = crownOf(t), wide = 2 * u; // (the ship is some seven metres wide)
+    if (side < C.r + wide) for (const h of [low + 2, 11, 21]) { const y = lerp(p.y, S.y + h, u); if (y > C.bottom - 0.5 && y < C.top) bad += (side < C.r ? 1.1 : 0.5) * (u < 0.35 ? 1.5 : 1); }
+    if (on < 16 && side < 0.9 && p.y < S.y + 9) bad += 1.2; // (its trunk)
   }
-  return { at: best, turn: way, far: Math.hypot(best.x - S.x, best.z - S.z) };
+  return bad;
+}
+/**
+ * A place to look from: about `far` metres off, `up` over the ground there, about `turn` round from the ship's front, where no hill and no tree stands between, all along the way it goes from there (`sweep`: so far round, rad). In the woods it stands
+ * higher, over the trees. (It asked of the first place alone, and only of trunks: the count went on inside a willow.)
+ */
+function lookout({ far, up, turn, wide, low = 3, sweep = 0 }) {
+  const S = rocketHere(), trees = treeSpots.filter((t) => Math.abs(t.x - S.x) < far * 1.35 && Math.abs(t.z - S.z) < far * 1.35), steps = sweep ? [0, 0.25, 0.5, 0.75, 1] : [0], p = new THREE.Vector3(), floor = (q) => Math.max(0.05, heightAt(q.x, q.z)); let best = null, least = Infinity;
+  for (let i = 0; i < 31; i++) for (const m of [1, 0.82, 1.2]) for (const more of [0, 7, 14]) {
+    const a = turn + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (wide / 15), v = { turn: a, far: far * m, sweep, y0: 0, y1: 0 }; let bad = Math.abs(a - turn) * 1.4 + Math.abs(m - 1) * 2 + more * 0.16; if (bad >= least) continue;
+    const g = floor(eyeAt(v, 0, p)); bad += Math.abs(g - S.y) * 0.12; v.y0 = v.y1 = g + up + more; if (sweep) v.y1 = Math.max(v.y0, floor(eyeAt(v, 1, p)) + 3 + more) + 3.5;
+    for (const k of steps) { if (bad >= least) break; bad += (before(eyeAt(v, k, p), low, trees, (least - bad) * steps.length) * (sweep ? 2.2 : 1)) / steps.length; }
+    if (bad < least) { least = bad; best = v; }
+  }
+  best.bad = least; return best;
 }
 
 // ───────────── the camera, while it is the game's own world that is seen ─────────────
 const V = new THREE.Vector3(), W = new THREE.Vector3(), aim = new THREE.Vector3();
-/** Look from one spot at another, the ship `side` of the picture's half height right of the middle (so that words have room), shaken by `jolt`. */
-function look(R, from, to, fov, side = 0, jolt = 0) {
+/** Look from one spot at another, the ship `side` of the picture's half height right of the middle (so that words have room), shaken by `jolt`. `open`: so wide round the ship the leaves before it are left out (m). */
+function look(R, from, to, fov, side = 0, jolt = 0, open = 0) {
+  const S = rocketHere(); openLeaves(S.x, S.y + 12 + flight.up, S.z, open);
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); } camera.position.copy(from); const floor = heightAt(from.x, from.z) + 0.5; if (camera.position.y < floor) camera.position.y = floor;
   camera.lookAt(to); if (side) camera.rotateY(Math.atan(side * Math.tan((fov * Math.PI) / 360) * Math.min(1, Math.max(0, camera.aspect - 0.8)))); if (jolt > 0.001 && !reduceMotion) { const k = jolt * 0.006; camera.rotateX((Math.random() - 0.5) * k); camera.rotateY((Math.random() - 0.5) * k); camera.rotateZ((Math.random() - 0.5) * k * 0.7); }
 }
-hooks.camera.unshift((dt, target) => { if (!run || !run.world) return false; run.stay(target); step(run, dt, false); if (run && run.world && run.eye) run.eye(dt); return true; });
+hooks.camera.unshift((dt, target) => { if (!run || !run.world) return false; run.stay(target); step(run, dt, false); if (run && run.world && run.eye) { run.eye(dt); return 'leaves'; } return true; });
 
 // ───────────── the parts in the world ─────────────
 const DOWN = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
@@ -106,8 +126,8 @@ function smokeAt(t) {
 
 /** The count: round the ship and slowly nearer, the tower letting go of it. */
 async function count(R) {
-  const S = rocketHere(), v = lookout(38, 3.2, 0.62, 1.9, 1.2), turn = reduceMotion ? 0 : 0.36, eye = new THREE.Vector3(), done = {}; let was = 11;
-  R.eye = () => { const t = R.now ? R.now.t : COUNT, k = t / COUNT, a = v.turn - turn * 0.5 + turn * k, far = lerp(v.far, v.far * 0.84, smooth(0, 1, k)); inWorld(Math.sin(a) * far, 0, Math.cos(a) * far, eye); eye.y = lerp(v.at.y, Math.max(v.at.y, heightAt(eye.x, eye.z) + 3) + 3.5, k); aim.set(S.x, S.y + 13, S.z); look(R, eye, aim, 48, 0.62, R.power * 0.6); };
+  const S = rocketHere(), v = R.spots[0], eye = new THREE.Vector3(), done = {}; let was = 11;
+  R.eye = () => { eyeAt(v, (R.now ? R.now.t : COUNT) / COUNT, eye); aim.set(S.x, S.y + 13, S.z); look(R, eye, aim, 48, 0.62, R.power * 0.6, 15); };
   feet(R, word('Click, or press Space, to go now', 'Tap to go now'), word('Not yet (Esc)', 'Not yet')); R.skip = () => hurry(R, COUNT - AT.fire); R.quit = () => breakOff(R); R.vapour = true;
   R.at = 'count'; const how = await part(R, COUNT, (t, dt) => {
     const left = COUNT - t, n = Math.max(1, Math.ceil(left - 1e-6)); if (n !== was) { was = n; R.page.count.textContent = n; R.page.count.classList.remove('tick'); void R.page.count.offsetWidth; R.page.count.classList.add('tick'); bell([n > 3 ? 523.25 : 659.25], 0.1, 0, 1.2); }
@@ -126,8 +146,8 @@ async function goesOut(R) {
 }
 /** Off the ground, seen from the grass; then from the ship's own side, back to the moment the tower lets it go. */
 async function rise(R) {
-  const S = rocketHere(), v = lookout(78, 1.7, 0.75, 2.6, 6), to = new THREE.Vector3(S.x, S.y + 12, S.z); feet(R, word('Click, or press Space, to go on', 'Tap to go on'), 'Skip'); R.skip = () => hurry(R); R.quit = () => { R.jump = true; hurry(R); }; R.vapour = false; let fov = 44;
-  R.eye = (dt) => { const h = flight.up; W.set(S.x, S.y + 12 + h * 0.985, S.z); if (reduceMotion) to.copy(W); else to.lerp(W, 1 - Math.exp(-dt * 5)); fov = lerp(44, 27, smooth(20, 260, h)); look(R, v.at, to, fov, 0.42 * (1 - smooth(40, 200, h)), 1.5 * (1 - smooth(10, 230, h)) + 0.15); };
+  const S = rocketHere(), spot = eyeAt(R.spots[1], 0, new THREE.Vector3()), to = new THREE.Vector3(S.x, S.y + 12, S.z); feet(R, word('Click, or press Space, to go on', 'Tap to go on'), 'Skip'); R.skip = () => hurry(R); R.quit = () => { R.jump = true; hurry(R); }; R.vapour = false; let fov = 44;
+  R.eye = (dt) => { const h = flight.up; W.set(S.x, S.y + 12 + h * 0.985, S.z); if (reduceMotion) to.copy(W); else to.lerp(W, 1 - Math.exp(-dt * 5)); fov = lerp(44, 27, smooth(20, 260, h)); look(R, spot, to, fov, 0.42 * (1 - smooth(40, 200, h)), 1.5 * (1 - smooth(10, 230, h)) + 0.15, 15); };
   R.at = 'ground'; await part(R, GROUND, (t) => { flight.up = climb(t); flight.turn = 0.05 * t * smooth(2, 6, t); R.power = 1; });
   if (R.jump) return;
   // at its side, looking down past the fins: first the arm and the tower go by, then the land grows small
@@ -141,9 +161,9 @@ async function rise(R) {
 const others = (R) => (R.sky ? R.sky.others : []), COUNT_OF = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 /** What is said on the way, and when. */
 function lines(R) {
-  const L = R.left, night = R.sun[0] * R.up[0] + R.sun[1] * R.up[1] + R.sun[2] * R.up[2] < -0.05, f = R.friend, n = others(R).length, count = `${f ? 'Your friend counts' : 'You count'} ${COUNT_OF[n] || n}.`;
+  const L = R.left, high = R.sun[0] * R.up[0] + R.sun[1] * R.up[1] + R.sun[2] * R.up[2], f = R.friend, n = others(R).length, count = `${f ? 'Your friend counts' : 'You count'} ${COUNT_OF[n] || n}.`;
   return [
-    [2.2, 7.4, night ? 'Down there it is still night.' : 'There is the land you walked.'],
+    [2.2, 7.4, high < -0.24 ? 'Down where you stood it is still night.' : high < 0.09 ? `Down where you stood the sun is ${R.morning ? 'just coming up' : 'going down'}.` : 'There is the land you walked.'], // (its light goes round the ball before your eyes: "still night" stood over a morning)
     [8.6, 14.2, f ? 'Your friend looks for the lake, and finds it.' : 'From here you can see all of it at once.'],
     L === Infinity ? [15.4, 21.4, 'It is very quiet. Somewhere out there is another one.'] : [15.4, n && !R.hit ? 18.2 : 20.2, 'It is very quiet.'],
     ...(n && !R.hit ? [[18.4, 22, n === 1 ? 'And from another shore another small light goes up.' : 'From other shores, too, small lights go up. ' + count]] : []), // (whoever left the ashes warm, and the bread, and the word on the flag)
@@ -151,7 +171,7 @@ function lines(R) {
   ];
 }
 async function way(R) {
-  R.at = 'way'; R.world = false; R.eye = null; R.power = 0; useOpening({ covering: true, step() {}, ready() {} }); R.page.sky.style.transitionDuration = R.jump ? '0.6s' : '1.2s'; R.page.sky.classList.add('in'); hush(true); if (!R.sky) shade(R, 1, 0.8);
+  leaveDoom(true); R.at = 'way'; R.world = false; R.eye = null; R.power = 0; useOpening({ covering: true, step() {}, ready() {} }); R.page.sky.style.transitionDuration = R.jump ? '0.6s' : '1.2s'; R.page.sky.classList.add('in'); hush(true); if (!R.sky) shade(R, 1, 0.8);
   const L = lines(R), end = R.hit ? STRIKES + (others(R).length ? 10.8 : 6.6) : FLIGHT + 0.4, marks = [...L.map((l) => l[0] - 0.2), end], S = R.sky; let said = -1, cut = false, bells = 0, up = 0; const go = others(R); R.quit = () => { R.jump = true; hurry(R); }; R.skip = () => { const t = R.now ? R.now.t : 0, m = marks.find((q) => q > t + 0.5); hurry(R, m); }; feet(R, word('Click, or press Space, to go on', 'Tap to go on'), 'Skip');
   const quiet = R.jump ? null : chord([N(-24), N(-17), N(-8), N(-5)], 0.035, 5, FLIGHT - 6, 7); R.hum = quiet; if (R.jump) { say(R, ''); R.t = end; R.draw(0); return; }
   await part(R, end, (t, dt) => {
@@ -171,10 +191,10 @@ function tale(R) {
   rows.push(['How far you went', `${A.km < 10 ? A.km.toFixed(1) : Math.round(A.km).toLocaleString('en')} km${round(A.km)}`]);
   if (roundTold()) rows.push(['Round the world', roundTold()]);
   const them = [...(A.friend ? ['your friend'] : []), ...A.pets.map((p) => p.name || `the ${p.kind}`)]; rows.push(['With you', them.length ? cap(list(them)) : 'Nobody. It is a quiet ship']); if (A.stay.length) rows.push(['Stayed behind', cap(list(A.stay))]); const n = others(R).length; if (n) rows.push(['From other shores', `${cap(COUNT_OF[n] || String(n))} more ${n > 1 ? 'ships' : 'ship'} went up that day`]);
-  const seeds = [...(A.seeds ? [some(A.seeds, 'seed')] : []), ...(A.food >= 1 ? [`food for ${some(A.food, 'day')}`] : [])]; rows.push(['For the new land', seeds.length ? cap(list(seeds)) : 'Only what you wear']);
+  const seeds = [...(A.seeds ? [some(A.seeds, 'seed')] : []), ...(A.food >= 1 ? [`food for ${some(A.food, 'day')}`] : []), ...(A.more ? [A.seeds || A.food >= 1 ? 'all else you carry' : 'all that you carry'] : [])]; rows.push(['For the new land', seeds.length ? cap(list(seeds)) : 'Only what you wear']);
   if (A.places) rows.push(['Places you found', String(A.places)]); if (A.fish) rows.push(['Fish you caught', cap(some(A.fish, 'kind', 'kinds'))]); const old = (store.flights || []).length; if (old) rows.push(['Planets before this one', String(old)]);
   const cards = Object.values(store.album || {}).filter((c) => c && c.img && c.world === (store.seedText || String(store.seed || ''))).slice(-4);
-  return `<h2>${esc(head)}</h2><dl>${rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}${cards.length ? `<div><dt>In your album</dt><dd class="la-cards">${cards.map((c) => `<img src="${esc(c.img)}" alt="${esc(c.name || '')}">`).join('')}</dd></div>` : ''}</dl><div class="la-do"><button type="button" class="la-go" data-do="fly">Fly on to a new planet</button><button type="button" class="la-more" data-do="stay">Stay in this world</button></div><p class="la-small">${cards.length || A.photos ? 'Your travel log and your album go with you' : 'Your travel log goes with you'}${A.friend ? ', and so does your friend' : ''}. There the days begin again at one.</p>`;
+  return `<h2>${esc(head)}</h2><dl>${rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}${cards.length ? `<div><dt>In your album</dt><dd class="la-cards">${cards.map((c) => `<img src="${esc(c.img)}" alt="${esc(c.name || '')}">`).join('')}</dd></div>` : ''}</dl><div class="la-do"><button type="button" class="la-go" data-do="fly">Fly on to a new planet</button><button type="button" class="la-more" data-do="stay">Stay in this world</button></div><p class="la-small">On the new planet the days begin again at one. ${cards.length || A.photos ? 'Your backpack, your travel log and your album' : 'Your backpack and your travel log'} come with you; machines and chests stay here. This world is kept as it was before you left: its name, ${esc(worldSeedText)}, brings you back (in the menu, under This world).</p>`;
 }
 function ending(R) {
   const el = R.page.last; R.at = 'page'; feet(R, '', ''); R.skip = R.quit = null; el.innerHTML = tale(R); el.hidden = false; void el.offsetWidth; el.classList.add('in'); R.page.el.classList.add('told');
@@ -189,18 +209,25 @@ function takeAlong(R) {
 }
 
 // ───────────── from the first step to the last ─────────────
+/** The colour of a pet's coat, by what it is called when it has no name yet (characters/animals.js). */
+const coatOf = (a) => { const d = a.desc || ''; return /golden/.test(d) ? '#dca45c' : /ginger dog/.test(d) ? '#f0e2cf' : /black-and-white/.test(d) ? '#4a4442' : /calico/.test(d) ? '#e6bb8c' : /grey/.test(d) ? '#9a9ca3' : /black/.test(d) ? '#35302f' : /ginger/.test(d) ? '#d98a4a' : '#c9a27a'; };
+/** Who climbs in, in the order they do. */
+function climbing(R) {
+  const p = R.pets.map((a) => a.name || `the ${a.kind}`); if (!p.length) return R.friend ? 'You climb in, both of you, and pull the hatch shut.' : 'You climb in, and pull the hatch shut.';
+  return `${cap(list(p))} first, then ${R.friend ? 'your friend, then you' : 'you'}. You pull the hatch shut.`;
+}
 /** Who climbs in is not to be seen on the ground any more: their figures are taken out of the picture, and put back after. */
 function climbIn(R) {
   const S = rocketHere(), take = (o) => { if (o && o.parent) { R.gone.push([o, o.parent]); o.parent.remove(o); } }; take(hero && hero.root); if (R.friend && friend) take(friend.k.root); R.pets.forEach((a) => take(a.root));
-  if (S.fire) S.fire.dispose(); S.fire = new RocketFire(scene, S.low, landAt, S.low ? 280 : 760); flight.low = S.low; flight.crew = R.friend ? 2 : 1; flight.up = flight.arm = flight.turn = 0;
+  if (S.fire) S.fire.dispose(); S.fire = new RocketFire(scene, S.low, landAt, S.low ? 280 : 760); flight.low = S.low; flight.crew = R.friend ? 2 : 1; flight.pet = R.pets.length ? coatOf(R.pets[0]) : null; flight.up = flight.arm = flight.turn = 0;
 }
 function back(R) {
-  const S = rocketHere(); R.world = false; useOpening(null); restQuality(3); for (const [o, p] of R.gone) p.add(o); R.gone = []; Object.assign(flight, { up: 0, arm: 0, turn: 0, crew: 0 }); if (S.fire) { S.fire.dispose(); S.fire = null; } S.heat = S.shaking = 0; S.key = '';
+  const S = rocketHere(); R.world = false; useOpening(null); restQuality(3); for (const [o, p] of R.gone) p.add(o); R.gone = []; Object.assign(flight, { up: 0, arm: 0, turn: 0, crew: 0, pet: null }); if (S.fire) { S.fire.dispose(); S.fire = null; } S.heat = S.shaking = 0; S.key = '';
   camera.fov = R.fov; camera.updateProjectionMatrix(); leaveDoom(false); if (R.roar) R.roar.stop(0.4); if (R.hum) R.hum(1); hush(false); duckMusic(false); document.body.classList.remove('launching'); setDays(R.days);
 }
 /** Everything of the window that can be got ready before: the shaders, and this planet painted. While the picture is closed. */
 async function ready(R) {
-  const p = [0, 0, 0], X = waysAt(player.x, player.z), u = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); }, x = u(X.x), z = u(X.z), S = rocketHere(); wayOut(player.x, player.z, p); R.up = toHome(wayOut(S.x, S.z, [])); R.sun = toHome([0, 1, 2].map((k) => x[k] * sunDir.x + p[k] * sunDir.y + z[k] * sunDir.z));
+  const p = [0, 0, 0], X = waysAt(player.x, player.z), u = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l); }, x = u(X.x), z = u(X.z), S = rocketHere(); wayOut(player.x, player.z, p); const s = [0, 1, 2].map((k) => x[k] * sunDir.x + p[k] * sunDir.y + z[k] * sunDir.z); R.up = toHome(wayOut(S.x, S.z, [])); R.sun = toHome(s); R.morning = p[0] * s[2] - p[2] * s[0] > 0; // (in the east it is coming up)
   R.left = noRock() ? Infinity : Math.max(0, STRIKE - daysGone()); R.hit = !noRock() && dayNow() >= 79 && R.left > 0 ? toHome(strikeWay()) : null; const fog = scene.fog.color, day = clamp(cur.day, 0, 1), pale = [fog.r, fog.g, fog.b].map((v) => lerp(v, 1, 0.35 * day));
   try {
     const pets = R.pets; R.sky = openFlight(R.page.sky, { low: S.low }); const size = () => { R.page.size(); R.sky.size(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1); }; size(); window.addEventListener('resize', size); R.unsize = () => window.removeEventListener('resize', size);
@@ -219,18 +246,20 @@ export async function launch({ fail } = {}) {
   let last = performance.now(), alive = true; const loop = (now) => { if (!alive) return; const dt = clamp((now - last) / 1000, 0, 0.05); last = now; step(R, dt, true); if (R.told2) { R.t += dt; R.draw(dt); } requestAnimationFrame(loop); }; requestAnimationFrame(loop);
   try {
     // in: the picture closes, and while it is closed this planet is painted
-    document.body.classList.add('launching'); duckMusic(true); feet(R, '', ''); await shade(R, 1, 0.8); say(R, R.friend ? 'You climb in, both of you, and pull the hatch shut.' : 'You climb in, and pull the hatch shut.'); useOpening({ covering: true, step() {}, ready() {} });
-    await Promise.all([ready(R), new Promise((done) => setTimeout(done, 2600))]); climbIn(R); say(R, ''); R.world = true; useOpening(null); restQuality(3); await new Promise((done) => setTimeout(done, 350)); shade(R, 0, 0.9);
+    document.body.classList.add('launching'); duckMusic(true); feet(R, '', ''); await shade(R, 1, 0.8); say(R, climbing(R)); useOpening({ covering: true, step() {}, ready() {} });
+    await Promise.all([ready(R), new Promise((done) => setTimeout(done, 2600))]); climbIn(R); R.spots = [lookout({ far: 38, up: 3.2, turn: 0.62, wide: 1.9, low: 1.2, sweep: reduceMotion ? 0 : 0.36 }), lookout({ far: 78, up: 1.7, turn: 0.75, wide: 2.6, low: 1.5 })]; say(R, ''); R.world = true; useOpening(null); restQuality(3); await new Promise((done) => setTimeout(done, 350)); shade(R, 0, 0.9);
     if ((await count(R)) === 'off') { if (R.roar) R.roar.stop(0.5); await shade(R, 1, 0.5); return; }
     if (R.bad) { await goesOut(R); await shade(R, 1, 0.7); lost = true; return; }
-    leaveDoom(true); await rise(R); await way(R); R.t = Math.max(R.t, R.hit ? STRIKES + 6.6 : FLIGHT + 0.4); R.told2 = true;
+    leaveDoom('going'); await rise(R); await way(R); R.t = Math.max(R.t, R.hit ? STRIKES + 6.6 : FLIGHT + 0.4); R.told2 = true;
     const how = await ending(R); P.last.classList.remove('in'); if (how === 'fly') { takeAlong(R); if (R.hum) R.hum(1.4); await shade(R, 1, 1.1); back(R); setDays(R.days); flush(); alive = false; goToWorld(String(randomSeed()), true); await new Promise(() => {}); }
-    await shade(R, 1, 0.8);
+    await shade(R, 1, 0.8); setTimeout(() => toast('You stayed. The rocket waits for you.', 5), 1200);
   } finally {
     alive = false; back(R); window.removeEventListener('keydown', keys, true); if (R.unsize) R.unsize(); activity.leave('launch'); run = null; saveSoon();
     if (R.sky) R.sky.stop(); P.el.classList.add('over'); setTimeout(() => P.el.remove(), 900);
     if (lost) { r.halts = (r.halts || 0) + 1; r.tries++; lostDay('The engine went out at zero.'); }
   }
 }
+/** For the tests: how much stands before the two places the camera has found, and is it among leaves on its way. */
+export const launchSpots = () => (run && run.spots ? run.spots.map((v) => ({ bad: +v.bad.toFixed(2), high: +(v.y0 - rocketHere().y).toFixed(1), turn: +v.turn.toFixed(2), leafy: [0, 0.25, 0.5, 0.75, 1].filter((k) => { const p = eyeAt(v, k, new THREE.Vector3()); return inLeaves(p.x, p.y, p.z, treeSpots); }).length })) : null);
 /** For the tests and for pictures. */
 export const launchView = () => (run ? { at: run.at || 'in', part: run.now ? +run.now.t.toFixed(2) : null, t: +run.t.toFixed(2), up: Math.round(flight.up), world: run.world, ending: !run.page.last.hidden, hit: !!run.hit, left: run.left, sky: run.sky ? run.sky.view : null, choose: (what) => run.choose && run.choose(what), skip: () => run.skip && run.skip(), quit: () => run.quit && run.quit() } : null);

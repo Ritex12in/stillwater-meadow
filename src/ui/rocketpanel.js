@@ -73,6 +73,8 @@ function what() {
       : `<div class="rk-try"><h4>${R.good ? 'It has burned well. You can trust it.' : R.tries ? `Tried ${R.tries === 1 ? 'once' : R.tries === 2 ? 'twice' : R.tries + ' times'}, not well yet` : 'It has never burned'}</h4><p>${R.good ? '' : `${left} A failure costs a day. `}Never tried well, it may fail on the day you leave.</p><div class="rk-do"><button type="button" class="btn${R.good ? '' : ' primary'}" data-do="try"${no ? ' disabled' : ''}>Try it: ${esc(costText(D.TRY))}${R.good ? '' : kbd('Enter')}</button>${no ? `<span class="why">${esc(no)}.</span>` : ''}</div></div>`);
   }
   if (R.done.length === 8) { const who = whoComes(); out.push(`<div class="rk-go"><h4>${R.broken ? 'The engine is broken: mend it first' : 'All is ready'}</h4><ul>${who.map((w) => `<li${w.comes ? '' : ' class="no"'}>${esc(w.says)}</li>`).join('')}${R.good ? '' : '<li class="no">The engine was never tried well: it may fail</li>'}</ul><div class="rk-do"><button type="button" class="btn primary" data-do="go"${R.broken ? ' disabled' : ''}>Climb in${chosen === 'fuel' ? kbd('Enter') : ''}</button></div></div>`); }
+  // (once the cabin stands it is said who would come along, while there is time to fetch them: it was told only when all stood, and the ship steamed)
+  if (R.done.length < 8 && D.has('cabin')) out.push(`<div class="rk-try"><h4>If you left now</h4><ul>${whoComes().map((w) => `<li${w.comes ? '' : ' class="no"'}>${esc(w.says)}</li>`).join('')}</ul></div>`);
   out.push(`<div class="rk-foot"><span>${coarsePointer ? '' : `${kbd('↑')} ${kbd('↓')} choose a section`}</span>${D.canMove() ? '<button type="button" class="btn quiet" data-do="move">Move the launch site</button>' : ''}</div>`);
   return out.join('');
 }

@@ -50,13 +50,15 @@ function solid(x, y, z) {
 }
 /** The crowns of the kinds of tree, at scale 1 (m): how far out four fifths of the leaves lie, and how high they begin. Measured on the models; a bare tree has none. */
 const CROWN = { pine: [1.2, 1.1], slimpine: [1, 2.1], common: [1.8, 3], maple: [3.4, 2.9], birch: [1.8, 2.1], blossom: [2.9, 2.2], bonsai: [2.8, 2.3], normal: [2.6, 3.4], giant: [4.2, 3.3], willow: [3.4, 1], oak: [5.1, 3.4], japanesemaple: [2.7, 1.6], cloudpine: [2, 1.5], baobab: [3.3, 5.6], acacia: [4.3, 4.3], wisteria: [4.1, 2.8], bamboo: [2.8, 3], deadtree: [0, 0] };
+/** A tree's crown: how far out it goes, and from what height to what height (m). */
+export const crownOf = (t) => { const K = CROWN[t.family] || CROWN[t.type] || CROWN.common; return { r: K[0] * t.s, bottom: t.y + K[1] * t.s, top: t.y + (t.top || 5.2 * t.s) }; };
 /**
  * Is a spot among a tree's leaves (its crown as an upright barrel)? Trees do not stop the camera: leaves and bark open by themselves between it and you, and right before the lens (core/materials.js
  * windowed). They pushed it in as walls do, and with a trunk at your back the picture was your hair. Only to stand in the midst of a crown is no good: there it looks for a clearer spot.
  */
-function inLeaves(x, y, z, near) {
+export function inLeaves(x, y, z, near) {
   for (const t of near) {
-    const K = CROWN[t.family] || CROWN[t.type] || CROWN.common, r = K[0] * t.s, bottom = t.y + K[1] * t.s, top = t.y + (t.top || 5.2 * t.s), up = (2 * y - bottom - top) / (top - bottom);
+    const { r, bottom, top } = crownOf(t), up = (2 * y - bottom - top) / (top - bottom);
     if (up > -1 && up < 1 && (x - t.x) ** 2 + (z - t.z) ** 2 < r * r * (1 - up ** 4)) return true;
   }
   return false;
@@ -134,8 +136,8 @@ function rideView(dt, you) {
 
 export function updateCamera(dt, focus) {
   let handled = false;
-  for (const h of hooks.camera) if (h(dt, camTarget)) { handled = true; break; }
-  if (handled) { openLeaves(0, 0, 0, 0); return; } // (a picture of something else: no window in the leaves toward you)
+  for (const h of hooks.camera) if ((handled = h(dt, camTarget))) break;
+  if (handled) { if (handled !== 'leaves') openLeaves(0, 0, 0, 0); return; } // (a picture of something else: no window in the leaves toward you. 'leaves': whoever holds the camera has opened them toward what it shows)
   if (rideCam.on) { rideView(dt, focus); comingDown(dt, camState.yaw); openLeaves(focus.x, focus.y + 1, focus.z, Math.max(2, rideCam.dist * 0.24)); return; }
   openLeaves(focus.x, focus.y + 0.75, focus.z, 1.9);
   camTarget.set(focus.x, focus.y + 1.3, focus.z);

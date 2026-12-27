@@ -20,7 +20,7 @@ const STONE = ['#a9a498', '#9b968a', '#b3ad9f', '#918c81', '#a59f90'], SLAB = ['
 const BLUE = '#7fbfe6', CORAL = '#ef9d84', FROST = '#eaf5fc', GLASS = '#2f5160', LEATHER = '#a2543a';
 
 /** How a surface takes the light: its shine, whether it lights up at dusk, whether it glows when the engine has burned, and how much of a metal it is. */
-const FINISH = { dull: [0, 0, 0, 0], paint: [0.5, 0, 0, 0], copper: [0.7, 0, 0, 0.45], brass: [0.75, 0, 0, 0.5], steel: [0.35, 0, 0, 0.25], alu: [0.7, 0, 0, 0.45], tile: [0.85, 0, 0, 0], bell: [0.6, 0, 1, 0.5], glass: [1, 1, 0, 0], pane: [1, 0.6, 0, 0], lamp: [0.4, 0.6, 0, 0], cable: [0.2, 0, 0, 0] };
+const FINISH = { dull: [0, 0, 0, 0], paint: [0.5, 0, 0, 0], copper: [0.7, 0, 0, 0.45], brass: [0.75, 0, 0, 0.5], steel: [0.35, 0, 0, 0.25], alu: [0.7, 0, 0, 0.45], tile: [0.85, 0, 0, 0], bell: [0.6, 0, 1, 0.5], glass: [1, 1, 0, 0], pane: [1, 0.6, 0, 0], lamp: [0.4, 0.6, 0, 0], face: [0.1, 0.45, 0, 0], cable: [0.2, 0, 0, 0] };
 
 // ───────────── its shape ─────────────
 const PROFILE = [[4.3, 1.96], [5.6, 2.25], [7.5, 2.48], [10.5, 2.6], [13.5, 2.53], [16, 2.31], [18.2, 1.99], [20, 1.66], [21.4, 1.35], [22.8, 0.98], [24, 0.6], [24.9, 0.27], [25.4, 0.06]];
@@ -246,7 +246,7 @@ const BUILD = {
       // (glass: a shallow dome, lighter where the sky would show in it, and a streak of light painted across)
       S.use('glass'); const D = [], q = (r, a) => [Math.cos(a) * r, Math.sin(a) * r, 1.97 + 0.1 * (1 - (r / 0.82) ** 2)], rs = [0, 0.3, 0.58, 0.82]; for (let i = 0; i < m; i++) for (let k = 0; k < 3; k++) { const a = (i / m) * TAU, b = ((i + 1) / m) * TAU; D.push([q(rs[k], a), q(rs[k + 1], a), q(rs[k + 1], b), q(rs[k], b)]); }
       S.faces(D, (x, y) => mixed(mixed('#21404e', '#4d7f90', smooth(-0.8, 0.8, y + x * 0.2)), '#cfe8ea', smooth(0.09, 0.03, Math.abs(x - y * 0.6 + 0.36)) * 0.55), { jit: 0.05 });
-      for (const [name, s, up] of [['crew1', -0.3, 0.02], ['crew2', 0.32, -0.05]]) { S.on(name).use('dull'); const L = [], f = (x, y) => [x, y, 2.0 + 0.1 * (1 - (x * x + y * y) / 0.67)], put = (cx, cy, rx, ry) => { for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, b = ((i + 1) / 10) * TAU; L.push([f(cx, cy), f(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry), f(cx + Math.cos(b) * rx, cy + Math.sin(b) * ry)]); } }; put(s, up - 0.02, 0.19, 0.21); put(s, up - 0.42, 0.27, 0.23); S.faces(L, '#15212a', { jit: 0 }); } S.on('ship');
+      S.on('crew1'); atWindow(S, -0.29, 0.06, { hair: '#4a2c20', ring: COPPER }); S.on('crew2'); atWindow(S, 0.31, -0.01, { hair: '#4a2c21', ring: '#4f8aa6', bun: true }); S.on('crew3'); petAtWindow(S, 0.02, -0.4); S.on('ship');
     }); S.piece();
     for (const a of [-0.98, 0.98]) S.within(at(a, girth(19.3) - 0.02, 19.3), [-0.17, a, 0], 1, () => port(S, 0.33, S.low ? 10 : 16)); S.piece();
     // the hatch, a step under it, and its wheel
@@ -304,6 +304,20 @@ function suit(S, x, c, trim) {
   for (const s of [-1, 1]) { S.stick([x + s * 0.09, 0.66, 0], [x + s * 0.11, 0.2, 0.02], 0.085, 0.075, n - 2, c, { foot: false }); S.box(0.15, 0.13, 0.24, trim, [x + s * 0.11, 0.13, 0.05], undefined, { foot: false }); S.stick([x + s * 0.18, 1.3, 0], [x + s * 0.27, 0.82, 0.03], 0.07, 0.055, n - 2, c, { foot: false }); S.ball(0.07, 0, trim, [x + s * 0.275, 0.77, 0.03], 1, undefined, { foot: false }); }
   S.box(0.2, 0.15, 0.05, trim, [x, 1.1, 0.15], undefined, { foot: false }); S.use('copper').add(new THREE.TorusGeometry(0.13, 0.03, 4, n).rotateX(Math.PI / 2), trim === COPPER ? COPPER : BRASS, [x, 1.4, 0], undefined, 1, { foot: false });
   S.use('paint').ball(0.19, 1, c, [x, 1.58, 0], 1, undefined, { foot: false }); S.use('glass').ball(0.155, 1, '#3f7383', [x, 1.58, 0.062], [1, 0.82, 0.92], undefined, { foot: false });
+}
+/** Somebody at the window looking out, as heads and shoulders in low relief on its glass (a dome that rises 0.1 in its middle); `x`, `y`: where on it the face is. (They were two flat dark discs: from the ship's side, three metres off, two black blots.) */
+function atWindow(S, x, y, { hair, ring, bun }) {
+  const n = S.low ? 1 : 2, o = { foot: false, jit: 0.02 }, on = (a, b, d) => [x + a, y + b, 1.985 + 0.1 * Math.max(0, 1 - ((x + a) ** 2 + (y + b) ** 2) / 0.67) + d], put = (r, c, a, b, d, s, k = n) => S.ball(r, k, c, on(a, b, d), s, undefined, o);
+  S.use('face'); put(0.26, '#e6dcc8', 0, -0.42, 0, [1, 0.84, 0.2]); put(0.15, ring, 0, -0.215, 0.03, [1, 0.34, 0.26]);
+  put(0.205, hair, 0, 0.035, 0.005, [1, 1.02, 0.28]); if (bun) { put(0.09, hair, 0.03, 0.255, 0.01, [1.1, 0.95, 0.4]); put(0.07, '#f2a0ad', 0.02, 0.19, 0.03, [1.2, 0.4, 0.4], 1); }
+  put(0.165, '#f3c7a3', 0, -0.025, 0.035, [1, 0.98, 0.28]); put(0.16, hair, 0.01, 0.085, 0.052, [1.02, 0.44, 0.24]); for (const s of [-1, 1]) put(0.05, hair, s * 0.158, 0.0, 0.05, [0.6, 1.5, 0.4], 1);
+  const eye = S.low ? 0 : 1; for (const s of [-1, 1]) { put(0.028, '#3a241b', s * 0.062, -0.035, 0.079, [1, 1.35, 0.45], eye); if (!S.low) { put(0.0085, '#ffffff', s * 0.062 + 0.009, -0.02, 0.09, 1, 0); put(0.032, '#ee9f8d', s * 0.098, -0.085, 0.062, [1, 0.62, 0.3], 1); } } put(0.028, '#a34d40', 0, -0.098, 0.075, [1, 0.42, 0.35], eye);
+}
+/** And the pet between them, in white: its coat is laid over it (RocketModel.coat). */
+function petAtWindow(S, x, y) {
+  const n = S.low ? 0 : 1, o = { foot: false, jit: 0.02 }, on = (a, b, d) => [x + a, y + b, 1.985 + 0.1 * Math.max(0, 1 - ((x + a) ** 2 + (y + b) ** 2) / 0.67) + d], put = (r, c, a, b, d, s, k = n, turn) => S.ball(r, k, c, on(a, b, d), s, turn, o);
+  S.use('face'); put(0.15, '#f6f2ee', 0, -0.17, 0.06, [1.05, 0.9, 0.3]); for (const s of [-1, 1]) put(0.066, '#cfc6c0', s * 0.115, 0.085, 0.085, [0.62, 1.25, 0.4], n, [0, 0, -s * 0.5]); put(0.135, '#ffffff', 0, 0, 0.09, [1, 0.92, 0.34]); put(0.068, '#ffffff', 0, -0.05, 0.135, [1, 0.74, 0.5]);
+  put(0.022, '#241b18', 0, -0.026, 0.172, [1.2, 0.8, 0.6], n); for (const s of [-1, 1]) put(0.021, '#241b18', s * 0.055, 0.03, 0.13, [1, 1.2, 0.5], n);
 }
 /** One fin: a sheet of copper with a ridge down its middle, cream along its outer edge, and the foot it stands on. */
 function fin(S, a) {
@@ -415,7 +429,7 @@ function geoOf(list) {
   g.computeBoundingSphere(); return g;
 }
 /** Where each part that moves has its middle, in the frame of what carries it ('ground' stays, 'ship' flies). */
-const JOINTS = { arm: ['ground', [T + 0.78, ARM, 0]], crane: ['ground', [T, TOP + 0.35, 0]], hose0: ['ground', [T + 0.8, 9.9, 0]], hose1: ['ground', [T + 0.8, 12.9, 0]], dish: ['ship', at(1.05, girth(22.35) + 0.5, 22.6)], suits: ['ground', [0, 0, 0]], crew1: ['ship', [0, 0, 0]], crew2: ['ship', [0, 0, 0]] };
+const JOINTS = { arm: ['ground', [T + 0.78, ARM, 0]], crane: ['ground', [T, TOP + 0.35, 0]], hose0: ['ground', [T + 0.8, 9.9, 0]], hose1: ['ground', [T + 0.8, 12.9, 0]], dish: ['ship', at(1.05, girth(22.35) + 0.5, 22.6)], suits: ['ground', [0, 0, 0]], crew1: ['ship', [0, 0, 0]], crew2: ['ship', [0, 0, 0]], crew3: ['ship', [0, 0, 0]] };
 
 /** One rocket to be shown: `g` holds it. `set` says how much of it stands, `move` is for each frame. */
 export class RocketModel {
@@ -439,6 +453,11 @@ export class RocketModel {
     if (fresh) this.light(done.includes('pad'), lie);
     const ck = plan ? SECTIONS.filter((id) => !done.includes(id)).map((id) => id + (id === look ? 2 : id === job || next.includes(id) ? 1 : 0)).join() : ''; if (ck !== this.chalkKey) { this.chalkKey = ck; this.drawChalk(ck); }
     return fresh;
+  }
+  /** The pet at the window has this coat. */
+  coat(color) {
+    const m = this.nodes.crew3.children[0]; if (!m || m.userData.coat === color) return; const A = m.geometry.attributes.color, raw = m.userData.raw || (m.userData.raw = A.array.slice()), c = shade.set(color);
+    m.userData.coat = color; for (let i = 0; i < raw.length; i += 4) { A.array[i] = raw[i] * c.r; A.array[i + 1] = raw[i + 1] * c.g; A.array[i + 2] = raw[i + 2] * c.b; } A.needsUpdate = true;
   }
   /** The missing sections in chalk. */
   drawChalk(key) {

@@ -56,7 +56,7 @@ export const doom = { on: true, left: DAYS, stage: 0, dir: new THREE.Vector3(0, 
 export const noRock = () => !!store.settings.noRock || !!(store.doom && store.doom.spared);
 export function setNoRock(yes) { store.settings.noRock = !!yes; saveSoon(); tell('calm', { calm: noRock() }); }
 let away = false;
-/** You have left the planet (features/launch.js): nothing of this reaches you any more. */
+/** You have left the planet (features/launch.js): nothing of this reaches you any more. 'going': you are on the way up, and see it as it stood when the ship let go, with its light on the land (the red went out of the sky the moment the engine lit). */
 export const leaveDoom = (yes = true) => { away = yes; };
 /** Has it struck? (Never in the calm mode, nor when you have left.) */
 export const struck = () => !away && !noRock() && daysGone() >= STRIKE;
@@ -123,6 +123,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (a) => { c
 export const strikeWay = () => SPOT.slice();
 /** Where you are, and the frame's length in seconds of play. */
 export function stepDoom(dt, x, z) {
+  if (away === 'going') { last = daysGone(); return; }
   const gone = daysGone(), d = Math.floor(gone) + 1; doom.on = !noRock() && !away;
   if (quake && (quake.t += dt) > quake.secs) quake = null;
   if (gone >= STRIKE && !away && store.settings.noRock && store.doom && !store.doom.spared) { store.doom.spared = true; saveSoon(); }

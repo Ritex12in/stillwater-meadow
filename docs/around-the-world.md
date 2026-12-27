@@ -252,6 +252,13 @@ Whoever has been in no world yet is given a gentle one: iron within 1.5 km of th
 `core/seedcheck.js`; 63 of the 171 worlds that pass). A world asked for by its number is given as it is. A goal that sends you for something says what it looks like from afar ("Look for beds of rusty red stone.", `looks` in `world/veins.js`). The map's globe is
 there at once, coarse, and sharp a moment later; it had been a net of wires for five seconds.
 
+Flying ended badly: the seaplane touched down, lifted off again and never stayed down, and a jet could come to stand in a wood. Once it is low a landing now goes on by itself till the machine stands, unless you pull it up: a jet on
+level ground clear of trees, a seaplane on open water, and before a shore it turns to where there is room (`machines/fast.js`). The line beside the dial tells how far the next place to land is and which way, the dial how far the fuel
+takes you, and an empty tank where the nearest of it lies (`machines/words.js`). Buggy and bicycle glance off a trunk they do not hit square. The map draws the trails (`ui/maptrails.js`), and the season's snow lies on it, with ice on the lakes that freeze (`ui/mapland.js`). A day begins at five in the morning by home's
+clock, so that no night has two numbers (`systems/clock.js`), and the days stand while you read a page in a machine that stands still. Whoever closes the game in the air comes down near there, with the fuel that was left
+(`setDownFar` in `systems/ride.js`); a flight half round the world had been lost. Where a rock face stops you and you push along it, you take hold of it as well (`characters/moves.js`): people had stood there for half a
+minute with W held, neither walking nor climbing.
+
 ## 8. What could go wrong
 
 - **A seam where two faces meet, or a jump when a square changes.** Step 1 exists to find out. For the ground's height and climate there

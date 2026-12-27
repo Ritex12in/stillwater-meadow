@@ -30,15 +30,16 @@ function comingDown(dt, yaw) { if (!fall) return; fall.t += dt / fall.secs; cons
  * The camera frames the world (docs/beauty-and-discovery.md step D, after the owner's pictures, where the land fills the
  * frame and the child is small in it): it looks over the head rather than at it, so the child sits low in the picture,
  * by AIM_UP of the distance. And when you have stood still a while and left the camera alone, it rests: it draws back,
- * lowers toward the horizon and drifts slowly round, a composed view, until you move or touch it.
+ * lowers toward the horizon and drifts slowly round, a composed view, until you move or touch it; the other way round again
+ * before a machine, a furnace or a wall would come between you.
  */
 const AIM_UP = 0.11, REST_AFTER = 25, REST_BACK = 0.35, REST_PITCH = 0.22, REST_TURN = 0.018;
-let rest = 0, still = 0, restYaw = 0, lastKey = '';
+let rest = 0, still = 0, restYaw = 0, restWay = 1, restV = 0, restLook = 0, lastKey = ''; // (restWay: which way it drifts, 1 or -1, or 0: neither is free; restV: as it goes by now; restLook: when it looks ahead next)
 const lastFocus = new THREE.Vector3(), aim = new THREE.Vector3();
 // (the plane laid anew: the view goes along at once, or what is left of this frame would ask for the land at the old numbers, and seconds would go into working it out)
 onRebase((dx, dz) => { for (const p of [at, camTarget, lastFocus, aim, camera.position]) { p.x += dx; p.z += dz; } });
 /** For tests: how far the camera has come to rest (0..1), and how far it stands. */
-export const camView = () => ({ rest, still, dist });
+export const camView = () => ({ rest, still, dist, way: restV });
 
 /** Whoever sets up something solid says here what the camera is to keep out of: `(x, y, z, you) => boolean`, a spot asked every half metre or so on its way back from `you`, the point it looks at (world/observatory.js, systems/build.js, features/rocket.js). */
 export const cameraWalls = [];
@@ -49,6 +50,12 @@ export const bulks = [];
 const topIn = (x, y, z) => { let top = null; for (const b of bulks) { const q = b(x, y, z); if (q !== null && (top === null || q > top)) top = q; } return top; };
 /** How much of the line from the camera to you lies in such things (0..1): for the tests. */
 export function hiddenShare(you) { if (topIn(camera.position.x, camera.position.y, camera.position.z) !== null) return 1; let n = 0; for (let k = 1; k <= 20; k++) { const u = k / 21; if (topIn(you.x + (camera.position.x - you.x) * u, you.y + 0.9 + (camera.position.y - you.y - 0.9) * u, you.z + (camera.position.z - you.z) * u) !== null) n++; } return n / 20; }
+/** Would nothing that has been set up there stand before you, seen from this bearing, `d` metres off? */
+function seesYou(yaw, pitch, d) {
+  const c = Math.cos(pitch) * d, sn = Math.sin(yaw) * c, cs = Math.cos(yaw) * c, up = Math.sin(pitch) * d + 0.4;
+  for (let k = 1; k <= 12; k++) { const u = k / 12, x = camTarget.x + sn * u, y = camTarget.y - 0.4 + up * u, z = camTarget.z + cs * u; if (topIn(x, y, z) !== null || cameraWalls.some((w) => w(x, y, z, camTarget))) return false; }
+  return true;
+}
 /** The top of what lies at a spot: the land, or the water over it (the sea stands higher on the tides of the last weeks). */
 const topOf = (x, z) => Math.max(heightAt(x, z), seaLift() > 0 && seaAt(x, z) > 0.3 ? 0.05 + seaLift() : 0.05);
 /** What the camera cannot go through: what is built, and the ground. */
@@ -162,11 +169,15 @@ export function updateCamera(dt, focus) {
   camTarget.set(focus.x, focus.y + 1.3, focus.z);
   // resting: still, and the camera left alone, for a while
   const key = camState.yaw.toFixed(4) + ',' + camState.pitch.toFixed(4) + ',' + camState.dist.toFixed(3);
-  if (lastFocus.distanceToSquared(focus) > 0.0004 || key !== lastKey) { still = 0; if (restYaw) { camState.yaw += restYaw; restYaw = 0; } } else still += dt;
+  if (lastFocus.distanceToSquared(focus) > 0.0004 || key !== lastKey) { still = 0; restWay = 1; restV = 0; if (restYaw) { camState.yaw += restYaw; restYaw = 0; } } else still += dt;
   lastFocus.copy(focus);
   rest = damp(rest, still > REST_AFTER ? 1 : 0, still > REST_AFTER ? 0.35 : 6, dt);
-  if (rest > 0.001) restYaw += REST_TURN * rest * dt;
-  const yaw = camState.yaw + restYaw, pitch = camState.pitch + (REST_PITCH - camState.pitch) * 0.6 * rest, wantDist = camState.dist * (1 + REST_BACK * rest);
+  const pitch = camState.pitch + (REST_PITCH - camState.pitch) * 0.6 * rest, wantDist = camState.dist * (1 + REST_BACK * rest);
+  if (rest > 0.001) {
+    if ((restLook -= dt) <= 0) { restLook = 0.4; const free = (w) => [0.12, 0.27].every((a) => seesYou(camState.yaw + restYaw + w * a, pitch, wantDist)); if (!free(restWay)) restWay = free(-restWay) ? -restWay : 0; }
+    restV = damp(restV, restWay, 1.2, dt); restYaw += REST_TURN * rest * restV * dt;
+  }
+  const yaw = camState.yaw + restYaw;
   lastKey = camState.yaw.toFixed(4) + ',' + camState.pitch.toFixed(4) + ',' + camState.dist.toFixed(3);
   const near = treeSpots.filter((t) => Math.abs(t.x - focus.x) < wantDist * 1.3 + 4 && Math.abs(t.z - focus.z) < wantDist * 1.3 + 4);
   // how far one can draw back at a tilt before something solid comes

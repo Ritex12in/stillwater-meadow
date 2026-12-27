@@ -75,6 +75,25 @@ test('the map shows only the land you have explored, fills in as you walk, marks
   noErrors(errors);
 });
 
+test('the map: the snow of the season lies on it and goes again, and so does the ice of a lake; the river stays blue', async ({ page }) => {
+  const errors = await open(page, 'weather=clear');
+  // the nearest lake north of home that freezes in winter, in country that is white then and green in summer
+  const L = await page.evaluate(async () => {
+    const all = performance.getEntriesByType('resource').map((e) => e.name), mod = (f) => import(all.find((n) => n.includes('/src/' + f))), S = await mod('core/shape.js'), Y = await mod('core/year.js');
+    const land = (x, z) => { const h = S.heightAt(x, z), b = S.coldBase(x, z), c = S.snowCold(S.coldAt(x, z, h, b), S.moistAt(x, z)), y = { ...S.yearAt(x, z) }; return { h, winter: Y.snowFrom(c, Y.WINTER_CHILL, y), summer: Y.snowFrom(c, 0, y) }; };
+    for (let d = 500; d < 9000; d += 400) for (const q of S.lakesNear(S.HOME.x, S.HOME.z - d, 700)) {
+      if (q.frozen || Y.iceFrom(S.lakeChill(q), Y.WINTER_CHILL, S.yearOf(q)) < 0.95 || Y.iceFrom(S.lakeChill(q), 0, S.yearOf(q)) > 0.02) continue; const spots = [];
+      for (let k = 0; k < 40 && spots.length < 8; k++) { const a = k * 2.4, r = 75 + 2 * k, x = q.x + Math.cos(a) * r, z = q.z + Math.sin(a) * r, s = land(x, z), v = S.riverNear(x, z); if (s.h > 1.5 && s.winter > 0.95 && s.summer < 0.02 && !(v && v.d < 30) && S.lakeAt(x, z).t(x, z) > 1.3 && S.groveAt(x, z) < 0.1) spots.push([x, z]); }
+      if (spots.length >= 6) return { x: q.x, z: q.z, spots };
+    } return null;
+  });
+  expect(L, 'such a lake').not.toBeNull(); await page.evaluate(([x, z]) => window.__meadow.travelTo(x, z, x, z - 40), [L.x, L.z + 60]); await step(page, 1.5); await press(page, 'KeyM', 0.3);
+  const look = async (season) => { await page.evaluate((s) => window.__meadow.command('season ' + s), season); await step(page, 0.3); return page.evaluate((L) => { const v = window.__meadow.map; v.settle(); return { lake: v.colourAt(L.x, L.z), land: L.spots.map(([x, z]) => v.colourAt(x, z)).filter(Boolean) }; }, L); };
+  const summer = await look('summer'), winter = await look('winter'), again = await look('summer'), pale = (c) => (c[0] + c[1] + c[2]) / 3, blue = (c) => c[2] - c[0]; expect(winter.land.length).toBeGreaterThan(4);
+  winter.land.forEach((c, i) => { expect(pale(c), 'white in winter: ' + JSON.stringify([c, summer.land[i]])).toBeGreaterThan(pale(summer.land[i]) + 25); expect(c[1] - c[2], 'no green on it').toBeLessThan(c[1] * 0.12); });
+  expect(pale(winter.lake), 'ice').toBeGreaterThan(pale(summer.lake) + 20); expect(blue(summer.lake), 'blue water in summer').toBeGreaterThan(blue(winter.lake) + 25); expect(again, 'and gone again').toEqual(summer); noErrors(errors);
+});
+
 test('survey stones: one to a stretch of country, on the map from the start; track one to be shown the way; read it, and the ore, water and shelter about it are on the map and the compass, and stay; nobody is carried there', async ({ page }) => {
   const errors = await open(page, 'weather=clear');
   await step(page, 1);

@@ -5,16 +5,21 @@
 // however the plane you walk on is laid out, and it is turned and laid with its face (ui/mapsheet.js). A painted cell is never
 // painted again: what hides the unexplored land is a mask laid over the pictures when the map is drawn (one soft-edged dot
 // a cell, all of them put side by side unturned and only then turned and smoothed, so that no seam shows between the pieces),
-// so walking on only adds cells. The colours are the country's own in summer (meadow, lush wood, heath, grove, snow, desert,
-// swamp and the rest), lit from the north-west so the hills stand out, with a faint line every 20 m of height.
+// so walking on only adds cells. The trails are drawn over the pictures and lie under the same mask (ui/maptrails.js). The colours are the country's own in summer (meadow, lush wood, heath, grove, snow, desert,
+// swamp and the rest), lit from the north-west so the hills stand out, with a faint line every 20 m of height. Over them lies the snow of the season, thin enough for the country to show, and the ice of the lakes: those come and
+// go with the year, so of each piece it is kept how cold it is there, and once the season has moved its picture is put together anew.
 import { clamp, smooth } from '../core/math.js';
 import * as fold from '../core/fold.js';
+import { seasonState } from '../core/state.js';
+import { iceFrom, snowFrom } from '../core/year.js';
 import { shadeWay } from '../core/lie.js';
-import { rawHeight, seaAt, lakeAt, coldBase, coldAt, moistAt, snowCold, snowOf, tundraOf, highGround, dryOf, lushOf, groveAt, biomesAt, aboveTrees, feltHeight, ASPECT, riverNear } from '../core/shape.js';
+import { rawHeight, seaAt, lakeAt, coldBase, coldAt, moistAt, snowCold, snowOf, tundraOf, highGround, dryOf, lushOf, groveAt, biomesAt, aboveTrees, feltHeight, ASPECT, riverNear, lakeChill, yearAt } from '../core/shape.js';
 import { CELL, SPAN, CELLS, ROW, pieceAt } from '../systems/explored.js';
+import { drawTrails } from './maptrails.js';
 
 const { SIDE, squareBeside, placedIn, placeIn, spotOf, squareAt, northAt } = fold, FACE = fold.faceSquares(), HALF = SIDE / 2;
 const PX = 8, M = CELL / PX, PIECE = CELL * SPAN, MOST = 220, REACH = 700; // pixels to a cell; metres to a pixel; a piece's side (m); how many pictures are kept; how far a river may reach over a face's edge (m)
+const DOTS = 4, COLD0 = -0.4, COLD1 = 0.0065; // of the season's snow: dots to a cell; and how a dot's cold is kept, in a byte (0: no snow can lie there)
 
 // ── The land's colours ─────────────────────────────────────────
 const C = {
@@ -23,14 +28,14 @@ const C = {
   tundra: [176, 160, 128], rock: [150, 146, 138], high: [222, 217, 194], snow: [240, 245, 252],
   lake: [92, 166, 226], lakeDeep: [54, 122, 200], ice: [208, 230, 244], sea: [58, 122, 192], seaDeep: [30, 74, 142], river: [84, 156, 224],
 };
-let r = 0, g = 0, b = 0;
+let r = 0, g = 0, b = 0, chill = NaN, light = 0; // (chill: how cold it is there in its warmest month, for the snow and the ice of the season; NaN: none can lie. light: how the land is lit there; 0: it is a lake)
 const set = (c) => { r = c[0]; g = c[1]; b = c[2]; };
 const mix = (c, t) => { if (t <= 0) return; if (t > 1) t = 1; r += (c[0] - r) * t; g += (c[1] - g) * t; b += (c[2] - b) * t; };
 /** The colour (into r, g, b) of the land at a spot of the plane: `h` its height, `steep` its slope, `shaded` how much of it faces the nearer pole, `lit` how much of it falls away to the north-west. */
 function colour(x, z, h, steep, shaded, lit, contour) {
-  const L = lakeAt(x, z), lt = L.t(x, z);
+  const L = lakeAt(x, z), lt = L.t(x, z); chill = NaN; light = 0;
   if (h < 0) { // water: a lake (ice in frozen country), or the sea
-    if (lt < 1.1 || seaAt(x, z) <= 0) { if (L.frozen) set(C.ice); else { set(C.lake); mix(C.lakeDeep, -h / 3); } } else { set(C.sea); mix(C.seaDeep, -h / 22); }
+    if (lt < 1.1 || seaAt(x, z) <= 0) { if (L.frozen) set(C.ice); else { set(C.lake); mix(C.lakeDeep, -h / 3); chill = lakeChill(L); } } else { set(C.sea); mix(C.seaDeep, -h / 22); }
     return;
   }
   const base = coldBase(x, z), rain = moistAt(x, z), cold = coldAt(x, z, h + ASPECT * shaded, base), snow = snowOf(snowCold(cold, rain)), bio = biomesAt(x, z, h, base, rain);
@@ -41,13 +46,13 @@ function colour(x, z, h, steep, shaded, lit, contour) {
   mix(C.tundra, tundraOf(cold, snow));
   mix(C.rock, Math.max(aboveTrees(feltHeight(x, z, h, shaded, base)) * highGround(h) * 0.75, smooth(0.75, 1.2, steep)));
   mix(C.beach, Math.max(bio.beach, (1 - smooth(1.02, 1.16, lt)) * Math.min(1, L.beach)));
-  mix(C.snow, snow);
+  mix(C.snow, snow); chill = snowCold(cold, rain);
   const rv = riverNear(x, z);
-  if (rv) { const half = Math.max(2, rv.w * 0.5); mix(C.river, 1 - smooth(half, half + 4, rv.d)); }
+  if (rv) { const half = Math.max(2, rv.w * 0.5); mix(C.river, 1 - smooth(half, half + 4, rv.d)); if (rv.d < half + 3) chill = NaN; } // (a river stays a blue line in white land)
   mix(C.high, 0.26 * smooth(20, 170, h)); // (higher is paler)
   let k = 0.93 * clamp(1 + lit * 0.5, 0.6, 1.2);
   if (contour) k *= 0.93;
-  r *= k; g *= k; b *= k;
+  r *= k; g *= k; b *= k; light = k;
 }
 
 // ── The pieces ─────────────────────────────────────────────────
@@ -65,7 +70,7 @@ function tileAt(face, row, col) {
   const k = (face * ROW + row) * ROW + col; if (tiles[k]) return tiles[k];
   const x = col * SPAN, y = row * SPAN, w = Math.min(SPAN, CELLS - x), h = Math.min(SPAN, CELLS - y), round = new Map(), some = (n) => [-2, -1, 0, 8, 16, 24, n - 1, n, n + 1].filter((v) => v < n + 2);
   for (const j of some(h)) for (const i of some(w)) { const [f, c, d] = inside(x + i, y + j) ? [face, x + i, y + j] : overEdge(face, x + i, y + j), at = [f, (d / SPAN) | 0, (c / SPAN) | 0]; round.set(at.join(), at); } // (the pieces that lie within two cells of it, itself among them: over an edge they do not stand in line with it)
-  return (tiles[k] = { face, row, col, x, y, w, h, a: x * CELL - HALF, b: y * CELL - HALF, round: [...round.values()], looked: -1, any: false, want: null, pending: [], rough: [], canvas: null, ctx: null, mask: null, mctx: null, used: 0, folds: -1, sure: true, doubt: false });
+  return (tiles[k] = { face, row, col, x, y, w, h, a: x * CELL - HALF, b: y * CELL - HALF, round: [...round.values()], looked: -1, any: false, want: null, pending: [], rough: [], canvas: null, ctx: null, cold: null, lit: null, year: null, white: null, mask: null, mctx: null, used: 0, folds: -1, sure: true, doubt: false });
 }
 const W = SPAN + 4, near = new Uint8Array(W * W);
 /**
@@ -100,17 +105,40 @@ const hs = new Float32Array((PX + 1) * (PX + 1)), shade = [0, 0]; let img = null
 /** Paint a cell, worked out at `N` x `N` spots of it: 2 for a first rough look, PX for good. */
 function paintCell(T, k, N) {
   if (!T.canvas) { T.canvas = document.createElement('canvas'); T.canvas.width = T.w * PX; T.canvas.height = T.h * PX; T.ctx = T.canvas.getContext('2d'); }
+  if (!T.cold) { T.cold = new Uint8Array(T.w * T.h * DOTS * DOTS); T.lit = new Uint8Array(T.cold.length); T.year = new Float32Array(T.w * T.h * 2); }
   img = img || new ImageData(PX, PX); if (!T.sure) T.doubt = true;
   const Q = N + 1, gap = CELL / N, big = PX / N, lx = k % SPAN, ly = (k / SPAN) | 0, a = T.a + lx * CELL, c = T.b + ly * CELL, mid = spotOf({ face: T.face, a: a + CELL / 2, b: c + CELL / 2 }), q = squareAt(mid.x, mid.z);
   // (how the picture's way across and its way down run over the plane, and which way there is north, and shade)
   const o = placedIn(q, a, c), i = placedIn(q, a + 1, c), j = placedIn(q, a, c + 1), ax = i.x - o.x, az = i.z - o.z, bx = j.x - o.x, bz = j.z - o.z, n = northAt(mid.x, mid.z), d = img.data, x0 = q.x - HALF + 0.02, x1 = q.x + HALF - 0.02, z0 = q.z - HALF + 0.02, z1 = q.z + HALF - 0.02; shadeWay(mid.x, mid.z, shade);
+  { const y = yearAt(mid.x, mid.z), at = (ly * T.w + lx) * 2; T.year[at] = y.A; T.year[at + 1] = y.m; if (T.white) T.white.s = NaN; } const every = Math.max(1, N / DOTS), wide = Math.max(1, DOTS / N);
   for (let v = 0; v < Q; v++) for (let u = 0; u < Q; u++) hs[v * Q + u] = rawHeight(clamp(o.x + (ax * u + bx * v) * gap, x0, x1), clamp(o.z + (az * u + bz * v) * gap, z0, z1));
   for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) {
     const p = hs[v * Q + u], e = hs[v * Q + u + 1], f = hs[(v + 1) * Q + u], w = hs[(v + 1) * Q + u + 1], da = (e + w - p - f) / (2 * gap), db = (f + w - p - e) / (2 * gap), gx = da * ax + db * bx, gz = da * az + db * bz;
     colour(o.x + (ax * (u + 0.5) + bx * (v + 0.5)) * gap, o.z + (az * (u + 0.5) + bz * (v + 0.5)) * gap, (p + e + f + w) / 4, Math.hypot(da, db), clamp(-gx * shade[0] - gz * shade[1], -1.2, 1.2), gz * n.x - gx * n.z - gx * n.x - gz * n.z, N === PX && (Math.floor(p / 20) !== Math.floor(w / 20) || Math.floor(e / 20) !== Math.floor(f / 20)));
     for (let y = v * big; y < (v + 1) * big; y++) for (let x = u * big; x < (u + 1) * big; x++) { const at = (y * PX + x) * 4; d[at] = r; d[at + 1] = g; d[at + 2] = b; d[at + 3] = 255; }
+    if (u % every || v % every) continue; const c = chill === chill ? clamp(Math.round((chill - COLD0) / COLD1), 1, 255) : 0, l = Math.round(light * 200);
+    for (let y = 0; y < wide; y++) for (let x = 0; x < wide; x++) { const at = (ly * DOTS + (v / every) * wide + y) * T.w * DOTS + lx * DOTS + (u / every) * wide + x; T.cold[at] = c; T.lit[at] = l; }
   }
   T.ctx.putImageData(img, lx * PX, ly * PX); if (N < PX) T.rough.push(k);
+}
+
+// ── The season on them ─────────────────────────────────────────
+const thin = document.createElement('canvas'), year = { A: 1, m: 0 };
+/** A piece's picture as it is at this time of the year: with snow on it, or, where there is none, as it was painted. (Put together again once the season has moved by a hundredth, some hours of play.) */
+function asItIs(T) {
+  const s = seasonState.season, lag = seasonState.lagged, W = T.white || (T.white = { s: NaN, lag: 0, any: false, canvas: null }); if (!T.cold) return T.canvas;
+  if (!(Math.abs(W.s - s) < 0.01 && Math.abs(W.lag - lag) < 0.01)) {
+    const w = T.w * DOTS, h = T.h * DOTS, im = new ImageData(w, h), d = im.data; Object.assign(W, { s, lag, any: false });
+    for (let j = 0, k = 0; j < h; j++) for (let i = 0; i < w; i++, k++) {
+      if (!T.cold[k]) continue; const c = COLD0 + T.cold[k] * COLD1, l = T.lit[k], y = (((j / DOTS) | 0) * T.w + ((i / DOTS) | 0)) * 2; year.A = T.year[y]; year.m = T.year[y + 1];
+      const a = l ? 0.8 * snowFrom(c, s, year) : 0.85 * iceFrom(c, lag, year); if (a < 0.02) continue; const q = l ? C.snow : C.ice, m = l ? l / 200 : 1, o = k * 4; W.any = true; d[o] = q[0] * m; d[o + 1] = q[1] * m; d[o + 2] = q[2] * m; d[o + 3] = a * 255;
+    }
+    if (W.any) {
+      if (!W.canvas) { W.canvas = document.createElement('canvas'); W.canvas.width = T.w * PX; W.canvas.height = T.h * PX; } thin.width = w; thin.height = h; thin.getContext('2d').putImageData(im, 0, 0);
+      const c = W.canvas.getContext('2d'); c.clearRect(0, 0, T.w * PX, T.h * PX); c.drawImage(T.canvas, 0, 0); c.globalCompositeOperation = 'source-atop'; c.drawImage(thin, 0, 0, T.w * PX, T.h * PX); c.globalCompositeOperation = 'source-over';
+    } else W.canvas = null;
+  }
+  return W.any ? W.canvas : T.canvas;
 }
 
 // ── In view ────────────────────────────────────────────────────
@@ -129,13 +157,17 @@ function inView(V, w, h) {
   }
   return out;
 }
+/** How far a piece's middle lies from the picture's (in points of the screen). */
+const awayOf = ({ m }, T) => { const a = T.a + (T.w * CELL) / 2, c = T.b + (T.h * CELL) / 2; return Math.hypot(m[0] * a + m[2] * c + m[4], m[1] * a + m[3] * c + m[5]); };
+/** The pieces in view that hold explored land, or land beside it, nearest the middle first. */
+export const piecesInView = (V, w, h) => inView(V, w, h).flatMap(([S, list]) => list.map((T) => [awayOf(S, T), T])).sort((p, q) => p[0] - q[0]).map(([, T]) => T);
 
 /** Paint what is still to be painted in view, nearest the middle first, for `ms` milliseconds; once all of it has been painted roughly, `then` milliseconds. Says whether anything was painted. */
 export function paintLand(V, w, h, ms, then = ms) {
   const t0 = performance.now(), todo = []; let did = false;
   for (const [S, list] of inView(V, w, h)) for (const T of list) {
     if (T.folds !== fold.folds) { T.folds = fold.folds; T.sure = sureOf(T); if (T.sure && T.doubt) { T.doubt = false; T.pending = []; T.rough = []; T.want.forEach((v, k) => { if (v) T.rough.push(k); }); } }
-    if (T.pending.length || T.rough.length) { const a = T.a + (T.w * CELL) / 2, c = T.b + (T.h * CELL) / 2, m = S.m; todo.push([Math.hypot(m[0] * a + m[2] * c + m[4], m[1] * a + m[3] * c + m[5]), T]); }
+    if (T.pending.length || T.rough.length) todo.push([awayOf(S, T), T]);
   }
   todo.sort((p, q) => p[0] - q[0]);
   for (const [which, N, most] of [['pending', 2, ms], ['rough', PX, then]]) for (const [, T] of todo) while (T[which].length) { paintCell(T, T[which].pop(), N); did = true; if (performance.now() - t0 > most) return true; }
@@ -157,12 +189,12 @@ export function drawLand(ctx, V, w, h, dots, alpha) {
     ctx.save(); ctx.setTransform(m[0] * dots, m[1] * dots, m[2] * dots, m[3] * dots, m[4] * dots + W2, m[5] * dots + H2); halfOf(ctx, S);
     mctx.save(); mctx.setTransform((u.x - p.x) / CELL / CELL, (u.z - p.z) / CELL / CELL, (v.x - p.x) / CELL / CELL, (v.z - p.z) / CELL / CELL, p.x / CELL - i0, p.z / CELL - j0); halfOf(mctx, S); mctx.imageSmoothingEnabled = false;
     // (each a hair wider than it is, so that they meet without a seam)
-    for (const T of pieces) { T.used = drawn; if (T.canvas) ctx.drawImage(T.canvas, T.a - o, T.b - o, T.w * CELL + 2 * o, T.h * CELL + 2 * o); mctx.drawImage(T.mask, T.a, T.b, T.w * CELL, T.h * CELL); }
-    ctx.restore(); mctx.restore();
+    for (const T of pieces) { T.used = drawn; if (T.canvas) ctx.drawImage(asItIs(T), T.a - o, T.b - o, T.w * CELL + 2 * o, T.h * CELL + 2 * o); mctx.drawImage(T.mask, T.a, T.b, T.w * CELL, T.h * CELL); }
+    drawTrails(ctx, pieces, 1 / (V.scale * V.k)); ctx.restore(); mctx.restore();
   }
   // the mask over them: cells of the map's own plane, turned with it
   const f = V.flat(i0 * CELL, j0 * CELL), k = V.scale * V.k * CELL * dots; ctx.setTransform(V.c * k, V.s * k, -V.s * k, V.c * k, f.x * dots + W2, f.y * dots + H2);
   ctx.globalCompositeOperation = 'destination-in'; ctx.globalAlpha = alpha; ctx.imageSmoothingQuality = 'low'; ctx.drawImage(mask, 0, 0); ctx.restore();
   // (more pictures than are kept: those not drawn for the longest time are given up)
-  const kept = tiles.filter((T) => T && T.canvas); if (kept.length > MOST) for (const T of kept.sort((p, q) => p.used - q.used).slice(0, kept.length - MOST)) { if (T.used === drawn) break; T.canvas = T.ctx = null; T.want = null; T.pending = []; T.rough = []; T.looked = -1; T.doubt = false; }
+  const kept = tiles.filter((T) => T && T.canvas); if (kept.length > MOST) for (const T of kept.sort((p, q) => p.used - q.used).slice(0, kept.length - MOST)) { if (T.used === drawn) break; T.canvas = T.ctx = T.cold = T.lit = T.year = T.white = null; T.want = null; T.pending = []; T.rough = []; T.looked = -1; T.doubt = false; }
 }

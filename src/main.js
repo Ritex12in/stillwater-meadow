@@ -91,7 +91,7 @@ import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, ski
 import { initMachines } from './machines/index.js';
 import { withLights, lightsView } from './machines/lights.js';
 import { setDown, aloft, air } from './world/aloft.js';
-import { rideView, machinesView, boardAgain, landFrom } from './systems/ride.js';
+import { rideView, machinesView, boardAgain, cameDown, landFrom } from './systems/ride.js';
 import { initLamp, withLamp, lampView } from './features/lamp.js';
 import { initWorkshop } from './features/workshop.js';
 import { built } from './systems/build.js';
@@ -327,6 +327,7 @@ resize();
 updateAnchor(0, true);
 updateLifeLake(0, player.x, player.z, true); // (and the ducks, the heron and the mist are at the lake you are at)
 safe('company', companyAgain);
+const downHere = cameDown();
 safe('machine', () => { const { x, z } = player; boardAgain(); if (Math.hypot(player.x - x, player.z - z) > 60) landUnseen(player.x, player.z); }); // (aboard what you left off on; if it is gone, on the nearest land)
 
 // ── Hotkeys ──
@@ -709,7 +710,7 @@ renderNow();
 askRest();
 loadingFinished();
 quality.fast = true; // tune quickly while the start screen is up
-loadingDone((how) => { quality.fast = false; if (!how.plain) arrive(how); if (landChanged) setTimeout(() => { toast('The world has changed since you were last here: a round planet 80 km about, with lands and seas of its own. Your map, places and survey stones start afresh; what you carry and your journals are kept.', 12); saveSoon(); }, 6500); }); // (after the welcome's own line)
+loadingDone((how) => { quality.fast = false; if (!how.plain) arrive(how); if (downHere) setTimeout(() => toast(downHere, 7), 3500); if (landChanged) setTimeout(() => { toast('The world has changed since you were last here: a round planet 80 km about, with lands and seas of its own. Your map, places and survey stones start afresh; what you carry and your journals are kept.', 12); saveSoon(); }, 6500); }); // (after the welcome's own line)
 requestAnimationFrame(frame);
 
 // A small handle for automated tests and the debug panel.

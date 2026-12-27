@@ -18,8 +18,9 @@ onRebase(() => tell(null)); // (laid anew)
 
 /** What was found out about the land is taken in: unless you have passed into another square of the sheet since, for it may lie elsewhere now. (As the world comes up the helper is there before the page: then it waits until the page has come as far.) */
 function learn(m) { if (m) found.push(m); for (const q of found.splice(0)) if (q.folds === folds) { taken += q.found.length; adoptLand(q.found); } else if (!begun) found.push(q); }
+let trailsTo = null; // (who waits for the trails of a piece of the map)
 const news = () => waiting.splice(0).forEach((fn) => fn()), count = (ms) => { done++; spent += ms; worst = Math.max(worst, ms); };
-function lose() { h = null; failed = true; ready = false; due.clear(); const left = [...asked.values()]; asked.clear(); left.forEach((fn) => fn(null)); news(); }
+function lose() { h = null; failed = true; ready = false; due.clear(); const left = [...asked.values()]; asked.clear(); left.forEach((fn) => fn(null)); if (trailsTo) { const fn = trailsTo; trailsTo = null; fn(null); } news(); }
 /** It has folded its sheet another way than the page: nothing it made will fit. */
 function astray() { h.end(); first.clear(); found.length = 0; }
 function listen(to) {
@@ -27,6 +28,7 @@ function listen(to) {
   to.hear('ready', (m) => { ready = true; due = new Set(m.due); begin = m; learn(m); if (over) dropFirst(); news(); });
   to.hear('look', learn);
   to.hear('laid', (m) => { const q = m.laid; learn(m); due.delete(q.key); if (!over) first.set(q.key, q); q.folds = m.folds; count(q.ms); news(); });
+  to.hear('trails', (m) => { learn(m); const fn = trailsTo; trailsTo = null; if (fn) fn(m.trails); });
   to.hear('tile', (m) => { const q = m.tile, fn = asked.get(q.n); learn(m); asked.delete(q.n); count(q.ms); if (fn) fn(q); news(); });
 }
 if (early.land) listen(early.land); // (it is at work already: boot.js)
@@ -68,5 +70,7 @@ export const inHand = () => asked.size;
 export function askTile(lv, ix, iz, part, trackless, fn) { const k = ++n; asked.set(k, fn); h.say({ tile: { n: k, lv, ix, iz, part, trackless } }, Object.values(part).filter(Boolean).map((a) => a.buffer)); }
 /** Have the land about a spot found out: you will be there in a moment (set down by a machine: systems/ride.js), and what the page asks there then is known. */
 export function lookAhead(x, z) { if (ready) h.say({ look: [x, z] }); }
+/** Have the trails of a piece of the map found (`q`: world/trailsketch.js): `fn(pts)`, or `fn(null)` if it failed. One piece at a time, and none while the ground about you is still being made: false if it cannot be asked now. */
+export function askTrails(q, fn) { if (!ready || trailsTo || asked.size) return false; trailsTo = fn; h.say({ trails: q }); return true; }
 /** For tests: how it does. */
 export const landWorkerView = () => ({ ready, failed, inHand: asked.size, tiles: done, msEach: done ? +(spent / done).toFixed(1) : 0, worst: +worst.toFixed(0), adopted: taken, first: first.size, due: due.size });

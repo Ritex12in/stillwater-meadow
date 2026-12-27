@@ -152,12 +152,12 @@ delete store.finds; delete store.findsGot; delete store.flowerJournal; if (store
 let dirty = false, resetting = false;
 const collectors = [];
 export const saveSoon = () => { dirty = true; };
-/** Register a function that copies live state into `store` just before writing. */
+/** Register a function that copies live state into `store` just before writing: `(store, leaving)`, `leaving` when the page is being closed or hidden, which may be the last that is heard of it. */
 export const onSave = (fn) => collectors.push(fn);
 
-export function flush() {
+export function flush(leaving = false) {
   if (resetting || (seedOpen && !settled)) return; // (nothing is kept of a world that may not be the one it will be)
-  collectors.forEach((fn) => { try { fn(store); } catch (e) { /* keep saving the rest */ } });
+  collectors.forEach((fn) => { try { fn(store, leaving === true); } catch (e) { /* keep saving the rest */ } });
   store.version = SAVE_VERSION;
   store.lastVisit = Date.now();
   try {
@@ -168,7 +168,8 @@ export function flush() {
 }
 setInterval(() => { if (dirty) flush(); }, 5000);
 setInterval(flush, 30000); // collectors pick up gradual changes like bonds
-window.addEventListener('pagehide', flush);
+window.addEventListener('pagehide', () => flush(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(true); }); // (a telephone may end a page behind another without a word)
 
 /** Forget everything (settings menu), and begin again in a new world. */
 export function resetSave() {

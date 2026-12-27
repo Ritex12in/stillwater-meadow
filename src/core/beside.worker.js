@@ -5,6 +5,8 @@
 // asked about yet that is what takes the time, up to some seconds for a stretch of trails, and the picture used to stand still for it. It begins with the ground about the
 // place where you begin, from the nearest tile outward, while the page is still about other things; later it makes what the page asks for.
 //
+// And while the map is open, the trails of a piece of it at a time (world/trailsketch.js), whenever the page wants no ground.
+//
 // The figures: built here by the page's own code, for what their sculptures come to (noted.js).
 //
 // The trees: grown and painted here, all of them (world/alltrees.js), and handed over as they are.
@@ -50,8 +52,14 @@ async function begin({ planet, seed, seedText, gen, from, passed, textured: tx }
 /** One step of the page's on the sheet: into another square, or (null) all of it laid anew about the one it is in. */
 const step = (at) => { if (at) F.travel(at[0], at[1]); else { const q = F.standing(); F.rebase(q.x, q.z, 0); } };
 function fill(part, { lv, ix, iz, trackless }) { for (const it = T.fillTile(part, lv, ix, iz, trackless); ;) { const q = it.next(); if (q.done) return q.value; } }
+/** The trails of a piece of the map, a part at a time: what the page has asked for meanwhile comes first. */
+async function trailed(m) {
+  const { sketch } = await import('../world/trailsketch.js'); if (!sketch(m.trails)) { land.push(m); return; }
+  const { pts } = m.trails; postMessage({ trails: pts, ...learnt() }, [pts.buffer]);
+}
 function work(m) {
   if (m.begin) return begin(m.begin);
+  if (m.trails) return trailed(m);
   if (m.cross !== undefined) step(m.cross);
   else if (m.look) { // (first its rivers, then its trails: what is found is handed over as it comes)
     const [x, z] = m.look; for (const plain of [true, false]) { SH.withoutTrails(plain); for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) SH.slopeAt(x + i * 35, z + j * 35); SH.withoutTrails(false); postMessage({ look: true, ...learnt() }); }

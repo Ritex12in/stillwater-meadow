@@ -10,12 +10,15 @@
 // hangs over it in the world, with its name and how far it is; when it is out of view the marker
 // sits at the edge of the screen pointing the way to turn; the compass marks it too. One place is
 // tracked at a time (`store.track`, per world); it ends when you reach it (an unread stone: when
-// you read it) or when you stop it on the map.
+// you read it) or when you stop it on the map. A machine is past a place before it can stop there: so its circle is wider, the
+// faster it goes, and what you have flown over is let go of once it lies well behind you. (Till then the mark stays: you may be
+// turning back to land there. A goal's mark goes on by rules of its own: features/goals.js.)
 import * as THREE from 'three';
 import { freeTravel } from '../core/env.js';
 import { HOME, wakingPlace, sitesNear, height, rawHeight } from '../core/shape.js';
 import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
+import { rideCam } from '../systems/camera.js';
 import { activity } from '../systems/activity.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep, plain } from '../systems/kept.js';
@@ -142,13 +145,20 @@ export function initWaypoints(go, left) {
   const el = document.getElementById('trackMark');
   if (el) {
     const arrow = el.querySelector('i'), nameEl = el.querySelector('b'), farEl = el.querySelector('span'), v = new THREE.Vector3();
-    let on = null, near = false, y = 0, shown = '', half = 0;
+    let on = null, near = false, y = 0, shown = '', half = 0, over = '', reach = 0; // (over: the mark you have flown over, by its id; reach: how far beyond it you may go before it is let go of)
     onRefold(() => { on = null; });
     hooks.frame.push((dt, t, camera) => {
       const T = tracked();
-      if (!T) { if (!el.hidden) el.hidden = true; on = null; return; }
+      if (!T) { if (!el.hidden) el.hidden = true; on = null; over = ''; return; }
       const way = wayFrom(player.x, player.z, T.x, T.z), far = way.far, unread = /^waystone:/.test(T.id) && !isRead(T.id);
-      if (far < 9 && !unread) { toast(`You have reached ${T.name.replace(/^(The|Your|An?) /, (w) => w.toLowerCase())}.`, 3); track(null); return; }
+      if (!unread) {
+        const rides = rideCam.on && !/^(goal|land):/.test(T.id), v = Math.abs(rideCam.v), flies = rides && rideCam.air, ring = flies ? Math.max(250, 1.2 * v) : rides ? 12 + 0.6 * v : 9;
+        if (flies && far < ring) { over = T.id; reach = 0; } else if (over !== T.id) over = '';
+        // (come down by a bare spot of the map you are there: on the globe a finger's breadth is a kilometre)
+        if (!flies && (far < ring || (over && /^spot:/.test(T.id) && far < 250))) { toast(`You have reached ${T.name.replace(/^(The|Your|An?) /, (w) => w.toLowerCase())}.`, 3); track(null); return; }
+        // (coming down takes a kilometre and more, and the slower you are the less this asks for: the farthest it was counts, or it went off the map as you came down to it)
+        if (over) reach = Math.max(reach, 1500, 3 * ring + 4 * (flies ? v : 0)); if (over && far > reach) { toast(`${T.name} lies behind you: its mark is off the map.`, 4); track(null); return; }
+      }
       // (how high it stands: roughly while it is far off, for its paths and rivers are not worked out yet and the picture would wait for them, up to five seconds; exactly once you are near)
       const close = far < (near ? 700 : 600) && !swift();
       if (on !== T || near !== close) { on = T; near = close; y = Math.max(0, (near ? height : rawHeight)(T.x, T.z)) + 4.2; nameEl.textContent = T.name; }

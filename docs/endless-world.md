@@ -1706,7 +1706,8 @@ for a glider, the glider found (not given), no swimming yet.
   (1 in 4.7); A and D turn (1.5 rad/s, banking), W dives (11.5 and 4.6), S flares (4.6 and 1.0),
   Space folds it. The ring of light under floating islands lifts you at 8 m/s past their top, and you
   can land on one. Trees and walls stop you only within 5 m of the ground.
-- **The glider** is found by a high place on home's continent: the summit cairn nearest home,
+- **The glider** (since the journey round the world it is made at a workbench, a new one in every
+  world: `docs/around-the-world.md`) was found by a high place on home's continent: the summit cairn nearest home,
   failing that a windmill, a stone circle, a castle, the nearest waystone (looked for a little at a
   time). The first long fall without it tells you where and tracks it. Taken with E, it is yours in
   every world (`store.glider`), rolled on the backpack. `?glider=1` gives it at once.

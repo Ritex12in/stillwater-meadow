@@ -20,6 +20,17 @@ test('the view: when you have got off a machine it does not stand between you an
   noErrors(errors);
 });
 
+test('the view: at rest it drifts to and fro, and nothing you have built comes between you and it', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'time 13'); await cmd(page, 'build furnace now'); await step(page, 1);
+  const r = await inside(page, ['systems/camera.js', 'systems/input.js'], ([C, I]) => {
+    // the furnace 50 seconds of drifting away from where the view stands
+    const m = window.__meadow, P = m.player, it = m.store.built[m.store.built.length - 1]; P.slide = null; P.x = it.x + 2.6; P.z = it.z; Object.assign(I.camState, { yaw: -Math.PI / 2 - 0.9, dist: 8, pitch: 0.2 }); const from = I.camState.yaw; let hidden = 0, on = 0, back = 0;
+    for (let s = 0; s < 130; s++) { for (let i = 0; i < 10; i++) m.tick(0.1); hidden = Math.max(hidden, C.hiddenShare(P)); const w = C.camView().way; if (w > 0.8) on++; if (w < -0.8) back++; }
+    return { hidden, on, back, rest: C.camView().rest, from };
+  });
+  expect(r.rest, 'at rest').toBeGreaterThan(0.9); expect(r.hidden, 'nothing before you, all the while: ' + JSON.stringify(r)).toBe(0); expect(r.on, 's it went the one way').toBeGreaterThan(10); expect(r.back, 's and the other').toBeGreaterThan(20); noErrors(errors);
+});
+
 test('the view: close by a furnace, zoomed in, the camera stands over it and not in it', async ({ page }) => {
   const errors = await open(page, 'weather=clear', ''); await cmd(page, 'time 13'); await cmd(page, 'build furnace now'); await step(page, 1);
   const r = await inside(page, ['systems/camera.js', 'systems/input.js', 'core/render.js'], ([C, I, R]) => {

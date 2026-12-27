@@ -43,7 +43,7 @@ const kinds = new Map();
  * Add a kind of machine:
  *   { id, name, the ('the bicycle'), says,
  *     home: where it is left ('ground' | 'water' | 'worn'), blocks: [[x, z, r]] what is in your way while it stands (its own frame, from its front to its back), out: how far its floats stand out, sink: how deep it lies in the water, rims: its outline there, strip: how long a run it needs to lift off, show: drawn within so many metres,
- *     hold: slots, tank: how much it holds of what it burns, burns: { item id: how much one gives }, range: how many metres a full tank carries it at `cruise`, cruise, top: speeds (m/s),
+ *     hold: slots, tank: how much it holds of what it burns, burns: { item id: how much one gives }, range: how many metres a full tank carries it at `cruise` with all its power, usual: how much of that it takes as a rule (1), cruise, top: speeds (m/s),
  *     seats: [{ x, y, z (its top, from the machine's foot), stand, pose(k, s, dt, m, hero) }, … the friend's],
  *     view: { dist, up, pitch, lead } (systems/camera.js), closed: its cockpit keeps wind, cold and thin air out,
  *     make() -> { g: THREE.Group, …its moving parts }, rest: what `move` is told while it stands, wall(x, y, z): is a spot, from its foot, in what the view must keep out of,
@@ -51,9 +51,13 @@ const kinds = new Map();
  *     wind, engine: what moves it without a tank and without your legs (true), canLeave(s) -> true, or why not, keys: what does what (said once), hum: its sound (machines/sound.js),
  *     paces: slow, cruise and fast are chosen with buttons on a touch screen, tap: { say, icon, secs, first }: what the held key does there (the hand brake, the bell) }
  */
-export function machineKind(def) { kinds.set(def.id, Object.assign({ says: '', home: 'ground', blocks: [[0, 0, 0.8]], show: 420, hold: 0, tank: 0, burns: { fuel: 1 }, range: 1, cruise: 10, top: 10, seats: [{ x: 0, y: 0.5, z: 0 }], view: {}, rest: {}, start: () => {}, move: () => {}, canLeave: () => true }, def)); return def; }
+export function machineKind(def) { if (def.tank && !def.wind) def.says += ` A full tank takes it ${farOf(def.tank * goesOn(def))}.`; kinds.set(def.id, Object.assign({ says: '', home: 'ground', blocks: [[0, 0, 0.8]], show: 420, hold: 0, tank: 0, burns: { fuel: 1 }, range: 1, cruise: 10, top: 10, seats: [{ x: 0, y: 0.5, z: 0 }], view: {}, rest: {}, start: () => {}, move: () => {}, canLeave: () => true }, def)); return def; }
 export const kindOf = (id) => kinds.get(id) || null;
 export { say };
+/** How far a machine goes on a unit of what it burns (m), at its usual pace over the usual ground (`usual`: what it takes for that, of all it can). */
+const goesOn = (K) => K.range / K.tank / (K.usual || 1);
+/** So many metres, as one says how far the fuel takes you: "800 m", "4.5 km", "32 km". */
+export const farOf = (m) => (m < 950 ? `${Math.max(50, Math.round(m / 50) * 50)} m` : m < 9500 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000)} km`);
 export const kindList = () => [...kinds.values()];
 
 // ── How the one you are on stands ──────────────────────────────
@@ -98,13 +102,22 @@ export function landAhead(s, secs = 4) {
 }
 /** Go on by `d` metres the way you head. */
 export function goOn(d) { player.x += Math.sin(player.rot) * d; player.z += Math.cos(player.rot) * d; }
-const spotP = { x: 0, z: 0 };
-/** Roll on over the ground for this frame: round what stands in the way, stopped by water, a cliff, a wall. True if something stopped it. `r`: how wide it is. */
-export function rollOn(s, dt, r = 0.4) {
+const spotP = { x: 0, z: 0 }, SQUARE = 1.19; // (how far off a line along it, in radians, it must head to hit a thing square: 68 degrees)
+/**
+ * Roll on over the ground for this frame: round what stands in the way, stopped by water, a cliff, a wall. True if it has just hit something. `r`: how wide it is. `glances`: it has a wheel to turn. Off a trunk that it does not hit
+ * square it glances: that turns it aside, and takes the speed it had toward the trunk and leaves it the rest. Square, it stops; and while you press on it works its way round.
+ */
+export function rollOn(s, dt, r = 0.4, glances = false) {
   const d = s.v * dt, x = player.x + Math.sin(player.rot) * d, z = player.z + Math.cos(player.rot) * d; let bump = false;
   if (walkable(x, z)) { player.x = x; player.z = z; } else if (walkable(x, player.z)) { player.x = x; s.v *= 1 - 2 * dt; } else if (walkable(player.x, z)) { player.z = z; s.v *= 1 - 2 * dt; } else { bump = Math.abs(s.v) > 0.8; s.v *= -0.2; }
   spotP.x = player.x; spotP.z = player.z; pushOut(spotP, r); const gone = Math.hypot(spotP.x - player.x, spotP.z - player.z);
-  if (gone > 1e-4 && walkable(spotP.x, spotP.z)) { player.x = spotP.x; player.z = spotP.z; if (gone > Math.abs(d) * 0.55 && Math.abs(s.v) > 1) { bump = Math.abs(s.v) > 4; s.v *= Math.max(0, 1 - 9 * dt); } }
+  if (gone > 1e-4 && walkable(spotP.x, spotP.z)) {
+    const off = glances ? angDiff(Math.atan2(player.x - spotP.x, player.z - spotP.z), player.rot + (s.v < 0 ? Math.PI : 0)) : 0, by = Math.PI / 2 - Math.abs(off); player.x = spotP.x; player.z = spotP.z; // (`off`: how far to the side of its middle it heads; `by`: how far it must turn to pass it)
+    if (!glances) { if (gone > Math.abs(d) * 0.55 && Math.abs(s.v) > 1) { bump = Math.abs(s.v) > 4; s.v *= Math.max(0, 1 - 9 * dt); } } else if (by > 0.02) {
+      const first = !(s.t - s.hit < 0.4); if (first || Math.abs(off) > 0.5) s.aside = off < 0 ? -1 : 1; if (first) bump = Math.abs(s.v) * Math.sin(by) > 2.5; s.hit = s.t; // (between two trunks it keeps to the side it has begun with)
+      if (by > SQUARE) { s.v *= Math.max(0, 1 - 9 * dt); if (Math.abs(s.v) > 0.05) player.rot += s.aside * 1.3 * dt; } else { const turn = Math.min(by, (2.5 + 0.6 * Math.abs(s.v)) * dt); player.rot += s.aside * turn; s.v *= Math.exp(-Math.tan(by) * turn); }
+    }
+  }
   return bump;
 }
 
@@ -117,7 +130,11 @@ function step(dt) {
   if (activity.is('ride')) {
     const was = s.head; s.t += dt; K.step(s, read(dt), dt); if (!ride.on) return false; // (it may set you down itself)
     if (!K.own) s.head = player.rot;
-    if (K.tank) { const had = s.fuel; s.fuel = Math.max(0, s.fuel - K.tank * K.cruise / K.range * (s.idle ? 0.12 : 0.15 + 0.85 * s.power) * (s.power > 0 || s.air ? dt : 0)); if (had > 0 && !s.fuel) toast(`${K.name}: out of ${K.burnt || 'fuel'}.${s.air ? ' It holds just long enough to come down.' : ''}`, 5); }
+    if (K.tank) {
+      const had = s.fuel, use = K.tank * K.cruise / K.range * (s.idle ? 0.12 : 0.15 + 0.85 * s.power) * (s.power > 0 || s.air ? 1 : 0); s.fuel = Math.max(0, s.fuel - use * dt);
+      if (!K.wind) { const g = goesOn(K); if (use > 0 && Math.abs(s.v) > 4) s.per = damp(s.per, clamp(Math.abs(s.v) / use, 0.5 * g, 1.6 * g), 0.04, dt); s.far = s.fuel * s.per; } // (how far that still takes you, as you have gone this last half minute)
+      if (had > 0 && !s.fuel) toast(`${K.name}: out of ${K.burnt || 'fuel'}.${s.air ? ' It holds just long enough to come down.' : ''}`, 5);
+    }
     // (the view turns with the machine: systems/camera.js brings it round a little later)
     const turned = angDiff(was, s.head); if (!K.free) { camState.yaw += turned; rideCam.turned += turned; }
   }
@@ -142,11 +159,25 @@ function step(dt) {
 /** Could it be left just here: lying on the water, or on the ground (what flies: once it stands still)? */
 const rests = () => !ride.air && (ride.kind.home === 'water' || !ride.kind.flies || canLeave() === true);
 /** Where you begin if you leave the game on it: on your feet beside it, or ashore if that is within reach; out on the water, aboard (boardAgain). Found once a spot, and while you are still by it: from far off the land there is slow to answer. */
-function beginAt(q) {
+function beginAt(q, down) {
   if (q.to) return q.to; const K = ride.kind, wet = K.home === 'water', side = K.blocks.reduce((m, [a, , r]) => Math.max(m, Math.abs(a) + r), 0);
   const p = K.home === 'worn' ? q : wet ? heightAt(q.x, q.z) > -9 && ashore(K, q.x, q.z, q.rot) : stepOff(q.x, q.z, Math.max(5, K.wide || 0), groundAt(q.x, q.z), side + 0.35, q.rot);
-  return (q.to = keep({ seed: WORLD.seed, x: (p || q).x, z: (p || q).z, rot: q.rot, ...(wet && !p ? { aboard: true, machine: ride.it.id } : {}) }));
+  return (q.to = keep({ seed: WORLD.seed, x: (p || q).x, z: (p || q).z, rot: q.rot, ...(down ? { down } : {}), ...(wet && !p ? { aboard: true, machine: ride.it.id } : {}) }));
 }
+const downs = [];
+/** Told when the game has been left in the air and the machine set down for you, and where: `fn({ x, z })`. */
+export const onComeDown = (fn) => downs.push(fn);
+/**
+ * The game is left in the air. The machine comes down by itself, on the nearest ground where it can stand (a seaplane on water by a shore), with the fuel that is left, and you begin beside it. (You began where it had last
+ * stood, and a flight half round the world was lost.) False if there is no such place. If the page only lay behind another you fly on: nothing but the save has changed.
+ */
+function setDownFar(s) {
+  const K = ride.kind, { x, z, rot } = player; if (!ride.air || K.bare || K.home === 'worn' || !ride.it) return false;
+  const sea = K.home === 'water', to = sea ? coastNear(x, z) : landFrom(x, z), p = sea ? to : to && groundFor(K.id, to.x, to.z, 0, 60); if (!p) return false;
+  const q = keep({ x: p.x, z: p.z, rot: p.rot === undefined ? rot : p.rot }); ride.it = replace(ride.it, { x: q.x, z: q.z, rot: q.rot, fuel: ride.fuel }); s.where = beginAt(q, K.id); for (const fn of downs) fn(q); return true;
+}
+/** What is said when you come back to it, or ''. (Asked at the start: the save's place is soon written anew.) */
+export function cameDown() { const w = store.where, K = w && w.down && w.seed === WORLD.seed && kinds.get(w.down); return K ? `You left in the air. ${K.the[0].toUpperCase()}${K.the.slice(1)} came down here.` : ''; }
 /** After a reload: back on the machine that you were on out on the water (`store.where.aboard`). It lies where it lay, its engine off, its sail down. False if you were on none; if it is gone, you are on the nearest land. */
 export function boardAgain() {
   const w = store.where; if (!w || !w.aboard || w.seed !== WORLD.seed || ride.on) return false;
@@ -177,7 +208,7 @@ const told = new Set();
 function begin(kind, it, m) {
   if (!activity.enter('ride')) return false;
   const from = { x: player.x, y: player.y, z: player.z }; if (it && kind.home !== 'worn') { player.x = it.x; player.z = it.z; player.rot = it.rot || 0; player.y = m ? m.g.position.y : player.y; }
-  Object.assign(ride, { on: true, kind, it, m, v: 0, vy: 0, pitch: 0, roll: 0, steer: 0, power: 0, air: false, wet: kind.home === 'water', alt: 0, t: 0, gone: 0, idle: false, stuck: 0, safe: null, said: 0, leaving: false, watch: false, doze: 0, head: player.rot, face: player.rot, fuel: it ? it.fuel || 0 : 0 });
+  Object.assign(ride, { on: true, kind, it, m, v: 0, vy: 0, pitch: 0, roll: 0, steer: 0, power: 0, air: false, wet: kind.home === 'water', alt: 0, t: 0, gone: 0, idle: false, stuck: 0, safe: null, said: 0, leaving: false, watch: false, doze: 0, head: player.rot, face: player.rot, fuel: it ? it.fuel || 0 : 0, per: kind.tank ? goesOn(kind) : 0, far: 0, hit: -9, aside: 1 });
   Object.assign(hop, { x: from.x - player.x, y: from.y - player.y, z: from.z - player.z, k: kind.bare || kind.home === 'worn' ? 0 : 1 });
   player.ride = step; player.riding = true; player.carried = !!(kind.tank || kind.wind || kind.engine); player.slide = null; player.petting = null; ride.friend = takeFriend(kind);
   Object.assign(rideCam, { on: true, dist: 9, up: 1.4, pitch: 0.3, lead: 0, top: kind.top, turned: 0, rot: player.rot, v: 0, vy: 0, ox: 0, oy: 0, oz: 0, jolt: 0 }, kind.view);
@@ -278,10 +309,15 @@ function parked(dt, t) {
 /** For the map and the compass: every machine that stands somewhere, but the one you are on. */
 export const machinesView = () => list().filter((it) => !it.worn && !(ride.on && ride.it && ride.it.id === it.id)).map((it) => ({ id: it.id, kind: it.kind, name: (kinds.get(it.kind) || {}).name || it.kind, x: it.x, z: it.z, fuel: it.fuel || 0 }));
 
-/** The machine you stand by, and how far off its nearest part is. */
+/** How far you are from the outline of a machine that stands on land (m): it is as long and as wide as what it blocks, and has its wings (`wings`: how far out, from where to where along it). */
+function offIt({ it, K }) {
+  const q = it.rot || 0, c = Math.cos(q), n = Math.sin(q), dx = player.x - it.x, dz = player.z - it.z, a = Math.abs(c * dx - n * dz), b = n * dx + c * dz, B = K.blocks, to = ([w, from, till]) => Math.hypot(Math.max(0, a - w), Math.max(0, from - b, b - till));
+  return Math.min(to([Math.max(...B.map(([x, , r]) => Math.abs(x) + r)), Math.min(...B.map(([, z, r]) => z - r)), Math.max(...B.map(([, z, r]) => z + r))]), K.wings ? to(K.wings) : Infinity);
+}
+/** The machine you stand by, and how far off its nearest part is: a step or two, all round it. */
 function beside(more = 0) {
   let best = null, bd = Infinity;
-  for (const e of shown.values()) for (const [x, z, r] of e.K.blocks) { const q = e.it.rot || 0, d = Math.hypot(e.it.x + Math.cos(q) * x + Math.sin(q) * z - player.x, e.it.z - Math.sin(q) * x + Math.cos(q) * z - player.z) - r, far = (e.K.home === 'water' ? WADE : 1.7) + more; if (d < far && d < bd) { bd = d; best = e; } }
+  for (const e of shown.values()) { const wet = e.K.home === 'water', d = wet ? Math.min(...e.K.blocks.map(([x, z, r]) => { const q = e.it.rot || 0; return Math.hypot(e.it.x + Math.cos(q) * x + Math.sin(q) * z - player.x, e.it.z - Math.sin(q) * x + Math.cos(q) * z - player.z) - r; })) : offIt(e); if (d < (wet ? WADE : 2.2) + more && d < bd) { bd = d; best = e; } }
   return best && { e: best, it: best.it, K: best.K, d: bd };
 }
 
@@ -299,7 +335,7 @@ const holdHere = () => { if (ride.on) return ride.it && holding(ride.it) && Math
 /** What would go into a tank out of the backpack: `[[item, how many], …]`. */
 function filling(it, K, fuel) { let room = K.tank - fuel; const out = []; for (const id of Object.keys(K.burns).sort((a, b) => K.burns[b] - K.burns[a])) { const n = Math.min(have(id), Math.floor(room / K.burns[id] + 0.02)); if (n > 0) { out.push([id, n]); room -= n * K.burns[id]; } } return out; }
 const tankHere = () => { if (ride.on) return ride.kind.tank && ride.v < 1.5 && !ride.air && ride.it ? { it: ride.it, K: ride.kind, fuel: ride.fuel } : null; const b = activity.free && beside(); return b && b.K.tank ? { it: b.it, K: b.K, fuel: b.it.fuel || 0 } : null; };
-function fillUp() { const t = tankHere(); if (!t) return; let n = 0; const got = filling(t.it, t.K, t.fuel); for (const [id, k] of got) n += takeOf(id, k) * t.K.burns[id]; if (!n) return; const fuel = Math.min(t.K.tank, t.fuel + n); if (ride.on) ride.fuel = fuel; replaceRide(t.it, fuel); toast(`${costText(Object.fromEntries(got))} in ${t.K.the}.`, 2.6); saveSoon(); }
+function fillUp() { const t = tankHere(); if (!t) return; let n = 0; const got = filling(t.it, t.K, t.fuel); for (const [id, k] of got) n += takeOf(id, k) * t.K.burns[id]; if (!n) return; const fuel = Math.min(t.K.tank, t.fuel + n); if (ride.on) ride.fuel = fuel; replaceRide(t.it, fuel); toast(`${costText(Object.fromEntries(got))} in ${t.K.the}${t.K.wind ? '' : `: enough for ${farOf(fuel * (ride.on ? ride.per : goesOn(t.K)))}`}.`, 3.4); saveSoon(); }
 function replaceRide(it, fuel) { const n = replace(it, { fuel }); if (ride.on && ride.it && ride.it.id === it.id) ride.it = n; }
 
 // ── Stranded ───────────────────────────────────────────────────
@@ -540,7 +576,7 @@ export function initRide() {
   cameraWalls.push((x, y, z) => { for (const e of shown.values()) if (e.K.wall && !(ride.on && e.m === ride.m)) { const p = e.m.g.position; if (e.K.wall(x - p.x, y - p.y, z - p.z)) return true; } return false; });
   addHolds((x, z, r = HAND) => list().filter((it) => holding(it) && Math.hypot(where(it).x - x, where(it).z - z) <= r).map(boxOf));
   addShelter((x, z) => (ride.on && ride.kind.closed && Math.abs(x - player.x) + Math.abs(z - player.z) < 4 ? { wind: 1, warm: 14, bed: false, air: true } : null));
-  onSave((s) => { if (ride.on && ride.safe) s.where = beginAt(ride.safe); });
+  onSave((s, leaving) => { if (ride.on && !(leaving && setDownFar(s)) && ride.safe) s.where = beginAt(ride.safe); });
   registerCommand('fly', 'fly 70|200|340 [height] | fly off: a bare test plane (A D turn, W S height)', (a) => {
     if (a[0] === 'off') return flyOff() ? 'Down.' : 'You are not flying.';
     const v = +a[0] || 200, alt = +a[1] || 200; return fly(clamp(v, 5, 470), clamp(alt, 5, 4000)) ? `Flying at ${v} m/s, ${alt} m over the land. "fly off" sets you down.` : 'Get off first.';

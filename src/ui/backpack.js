@@ -1,7 +1,7 @@
 // The backpack (I, or the menu): a grid of the slots in systems/pack.js, the belt's in a row of their own under the others, each with
 // a picture of what is in it and how many. Click a thing, or go to it with the arrow keys, to see what it is, what it is for, and what can
 // be done with it (what can be held is held, or put away; features add more: eat it, put it down); Enter holds it, or does
-// what its bright button says. Drag one slot onto another to swap them.
+// what its bright button says. Drag one slot onto another to swap them. What rides on top of it (the glider) takes no place in it, and stands beside the belt.
 import { togglePanel, onPanel, toast } from './hud.js';
 import { ARROWS, beside, typing } from './cells.js';
 import { bindKey } from '../systems/actions.js';
@@ -20,6 +20,9 @@ const detailOf = (it) => { const k = kindOf(it.type); return k.detail ? k.detail
 /** Extra buttons for the chosen item: [{ label, run }] (features add them). With `sure` (its words then) one asks once more before it runs. */
 const actionsFor = [];
 export const packActions = (fn) => actionsFor.push(fn);
+/** What rides on top of your backpack and takes no place in it: `{ id, name, icon (SVG), says, has() }` (features/glider.js). */
+const rides = [];
+export const onTop = (w) => rides.push(w);
 
 const SORTS = ['part', 'tool', 'station', 'food', 'machine', 'rocket'];
 /** What a good or a part goes into, small things first: `[{ name, icon (SVG text, or ''), gives (the id of what it makes, or null) }]` (from the recipes that ask for it: systems/recipes.js). */
@@ -54,6 +57,8 @@ export function initBackpack() {
   });
   const neat = el('button', 'btn tidy', 'Tidy'); neat.type = 'button'; neat.addEventListener('click', () => tidy(orderOf)); if (sum) sum.after(neat);
   let open = false, chosen = null, point = -1, tall = 0, roomy = false, asks = null, asked = 0; // (asks: the button that wants to hear it twice, and since when)
+  const chips = new Map(); // (the button of each thing that rides on top)
+  const tops = () => { for (const w of rides) { let b = chips.get(w); if (!b) { b = el('button', 'on-top'); b.type = 'button'; b.innerHTML = w.icon; b.append(`${w.name}, on top`); b.addEventListener('click', () => { chosen = chosen === w.id ? null : w.id; point = -1; asks = null; render(); }); belt.append(b); chips.set(w, b); } b.hidden = !w.has(); b.classList.toggle('chosen', chosen === w.id); } };
   const settle = () => { tall = Math.max(tall, info.offsetHeight); info.style.minHeight = `${tall}px`; }; // (while it is open it only grows: with the words under the grid gone it sprang down, and the next click missed)
   /** The `i`th place is looked at (it may be empty). */
   const choose = (i) => {
@@ -80,7 +85,8 @@ export function initBackpack() {
     });
     sum.textContent = `${used} of ${SLOTS}`; onIt.textContent = `${on} of ${BELT}`; neat.hidden = used + on < 2;
     // what the chosen thing is, and what can be done with it
-    const it = chosen ? s.find((q) => q && q.uid === chosen) : null; info.classList.toggle('one', !!it);
+    const it = chosen ? s.find((q) => q && q.uid === chosen) : null, top = !it && rides.find((w) => w.id === chosen && w.has()); info.classList.toggle('one', !!it || !!top); tops();
+    if (top) { const pic = el('div', 'pic'), what = el('div', 'what'); pic.innerHTML = top.icon; what.append(el('b', '', top.name), el('span', '', top.says)); info.replaceChildren(pic, what); settle(); return; }
     if (!it) { chosen = null; info.replaceChildren(el('p', 'note', used ? 'Choose something to see what it is.' : 'Nothing in it yet. What you gather, flowers you pick, fish you keep and what people give you go in here; gear hangs on your belt.')); settle(); return; }
     const pic = el('div', 'pic'), what = el('div', 'what'), all = it.type === 'item' ? s.reduce((n, q) => n + (q && q.type === it.type && q.key === it.key ? q.n : 0), 0) : it.n;
     pic.innerHTML = iconOf(it); what.append(el('b', '', nameOf(it) + (all > 1 ? ` × ${all}` : '')));

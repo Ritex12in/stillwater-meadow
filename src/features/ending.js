@@ -13,7 +13,7 @@ import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
 import { audio, playing } from '../systems/audio.js';
-import { DAY, DAYS, daysGone, setDays } from '../systems/clock.js';
+import { DAY, DAYS, daysGone, setDays, dayAt } from '../systems/clock.js';
 import { doom, struck, noRock, setNoRock, setDay, shake, onDoom, STRIKE, FALL } from '../systems/doom.js';
 import { camState } from '../systems/input.js';
 import { ITEM } from '../systems/items.js';
@@ -204,7 +204,7 @@ export function initEnding() {
   rockSwitch();
   registerCommand('doom', 'doom <day> [hour]: put the calendar to a day (1 to 80, the rock comes at nine in the evening of the 80th) | doom off | doom on', (a) => {
     if (a[0] === 'off' || a[0] === 'on') { setNoRock(a[0] === 'off'); return a[0] === 'off' ? 'No asteroid.' : noRock() ? 'This world has outlived its day: there is none here any more (doom 5 brings it back).' : 'There it is again.'; }
-    const d = parseFloat(a[0]); if (!(d > 0)) return `Day ${Math.floor(daysGone()) + 1}. ${doom.on ? `${doom.left.toFixed(1)} days left; it looks ${(doom.size * 114.6).toFixed(1)} degrees wide.` : 'There is no asteroid.'}`;
+    const d = parseFloat(a[0]); if (!(d > 0)) return `Day ${dayAt(daysGone())}. ${doom.on ? `${doom.left.toFixed(1)} days left; it looks ${(doom.size * 114.6).toFixed(1)} degrees wide.` : 'There is no asteroid.'}`;
     setDay(d, a[1] === undefined ? undefined : +a[1]); return `Day ${Math.floor(d)}.`;
   });
   registerCommand('endnow', 'endnow [seconds]: the last seconds before the rock comes down', (a) => { if (noRock()) return 'There is no asteroid (doom on).'; setDays(STRIKE - (parseFloat(a[0]) || FALL + 1) / DAY); return 'It is coming.'; });

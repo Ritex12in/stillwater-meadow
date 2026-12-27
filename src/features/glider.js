@@ -2,7 +2,8 @@
 // over you, dust where you land or slide, a splash.
 //
 // You make it at a workbench, of cloth, planks and rope, one for each world (`store.glider`, among its WORLD_KEYS); from then on
-// it is rolled up on your backpack. A long fall without one brings the thought of it. `?glider=1` gives it at once (tests, pictures).
+// it is rolled up on top of your backpack: the backpack's page shows it there (ui/backpack.js), and where the land falls away before
+// you Space offers it (characters/moves.js). A long fall without one brings the thought of it. `?glider=1` gives it at once (tests, pictures).
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { query, say } from '../core/env.js';
@@ -14,6 +15,7 @@ import { recipe } from '../systems/recipes.js';
 import { costText } from '../systems/items.js';
 import { store, saveSoon } from '../systems/save.js';
 import { toast } from '../ui/hud.js';
+import { onTop } from '../ui/backpack.js';
 
 const SPAN = 2.9, CHORD = 1.15, NX = 12, NZ = 4;
 export const hasGlider = () => !!store.glider || query.has('glider');
@@ -69,6 +71,9 @@ function puff(x, y, z, n, color = '#d9cdb4', up = 0.9) {
 }
 
 const COST = { cloth: 3, plank: 4, rope: 2 };
+const HOW = say('Jump off a height, and in the air press Space: it opens. A and D turn, W dives, S slows, and Space folds it again.', 'Jump off a height, and in the air touch the jump button: it opens. Sideways turns, up dives, down slows, and the same button folds it again.');
+/** Its picture (24 x 24, as ui/itemicons.js has them): the wing from before, its panels, and the lines down to the bar. */
+const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.6L10.6 19.4M17.4 10.6L13.4 19.4" fill="none" stroke="#a98a62" stroke-width="1"/><path d="M9.200 19.800h5.600" stroke="#c49a68" stroke-width="1.700" stroke-linecap="round"/><path d="M1.400 13C3.600 6.800 8.200 4.200 12 4.200S20.400 6.800 22.600 13C19.200 10.800 15.600 9.900 12 9.900S4.800 10.800 1.400 13z" fill="#f3ead6"/><path d="M9.500 4.500C10.300 4.300 11.200 4.200 12 4.200S13.700 4.300 14.500 4.500L14 10C13.300 9.900 12.700 9.900 12 9.900S10.700 9.900 10 10z" fill="#d0603f"/><path d="M1.400 13C2.200 10.800 3.300 9 4.600 7.700L6.100 11C4.500 11.500 2.900 12.100 1.400 13zM22.600 13C21.800 10.800 20.700 9 19.400 7.700L17.900 11C19.500 11.500 21.100 12.100 22.600 13z" fill="#4b938d"/><path d="M2.600 10.600C5 6 8.800 4.200 12 4.200S19 6 21.400 10.600" fill="none" stroke="#fffaf0" stroke-width=".7" stroke-linecap="round" opacity=".8"/></svg>';
 let wing = null, roll = null, open = false, openT = 1, told = false, teach = 0;
 /** For tests: whether you have it, whether the wing is open. */
 export const gliderView = () => ({ has: hasGlider(), open });
@@ -81,11 +86,12 @@ export function initGlider() {
     // a long fall without it: that there is such a thing (once a visit)
     onFall: () => { if (hasGlider() || told) return; told = true; toast(`A long way down! Of ${costText(COST)} you could make a glider, at a workbench.`, 6); },
   });
-  recipe({ id: 'glider', name: 'Glider', says: `A wing of cloth to come down on from any height. In the air, ${say('Space opens it', 'the jump button opens it')}.`, sort: 'tool', at: 'bench', cost: COST, hours: 1, hidden: hasGlider,
+  onTop({ id: 'glider', name: 'Glider', icon: ICON, has: hasGlider, says: `Rolled up on top of your backpack: it is always with you and takes no place. ${HOW}` });
+  recipe({ id: 'glider', name: 'Glider', says: `A wing of cloth to come down on from any height. It rides rolled up on top of your backpack and takes no place in it. ${HOW}`, sort: 'tool', at: 'bench', cost: COST, hours: 1, hidden: hasGlider,
     picture: () => { const g = new THREE.Group(), w = makeWing(), p = w.sail.geometry.attributes.position; w.g.visible = true; w.lines.concat(w.bar).forEach((m) => w.g.remove(m)); for (let i = 0; i < p.count; i++) { const u = p.getX(i) / (SPAN / 2); p.setY(i, -0.2 * u * u); } w.sail.geometry.computeVertexNormals(); w.g.position.y = 2; w.g.rotation.set(0.7, -0.35, 0); g.add(w.g); return g; }, // (well above the ground, where the picture ends, and turned to be seen from above)
     made: () => { store.glider = true; teach = 2.6; saveSoon(); return true; } }); // (how it flies is told a moment later: "You take glider" comes at once, and would write over it)
   hooks.frame.push((dt, t) => {
-    if (teach > 0 && (teach -= dt) <= 0) toast(`The glider is yours. In the air, ${say('press Space to open it: A and D turn, W dives, S slows. Space folds it.', 'the jump button opens it: sideways turns, up dives, down slows. The same button folds it.')}`, 8);
+    if (teach > 0 && (teach -= dt) <= 0) toast(`The glider is yours, rolled up on top of your backpack. ${HOW}`, 10);
     // the wing: over your hands while it is open (it snaps open with an overshoot, and ripples)
     if (open) {
       if (wing.g.parent !== hero.root) hero.root.add(wing.g);

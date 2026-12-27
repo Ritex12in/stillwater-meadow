@@ -68,7 +68,7 @@ test('machines: whoever goes on and comes home from the other side has been once
   noErrors(errors);
 });
 
-test('machines: whoever leaves the game in the air begins again where the machine last stood, and what was flown since is not counted for the way round the world', async ({ page }) => {
+test('machines: whoever leaves the game in the air begins again near there, beside the machine, with the fuel that was left; and the way round the world counts as far as that', async ({ page }) => {
   const errors = await open(page, 'weather=clear', '');
   const at = (a) => inside(page, ['core/fold.js', 'core/shape.js'], ([F, S], o) => { const s = F.spotOf(F.placeAt(F.latLon(S.HOME.x, S.HOME.z).lat, o)), P = window.__meadow.player; P.x = s.x; P.z = s.z; }, a);
   const lon = () => inside(page, ['core/fold.js'], ([F]) => F.latLon(window.__meadow.player.x, window.__meadow.player.z).lon), turn = () => page.evaluate(() => window.__meadow.around.turn);
@@ -77,8 +77,18 @@ test('machines: whoever leaves the game in the air begins again where the machin
   await inside(page, ['systems/ride.js'], ([R]) => { Object.assign(R.ride, { air: true, off: R.ride.t, alt: 300, v: 200 }); window.__meadow.player.y += 300; });
   for (const a of [20, 40, 60, 80, 100, 120, 140, 160, 180, -160, -140, -120, -100, -80, -60, -45]) { await at(a); await step(page, 1.1); }
   expect((await page.evaluate(() => window.__meadow.ride)).air, 'in the air').toBe(true); expect(await turn(), 'nearly round').toBeGreaterThan(300);
+  // the save that is written now and then, in the air: as long as the game goes on it is the place where it last stood
+  const kept = (leaving) => inside(page, ['systems/save.js', 'core/fold.js', 'core/shape.js'], ([V, F, S], l) => { const t = performance.now(); V.flush(l); const w = V.store.where; return { far: F.wayFrom(S.HOME.x, S.HOME.z, w.x, w.z).far, down: w.down || '', took: performance.now() - t }; }, leaving);
+  expect(await kept(false)).toMatchObject({ down: '' }); expect((await kept(false)).far, 'by the lake').toBeLessThan(400);
+  // the page is hidden, and shown again: it flies on
+  const hidden = await kept(true); expect(hidden.down).toBe('jet'); expect(hidden.took, 'ms that it takes').toBeLessThan(1500); await step(page, 0.6); expect((await page.evaluate(() => window.__meadow.ride)).air, 'still in the air').toBe(true);
+  // and closed
+  await inside(page, ['systems/ride.js'], ([R]) => { R.ride.fuel = 33; }); const was = { lon: await lon(), turn: await turn() };
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await page.reload({ timeout: 150000 }); await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 }); await step(page, 2.4);
-  expect(Math.abs(await lon()), 'by the lake again').toBeLessThan(4); expect((await page.evaluate(() => window.__meadow.around)).done, 'that was no voyage').toEqual([]); expect(Math.abs(await turn())).toBeLessThan(4);
+  const now = await inside(page, ['core/fold.js', 'core/shape.js', 'systems/ride.js', 'systems/save.js'], ([F, S, R]) => { const P = window.__meadow.player, it = R.machines().find((m) => m.kind === 'jet'); return { on: R.ride.on, off: Math.hypot(it.x - P.x, it.z - P.z), fuel: it.fuel, home: F.wayFrom(S.HOME.x, S.HOME.z, P.x, P.z).far, dry: S.walkable(P.x, P.z), y: P.y - S.heightAt(P.x, P.z) }; });
+  expect(now, 'on your feet, on dry land').toMatchObject({ on: false, dry: true }); expect(now.off, 'beside it').toBeLessThan(14); expect(now.fuel, 'the fuel that was left').toBeCloseTo(33, 0); expect(now.home, 'far from the lake').toBeGreaterThan(3000);
+  const gone = Math.abs((await lon()) - was.lon); expect(gone, 'near where it flew').toBeLessThan(30); expect((await page.evaluate(() => window.__meadow.around)).done, 'not home yet').toEqual([]);
+  expect(await turn(), 'the way counts').toBeGreaterThan(was.turn - 31); expect(Math.abs(((await turn()) - was.turn) - ((await lon()) - was.lon)), 'as far as the place where it came down').toBeLessThan(1.5);
   noErrors(errors);
 });
 

@@ -3,13 +3,14 @@
 // the list; the rest are screens of their own, and their letter keys open them without it.
 //
 // While it is open the days stand still (systems/clock.js), and with them what goes by them: hunger, fires, the stations' work.
-// The world behind it goes on. On a machine the days go on too: it
-// carries you all the while, and a way that takes no time would be a gift.
+// The world behind it goes on. On a machine that moves the days go on too: it carries you all the while, and a way that takes no time
+// would be a gift. In one that stands they stand, as on foot (`parked`).
 // The map, the log, the backpack and the page of the keys are to be read in peace as well: the days stand while one of them is open and
 // you stay where you are. What lies beside the view, a station's page or a chest's, is work, and work takes its time.
 import './menu.css';
 import { activity } from '../systems/activity.js';
 import { evaluateActions, moving } from '../systems/actions.js';
+import { ride } from '../systems/ride.js';
 import { placing } from '../systems/build.js';
 import { clockStandsWhile, dayNow, daysLeft, daysGone, DAYS } from '../systems/clock.js';
 import { noRock } from '../systems/doom.js';
@@ -24,7 +25,11 @@ const PAGES = { settings: 'menuSettings', world: 'menuWorld' };
 const THROUGH = new Set(['Escape', 'Tab', 'KeyO', 'KeyN', 'KeyM', 'KeyI', 'KeyJ', 'KeyP', 'KeyH', 'KeyU']);
 /** The screens you read standing (or sitting, or lying) still. */
 const READ = ['mapPanel', 'journal', 'backpack', 'controls'], STILL = ['free', 'sit', 'lie', 'pet'];
-const reading = () => STILL.includes(activity.current) && !moving() && READ.some((id) => !$(id).hidden);
+/** Do you sit in a machine that stands? Not up in the air, nor under sail. */
+const parked = () => ride.on && !ride.air && Math.abs(ride.v) < 0.3 && !(ride.kind.onBy && ride.up);
+const reading = () => (STILL.includes(activity.current) || (activity.is('ride') && parked())) && !moving() && READ.some((id) => !$(id).hidden);
+/** Does the open menu stop the days? */
+const pauses = () => menuOpen() && !activity.within('rest') && !activity.within('launch') && (!activity.within('ride') || parked());
 let box, page = '', freed = -1e9, may = false;
 
 /** Is it to be seen? (Asked of the page itself: whatever put it away, it is away.) */
@@ -70,7 +75,7 @@ function step(by) {
 }
 
 export function initMenu() {
-  box = $('menuPanel'); clockStandsWhile(() => (menuOpen() && !['ride', 'rest', 'launch'].some((a) => activity.within(a))) || reading() || telescopeOpen());
+  box = $('menuPanel'); clockStandsWhile(() => pauses() || reading() || telescopeOpen());
   onPanel('menuPanel', (on) => { if (on) fill(); });
   new MutationObserver(() => { if (box.hidden) turnTo(''); }).observe(box, { attributes: true, attributeFilter: ['hidden'] }); // (another screen that takes its place hides it without a word)
   document.querySelectorAll('[data-menu]').forEach((b) => b.addEventListener('click', () => { openMenu(b.dataset.menu); }));
@@ -88,4 +93,4 @@ export function initMenu() {
   window.addEventListener('keydown', (e) => { if (e.code !== 'Escape' || !may) return; may = false; if (!e.defaultPrevented) openMenu(); });
 }
 /** For tests. */
-export const menuView = () => ({ open: menuOpen(), page, stands: menuOpen() && !activity.within('ride'), days: daysGone() });
+export const menuView = () => ({ open: menuOpen(), page, stands: pauses() || reading(), days: daysGone() });

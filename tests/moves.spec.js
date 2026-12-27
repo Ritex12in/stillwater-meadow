@@ -69,6 +69,29 @@ test('jumping and falling: Space jumps about a metre, a running jump carries you
   noErrors(errors);
 });
 
+test('climbing: where a face stops you and you push along it, neither up nor down, you take hold of it all the same', async ({ page }) => {
+  const errors = await open(page, 'weather=clear'); await still(page); await step(page, 1); const f = await findFace(page); expect(f, 'a steep face within 4 km of home').toBeTruthy();
+  // nooks by it: standing there, no step gets you on, and the way you push lies along the face
+  const nooks = await page.evaluate((f) => {
+    const m = window.__meadow, G = m.geo, out = []; m.travelTo(f.x, f.z, f.x + f.dx * 5, f.z + f.dz * 5);
+    for (let i = 0; i < 90000 && out.length < 6; i++) {
+      const r = 0.25 * Math.sqrt(i), a = i * 2.39996, x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r; if (!G.walkable(x, z) || m.blockedAt(x, z)) continue;
+      for (let k = 0; k < 16; k++) {
+        const dx = Math.sin(k * 0.3927), dz = Math.cos(k * 0.3927), nx = x + dx * 0.45, nz = z + dz * 0.45, no = (d) => !G.walkable(x + dx * d, z) && !G.walkable(x, z + dz * d); if (G.walkable(nx, nz) || !no(0.03) || !no(0.1) || !no(0.2)) continue;
+        const e = 0.6, gx = G.height(nx + e, nz) - G.height(nx - e, nz), gz = G.height(nx, nz + e) - G.height(nx, nz - e), rising = (gx * dx + gz * dz) / (Math.hypot(gx, gz) || 1); if (Math.abs(rising) > 0.2 || G.height(x + dx * 1.5, z + dz * 1.5) < 0.5 || out.some((q) => Math.hypot(q.x - x, q.z - z) < 1)) continue;
+        out.push({ x, z, dx, dz, rising }); break;
+      }
+    }
+    return out;
+  }, f);
+  expect(nooks.length, 'such nooks about it').toBeGreaterThan(1); await page.keyboard.down('KeyW'); const does = [];
+  for (const q of nooks) does.push(await page.evaluate((q) => {
+    const m = window.__meadow, p = m.player, rot = Math.atan2(q.dx, q.dz); if (p.mode) m.jump(); for (let i = 0; i < 400 && p.mode; i++) m.tick(1 / 60); Object.assign(p, { x: q.x, z: q.z, y: m.geo.height(q.x, q.z), rot, slide: null });
+    for (let i = 0; i < 90 && !p.mode; i++) { m.camState.yaw = rot + Math.PI; m.tick(1 / 60); } return { mode: p.mode || null, far: Math.hypot(p.x - q.x, p.z - q.z) };
+  }, q));
+  await page.keyboard.up('KeyW'); expect(does.filter((d) => !d.mode && d.far < 0.3), JSON.stringify([nooks, does])).toEqual([]); noErrors(errors);
+});
+
 test('climbing, sliding and gliding: push into a steep face to take hold and climb it; Space jumps off; you slide down a face you land on; the glider opens in the air, sinks slowly, turns and folds', async ({ page }) => {
   const errors = await open(page, 'weather=clear&glider=1');
   await still(page);
@@ -210,7 +233,7 @@ test('over the top, and making the glider: a climb ends in a heave onto the leve
   await press(page, 'KeyE', 0.2);
   expect(await page.evaluate(() => ({ has: window.__meadow.glider.has, kept: !!window.__meadow.store.glider })), 'taken').toEqual({ has: true, kept: true });
   await step(page, 3);
-  expect(await page.locator('#toast').textContent(), 'and how it flies').toMatch(/^The glider is yours\. In the air, press Space/);
+  expect(await page.locator('#toast').textContent(), 'and how it flies').toMatch(/^The glider is yours, rolled up on top of your backpack\. Jump off a height, and in the air press Space: it opens\./);
   await press(page, 'KeyE', 0.4);
   await expect(page.locator('#workPanel'), 'back at the bench').toBeVisible();
   await expect(page.locator('#workPanel .wk-tile[data-id="glider"]'), 'you have one: it is not offered again').toHaveCount(0);

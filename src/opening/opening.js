@@ -11,6 +11,7 @@
 import { store, saveSoon, worldSeedText, worldSeed, seedOpen, seedOf, randomSeed, goToWorld } from '../systems/save.js';
 import { reduceMotion } from '../core/env.js';
 import { YEAR_FROM } from '../core/measures.js';
+import { dayAt } from '../systems/clock.js';
 import { TITLE, RING_OUT, NUMBERS_OUT, fit } from './stage.js';
 import { numbersPicture, namesPicture } from './letters.js';
 import { openingSound } from './sound.js';
@@ -45,8 +46,8 @@ export function startOpening() {
   }
   send({ still: reduceMotion });
   if (begun) { // (what systems/clock.js will count from, once the world is there)
-    const gone = Math.max(0, +store.days || 0), n = Math.floor(gone), calm = (store.settings && store.settings.noRock) || (store.doom && store.doom.spared), day = $('openDay');
-    day.textContent = calm ? `Day ${n + 1}` : n >= 79 ? 'Day 80, the last day' : `Day ${n + 1}, ${80 - n} days left`; day.hidden = false; send({ gone: calm ? -1 : Math.min(79, gone), year: (YEAR_FROM + gone / 80) % 1 });
+    const gone = Math.max(0, +store.days || 0), n = dayAt(gone) - 1, calm = (store.settings && store.settings.noRock) || (store.doom && store.doom.spared), day = $('openDay');
+    day.textContent = calm ? `Day ${n + 1}` : n >= 79 ? 'Day 80, the last day' : `Day ${n + 1}, ${80 - n} days left`; day.hidden = false; send({ gone: calm ? -1 : Math.min(79, n), year: (YEAR_FROM + gone / 80) % 1 });
   }
 
   // ── The letters, laid out by the same measures as the picture ──

@@ -31,7 +31,7 @@ import { setBend, bendOn } from '../core/bend.js';
 import { fit } from '../core/assets.js';
 import { std, col, weatherize, addWind, softEdges, cutoutDepth } from '../core/materials.js';
 import { timeCtl, setManual, goLive, formatHour } from '../systems/time.js';
-import { dayNow, daysLeft, setDays, daysGone } from '../systems/clock.js';
+import { dayNow, daysLeft, setDays, daysGone, momentOf } from '../systems/clock.js';
 import { wx, setWeather, goAutoWeather, WX_ORDER } from '../systems/weather.js';
 import { setSeasonMode, seasonMode, SEASON_MODES } from './seasons.js';
 import { HOME, wakingPlace, heartLayout, sitesNear, latitudeAt, beltOf, height, biomeAt, lakesNear, walkable } from '../core/shape.js';
@@ -75,7 +75,7 @@ export function initCommands({ go, visitLake, report }) {
 
   registerCommand('day', 'day 12 | +1', (a) => {
     const m = /^(\+?)(\d{1,2})$/.exec(a[0] || ''); if (a[0] && !m) return 'day 12 | +1';
-    if (m) { setDays(m[1] ? daysGone() + +m[2] : Math.max(1, +m[2]) - 1 + (daysGone() % 1)); goLive(); }
+    if (m) { setDays(m[1] ? daysGone() + +m[2] : momentOf(Math.max(1, +m[2]))); goLive(); }
     return `Day ${dayNow()}, ${daysLeft()} left.`;
   });
 

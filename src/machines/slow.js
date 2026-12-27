@@ -12,6 +12,7 @@ import { steer, letGo, sayOf } from '../systems/helm.js';
 import { machineKind, machinesView, rollOn, wayAt, waterAt, topAt, shoreNear, landAhead, say } from '../systems/ride.js';
 import { aloft } from '../world/aloft.js';
 import { footing } from './footing.js';
+import { noneWith } from './words.js';
 import { ribbon, puff } from './wake.js';
 import { ring } from './sound.js';
 import * as bicycle from './looks/bicycle.js';
@@ -54,7 +55,7 @@ machineKind({
     const bend = c.x * Math.min(2.1, 6.4 / Math.max(1, Math.abs(s.v))) * clamp(0.28 + Math.abs(s.v) / 1.4, 0, 1) * (s.v < -0.15 ? -1 : 1); // (at a stop you shuffle it round on your foot)
     s.steer = damp(s.steer, bend, 6, dt); player.rot -= s.steer * dt;
     s.bar = damp(s.bar, clamp(Math.atan(1.02 * s.steer / Math.max(1.6, Math.abs(s.v))) * 1.5 + (Math.abs(s.v) < 1.4 ? c.x * 0.5 : 0), -0.7, 0.7), 9, dt); s.stood = damp(s.stood, Math.abs(s.v) < 0.5 && !press ? 1 : 0, 6, dt); s.roll = damp(s.roll, clamp(Math.atan(s.v * s.steer / G), -0.62, 0.62) - 0.12 * s.stood, 8, dt); // (at a stop it leans on your foot)
-    if (rollOn(s, dt, 0.32) && Math.abs(s.v) > 0.3) s.bump = 1;
+    if (rollOn(s, dt, 0.32, true)) s.bump = 1;
     s.gone += s.v * dt; s.push = damp(s.push, press && s.v < top * 1.02 ? (c.fast ? 1 : 0.55) + clamp(grade * 3, 0, 0.45) : 0, 5, dt); s.crank += (press ? clamp(s.v / 0.31 * 0.42, 1.2, 9.5) : 0) * dt * (press ? 1 : 0); s.power = s.push;
     player.y = (front + back) / 2; s.pitch = damp(s.pitch, -Math.atan(grade), 14, dt); s.alt = 0; s.air = false;
     if (c.slow && !s.rang) ring(); s.rang = c.slow;
@@ -143,7 +144,7 @@ machineKind({
     // the flame: a long roar as you rise, a short one now and then to keep the height
     s.beat -= dt; if (s.beat < 0) s.beat = 3.4; const now = want > 0.3 ? 1 : hot && !sits && want > -0.2 && s.beat < 0.8 ? 0.7 : 0; s.burn = damp(s.burn, now, 12, dt); s.power = want > 0.3 ? 1 : hot && !sits && want > -0.2 ? 0.22 : 0; s.idle = sits;
     const fx = Math.sin(player.rot), fz = Math.cos(player.rot), dx = s.blows.x - s.vx, dz = s.blows.z - s.vz; s.blow = [clamp((dx * fz - dz * fx) * 0.35, -2, 2), clamp((dx * fx + dz * fz) * 0.35, -2, 2)]; s.pitch = s.blow[1] * 0.02; s.roll = -s.blow[0] * 0.02;
-    s.note = hot ? '' : s.air ? 'The fire is out: it comes down by itself.' : s.wet ? 'It floats. The wind takes it to land.' : say('No fuel: F puts in coal or wood.', 'No fuel: put in coal or wood.'); if (s.tied) s.pitch = s.roll = 0;
+    s.note = hot ? '' : s.air ? 'The fire is out: it comes down by itself.' : s.wet ? 'It floats. The wind takes it to land.' : noneWith(s) ? `No fire, and ${noneWith(s)}` : say('No fuel: F puts in coal or wood.', 'No fuel: put in coal or wood.'); if (s.tied) s.pitch = s.roll = 0;
   },
   canLeave: (s) => (s.air && (s.fuel > 0 || s.alt > 0.8) ? say('You are in the air: S lets you down', 'You are in the air') : s.wet ? 'It floats on the water' : s.fuel > 0 && (!walkable(player.x, player.z) || slopeAt(player.x, player.z) > 0.9) ? 'It is too steep here' : true), // (with its fire out it goes nowhere else: then you climb down to where you can stand)
 });

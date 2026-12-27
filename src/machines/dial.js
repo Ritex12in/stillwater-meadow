@@ -2,6 +2,7 @@
 import './dial.css';
 import { underWay } from '../ui/hud.js';
 import { camState } from '../systems/input.js';
+import { farOf } from '../systems/ride.js';
 
 let box = null, parts = null, wait = 0, was = null, said = {};
 const put = (el, k, v) => { if (said[k] !== v) { said[k] = v; el.textContent = v; } };
@@ -14,10 +15,10 @@ function build() {
 export function dial(s) {
   if (!s) { if (box) box.hidden = true; was = null; return; } if (s.wet || s.air || Math.abs(s.v) > 0.6) underWay(); if (s.kind.nodial) return; // (the wind carries you though you hold no key)
   if (!box) build(); const now = performance.now(), K = s.kind; if (was === K && now - wait < 100) return; wait = now;
-  if (was !== K) { was = K; said = {}; box.hidden = false; parts.wind.hidden = !K.wind; parts.tank.hidden = !K.tank; parts.high.hidden = !(K.flies || K.bare); parts.tank.querySelector('small').textContent = K.burnt || 'fuel'; }
+  if (was !== K) { was = K; said = {}; box.hidden = false; parts.wind.hidden = !K.wind; parts.tank.hidden = !K.tank; parts.high.hidden = !(K.flies || K.bare); }
   put(parts.fast.querySelector('b'), 'v', String(Math.round(Math.abs(s.v) * 3.6)));
   if (K.flies || K.bare) put(parts.high.querySelector('b'), 'h', String(Math.max(0, Math.round(s.alt < 100 ? s.alt : s.alt / 10) * (s.alt < 100 ? 1 : 10))));
-  if (K.tank) { const k = Math.max(0, Math.min(1, s.fuel / K.tank)); parts.tank.style.setProperty('--k', k.toFixed(3)); parts.tank.classList.toggle('low', k < 0.18); }
+  if (K.tank) { const k = Math.max(0, Math.min(1, s.fuel / K.tank)); parts.tank.style.setProperty('--k', k.toFixed(3)); parts.tank.classList.toggle('low', k < 0.18); const f = K.wind || !(s.far > 0) ? '' : farOf(s.far); if (said.f !== f) { said.f = f; parts.tank.querySelector('small').textContent = f ? (parts.tank.clientWidth > 60 ? 'fuel ' : '') + f : K.burnt || 'fuel'; } } // (and how far that still takes you)
   if (K.wind && s.blows) { parts.wind.style.setProperty('--a', (camState.yaw + Math.PI - Math.atan2(s.blows.x, s.blows.z)).toFixed(3) + 'rad'); put(parts.wind.querySelector('small'), 'w', `wind ${Math.round(s.blows.speed * 3.6)}`); parts.wind.classList.toggle('bad', !!s.luff && s.luff > 0.4); }
   const n = s.note || ''; if (said.n !== n) { said.n = n; parts['dial-note'].hidden = !n; parts['dial-note'].textContent = n; }
 }

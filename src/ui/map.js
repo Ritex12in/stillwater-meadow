@@ -4,7 +4,7 @@
 //
 // It is made of these: where things stand on it, flat or curled (ui/mapsheet.js); the pictures of the land you have been
 // in, painted while the map is open (ui/mapland.js; systems/explored.js keeps where you have been, and the rest stays
-// dark); the picture of the whole planet, on a canvas under this one (ui/globemap.js), where the lands you have not been in are pale but
+// dark), with the trails over them (ui/maptrails.js); the picture of the whole planet, on a canvas under this one (ui/globemap.js), where the lands you have not been in are pale but
 // their coasts plain, as you saw them from space; the grid (ui/mapgrid.js); and here the marks, the pointer and the panel.
 // Closed, it does nothing but mark the land you walk through as explored.
 import { clamp, smooth } from '../core/math.js';
@@ -32,7 +32,8 @@ import { placeName } from '../world/landmarks.js';
 import { travelPoints, pointFor, isRead, tracked, track } from '../features/waypoints.js';
 import * as journey from '../features/journey.js';
 import { mapEye, outTo, outAt, placeUnder, degreesOf, between, farBetween } from './mapsheet.js';
-import { drawLand, paintLand, landLeft, reachOf } from './mapland.js';
+import { drawLand, paintLand, landLeft, piecesInView, reachOf } from './mapland.js';
+import { seekTrails, drawTrailsOnBall, trailsView } from './maptrails.js';
 import { globeChart } from './globemap.js';
 import { drawGrid } from './mapgrid.js';
 
@@ -253,7 +254,7 @@ function draw(bare = false) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.clearRect(0, 0, w, h);
   drawLand(ctx, V, W, H, dpr, landHere()); if (bare) return shown;
   ctx.setTransform(dpr, 0, 0, dpr, w / 2, h / 2);
-  drawGrid(ctx, V, W, H, clear);
+  drawTrailsOnBall(ctx, V, W, H, 1 - landHere()); drawGrid(ctx, V, W, H, clear);
   const me = placeOf(player.x, player.z), T = tracked(); if (T) drawWay(T, me);
   drawMarks(); drawYou(me); drawScale(); return shown;
 }
@@ -304,7 +305,7 @@ function showTip() {
 export const mapView = () => {
   const s = spotOf(V.place);
   return {
-    open: open && !!panel && !panel.hidden, cells: explored.cells, pending: open && W && landHere() > 0 ? landLeft(V, W, H) : 0, follow, x: s.x, z: s.z, lat: V.lat, lon: V.lon, scale: V.scale, curl: V.curl, chosen: chosen && chosen.id, marks: marks.map(({ f, ...m }) => m), chart: chart && { ready: chart.ready, failed: chart.failed, size: chart.size },
+    open: open && !!panel && !panel.hidden, cells: explored.cells, pending: open && W && landHere() > 0 ? landLeft(V, W, H) : 0, follow, x: s.x, z: s.z, lat: V.lat, lon: V.lon, scale: V.scale, curl: V.curl, chosen: chosen && chosen.id, marks: marks.map(({ f, ...m }) => m), chart: chart && { ready: chart.ready, failed: chart.failed, size: chart.size }, trails: open && W ? trailsView(landHere() > 0 ? piecesInView(V, W, H) : []) : null,
     settle: () => { if (!W) return 0; for (let n = 0; n < 9 && (V.scale !== goal || glide || fling || grab); n++) move(10); if (landHere() > 0) while (paintLand(V, W, H, 1e9)); while (findStones(1e9)); draw(); return landHere() > 0 ? landLeft(V, W, H) : 0; },
     /** The colour of the land drawn at a spot in the world ([r, g, b]: without the grid and the marks), or null off the map's edge. */
     colourAt: (x, z) => {
@@ -367,7 +368,7 @@ export function initMap() {
   const sk = $('mapSkate'); if (sk) sk.addEventListener('click', () => { const p = skateTo(chosen); if (p) journey.startJourney(p); });
 
   // walking reveals the land; while the map is open it is kept up to date
-  let lookIn = 0, lastX = NaN, lastZ = NaN, seenRev = -1, shownIn = 0, painting = false, drawnX = NaN, drawnZ = NaN, drawnYaw = NaN, sayIn = 0;
+  let lookIn = 0, lastX = NaN, lastZ = NaN, seenRev = -1, shownIn = 0, painting = false, drawnX = NaN, drawnZ = NaN, drawnYaw = NaN, sayIn = 0, seekIn = 0;
   hooks.frame.push((dt) => {
     lookIn -= dt;
     if (lookIn <= 0) { lookIn = 0.4; if (!(Math.hypot(player.x - lastX, player.z - lastZ) < CELL / 2)) { lastX = player.x; lastZ = player.z; reveal(player.x, player.z); } }
@@ -377,6 +378,7 @@ export function initMap() {
     if (seenRev !== explored.rev) { seenRev = explored.rev; dirty = true; }
     if (Math.hypot(player.x - drawnX, player.z - drawnZ) * V.scale > 0.5 || Math.abs(camState.yaw - drawnYaw) > 0.02) dirty = true;
     const busy = chart && !chart.ready && !chart.failed; tendChart(dt); // (one heavy thing a frame)
+    if (landHere() > 0 && (seekIn -= dt) <= 0) { seekIn = 0.15; seekTrails(piecesInView(V, W, H), () => { dirty = true; }); }
     if (!busy) { const land = landHere() > 0 && paintLand(V, W, H, ROUGH_MS, FINE_MS), more = findStones(2) || land; shownIn -= dt; if (more ? shownIn <= 0 : painting) { shownIn = 0.1; dirty = true; } painting = more; } // (what is newly painted is shown ten times a second, and at the end)
     sayIn -= dt; if (sayIn <= 0) { sayIn = 1; say(); }
     if (dirty) { drawnX = player.x; drawnZ = player.z; drawnYaw = camState.yaw; draw(); }

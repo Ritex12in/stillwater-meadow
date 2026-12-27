@@ -18,7 +18,7 @@ import { PLANET, wayOut, waysAt } from '../core/fold.js';
 import { BALL, YEAR_FROM } from '../core/measures.js';
 import { tide } from '../core/state.js';
 import { store, saveSoon } from './save.js';
-import { DAY, DAYS, MORNING, daysGone, setDays } from './clock.js';
+import { DAY, DAYS, MORNING, daysGone, setDays, dayAt, momentOf } from './clock.js';
 import { NOON, amongStars, timeCtl } from './time.js';
 
 const RAD = Math.PI / 180;
@@ -124,7 +124,7 @@ export const strikeWay = () => SPOT.slice();
 /** Where you are, and the frame's length in seconds of play. */
 export function stepDoom(dt, x, z) {
   if (away === 'going') { last = daysGone(); return; }
-  const gone = daysGone(), d = Math.floor(gone) + 1; doom.on = !noRock() && !away;
+  const gone = daysGone(), d = dayAt(gone); doom.on = !noRock() && !away;
   if (quake && (quake.t += dt) > quake.secs) quake = null;
   if (gone >= STRIKE && !away && store.settings.noRock && store.doom && !store.doom.spared) { store.doom.spared = true; saveSoon(); }
   if (!doom.on) { doom.stage = told = -1; doom.left = DAYS; doom.size = doom.star = doom.glow = doom.red = doom.unrest = doom.shower = doom.fall = 0; doom.dir.set(0, -1, 0); lift = tide.up = 0; last = gone; return; }
@@ -158,4 +158,4 @@ export function stepDoom(dt, x, z) {
 /** Tell them that a piece falls near you (the `meteor` command). */
 export const dropOne = () => { const s = Math.floor(daysGone() * 1e5); tell('fall', { lot: (k) => hash(s + k, SALT) }); };
 /** Put the clock to a day (1 to 80, and on), at an hour of home's clock if one is given, else at the hour it is. */
-export function setDay(day, hour) { setDays(Math.max(0, day - 1 + (hour === undefined ? daysGone() % 1 : ((hour - MORNING + 24) % 24) / 24))); last = null; if (store.doom && daysGone() < STRIKE) delete store.doom.spared; }
+export function setDay(day, hour) { setDays(momentOf(day, hour)); last = null; if (store.doom && daysGone() < STRIKE) delete store.doom.spared; }

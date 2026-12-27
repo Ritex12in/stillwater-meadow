@@ -1,7 +1,8 @@
 // Arriving in the world, as the opening's picture goes (docs/around-the-world.md). The view comes down out of the cloud
 // to where you are. The first time, you lie asleep in the grass on the first morning; you get up as it reaches you, and
 // a card says which day it is and how many are left. Then the first things to press, and what to do (features/goals.js).
-// Later you stand where you left off, and the way down is short. Each new day has its card too.
+// Later you stand where you left off, and the way down is short. Each new day has its card too, at five in the morning, or when
+// you wake.
 import { reduceMotion } from '../core/env.js';
 import { hooks, seasonState } from '../core/state.js';
 import { player } from '../characters/player.js';
@@ -11,6 +12,7 @@ import { moving } from '../systems/actions.js';
 import { dayNow, daysLeft } from '../systems/clock.js';
 import { noRock } from '../systems/doom.js';
 import { saveSoon } from '../systems/save.js';
+import { busy } from '../systems/needs.js';
 import { fairFor } from '../systems/weather.js';
 import { quality, restQuality } from '../systems/quality.js';
 import { HOME } from '../core/shape.js';
@@ -42,6 +44,6 @@ export function initArrival() {
       if (t > way.secs) { way = null; quality.fast = false; document.body.classList.remove('arriving'); }
       return;
     }
-    if (dayNow() !== day) { day = dayNow(); dayCard(); holdCards(7); saveSoon(); }
+    if (dayNow() !== day && !busy()) { day = dayNow(); dayCard(); holdCards(7); saveSoon(); } // (not over the pictures of a night: the first thing you see of the morning)
   });
 }

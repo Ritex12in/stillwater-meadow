@@ -4,14 +4,14 @@
 // The hour goes by the longitude, so whoever goes round eastward meets the sun once more than those at home, and westward once less: the end of the old novel, and here it is simply so.
 //
 // Kept with the world (`store.round`): `turn` (degrees gone east since you were last at home, less those gone west), `out` (which way you left the near half of the planet by, a compass bearing at home),
-// `over` ([out by, home by], once you have come across the far half), `safe` (those three as they stood where you could last have got off: closing the page in the air begins there again, systems/ride.js), `left` (when you were last at home, in days) and `done` ([{ way, from, to, days, on }], the voyages).
+// `over` ([out by, home by], once you have come across the far half), `safe` (those three as they stood where you could last have got off, or where the machine came down when you left the game in the air: there you begin again, systems/ride.js), `left` (when you were last at home, in days) and `done` ([{ way, from, to, days, on }], the voyages).
 import { hooks } from '../core/state.js';
 import { ROUND, latLon, wayFrom, bearingOf } from '../core/fold.js';
 import { HOME } from '../core/shape.js';
 import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
-import { daysGone } from '../systems/clock.js';
-import { ride, onSailed } from '../systems/ride.js';
+import { daysGone, dayAt } from '../systems/clock.js';
+import { ride, onSailed, onComeDown } from '../systems/ride.js';
 import { store, saveSoon } from '../systems/save.js';
 import { onPanel, toast } from '../ui/hud.js';
 import { showCard } from './discovery.js';
@@ -40,7 +40,7 @@ function ofTheSun(way, n) {
 }
 /** You are home again, from the other side. */
 function home(R, way) {
-  const now = daysGone(), v = { way, from: R.over ? word(R.over[0]) : '', to: R.over ? word(R.over[1]) : '', days: +Math.max(0, now - R.left).toFixed(3), on: Math.floor(now) + 1 }, n = Math.floor(now) - Math.floor(R.left);
+  const now = daysGone(), v = { way, from: R.over ? word(R.over[0]) : '', to: R.over ? word(R.over[1]) : '', days: +Math.max(0, now - R.left).toFixed(3), on: dayAt(now) }, n = dayAt(now) - dayAt(R.left);
   R.done.push(v); saveSoon();
   soon(0.4, () => { showCard(`${times(R.done.length)} round the world`, `${cap(course(v))}, in ${took(v.days)}`, true); bell([523.25, 659.25, 783.99, 1046.5], 0.13); });
   const [says, face, plain] = ofTheSun(way, n), withYou = () => !!friend && (ride.on ? ride.friend : friendNear(12)), told = way === 'over' ? 'round:over' : `round:${way}${n < (way === 'east' ? 1 : 2) ? ':fast' : ''}`;
@@ -79,6 +79,7 @@ export function initAround() {
   // (the way as far as the last place where you stood or lay, which is where you are now; none is kept if that was at home)
   { const R = mine(), q = R.safe; Object.assign(R, q ? { turn: q.turn, out: q.out, over: q.over } : { turn: 0, out: null, over: null }); last = q ? { lat: q.lat, lon: q.lon } : null; }
   onSailed(() => look(true));
+  onComeDown((q) => { look(); const R = mine(), a = latLon(player.x, player.z), b = latLon(q.x, q.z), flat = Math.abs(a.lat) < CAP && Math.abs(b.lat) < CAP; R.safe = { turn: R.turn + (flat ? turned(b.lon - a.lon) : 0), out: R.out, over: R.over, lat: b.lat, lon: b.lon }; });
   hooks.frame.push((dt) => { if ((t -= dt) > 0) return; t = 1; if (!activity.is('launch')) look(); });
   onPanel('journal', (open) => { if (open) page(); });
 }

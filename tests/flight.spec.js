@@ -62,7 +62,9 @@ test('flight: the line beside the dial tells what is true of the land below: whe
   // S held: it goes to where it said there is a place, and stands there, in the open
   const b = await fly(page, ['b'], 90, '!s.air && Math.abs(s.v) < 0.1'); expect(b.air, 'it has come down: ' + b.notes.join(' / ')).toBe(false); expect(await inside(page, ['core/shape.js'], ([S], q) => S.coverOf(S.intoWood(q.x, q.z)), b), 'in the open').toBeLessThan(0.55);
   // the seaplane over land: to the water, how far and which way
-  const land = await country(page, 'open', 200); await aloft(page, 'seaplane', land, { up: 60, v: 36 }); const c = await slowly(page, 4); expect(c.note).toMatch(/^No water here\. The nearest: [\d.]+ k?m .*\. Hold S, and it goes there\.$/);
+  // (a lake is too small to come down on, and nothing is promised over it: it was past before the plane was down)
+  const lake = await inside(page, ['core/shape.js'], ([S]) => { const h = window.__meadow.home, L = S.lakesNear(h.x, h.z, 6000).filter((l) => !l.frozen && S.seaAt(l.x, l.z) < 0.02).sort((a, b) => b.R0 - a.R0)[0]; return { x: L.x - 160, z: L.z }; }); await aloft(page, 'seaplane', lake, { up: 35, v: 34, rot: Math.PI / 2 }); expect((await fly(page, [], 11)).notes.join(' '), 'over the widest lake about').not.toContain('Open water');
+  const land = await country(page, 'open', 200); await aloft(page, 'seaplane', land, { up: 60, v: 36 }); const c = await slowly(page, 4); expect(c.note).toMatch(/^No open water here\. The nearest: [\d.]+ k?m .*\. Hold S, and it goes there\.$/);
   const wet = await inside(page, ['systems/ride.js'], ([R]) => { const s = R.ride, P = window.__meadow.player; return { far: Math.hypot(s.next.x - P.x, s.next.z - P.z), water: R.waterAt(s.next.x, s.next.z) !== null }; }); expect(wet.water, 'there is water').toBe(true);
   if (wet.far < 2500) { const d = await fly(page, ['b'], 150, '!s.air && Math.abs(s.v) < 0.1'); expect(d.air, 'and there it comes down: ' + d.notes.join(' / ')).toBe(false); expect(await inside(page, ['systems/ride.js'], ([R], q) => R.waterAt(q.x, q.z) !== null, d)).toBe(true); }
   // in the seat of one that flies, E says how to come down

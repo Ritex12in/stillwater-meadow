@@ -20,7 +20,7 @@ export const SLOTS = 24, BELT = 8;
 const kinds = new Map();
 /**
  * A kind of thing that can be carried: `{ name, max, holdable, gear, icon }`. `name` and `icon` may be
- * functions of the item (an icon is an SVG string); `gear`: it hangs on the belt. Features add their own kinds.
+ * functions of the item (an icon is an SVG string), and so may `holdable`; `gear`: it hangs on the belt. Features add their own kinds.
  */
 export function itemKind(type, def) { kinds.set(type, Object.assign({ name: type, max: 1, holdable: false, icon: null }, def)); if (def.gear) hang(type); }
 export const kindOf = (type) => kinds.get(type) || { name: type, max: 1, holdable: false, icon: null };
@@ -93,6 +93,8 @@ export function addMany(type, key = null, n = 1) {
   if (left < n) changed();
   return n - left;
 }
+/** Put in what a slot held (`[type, key, n, list]`; list: what sets each of them apart). What finds no room comes back, in the same form; null if all of it did. */
+export function putIn([type, key, n, list]) { let k = 0; if (list) while (k < n && add(type, key, list[k])) k++; else k = addMany(type, key, n); return k < n ? [type, key, n - k, ...(list ? [list.slice(k)] : [])] : null; }
 /** Take `n` of them out, from the last stacks first. Returns how many there were. */
 export function takeMany(type, key, n = 1) {
   const s = slots(); let left = n;
@@ -169,10 +171,12 @@ export function held() {
   if (!store.hand) return null;
   return slots().find((it) => it && it.uid === store.hand) || null;
 }
+/** Can this item be held in the hand? */
+export const canHold = (it) => { const h = kindOf(it.type).holdable; return typeof h === 'function' ? !!h(it) : !!h; };
 /** Hold an item (by uid), or nothing (null). Only things that can be held. */
 export function hold(uid) {
   const it = uid ? slots().find((q) => q && q.uid === uid) : null;
-  store.hand = it && kindOf(it.type).holdable ? it.uid : null;
+  store.hand = it && canHold(it) ? it.uid : null;
   changed();
 }
 /** For tests: the slots as plain data. */

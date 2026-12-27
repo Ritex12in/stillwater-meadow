@@ -20,7 +20,7 @@ import { player, hero } from '../characters/player.js';
 import { animals } from '../characters/animals.js';
 import { activity } from '../systems/activity.js';
 import { registerAction, moving } from '../systems/actions.js';
-import { store, saveSoon } from '../systems/save.js';
+import { store, saveSoon, worldSeedText } from '../systems/save.js';
 import { spawnHeart } from '../world/effects.js';
 import { toast, onPanel } from '../ui/hud.js';
 import { creel, takeFish, fishValue, speciesName, SPECIES } from './fishing.js';
@@ -81,7 +81,7 @@ export function initPets() {
     a.favKnown = true;
     if (a.trust >= NEED[a.kind] && !a.tamed) {
       a.tamed = true;
-      a.tamedAt = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+      a.tamedAt = { day: dayNow(), world: worldSeedText }; // (the day of the journey, and on which planet: it may come along to another)
       a.bond = Math.max(a.bond, 0.35);
       toast(`${Label(a)} eats the ${what} and trusts you now. ${a.kind === 'dog' ? 'It comes along, and smells ore from far off.' : 'It comes along, and keeps you warm at night.'}${fav}`, 6);
       hero.face.flash('love', 5);
@@ -185,6 +185,7 @@ export function initPets() {
 
   // ── pets page in the journal ──
   const petList = document.getElementById('petList');
+  const since = (t) => (!t || !t.day ? 'Your pet' : `With you since day ${t.day}${t.world === worldSeedText ? '' : ` of World ${t.world}`}`);
   const renderPets = () => {
     petList.replaceChildren(...animals.map((a) => {
       const li = document.createElement('li');
@@ -193,7 +194,7 @@ export function initPets() {
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = a.name ? `${a.name}, the ${a.desc}` : `The ${a.desc}`;
       const st = document.createElement('span'); st.className = 'st';
       const fav = a.favKnown ? ` · loves ${speciesName(a.fav)}` : '';
-      st.textContent = a.tamed ? `Your pet since ${a.tamedAt || 'long ago'}${fav}` : `Trust ${a.trust}/${NEED[a.kind]}${fav}${a.kind === 'cat' ? ' · keeps its distance' : ''}`;
+      st.textContent = a.tamed ? `${since(a.tamedAt)}${fav}` : `Trust ${a.trust}/${NEED[a.kind]}${fav}${a.kind === 'cat' ? ' · keeps its distance' : ''}`;
       li.append(sw, nm, st);
       return li;
     }));

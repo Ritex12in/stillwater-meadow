@@ -4,6 +4,7 @@
 // is, it is the nought of the title. The marks light up as the world is made ready behind it; in a world you have begun
 // those of the days that are gone stay dark, and beside "Continue" it says which day it is. "Begin" tells why you are
 // here, in a few lines that can be hurried along or skipped, and goes down through the clouds to where you stand.
+// Whoever comes in a rocket (systems/flown.js) sees neither title nor story: the way, while the planet is being made, and then the planet.
 //
 // The picture is drawn in a worker (opening/scene.worker.js), and the lines of the story are laid out in time
 // before they begin, so neither waits for the page, which is busy building the world. A browser that is run by a
@@ -12,6 +13,8 @@ import { store, saveSoon, worldSeedText, worldSeed, seedOpen, seedOf, randomSeed
 import { reduceMotion } from '../core/env.js';
 import { YEAR_FROM } from '../core/measures.js';
 import { dayAt } from '../systems/clock.js';
+import { flown, arriving } from '../systems/flown.js';
+import { setSoundEnabled } from '../systems/audio.js';
 import { TITLE, RING_OUT, NUMBERS_OUT, fit } from './stage.js';
 import { numbersPicture, namesPicture } from './letters.js';
 import { openingSound } from './sound.js';
@@ -27,11 +30,20 @@ export const STORY = [
   { shot: 'home', at: 34.8, lines: [[35.5, 38.6, 'So go round the world for it.'], [38.7, 42.2, 'Start here.']] },
 ];
 const STORY_END = 41.0, LAST_WORDS = 34.8;
+/** Come in a rocket: the way, as long as the planet is being made (at least so many seconds of it), and then the planet, coming nearer. */
+const FAR = 600, WAY_LEAST = 5.4, plainly = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const WAY = (n) => [{ shot: 'way', at: 0, lines: [[0.9, FAR, `${n > 1 ? 'Again it' : 'It'} is a long way. You sleep through most of it.`]] }];
+const THERE = (world, lands) => [
+  { shot: 'near', at: 0, lines: [[0.9, 4.4, `Then there it is: World ${plainly(world)}.`], [4.5, 7.8, `${lands}.`]] },
+  { shot: 'home', at: 7.9, lines: [[8.4, FAR, 'Nobody down there knows you yet.']] }, // (it stays until you go down)
+], THERE_END = 11.8;
+const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 
 /** Put the opening on. Gives `{ step(share, text), planet(P), ready(start), port, covering }`: what the page tells it as the world comes along. */
 export function startOpening() {
   const root = $('opening'), canvas = $('globe'), go = $('startBtn'), story = $('openStory'), wait = $('openWait'), sound = openingSound();
-  let state = 'title', said = [], from = 0, ready = null, covering = true, wanted = false, timer = 0, lastText = '', P = null, wake = () => {};
+  let state = 'title', said = [], from = 0, ready = null, covering = true, wanted = false, timer = 0, lastText = '', P = null, wake = () => {}, tale = STORY, over = STORY_END, onWay = false;
+  const came = arriving() ? flown() : null; if (!came) root.classList.remove('telling');
   const begun = !!store.begun, told = !!store.told; go.textContent = begun ? 'Continue' : 'Begin'; $('openAgain').hidden = begun || !told; // (heard in another world: this one begins with its last words, and the whole of it is a button of its own)
 
   // ── The picture ──
@@ -77,9 +89,9 @@ export function startOpening() {
 
   // ── The story ──
   const clockNow = () => (performance.now() - from) / 1000;
-  function tell(at = 0) {
-    state = 'telling'; root.classList.add('telling'); from = performance.now(); story.replaceChildren(); sound.begin();
-    said = STORY.flatMap((b) => b.lines).map(([a, z, words]) => {
+  function tell(at = 0, what = STORY, until = STORY_END) {
+    tale = what; over = until; state = 'telling'; root.classList.add('telling'); from = performance.now(); story.replaceChildren(); sound.begin();
+    said = tale.flatMap((b) => b.lines).map(([a, z, words]) => {
       const p = document.createElement('p'), d = z - a; p.innerHTML = words; story.append(p); const up = reduceMotion ? 'none' : 'translateY(0.32em)', off = reduceMotion ? 'none' : 'translateY(-0.18em)';
       return p.animate([{ opacity: 0, transform: up, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' }, { opacity: 1, transform: 'none', offset: Math.min(0.4, 0.9 / d) }, { opacity: 1, transform: 'none', offset: Math.max(0.6, 1 - 0.55 / d), easing: 'ease-in' }, { opacity: 0, transform: off }], { delay: a * 1000, duration: d * 1000, fill: 'both' });
     });
@@ -87,18 +99,30 @@ export function startOpening() {
   }
   /** Go to a moment of the story: the lines, the picture and the sound all from there on. */
   function jump(t) {
-    from = performance.now() - t * 1000; said.forEach((a) => { a.currentTime = t * 1000; }); const rest = STORY.filter((b) => b.at >= t - 0.01).map((b) => [Math.max(0, b.at - t), b.shot]); send({ plan: rest }); sound.play(STORY, t);
-    clearTimeout(timer); timer = setTimeout(end, Math.max(0, STORY_END - t) * 1000);
+    from = performance.now() - t * 1000; said.forEach((a) => { a.currentTime = t * 1000; }); const rest = tale.filter((b) => b.at >= t - 0.01).map((b) => [Math.max(0, b.at - t), b.shot]); send({ plan: rest }); if (!came || sound.awake) sound.play(tale, t);
+    clearTimeout(timer); timer = setTimeout(end, Math.max(0, over - t) * 1000);
   }
-  function next() { if (state !== 'telling') return; const t = clockNow(), marks = STORY.flatMap((b) => [b.at, ...b.lines.slice(1).map((l) => l[0] - 0.1)]).sort((a, b) => a - b), to = marks.find((m) => m > t + 0.35); if (to === undefined) end(); else jump(to); }
+  function next() { if (state !== 'telling' || onWay) return; const t = clockNow(), marks = tale.flatMap((b) => [b.at, ...b.lines.slice(1).map((l) => l[0] - 0.1)]).sort((a, b) => a - b), to = marks.find((m) => m > t + 0.35); if (to === undefined) end(); else jump(to); }
+  /** Come in a rocket: the way, until the planet is made and in the picture; then what there is to see of it. */
+  function travel() {
+    const again = $('openNext'); onWay = true; again.hidden = true; $('openSkip').textContent = 'Skip'; tell(0, WAY(came.n), FAR);
+    setTimeout(() => { if (onWay && sound.awake) sound.play(tale, 0); }, 300); // (the browser says only after a moment whether it may be heard)
+    const heard = () => { ['pointerdown', 'keydown'].forEach((k) => window.removeEventListener(k, heard, true)); if (sound.on) setSoundEnabled(true); }; ['pointerdown', 'keydown'].forEach((k) => window.addEventListener(k, heard, true));
+    const look = () => {
+      if (state !== 'telling') { onWay = false; return; } if (!P || clockNow() < WAY_LEAST || !(root.classList.contains('shown') || clockNow() > 30)) { setTimeout(look, 150); return; }
+      story.childNodes.forEach((p) => p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, fill: 'both' })); const many = (n, one, more) => `${NUMBERS[n] || n} ${n === 1 ? one : more}`, [big, small] = lands();
+      setTimeout(() => { onWay = false; if (state !== 'telling') return; again.hidden = false; tell(0, THERE(worldSeedText, big ? many(big, 'continent', 'continents') + (small ? ` and ${small} ${small === 1 ? 'island' : 'islands'}` : '') : many(small, 'island', 'islands')), THERE_END); }, 750);
+    }; look();
+  }
   /** The story is over (or skipped): down to the world, as soon as there is one. */
   function end() {
-    if (state === 'waiting' || state === 'diving') return; clearTimeout(timer); const skipped = state !== 'telling' || clockNow() < STORY_END - 0.5; state = 'waiting'; wanted = true;
+    if (state === 'waiting' || state === 'diving') return; clearTimeout(timer); const skipped = state !== 'telling' || clockNow() < over - 0.5; state = 'waiting'; wanted = true;
     if (skipped) { said.forEach((a) => a.cancel()); send({ show: 'home' }); }
     if (ready) dive(skipped ? 0.9 : 0); else { wait.textContent = lastText || 'The world is almost ready…'; wait.classList.add('on'); sound.play([], 0); }
   }
   function dive(after = 0) {
-    if (state === 'diving') return; state = 'diving'; root.classList.add('telling', 'diving'); $('openNext').parentElement.style.visibility = 'hidden'; wait.classList.remove('on'); setTimeout(() => { send({ show: 'dive' }); sound.dive(); covering = false; }, after * 1000);
+    if (state === 'diving') return; state = 'diving'; const last = said[said.length - 1]; if (came && last && last.playState === 'running') story.lastChild.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 550, fill: 'both' });
+    root.classList.add('telling', 'diving'); $('openNext').parentElement.style.visibility = 'hidden'; wait.classList.remove('on'); setTimeout(() => { send({ show: 'dive' }); if (!came || sound.awake) sound.dive(); covering = false; }, after * 1000);
     setTimeout(() => { state = 'gone'; window.removeEventListener('keydown', keys, true); window.removeEventListener('resize', layOut); store.begun = store.begun || Date.now(); store.told = true; saveSoon(); root.classList.add('over'); sound.end(); ready({ first: !begun }); setTimeout(() => { wake(); root.remove(); }, 1600); }, (after + (reduceMotion ? 0.5 : 2.5)) * 1000);
   }
 
@@ -113,17 +137,20 @@ export function startOpening() {
   let drag = null; canvas.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY, 0]; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* gone already */ } }); canvas.addEventListener('pointerup', () => { if (drag && drag[2] < 6 && state === 'telling') next(); drag = null; }); canvas.addEventListener('pointercancel', () => { drag = null; });
   root.addEventListener('pointermove', (e) => { send({ lean: [e.clientX / window.innerWidth * 2 - 1, 1 - e.clientY / window.innerHeight * 2] }); if (!drag) return; const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; drag[0] = e.clientX; drag[1] = e.clientY; drag[2] += Math.abs(dx) + Math.abs(dy); if (state === 'title') send({ turn: [-dx * 0.32, dy * 0.22] }); });
   setTimeout(() => { if (state === 'title') go.focus({ preventScroll: true }); }, 60);
+  /** How many continents and how many islands it has. */
+  const lands = () => { const big = P.lands.filter((L) => L.area > 0.01).length; return [big, P.lands.length - big]; };
+  if (came) travel();
 
   return {
     port: line.port1,
     /** Is the picture over everything (so the world need not be drawn)? */
     get covering() { return covering; },
     step(share, text) { send({ load: share }); if (text) lastText = text; if (wait.classList.contains('on') && text) wait.textContent = text; },
-    planet(p) { P = p; name.textContent = `World ${worldSeedText}`; const big = P.lands.filter((L) => L.area > 0.01).length, small = P.lands.length - big, many = (n, one, more) => `${n} ${n === 1 ? one : more}`; facts.textContent = [many(big, 'continent', 'continents'), many(small, 'island', 'islands')].join(', ') + (p.lacks || []).slice(0, 2).map((l) => ` · ${l.replace(', by', ' by')}`).join(''); }, // (what a world asked for by its name lacks: core/seedcheck.js)
+    planet(p) { P = p; name.textContent = `World ${worldSeedText}`; const [big, small] = lands(), many = (n, one, more) => `${n} ${n === 1 ? one : more}`; facts.textContent = [many(big, 'continent', 'continents'), many(small, 'island', 'islands')].join(', ') + (p.lacks || []).slice(0, 2).map((l) => ` · ${l.replace(', by', ' by')}`).join(''); }, // (what a world asked for by its name lacks: core/seedcheck.js)
     /** The world stands behind the picture: go in when asked to (`start` is called as it comes into view). */
     ready(start) { ready = start; send({ load: 1 }); if (wanted && state === 'waiting') { if (begun) send({ show: 'home' }); dive(begun ? 0.7 : 0); } },
     failed(text) { wait.textContent = text; wait.classList.add('on'); },
     /** For the tests and for pictures. */
-    get view() { return { state, begun, at: state === 'telling' ? clockNow() : 0, ready: !!ready, shown: root.classList.contains('shown') }; }, begin: primary, next, skip: end, jump, send: (m) => send(m),
+    get view() { return { state, begun, at: state === 'telling' ? clockNow() : 0, ready: !!ready, shown: root.classList.contains('shown'), way: onWay }; }, begin: primary, next, skip: end, jump, send: (m) => send(m),
   };
 }

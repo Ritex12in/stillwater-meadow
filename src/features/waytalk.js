@@ -6,7 +6,7 @@
 // What she has said goes with her (`store.friend.told`), so in the next world she does not begin again from the start.
 import { hooks, seasonState } from '../core/state.js';
 import { latLon, wayFrom } from '../core/fold.js';
-import { HOME, continentAt, seaAt } from '../core/shape.js';
+import { HOME, DOCK_A, lakePoint, continentAt, seaAt } from '../core/shape.js';
 import { player } from '../characters/player.js';
 import { wave } from './greeting.js';
 import { activity } from '../systems/activity.js';
@@ -14,8 +14,10 @@ import { registerAction } from '../systems/actions.js';
 import { dayNow } from '../systems/clock.js';
 import { noRock } from '../systems/doom.js';
 import { ride } from '../systems/ride.js';
+import { flown } from '../systems/flown.js';
 import { store, saveSoon } from '../systems/save.js';
 import { cur } from '../systems/time.js';
+import { wx } from '../systems/weather.js';
 import { countryNow } from './discovery.js';
 import { friend, friendLines, friendNear, saidWith } from './friend.js';
 import { goalNow, wayText } from './goals.js';
@@ -109,6 +111,18 @@ const SO = [
   ['day40', () => dayNow() >= 40 && dayNow() < 44 && !noRock(), 'Forty days behind us, forty before us. We are standing right in the middle.', 'think'],
   ['day60', () => dayNow() >= 60 && dayNow() < 66 && !noRock(), 'I count the days in the morning now. In the evening it is always one fewer.', 'sad'],
 ];
+/** On a planet you two flew to (systems/flown.js), each once there: `[name, is it so, what she says on the first, the second and every later one, face]`. */
+const capsule = () => { const at = flown().at; return at ? Math.hypot(player.x - at.x, player.z - at.z) : Infinity; }, jetty = () => { const p = lakePoint(DOCK_A, 1.1); return Math.hypot(player.x - p.x, player.z - p.z); };
+const HERE = [
+  ['down', () => dayNow() === 1 && capsule() < 40, ['We are here. We are really here!', 'Solid ground. And it smells of grass again.', 'I shall never get used to that last bump.'], 'wow'],
+  ['lake', () => jetty() < 24 && cur.day > 0.4, ['A jetty, a chair, and lamps. As if somebody had known that we would come.', 'A jetty, a chair, and lamps, the same as last time. Who puts them up?', 'There is our chair. They have kept it for us again.'], 'think'],
+  ['small', () => dayNow() > 1 && capsule() < 16, ['It is so small, now that it stands there. And we lived in it.', 'That is the second one of these we have left standing in a meadow.', 'If ever somebody follows us, they need only go from one of these to the next.'], 'think'],
+  ['sun', () => cur.stars > 0.6 && wx.cloud < 0.5 && !ride.on, ['One of those is our old sun. I do not know which.', 'Two of those were ours once. I have given up looking for them.', 'So many of those have been ours by now.'], 'calm'],
+  ['paths', () => dayNow() > 1 && cur.day > 0.6 && capsule() > 60 && !ride.on, ['I keep looking for our old paths. There are none of ours here yet.'], 'think'],
+];
+function ofHere(T) {
+  const F = flown(); if (!F || !F.friend) return null; for (const [k, is, list, face] of HERE) { const says = list[Math.min(F.n, 3) - 1], name = `flown${F.n}:${k}`; if (says && !T[name] && is()) return [name, says, face]; } return null;
+}
 for (const list of [AT, IN]) for (const k in list) saidWith(list[k][1], [list[k][0]]);
 
 const told = () => { const F = store.friend; return F.told && typeof F.told === 'object' ? F.told : (F.told = {}); };
@@ -124,7 +138,7 @@ let rest = 12, t = 0, aboard = 0, on = null;
 function byHerself() {
   const T = told();
   if (ride.on && ride.friend) for (const [k, [secs, says, face, more = {}]] of (ON[ride.kind.id] || []).entries()) if (aboard > secs && ride.v > (more.over || 2) && !T[`on:${ride.kind.id}${k}`]) return [`on:${ride.kind.id}${k}`, typeof says === 'function' ? says() : says, face];
-  for (const [k, is, says, face] of SO) if (!T[k] && is()) return [k, says, face];
+  const new2 = ofHere(T); if (new2) return new2; for (const [k, is, says, face] of SO) if (!T[k] && is()) return [k, says, face];
   const c = countryNow(); if (c && IN[c] && !T['in:' + c] && !(ride.on && ride.air) && !(BARE.has(c) && seasonState.coverFloor > 0.2)) return ['in:' + c, ...IN[c]];
   return null;
 }

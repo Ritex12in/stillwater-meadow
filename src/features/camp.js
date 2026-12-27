@@ -74,7 +74,8 @@ const fit = (x, z) => walkable(x, z) && !onIce(x, z) && !onDock(x, z) && heightA
 
 export function initCamp() {
   // the tent and lanterns come with the backpack (once)
-  if (!store.campKit) { add('tent'); for (let i = 0; i < 8; i++) add('lantern'); store.campKit = true; saveSoon(); }
+  // (flown here with them in the backpack, you have them: no second tent, and no eight lanterns more)
+  if (!store.campKit) { const mine = (t) => has(t) || (!store.begun && (store.brought || []).some((q) => q[0] === t)); if (!mine('tent')) add('tent'); if (!mine('lantern')) for (let i = 0; i < 8; i++) add('lantern'); store.campKit = true; saveSoon(); }
   // (lanterns that stood in a world whose land has since changed come back to the backpack: systems/save.js)
   if (store.lanternsBack > 0) { for (let i = 0; i < store.lanternsBack; i++) add('lantern'); delete store.lanternsBack; saveSoon(); }
   const tent = makeTent(), blocks = [{ x: 4e5, z: 4e5, r: 1.05 }, { x: 4e5, z: 4e5, r: 1.05 }];

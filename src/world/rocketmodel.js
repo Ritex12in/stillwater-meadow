@@ -40,7 +40,7 @@ const FINS = [1, 3, 5, 7].map((k) => (k * TAU) / 8);
 
 // ───────────── the kit ─────────────
 /** The shape kit, with a finish to each corner, parts by name (what moves is a part of its own), and pieces: `piece()` ends one. */
-class Kit extends Shape {
+export class Kit extends Shape {
   constructor(low, seed) { super(low, seed); this.parts = {}; this.finish = FINISH.dull; this.cuts = []; this.spots = []; this.lo = [1e9, 1e9, 1e9]; this.hi = [-1e9, -1e9, -1e9]; this.on('ground'); }
   on(name) { this.to = this.parts[name] || (this.parts[name] = { p: [], n: [], c: [], f: [], mv: null }); this.name = name; return this; }
   use(name) { this.finish = FINISH[name]; return this; }
@@ -417,7 +417,7 @@ function sectionOf(id, low, lie) {
 /** Have the shapes of these sections made now, in both forms or only the cheap one: while the game loads, not as you walk up. */
 export function readyAhead(ids, lie, low) { for (const id of ids) { sectionOf(id, true, lie); if (!low) sectionOf(id, false, lie); } }
 /** A part of a kit as one geometry. */
-function packed(q) {
+export function packed(q) {
   const m = q.p.length / 3, n = new Int8Array(m * 4), c = new Uint8Array(m * 4), f = new Uint8Array(m * 4);
   for (let i = 0; i < m; i++) { for (let e = 0; e < 3; e++) { n[i * 4 + e] = Math.round(q.n[i * 3 + e] * 127); c[i * 4 + e] = Math.round(clamp(q.c[i * 3 + e], 0, 1) * 255); } c[i * 4 + 3] = 255; for (let e = 0; e < 4; e++) f[i * 4 + e] = Math.round(q.f[i * 4 + e] * 255); }
   return geoOf([{ p: new Float32Array(q.p), n, c, f, m }]);

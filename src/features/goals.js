@@ -22,6 +22,7 @@ import { player } from '../characters/player.js';
 import { bindKey, setAsked } from '../systems/actions.js';
 import { camState } from '../systems/input.js';
 import { store, saveSoon } from '../systems/save.js';
+import { flown } from '../systems/flown.js';
 import { keep } from '../systems/kept.js';
 import { dayNow, daysLeft, hoursText } from '../systems/clock.js';
 import { have, ITEM, iconOf, costText } from '../systems/items.js';
@@ -97,7 +98,7 @@ const KEYS = coarsePointer
 let keyStep = -1, keyT = 0, gap = 0;
 const teaching = () => document.body.classList.toggle('first-keys', keyStep >= 0); // (the line that says to click for the mouse waits till they are over: style.css)
 /** You have arrived in the world (features/arrival.js). `first`: for the first time, so the first keys are shown. */
-export function beginGoals({ first = false } = {}) { initGoals(); begun = true; keyStep = first && !store.taught ? 0 : -1; teaching(); if (keyStep >= 0) put(null); keyT = 0; gap = 1.2; quietFor = first ? 0 : 5; Object.assign(seen, { walk: 0, look: 0, run: 0, leapt: false, x: player.x, z: player.z, yaw: camState.yaw }); }
+export function beginGoals({ first = false } = {}) { initGoals(); begun = true; keyStep = first && !store.taught && !flown() ? 0 : -1; teaching(); if (keyStep >= 0) put(null); keyT = 0; gap = 1.2; quietFor = first ? 0 : 5; Object.assign(seen, { walk: 0, look: 0, run: 0, leapt: false, x: player.x, z: player.z, yaw: camState.yaw }); }
 function firstKeys(dt) {
   const d = Math.hypot(player.x - seen.x, player.z - seen.z); if (d < 2) { seen.walk += d; if (player.move > 3.6) seen.run += d; } seen.x = player.x; seen.z = player.z;
   seen.look += Math.min(0.3, Math.abs(camState.yaw - seen.yaw)); seen.yaw = camState.yaw; if (player.mode === 'air') seen.leapt = true;

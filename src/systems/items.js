@@ -22,8 +22,8 @@ export const ITEM = {
   sand: { name: 'Glass sand', sort: 'raw', tint: '#e8cf9a', says: 'From the deserts. Melted, it makes glass.' },
   rubber: { name: 'Rubber', sort: 'raw', tint: '#efe9dc', says: 'The sap of trees of the rainforest.' },
   bauxite: { name: 'Aluminium ore', sort: 'raw', tint: '#c06a3a', says: 'Red earth of the rainforest. Aluminium is made from it.' },
-  grain: { name: 'Grain', sort: 'raw', tint: '#e0b84e', says: 'From grassland and mild lands. For bread.' },
-  flax: { name: 'Flax', sort: 'raw', tint: '#8fae6a', says: 'From grassland and mild lands. For rope and cloth.' },
+  grain: { name: 'Grain', sort: 'raw', tint: '#e0b84e', says: 'From grassland and mild lands. For bread, or to sow.' },
+  flax: { name: 'Flax', sort: 'raw', tint: '#8fae6a', says: 'From grassland and mild lands. For rope and cloth, or to sow.' },
   ice: { name: 'Clean ice', sort: 'raw', tint: '#cfeefc', says: 'From the ice of the poles. Split, it makes hydrogen and oxygen.' },
   crystal: { name: 'Crystal', sort: 'raw', tint: '#b9a2f2', says: 'From deep caves in the mountains.' },
   // made
@@ -71,7 +71,7 @@ let drawIcon = (id) => { const c = (ITEM[id] || {}).tint || '#999'; return `<svg
 /** The picture of an item or a tool (SVG text), and a way to give them better ones (ui/itemicons.js). */
 export const iconOf = (id) => { const o = others.get(id); return o && o.icon ? o.icon() : drawIcon(id); };
 export const setIcons = (fn) => { const plain = drawIcon; drawIcon = (id) => fn(id) || plain(id); };
-itemKind('item', { max: STACK, name: (it) => (ITEM[it.key] || { name: it.key }).name, icon: (it) => iconOf(it.key), detail: (it) => (ITEM[it.key] || {}).says || '' });
+itemKind('item', { max: STACK, holdable: (it) => it.key === 'grain' || it.key === 'flax', name: (it) => (ITEM[it.key] || { name: it.key }).name, icon: (it) => iconOf(it.key), detail: (it) => (ITEM[it.key] || {}).says || '' });
 itemKind('tool', { max: 1, holdable: true, gear: true, name: (it) => (TOOL[it.key] || { name: it.key }).name, icon: (it) => iconOf(it.key), detail: (it) => (TOOL[it.key] || {}).says || '' });
 
 const others = new Map();

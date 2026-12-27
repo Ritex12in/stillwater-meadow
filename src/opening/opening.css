@@ -16,6 +16,9 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: #05060b; }
 .op-days { left: calc(var(--u) * 1.175); top: calc(var(--u) * 0.452); animation: op-in 1.5s 0.75s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 /* (its size and place are set to the height of the ring once the letters are here: opening.js) */
 .op-eight { left: 0; top: 0; font-style: normal; font-weight: 500; letter-spacing: 0; transform-origin: 0 0; color: transparent; background: linear-gradient(103deg, #fff6e4 8%, #efdcb6 46%, #a98d5f 88%); -webkit-background-clip: text; background-clip: text; animation: op-rise 1.7s 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+/* (the nought before the planet is there: a ball in the haze, lit from the same side, in the same ring) */
+.op-nought { position: absolute; left: calc(var(--u) * 0.43); top: calc(var(--u) * -0.03); width: calc(var(--u) * 1.352); height: calc(var(--u) * 1.352); transform: translate(-50%, -50%); transition: opacity 1.3s ease; animation: op-rise 1.2s 0.1s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.op.shown .op-nought { opacity: 0; animation: none; }
 .op-said { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 @keyframes op-in { from { opacity: 0; transform: translateX(-0.22em); } }
 @keyframes op-rise { from { opacity: 0; } }

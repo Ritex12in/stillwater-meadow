@@ -20,4 +20,5 @@ export function keep(it) {
 export const plain = (it) => (it ? Object.assign({}, it, { x: it.x, z: it.z }) : it);
 const good = (it) => it && Number.isFinite(it.a) && Number.isFinite(it.b) && it.face >= 0 && it.face < 6;
 for (const k of ['where', 'camp', 'track', 'crew']) if (store[k]) { if (good(store[k])) store[k] = keep(store[k]); else delete store[k]; }
-for (const k of ['lanterns', 'found', 'waypoints', 'built', 'machines']) if (Array.isArray(store[k])) store[k] = store[k].filter(good).map(keep);
+if (store.landed && store.landed.at) { if (good(store.landed.at)) store.landed.at = keep(store.landed.at); else delete store.landed.at; }
+for (const k of ['lanterns', 'found', 'waypoints', 'built', 'machines', 'beds']) if (Array.isArray(store[k])) store[k] = store[k].filter(good).map(keep);

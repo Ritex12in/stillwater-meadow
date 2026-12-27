@@ -25,8 +25,9 @@ import { animals } from '../characters/animals.js';
 import { dwell, settle, farOff } from '../characters/dwell.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
-import { store, onSave } from '../systems/save.js';
-import { has } from '../systems/pack.js';
+import { flown } from '../systems/flown.js';
+import { store, saveSoon, onSave } from '../systems/save.js';
+import { has, count } from '../systems/pack.js';
 import { cur, solar, timeCtl } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
 import { fenceAhead } from '../world/pathside.js';
@@ -82,8 +83,12 @@ export function initFriend() {
   const tamed = () => animals.filter((a) => a.tamed);
   const species = () => Object.keys(store.journal || {}).length;
   const hello = () => (wx.rain > 0.3 ? 'Hi! You\'re getting soaked out here!' : wx.fog > 0.6 ? FOG : dark() ? 'Hi! Couldn\'t sleep either?' : evening() ? 'Hi! Isn\'t the evening light lovely?' : wx.cover > 0.35 ? 'Hi! Brr. Mind the ice.' : 'There you are! Where do we go today?');
+  /** On a planet you flew to alone she is somebody who lives there, and has never seen you: the two things she says first, once. */
+  const TO_YOU = ['I saw a light come down, and I ran. Did you come in that?', 'From another world? Then you do not know our lake yet. Come, I will show you.'];
+  const stranger = () => { const F = flown(), k = F && !F.friend ? F.said || 0 : 9; if (k >= TO_YOU.length) return null; F.said = k + 1; saveSoon(); return TO_YOU[k]; };
   /** Something to say, picked from what's true right now; each call moves on to the next. */
   const chat = () => {
+    { const l = stranger(); if (l) return l; }
     for (const fn of friendLines) { const l = fn(); if (l) return l; }
     const L = [], lit = fireNear(st.x, st.z, 60);
     if (store.rocket && store.rocket.done && store.rocket.done.length > 7) L.push('I went once round our lake this morning, to say goodbye. It took no notice.', 'Is there a lake where we are going? I should like there to be a lake.', 'It is so tall. I have never lived in anything with a point.');
@@ -94,8 +99,9 @@ export function initFriend() {
     if (dog) L.push(`${dog.name || 'Your dog'} smells ore before we see it. Take the nose along!`); else L.push('The dogs by the lake look as if they wanted to come along. A fish would do it.');
     if (cat) L.push(`With ${cat.name || 'your cat'} beside us the nights are only half as cold.`);
     L.push(lit ? 'The fire is so warm. Come and sit.' : 'If you light a fire, I\'ll come and sit by it.');
-    L.push('I want to take seeds of every flower along. One pocket for each.');
-    if (cur.stars > 0.5) L.push('Lie down and look up. They are all still where they belong. Nearly all.');
+    const came = flown() && flown().friend; // (she flew here with you; on a planet you came to alone she has always lived there)
+    L.push(came && count('flower') ? 'We have seeds with us. Shall we sow a few by the lake?' : 'I want to take seeds of every flower along. One pocket for each.');
+    if (cur.stars > 0.5) L.push(came ? 'Lie down and look up. I do not know a single one of them yet.' : 'Lie down and look up. They are all still where they belong. Nearly all.');
     else if (evening()) L.push('It gets dark soon. Have we wood for the night?');
     if (wx.rain > 0.3) L.push('Rain again. In the tent we would be dry.');
     const year = seasonState.nameHere || ''; // (where you are, not at home: it was spring to them at the pole)
@@ -116,7 +122,7 @@ export function initFriend() {
     available: () => (activity.free || activity.is('sit')) && dist() < TALK,
     label: () => (st.met ? 'Talk to her' : 'Say hi'),
     run: () => {
-      if (!st.met) { st.met = true; st.waveT = 2.4; wave(); say(hello()); } else say(chat());
+      if (!st.met) { st.met = true; st.waveT = 2.4; wave(); say(stranger() || hello()); } else say(chat());
       if (st.mode === 'alone') { st.state = 'greet'; st.greeted = 1; }
     },
   });

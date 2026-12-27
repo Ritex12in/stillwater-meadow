@@ -27,7 +27,8 @@ import { onSailed } from '../systems/ride.js';
 import { recipe, rawOf, makersOf } from '../systems/recipes.js';
 import { costText } from '../systems/items.js';
 import { hoursText } from '../systems/clock.js';
-import { add, addMany } from '../systems/pack.js';
+import { putIn } from '../systems/pack.js';
+import { flown } from '../systems/flown.js';
 import { buildKind, builtOf, setDown, takeDown, startPlacing, canStand, changed, spotOn, shortOf, coming, payHere, onBuilt, dust, viewOf } from '../systems/build.js';
 import { passHours, busy } from '../systems/needs.js';
 import { doom, noRock } from '../systems/doom.js';
@@ -261,7 +262,7 @@ const last = { x: NaN, z: 0 };
 const wentBy = (far) => { mine().way = (mine().way || 0) + far; last.x = player.x; last.z = player.z; }; // (a night under sail is one step: systems/ride.js)
 function goAlong() { const d = Math.hypot(player.x - last.x, player.z - last.z); if (d > 0.5 || !(d >= 0)) { if (d < 60) mine().way = (mine().way || 0) + d; last.x = player.x; last.z = player.z; } }
 function frame(dt, t, camera) {
-  goAlong(); if (unpacked > 0 && (unpacked -= dt) <= 0) toast('What you brought in the rocket is in your backpack.', 6);
+  goAlong(); if (unpacked > 0 && (unpacked -= dt) <= 0) toast(`What you brought in the rocket is in your backpack.${flown() && flown().rest ? ' What found no room there is still where you came down.' : ''}`, 6);
   chalkU.pix.value.set(window.innerWidth / 2, window.innerHeight / 2); rocketU.lit.value = smooth(0.25, 0.8, cur.eve); S.day = cur.day; S.reach = camera.far;
   const it = dress(camera.position); if (!it) { if (S.fire && S.fire.busy) { S.fire.begin(camera); S.fire.end(dt, t); } return; }
   laid -= dt; flyBalloon(t, camera.position);
@@ -320,8 +321,8 @@ export function initRocket() {
     const t = spotOn(S, ...PLACES.tower); return up < PLACES.towerTop && (x - t.x) ** 2 + (z - t.z) ** 2 < 1.2;
   });
   initRocketPanel({ PARTS, partOf, has, heldUp, thePad, rocketState, jobNow, hoursText, hoursToGo, daysLeft: () => (noRock() ? Infinity : doom.left), canMove, movePad, noTry, tryEngine, mendEngine, TRY, MEND, look: (id) => { if (S.look !== id) { S.look = id; wake(); } }, launch: () => startLaunch() });
-  if (store.brought && !store.begun) { // (you came here in the rocket: what you had with you is unpacked)
-    const each = (type, key, n, list) => { let k = 0; while (k < n && add(type, key, list[k])) k++; return k; }, got = store.brought.map(([type, key, n, list]) => (list ? each(type, key, n, list) : addMany(type, key, n))).reduce((a, b) => a + (+b || 0), 0); delete store.brought; saveSoon(); if (got) unpacked = 40;
+  if (store.brought && !store.begun) { // (you came here in the rocket: what you had with you is unpacked. What finds no room waits in what you came in: features/landed.js)
+    const rest = store.brought.map(putIn).filter(Boolean); if (store.brought.length) unpacked = 40; delete store.brought; if (rest.length && flown()) flown().rest = rest; saveSoon();
   }
   markOnMap(() => { const it = thePad(); return it ? [{ id: 'rocket', kind: 'rocket', name: 'Your rocket', x: it.x, z: it.z, icon: 'M8 1.2c2 1.700 2.900 3.900 2.900 6.300v2.600l2 2v2.200l-2.900-1.300H6l-2.900 1.300v-2.200l2-2V7.500C5.100 5.100 6 2.900 8 1.200z', what: rocketState().ready ? 'It is ready' : `${mine().done.length} of 8 sections stand`, ink: '#ffd9a0', far: true }] : []; });
   { const it = thePad(), j = jobNow(); if (it) { layOut(it); readyAhead([...r.done, ...(j ? [j.id] : [])], S.lie, S.low); } } // (a third of a second when all stands: now, behind the opening, not as you walk up to it)

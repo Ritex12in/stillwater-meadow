@@ -68,7 +68,7 @@ export const SEED_TEXT_MAX = 64;
  */
 export function seedOf(v) {
   if (v === null || v === undefined) return null;
-  const text = String(v).trim().slice(0, SEED_TEXT_MAX);
+  const text = String(v).trim().replace(/^world\s+(?=\d+$)/i, '').slice(0, SEED_TEXT_MAX); // ("World 5", as the pages have it, is 5)
   if (!text) return null;
   if (/^\d+$/.test(text)) { const n = Number(text); if (n >= 1 && n <= MAX_SEED) return { seed: n, text: String(n) }; }
   let h = 0x811C9DC5;
@@ -79,7 +79,7 @@ export function seedOf(v) {
 export const randomSeed = () => 2 + Math.floor(Math.random() * (MAX_SEED - 1));
 /** What belongs to one world rather than to you. */
 const WORLD_KEYS = ['gen', 'begun', 'days', 'where', 'places', 'anchor', 'camp', 'lanterns', 'found', 'explored', 'waypoints', 'surveyed', 'track', 'seen',
-  'pack', 'packUid', 'hand', 'campKit', 'glider', 'needs', 'veins', 'built', 'machines', 'goals', 'doom', 'rocket', 'lamp', 'lakeFire', 'crew', 'round'];
+  'pack', 'packUid', 'hand', 'campKit', 'glider', 'needs', 'veins', 'built', 'machines', 'goals', 'doom', 'rocket', 'lamp', 'lakeFire', 'crew', 'round', 'landed', 'beds'];
 /**
  * The world this visit is in. The address wins; then the world last played; a save from before
  * worlds had numbers was world 1; someone new gets a world of their own, at random (never 1).
@@ -117,7 +117,8 @@ function checkLand() {
   if (store.gen === WORLD_GEN) return;
   const had = (store.found && store.found.length > 1) || (store.waypoints && store.waypoints.length) || store.camp || (store.lanterns && store.lanterns.length) || (store.explored && Object.keys(store.explored).length > 1);
   if (store.lanterns && store.lanterns.length) store.lanternsBack = (store.lanternsBack || 0) + store.lanterns.length;
-  for (const k of ['where', 'found', 'explored', 'waypoints', 'surveyed', 'track', 'camp', 'lanterns', 'seen', 'built', 'machines', 'veins', 'doom', 'rocket']) delete store[k];
+  for (const k of ['where', 'found', 'explored', 'waypoints', 'surveyed', 'track', 'camp', 'lanterns', 'seen', 'built', 'machines', 'veins', 'doom', 'rocket', 'beds']) delete store[k];
+  if (store.landed) delete store.landed.at; // (the capsule comes down afresh: features/landed.js)
   landChanged = !!had;
   store.gen = WORLD_GEN;
 }
@@ -179,8 +180,9 @@ export function resetSave() {
 }
 /** Begin this world again (the last page: features/ending.js): the same land on its first morning. What is yours in every world, your journals, bonds and settings, is kept. */
 export function beginAgain() {
-  flush(); resetting = true; for (const k of WORLD_KEYS) delete store[k];
-  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* storage unavailable */ }
+  flush(); resetting = true; const next = { ...store }; for (const k of WORLD_KEYS) delete next[k]; // (a copy: this page still runs for a moment)
+  if (store.landed) { const came = next.landed = { ...store.landed }; for (const k of ['at', 'left', 'rest', 'said']) delete came[k]; if (came.things) next.brought = came.things; } // (a planet you flew to: you land once more, with what the rocket brought)
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch (e) { /* storage unavailable */ }
   history.replaceState(history.state, '', worldAddress(store.seedText || store.seed)); location.reload();
 }
 /** This page's address with another world's seed in it (or none: `null`), the time of day kept. `any`: the seed is only a pick, and picks one of the worlds known to be good. */

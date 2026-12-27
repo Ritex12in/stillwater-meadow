@@ -14,6 +14,7 @@ const RULES = {
   aloft:  { from: ['free'] },
   rest:   { from: ['free', 'sit', 'pet', 'fish', 'lie', 'dialog', 'aloft', 'journey', 'work', 'ride'], locks: true }, // hours go by: asleep, in a faint, a day lost (systems/needs.js)
   launch: { from: ['free', 'sit', 'pet'], locks: true }, // in the rocket, on your way (features/launch.js)
+  landing: { from: ['free'], locks: true }, // coming down in what is left of the rocket, and out of its hatch (features/landed.js)
   ride:   { from: ['free'] }, // on a machine: skates, a boat, a plane (systems/ride.js)
   journey: { from: ['free'] }, // skating along the paths to a place you can travel to (features/journey.js): a move key stops it // off the ground: jumping, falling, climbing, sliding, gliding (characters/moves.js)
 };

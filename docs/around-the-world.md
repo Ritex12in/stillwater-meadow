@@ -259,6 +259,11 @@ clock, so that no night has two numbers (`systems/clock.js`), and the days stand
 (`setDownFar` in `systems/ride.js`); a flight half round the world had been lost. Where a rock face stops you and you push along it, you take hold of it as well (`characters/moves.js`): people had stood there for half a
 minute with W held, neither walking nor climbing.
 
+To fly on led to the title page and into a world that took you for somebody who had always lived there. Now it is an arrival: a few lines in the dark, the new planet coming nearer with its name and its lands, and down under a parachute
+in the top of the rocket (`opening/`, `features/landed.js`). It stays where it came down and gives once what can be got out of it (`world/capsule.js`), and what you brought and have no room for waits in it; if your friend stayed behind,
+whoever lives there comes running. The seeds you picked or brought along can be sown: a bed before you, sprouts the next day, ripe after three, flowers, grain and flax (`features/sowing.js`). The travel log has the planets you left
+(`systems/flown.js`).
+
 ## 8. What could go wrong
 
 - **A seam where two faces meet, or a jump when a square changes.** Step 1 exists to find out. For the ground's height and climate there

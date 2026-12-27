@@ -111,6 +111,8 @@ import { initOthers, othersView } from './features/others.js';
 import { initComeUpon, comeUponView } from './features/comeupon.js';
 import { initEnding } from './features/ending.js';
 import { initRocket, rocketView } from './features/rocket.js';
+import { initLanded, landedView } from './features/landed.js';
+import { initSowing, bedsView } from './features/sowing.js';
 import { doom } from './systems/doom.js';
 import { initGlider, gliderView } from './features/glider.js';
 import { initCamp } from './features/camp.js';
@@ -315,7 +317,7 @@ askAll(camera); // (the shaders of all that is there by now: the browser builds 
 
 await figuresReady('girl');
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initFoundPlaces, initTravelLog, initDiscovery, initArrival, initMap, initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initWorkshop, initGather: () => initGather((x, z) => travelTo(x, z)), initMachines, initJourney: () => initJourney(bringCompanions), initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initGreeting, initFriend, initLamp, initMeals, initSleep: () => initSleep((x, z) => travelTo(x, z)), initClothes, initNeeds, initAsteroid: () => initAsteroid(renderer), initMeteors, initObservatory: () => initObservatory(renderer), initGoals, initOmens, initWayTalk, initAround, initComeUpon, initOthers, initEnding, initRocket, initFoley };
+const features = { initCloudSea, initFoundPlaces, initTravelLog, initDiscovery, initArrival, initMap, initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initWorkshop, initGather: () => initGather((x, z) => travelTo(x, z)), initMachines, initJourney: () => initJourney(bringCompanions), initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initGreeting, initFriend, initLamp, initMeals, initSleep: () => initSleep((x, z) => travelTo(x, z)), initClothes, initNeeds, initAsteroid: () => initAsteroid(renderer), initMeteors, initObservatory: () => initObservatory(renderer), initGoals, initOmens, initWayTalk, initAround, initComeUpon, initOthers, initEnding, initRocket, initLanded, initSowing, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();
@@ -737,7 +739,7 @@ window.__meadow = {
   /** The machine you are on, and those that stand about the world (systems/ride.js). */
   get ride() { return rideView(); }, machines: machinesView, lights: lightsView,
   /** What you need, what you gather and build, what is coming, what to do now, how the rocket stands. */
-  get needs() { return needsView(); }, get gather() { return gatherView(); }, get comeUpon() { return comeUponView(); }, get wayTalk() { return wayTalkView(); }, get around() { return aroundView(); }, get others() { return othersView(); }, built, doom, rock: rockSeen, meteors: meteorView, get goals() { return goalsView(); }, get rocket() { return rocketView(); }, lamp: lampView,
+  get needs() { return needsView(); }, get gather() { return gatherView(); }, get comeUpon() { return comeUponView(); }, get wayTalk() { return wayTalkView(); }, get around() { return aroundView(); }, get others() { return othersView(); }, built, doom, rock: rockSeen, meteors: meteorView, get goals() { return goalsView(); }, get rocket() { return rocketView(); }, get landed() { return landedView(); }, get beds() { return bedsView(); }, lamp: lampView,
   /** The year: hold it at a phase (0 midwinter .. 0.5 midsummer; null lets it run), and how it is now. */
   year: { hold: holdPhase, get state() { return Object.assign({}, seasonState, { mapWeather: undefined }); } },
   /** The home lake's middle, and where you first arrive beside it. */

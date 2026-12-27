@@ -93,6 +93,11 @@ body:has(#menuPanel:not([hidden])) .toast { z-index: 21; }
 .log-seen { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; font-size: 14px; }
 .log-seen dt { color: var(--ink-soft); }
 .log-seen dd { margin: 0; }
+.panel.log .log-left li { grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; column-gap: 16px; padding: 9px 12px; }
+.log-left .nm { font: italic 500 19px/1.25 var(--font-story); overflow: hidden; text-overflow: ellipsis; max-width: 12em; }
+.log-left .st { text-align: left; font-size: 13px; }
+.log-back { margin: 8px 0 20px; color: var(--ink-soft); font-size: 13px; line-height: 1.5; }
+@media (max-width: 471px) { .panel.log .log-left li { grid-template-columns: minmax(0, 1fr); row-gap: 2px; } }
 .log-made { list-style: none; margin: 0; padding: 0; font: italic 500 18px/1.4 var(--font-story); }
 .log-made li { display: inline; }
 .log-made li + li::before { content: ", "; }

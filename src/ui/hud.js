@@ -7,12 +7,12 @@ import { onActivity } from '../systems/input.js';
 const $ = (id) => document.getElementById(id);
 
 // ── Toasts ─────────────────────────────────────────────────────
-let toastEl = null, toastT = 0;
+let toastEl = null, toastT = 0, toastAge = 0;
 export function toast(msg, secs = 3.2) {
   toastEl = toastEl || $('toast');
   toastEl.textContent = coarsePointer ? String(msg).replace(/ \([A-Z]\)/g, '') : msg; // ("It is in your travel log (J)": there is no J to press)
   toastEl.classList.add('show');
-  toastT = secs;
+  toastT = secs; toastAge = 0;
 }
 
 // ── Non-fatal problems: report once, keep the world running ──
@@ -137,7 +137,7 @@ export function togglePanel(id, force) {
   const el = $(id);
   const open = typeof force === 'boolean' ? force : el.hidden;
   if (open) panels.forEach((_, other) => { if (other !== id && $(other).dataset.exclusive) $(other).hidden = true; });
-  const was = el.hidden; el.hidden = !open;
+  const was = el.hidden; el.hidden = !open; if (open && was && toastAge > 0.8) toastT = Math.min(toastT, 0.01); // (a line that was being said belongs to the world behind the page: it lay across the title)
   panels.get(id)?.(open); if (open && was) el.scrollTop = 0; // (from its top: it opened where it had been read to)
   syncMenuButtons();
   wake();
@@ -189,7 +189,7 @@ export function initHud() {
 }
 
 export function updateHud(dt) {
-  if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.classList.remove('show'); }
+  if (toastT > 0) { toastAge += dt; toastT -= dt; if (toastT <= 0) toastEl.classList.remove('show'); }
   idle += dt;
   if (idle > 7 && !anyPanelOpen()) document.body.classList.add('quiet');
   const was = going > 0 || riding > 0; riding = Math.max(0, riding - dt); going = moving() ? 3 : Math.max(0, going - dt); const is = going > 0 || riding > 0; if (was !== is || is !== underWayShown) document.body.classList.toggle('under-way', underWayShown = is);

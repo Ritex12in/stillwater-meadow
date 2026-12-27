@@ -7,7 +7,7 @@ import { store, saveSoon } from '../systems/save.js';
 import { COUNT_FROM, COUNT_RATE } from './stage.js';
 
 const N = (n) => 440 * 2 ** (n / 12); // (steps from the A above middle C)
-const CHORDS = { small: [-24, -17, -12, -10, -8, -5], star: [-27, -20, -12, -8, -3], rock: [-31, -24, -19, -16], days: [-29, -22, -17, -15, -12], lands: [-31, -19, -12, -7, -3, 0], home: [-24, -17, -8, -5, 0, 4] };
+const CHORDS = { way: [-29, -22, -17, -10], small: [-24, -17, -12, -10, -8, -5], star: [-27, -20, -12, -8, -3], rock: [-31, -24, -19, -16], days: [-29, -22, -17, -15, -12], lands: [-31, -19, -12, -7, -3, 0], home: [-24, -17, -8, -5, 0, 4] };
 
 export function openingSound() {
   let on = store.settings.sound !== false, bus = null, room = null, playing = [];
@@ -39,6 +39,8 @@ export function openingSound() {
     /** Sound on or off, remembered for the next time. */
     set(want) { on = want; store.settings.sound = want; saveSoon(); if (on) ready(); else if (audio.ctx) setSoundEnabled(false); },
     begin() { ready(); },
+    /** Does the browser let it be heard yet? (Not always, on a page that nobody has touched.) */
+    get awake() { return !!audio.ctx && audio.ctx.state === 'running'; },
     /** Play a story's sounds from the moment `t` of it on. */
     play(story, t) {
       if (!ready()) return; letGo(); const zero = now() + 0.05 - t;

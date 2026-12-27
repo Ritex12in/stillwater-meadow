@@ -15,7 +15,7 @@ import { program, whenDone, remember, blank, table, mesh, WHOLE } from '../core/
 import { GLOBE, NOISE3, CLOUDS } from '../world/globelook.js';
 import { paintProgram, paintGlobe, NEAR_SPAN } from '../world/globepaint.js';
 import { rockMesh, ROCK_VERT, ROCK_FRAG } from './rock.js';
-import { TITLE, fit, COUNT_FROM, COUNT_RATE, NAMED, NAME_SIZE } from './stage.js';
+import { TITLE, fit, COUNT_FROM, COUNT_RATE, NAMED, NAME_SIZE, FAR_OFF, NEARER } from './stage.js';
 
 const TAU = Math.PI * 2, RAD = Math.PI / 180, LENS = 3.7;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -31,6 +31,9 @@ export const SHOTS = {
   dark: { ...TITLE, lat: 24, lon: -52, roll: -17, spin: 1.6, sun: 172, high: 8, rx: 1.24, ry: 0.62, rs: 0.0035, spark: 0.75, ring: 0.9, count: 0, marks: 0, spot: 0, path: 0, white: 0, light: 0, pace: 3 },
   title: { ...TITLE, lat: 24, lon: -34, roll: -17, spin: 1.6, sun: 62, high: 20, rx: 1.24, ry: 0.62, rs: 0.0035, spark: 0.75, ring: 1, count: 80, marks: 0, spot: 0, path: 0, white: 0, light: 1, pace: 1.1 },
   small: { x: 0.62, y: 0.10, r: 0.70, lat: 20, lon: 10, roll: -14, spin: 5, sun: 48, high: 22, rx: 1.9, ry: 1.2, rs: 0.003, spark: 0, ring: 0, count: 0, marks: 0, spot: 0, path: 0, white: 0, light: 1, pace: 1.3 },
+  // come in a rocket: nothing but stars, and one of them is it; then it comes nearer (opening.js, WAY and THERE)
+  way: { ...FAR_OFF, lat: 14, lon: -40, roll: -14, spin: 3, sun: 44, high: 22, rx: 1.9, ry: 1.2, rs: 0.003, spark: 0, ring: 0, count: 0, marks: 0, spot: 0, path: 0, white: 0, light: 1, pace: 1.4 },
+  near: { x: 0.56, y: 0.08, r: 0.76, lat: 18, lon: 10, roll: -14, spin: 5, sun: 44, high: 22, rx: 1.9, ry: 1.2, rs: 0.003, spark: 0, ring: 0, count: 0, marks: 0, spot: 0, path: 0, white: 0, light: 1, pace: NEARER },
   star: { x: 1.12, y: -0.62, r: 0.86, lat: 6, lon: 60, roll: -10, spin: 1.4, sun: 96, high: 12, rx: -0.42, ry: 0.40, rs: 0.006, spark: 1, ring: 0, count: 0, marks: 0, spot: 0, path: 0, white: 0, light: 1, pace: 1.2 },
   rock: { x: -1.18, y: 0.56, r: 0.13, lat: 6, lon: 110, roll: -10, spin: 1.4, sun: 78, high: 26, rx: 0.52, ry: 0.10, rs: 0.62, spark: 0, ring: 0, count: 0, marks: 0, spot: 0, path: 0, white: 0, light: 1, pace: 1.15 },
   days: { x: 0.56, y: 0.06, r: 0.54, lat: 20, lon: 170, roll: -14, spin: 2, sun: 66, high: 20, rx: -1.02, ry: 0.70, rs: 0.02, spark: 0.55, ring: 1, count: 80, marks: 0, spot: 0, path: 1, white: 0, light: 1, pace: 1.5 },
@@ -161,7 +164,7 @@ export function openScene(canvas, say = () => {}) {
     paint = Object.assign(paintGlobe(gl, P.paint, fold, lie, size), { span: NEAR_SPAN });
     // the marks: home, and one good place for each thing the rocket needs
     spots = goodSpots(p, NAMED).map((s, k, all) => ({ at: toHome(s.out), late: (k + 1) / all.length, name: NAMED.indexOf(s.key) })); marks = mesh(gl, [4], new Float32Array([0, 0, 1, 0, ...spots.flatMap((s) => [...s.at, s.late])]));
-    planet = p; if (shot === 'dark') show(waiting || 'title'); waiting = null; say({ shown: true });
+    planet = p; if (shot === 'dark' || (shot === 'way' && waiting)) show(waiting || 'title'); waiting = null; say({ shown: true });
     // its clouds: one month's rain says where they lie thick; a few storms wind them up
     const month = 3, rain = new Float32Array(CW * CH * 4), storm = new Float32Array(40), rnd = (() => { let a = p.seed | 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();
     for (let n = 0; n < CW * CH; n++) rain[n * 4] = p.P[month][n];
@@ -177,7 +180,7 @@ export function openScene(canvas, say = () => {}) {
     say({ clouded: true });
     for (const S of Object.values(P)) { if (S === P.paint || S === P.space) continue; await whenDone(S); await new Promise((r) => setTimeout(r, 250)); if (!alive) return; remember(gl, S.p); } // (for the next visit; one at a time, so that the picture goes on)
   }
-  function show(name) { if (!SHOTS[name]) return; if (!planet && name !== 'dark') { waiting = name; return; } if (shot !== name) { since = time; shot = name; if (still) { for (const k in now) if (k !== 'light' && k !== 'count') { const v = SHOTS[name][k] === null ? homeLat : SHOTS[name][k], g = k === 'r' || k === 'rs' ? Math.log(v) : v; Object.assign(now[k], glide(g)); } Object.assign(now.light, glide(0)); } } } // (for whoever wants less movement: no gliding, the new picture comes up out of the dark)
+  function show(name) { if (!SHOTS[name]) return; if (!planet && name !== 'dark' && name !== 'way') { waiting = name; return; } if (shot !== name) { since = time; shot = name; const at = still || name === 'way'; if (at) { for (const k in now) if (k !== 'light' && k !== 'count') { const v = SHOTS[name][k] === null ? homeLat : SHOTS[name][k], g = k === 'r' || k === 'rs' ? Math.log(v) : v; Object.assign(now[k], glide(g)); } Object.assign(now.light, glide(0)); } } } // (for whoever wants less movement: no gliding, the new picture comes up out of the dark)
 
   function draw(ms) {
     if (!alive) return; const dt = Math.min(0.05, Math.max(0.001, (ms - last) / 1000)); last = ms; time += dt;
@@ -222,7 +225,7 @@ export function openScene(canvas, say = () => {}) {
     /** Tell it something: { size: [w, h, pixels to a point] }, { planet }, { load: 0..1 }, { show: a shot }, { plan: [[seconds, shot], ...] }, { gone: days passed }, { lean: [x, y] } (where the pointer is, -1..1), { turn: [degrees, degrees] } (dragged), { numbers: a picture of 10 to 80 }, { names: one of what the marks say }, { stop: true }. */
     tell(m) {
       if (m.size) { ask = m.size; sized(); }
-      if (m.planet) take(m.planet).catch((e) => say({ failed: String(e && e.message || e) }));
+      if (m.planet) take(m.planet).catch((e) => say({ failed: String((e && e.message) || e) }));
       if (m.still !== undefined) still = m.still; if (m.load !== undefined) load = m.load; if (m.gone !== undefined) gone = m.gone; if (m.year !== undefined) year = m.year;
       if (m.show) { plan = null; show(m.show); } if (m.plan) { plan = m.plan.slice(); planAt = performance.now(); }
       if (m.lean) { leanTo[0] = m.lean[0]; leanTo[1] = m.lean[1]; } if (m.turn) { turnV = clamp(turnV + m.turn[0] * 6, -160, 160); tipped = clamp(tipped + m.turn[1], -50, 50); }

@@ -1,4 +1,4 @@
-// Flowers (G): you take their seeds along, for the land the rocket brings you to (features/crew.js counts them).
+// Flowers (G): their seeds go into your backpack, to be sown (features/sowing.js), or taken along to the land the rocket brings you to (features/crew.js counts them).
 // Flowers grow wherever the land says (world/wilds.js, square by square); the ones near you are
 // kept here. Picked flowers grow back after a few minutes; there are fewer in autumn and none in winter.
 import * as THREE from 'three';
@@ -18,7 +18,8 @@ import { store } from '../systems/save.js';
 import { toast } from '../ui/hud.js';
 import { itemKind, add, roomFor } from '../systems/pack.js';
 import { ICONS } from '../ui/icons.js';
-import { flowerName } from '../world/vegetation.js';
+import { flowerColour, flowerName } from '../world/vegetation.js';
+import { flown } from '../systems/flown.js';
 import { flowersOut } from '../core/year.js';
 import { coldAt, height, moistAt, groveAt, biomesAt, snowCold, tundraOf, walkable } from '../core/shape.js';
 import { wayTo } from './discovery.js';
@@ -30,9 +31,9 @@ let debugView = () => [];
 /** For tests: every flower with whether it is currently shown. */
 export const flowerView = () => debugView();
 itemKind('flower', {
-  name: (it) => `${flowerName(it.key)} seeds`, max: 32,
-  icon: (it) => ICONS.flower(it.list && it.list.length ? it.list[it.list.length - 1] : undefined),
-  detail: (it) => `Seeds of ${it.n} ${it.n === 1 ? 'flower' : 'flowers'}. They come along in the rocket, for the new land.`,
+  name: (it) => `${flowerName(it.key)} seeds`, max: 32, holdable: true,
+  icon: (it) => ICONS.flower(it.list && it.list.length ? it.list[it.list.length - 1] : '#' + flowerColour(+it.key).getHexString()),
+  detail: (it) => `Seeds of ${it.n} ${it.n === 1 ? 'flower' : 'flowers'}. Sow them on open ground, and they bloom in about three days${flown() ? '' : ', or take them along in the rocket, for the new land'}.`,
 });
 /** A name for the kind of country at a spot, for the log. */
 export function countryName(x, z) {
@@ -58,12 +59,12 @@ export function initFlowers() {
   const redraw = () => {
     const now = clock.elapsed, s = seasonState.season, cool = seasonState.cooling;
     for (const [id, t] of picked) if (now - t > REGROW) picked.delete(id);
-    shown = items.filter((it) => it.keep < flowersOut(it.chill || 0, s, cool, yearOf(it)) && !picked.has(it.id)); // (each by its own place's season)
-    world.picksDropped = world.drawPicks ? world.drawPicks(shown) : 0;
+    shown = (world.sown ? items.concat(world.sown.up) : items).filter((it) => it.keep < flowersOut(it.chill || 0, s, cool, yearOf(it)) && !picked.has(it.id)); // (each by its own place's season)
+    world.picksDropped = world.drawPicks ? world.drawPicks(world.sown ? shown.concat(world.sown.young) : shown) : 0; // (those of a bed that are still small cannot be picked yet)
     lastFrac = s; lastCool = cool;
   };
-  world.setPicks = (list) => { items = list; redraw(); scan(); }; // (looked for at once: the flowers about you are laid anew as you walk, and the offer was gone each time for a tenth of a second)
-  debugView = () => { const up = new Set(shown); return items.map((it) => ({ id: it.id, x: it.x, z: it.z, shown: up.has(it), kind: it.kind })); };
+  world.refreshPicks = () => { redraw(); scan(); }; world.setPicks = (list) => { items = list; redraw(); scan(); }; // (looked for at once: the flowers about you are laid anew as you walk, and the offer was gone each time for a tenth of a second)
+  debugView = () => { const up = new Set(shown); return (world.sown ? items.concat(world.sown.up) : items).map((it) => ({ id: it.id, x: it.x, z: it.z, shown: up.has(it), kind: it.kind })); };
   /** Once a second: redraw if the season has taken or given flowers, or a picked one has grown back. */
   const refresh = () => {
     let due = Math.abs(seasonState.season - lastFrac) > 0.002 || seasonState.cooling !== lastCool;
@@ -88,7 +89,7 @@ export function initFlowers() {
     player.pickT = 0.6;
     if (!store.pickedOnce) {
       store.pickedOnce = true;
-      toast('You shake its seeds into your backpack (I). Take some of every flower along: where the rocket goes, nothing grows yet.', 5);
+      toast('You shake its seeds into your backpack (I). Sow them on open ground, here or where the rocket takes you.', 5);
     }
     scan();
   };

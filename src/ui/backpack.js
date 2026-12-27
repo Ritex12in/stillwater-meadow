@@ -6,7 +6,7 @@ import { togglePanel, onPanel, toast } from './hud.js';
 import { ARROWS, beside, typing } from './cells.js';
 import { bindKey } from '../systems/actions.js';
 import { coarsePointer, say } from '../core/env.js';
-import { packSlots, freePlaces, onPack, kindOf, held, hold, swap, tidy, SLOTS, BELT } from '../systems/pack.js';
+import { packSlots, freePlaces, onPack, kindOf, canHold, held, hold, swap, tidy, SLOTS, BELT } from '../systems/pack.js';
 import { ITEM, TOOL, iconOf as picture } from '../systems/items.js';
 import { recipes } from '../systems/recipes.js';
 import './itemicons.js';
@@ -48,7 +48,7 @@ export function initBackpack() {
     const b = document.createElement('button'); if (i === SLOTS) grid.appendChild(belt);
     b.type = 'button'; b.className = 'slot'; b.dataset.slot = String(i); b.draggable = true;
     b.addEventListener('click', () => choose(i));
-    b.addEventListener('dblclick', () => { const it = packSlots()[i]; if (it && kindOf(it.type).holdable) hold(held() && held().uid === it.uid ? null : it.uid); });
+    b.addEventListener('dblclick', () => { const it = packSlots()[i]; if (it && canHold(it)) hold(held() && held().uid === it.uid ? null : it.uid); });
     b.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(i)); });
     b.addEventListener('dragover', (e) => e.preventDefault());
     b.addEventListener('drop', (e) => { e.preventDefault(); if (!swap(parseInt(e.dataTransfer.getData('text/plain'), 10), i)) toast('Only gear hangs on your belt: tools, the tent, lanterns, the rod, the flask.', 3.5); });
@@ -95,8 +95,9 @@ export function initBackpack() {
     if (uses.length) { const list = el('span', 'uses'); list.append(el('i', '', 'For')); for (const u of uses.slice(0, 7)) { const c = el('span', 'use'); c.innerHTML = u.icon; c.append(u.name); list.append(c); } if (uses.length > 7) list.append(el('i', '', `and ${uses.length - 7} more`)); what.append(list); }
     const row = el('div', 'row');
     const buttons = [];
-    if (kindOf(it.type).holdable) buttons.push(h && h.uid === it.uid ? { label: 'Put away', main: true, run: () => hold(null) } : { label: 'Hold', main: true, run: () => hold(it.uid) });
+    if (canHold(it)) buttons.push(h && h.uid === it.uid ? { label: 'Put away', main: true, run: () => hold(null) } : { label: 'Hold', main: true, run: () => hold(it.uid) });
     for (const fn of actionsFor) buttons.push(...(fn(it) || []));
+    buttons.sort((a, b) => !!b.primary - !!a.primary); // (what it is for comes first)
     for (const a of buttons) {
       const again = !!a.sure && asks === a.label, b = el('button', 'btn' + (a.primary || again ? ' primary' : ''), again ? a.sure : a.label);
       b.type = 'button'; b.disabled = !!a.disabled; if (a.primary || a.main) b.dataset.main = '1';

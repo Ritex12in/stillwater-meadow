@@ -106,14 +106,15 @@ export function buildGrass() {
 
 /**
  * The meadow pack's flower clumps (CC0) standing in for the five hand-built kinds, in the order
- * daisy, tulip, poppy, lavender, allium; `colour` is the colour of its seeds' little picture.
+ * daisy, tulip, poppy, lavender, allium; `colour` is the colour of its seeds' little picture, and
+ * `lift` brings the petals up to it (the pack's own are dull: olive for yellow, mauve for pink).
  */
 const MEADOW_FLOWERS = [
-  { model: 'Flower_2_Clump', colour: col('#f3d36a'), name: 'Yellow cosmos' },
-  { model: 'Flower_4_Clump', colour: col('#f3a6c4'), name: 'Pink cosmos' },
-  { model: 'Flower_3_Clump', colour: col('#56c3d6'), name: 'Cyan bloom' },
-  { model: 'Flower_5_Clump', colour: col('#b98ae6'), name: 'Violet iris' },
-  { model: 'Flower_1_Clump', colour: col('#4aa9d0'), name: 'Blue hydrangea' },
+  { model: 'Flower_2_Clump', colour: col('#f3d36a'), lift: [1.44, 1.26, 0.72], name: 'Yellow cosmos' },
+  { model: 'Flower_4_Clump', colour: col('#f3a6c4'), lift: [1.5, 1.2, 1.38], name: 'Pink cosmos' },
+  { model: 'Flower_3_Clump', colour: col('#56c3d6'), lift: [1.95, 1.4, 1.36], name: 'Cyan bloom' },
+  { model: 'Flower_5_Clump', colour: col('#b98ae6'), lift: [1.12, 1.06, 1.32], name: 'Violet iris' },
+  { model: 'Flower_1_Clump', colour: col('#4aa9d0'), lift: [1.75, 1.06, 1.46], name: 'Blue hydrangea' },
 ];
 const HAND_BUILT = ['Daisy', 'Tulip', 'Poppy', 'Lavender', 'Allium'], KIT_NAMES = { 5: 'Cup flower', 6: 'Yellow bells' };
 /** The name of a kind of flower you can pick (as it is drawn in this game: with or without the nature models). */
@@ -125,10 +126,11 @@ export function flowerName(kind) {
 export const flowerColour = (kind) => KIT_FLOWER_COLOURS[kind] || (hasMeadow() && MEADOW_FLOWERS[kind] ? MEADOW_FLOWERS[kind].colour : PETALS[kind % PETALS.length]);
 const hasMeadow = () => !!(kit && kit.models.Flower_1_Clump);
 function meadowFlowerGeos() {
-  return MEADOW_FLOWERS.map(({ model }) => {
+  return MEADOW_FLOWERS.map(({ model, lift }) => {
     const parts = fit(Object.fromEntries(Object.entries(kit.models[model]).map(([k, g]) => [k, g.clone()])), model === 'Flower_1_Clump' ? 0.62 : 0.52);
     const g = Object.values(parts)[0], n = g.attributes.normal;
     for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); // petals lit evenly from above, not edge-on dark
+    const uv = g.attributes.uv, c = g.attributes.color; for (let i = 0; i < c.count; i++) if (uv.getY(i) < 0.77) c.setXYZ(i, ...lift); // (below that the picture holds the leaves)
     return g;
   });
 }

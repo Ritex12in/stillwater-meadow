@@ -11,6 +11,7 @@ import { PLANET, placeOf, latLon, wayFrom } from '../core/fold.js';
 import { BALL } from '../core/measures.js';
 import { player } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
+import { flown } from '../systems/flown.js';
 import { store, saveSoon } from '../systems/save.js';
 import { daysLeft, yearSeen } from '../systems/clock.js';
 import { timeCtl, NOON, TILT } from '../systems/time.js';
@@ -35,7 +36,7 @@ export const telescopeOpen = () => on;
 const count = () => { const n = daysLeft(); return n <= 0 ? 'Today' : n === 1 ? 'One day' : `${n} days`; };
 /** What the rock is like by now: one line under the days, later looks. */
 const state = () => { const s = doom.stage; return s < 1 ? 'To the bare eye a grain of light. It has not moved among the stars since you last looked.' : s < 2 ? 'You can see that it turns.' : s < 3 ? 'You can count its craters.' : s < 4 ? 'There are cracks in it, and dust comes off it.' : 'It is all there is to see.'; };
-const FIRST = [['It was not there last spring.', 0.6, 4.2], ['Every night it is a little larger. It does not move among the stars.', 4.8, 9.6], ['That is how a thing looks that comes straight at you.', 10.2, 1e9]];
+const FIRST = [[flown() ? 'There is one here, too.' : 'It was not there last spring.', 0.6, 4.2], ['Every night it is a little larger. It does not move among the stars.', 4.8, 9.6], ['That is how a thing looks that comes straight at you.', 10.2, 1e9]];
 
 // ── The rock ───────────────────────────────────────────────────
 function sky() { const r = mulberry32(80); return Array.from({ length: 190 }, () => ({ x: r() * 2.3 - 1.15, y: r() * 2 - 1, s: 0.4 + r() ** 5 * 2.6, a: 0.3 + r() * 0.7, w: r() * TAU, c: r() < 0.18 ? '#ffd9b0' : r() < 0.3 ? '#bcd2ff' : '#ffffff' })); }

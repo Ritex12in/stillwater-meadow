@@ -227,8 +227,10 @@ test('while a panel lies over the world its keys wait, and what they would do is
   await teleport(page, b.x + Math.sin(b.rot) * 1.3, b.z + Math.cos(b.rot) * 1.3, -Math.sin(b.rot), -Math.cos(b.rot));
   await step(page, 0.6);
   expect((await actions(page)).map((x) => x.id)).toContain('sit');
+  await page.evaluate(() => window.__meadow.toast('Something said out there.', 9)); await step(page, 1); await expect(page.locator('#toast')).toHaveClass(/show/);
   await press(page, 'KeyI', 0.4);
-  await expect(page.locator('#backpack')).toBeVisible();
+  await expect(page.locator('#backpack')).toBeVisible(); await expect(page.locator('#toast'), 'what was being said does not lie over the page').not.toHaveClass(/show/);
+  await page.evaluate(() => window.__meadow.toast('An answer to the page.', 1)); await step(page, 0.2); await expect(page.locator('#toast')).toHaveClass(/show/);
   await expect(page.locator('.prompts')).toHaveCSS('opacity', '0');
   await press(page, 'KeyE', 0.4);
   expect(await activity(page), 'nothing happens behind the panel').toBe('free');

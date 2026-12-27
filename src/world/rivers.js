@@ -22,7 +22,7 @@ import { hash, smooth, TAU } from '../core/math.js';
 import { tide } from '../core/state.js';
 import { lot } from '../core/fold.js';
 import { riversNear, riverIce, height, seaAt, lakeAt, RIVER_DEPTH } from '../core/shape.js';
-import { waterU, asWater, MIRROR_GLSL } from './water.js';
+import { waterU, asWater, MIRROR_GLSL, ICE_SNOW_GLSL } from './water.js';
 import { GRADE_GLSL, HAZE_GLSL, LAND_HAZE_GLSL } from '../core/atmosphere.js';
 import { BEND_GLSL } from '../core/bend.js';
 import { glowTex, std, weatherize } from '../core/materials.js';
@@ -50,14 +50,14 @@ const VERT = BEND_GLSL + `
     gl_Position = projectionMatrix * bent(viewMatrix * wp);
   }`;
 const UNIFORMS = `
-  uniform float uTime; uniform float uIce; uniform float uIceLight; uniform float uLight; uniform float uRain;
+  uniform float uTime; uniform float uIce; uniform float uIceLight; uniform float uSnowIce; uniform float uLight; uniform float uRain;
   uniform vec4 uHeart;    // a grove's heart: its water's blue-violet, and how much of it (0 on every other river)
   uniform vec2 uStill;    // the level of the water it runs into; and how far above that it is all river again (there its bed is dry of that water)
   uniform vec3 deep; uniform vec3 shallow; uniform vec3 skyTop; uniform vec3 skyHorizon;
   uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 fogColor; uniform vec3 fogGlow; uniform vec3 fogSun;
   uniform float fogNear; uniform float fogFar;
   varying vec3 vWP; varying vec2 vFlow; varying vec2 vFall; varying float vW; varying vec2 vInto;`;
-const FRAG = GRADE_GLSL + HAZE_GLSL + LAND_HAZE_GLSL + UNIFORMS + NOISE + MIRROR_GLSL + `
+const FRAG = GRADE_GLSL + HAZE_GLSL + LAND_HAZE_GLSL + UNIFORMS + NOISE + ICE_SNOW_GLSL + MIRROR_GLSL + `
   // the water's surface: ripples drawn out along the current (finer and livelier on quick water)
   float surf(vec2 q) { return vn(q * vec2(1.5, 0.42)) * 0.55 + vn(q * vec2(3.1, 0.9) + 3.0) * 0.3 + vn(q * vec2(6.0, 2.2) - 7.0) * 0.15; }
   void main() {
@@ -100,9 +100,10 @@ const FRAG = GRADE_GLSL + HAZE_GLSL + LAND_HAZE_GLSL + UNIFORMS + NOISE + MIRROR
     c += vec3(0.1, 0.27, 0.55) * (smoothstep(0.42, 0.8, h0) * 0.7 + 0.12) * glow;
     c = mix(c, mix(vec3(0.94, 0.96, 0.97) * uLight, vec3(0.7, 0.9, 1.0), glow), foamCalm * (1.0 - vFall.x));
     c = mix(c, fallC, vFall.x);
-    // frozen: pale ice
-    vec3 ice = mix(vec3(0.72, 0.82, 0.9), vec3(0.86, 0.92, 0.97), 0.5 + 0.2 * sin(vWP.x * 0.3 + sin(vWP.z * 0.2) * 2.0) + 0.3 * (vn(vWP.xz * 0.6) - 0.5)) * max(uIceLight, 0.56) * mix(vec3(1.0), vec3(0.82, 0.9, 1.14), night); // (by night it holds the moon's light as the snow about it does: not a dark slab)
-    ice = mix(ice, skyc * vec3(0.9, 1.0, 1.15), 0.12 + 0.3 * fres);
+    // frozen: pale ice, and the snow the wind has laid on it (as on a lake's)
+    float lies = uIce > 0.0 ? iceSnow(vWP.xz, uSnowIce) : 0.0;
+    vec3 ice = mix(mix(vec3(0.52, 0.65, 0.73), vec3(0.72, 0.82, 0.88), 0.5 + 0.2 * sin(vWP.x * 0.3 + sin(vWP.z * 0.2) * 2.0) + 0.3 * (vn(vWP.xz * 0.6) - 0.5)), vec3(0.95, 0.975, 1.01), lies) * max(uIceLight, 0.56) * mix(vec3(1.0), vec3(0.82, 0.9, 1.14), night); // (by night it holds the moon's light as the snow about it does: not a dark slab)
+    ice = mix(ice, skyc * vec3(0.95, 1.0, 1.06), (0.12 + 0.3 * fres) * (1.0 - 0.8 * lies));
     // a frozen fall: a curtain of icicles, pale and streaked down its length, bright in the moonlight (not a flat grey slab)
     float icicle = vn(vec2(across * 4.5, vFlow.x * 0.03)) * 0.6 + vn(vec2(across * 11.0 + 3.0, vFlow.x * 0.07)) * 0.4;
     vec3 iceFall = mix(vec3(0.56, 0.7, 0.92), vec3(0.95, 0.98, 1.0), smoothstep(0.28, 0.66, icicle)) * max(uIceLight, 0.74);

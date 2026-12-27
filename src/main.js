@@ -7,7 +7,7 @@ import { reduceMotion, debug } from './core/env.js';
 import { scene, camera, canvas, createRenderer } from './core/render.js';
 import './core/walk.js'; // (what is hidden or stands still is not reckoned anew for every picture)
 import { buildAhead, askAll, rehearse, shadersReady, askRest, tendShaders, shadersView } from './core/ahead.js';
-import { timeU, updateDetail, neonU, gustU, leafU } from './core/materials.js';
+import { timeU, updateDetail, neonU, gustU, leafU, snowLitU } from './core/materials.js';
 import { forms } from './core/sculpt.js';
 import { rareAt, rarePlacesNear, lakeT, lakePoint, walkable, dockAt, dockDir, onDock, FIRE_SPOT, SPAWN, WORLD, height, rawHeight, heightAt, shrineSitesNear, coldAt, moistAt, snowCold, dryOf, lushOf, snowOf, groveAt, lakesNear, groundAt, kitOf, KIT, BENCH_SPOT, HOME, landNear, riverNear, slopeAt, continentAt, latitudeAt, beltOf, seaAt } from './core/shape.js';
 import { travel, drift, rebase } from './core/fold.js';
@@ -353,13 +353,13 @@ let groveAir = 0;
 const airC = new THREE.Color(), coolC = new THREE.Color(), lumOf = (c) => 0.3 * c.r + 0.59 * c.g + 0.11 * c.b;
 // each country's mood (docs/beauty-and-discovery.md, step 1; the owner kept all of them, 2026-12-06): sky top and horizon (the
 // haze takes the horizon's colour), the sun's colour and glow, the fill light from the sky and the ground, how near the haze
-// closes in, the sun's strength, and how far toward them (k); and by day how strong the fill light is (`fill`, 1 where not named: in
-// the snow less, so that the sun shapes the drifts; it had lit every side of them past white)
+// closes in, the sun's strength, and how far toward them (k); and by day, with the sun up high, how strong the fill light is
+// (`fill`, 1 where not named: in the snow less, so that the sun shapes the drifts; it had lit every side of them past white. Under a low sun all of it is wanted)
 const MOODS = {
   meadow: { k: 0.8, top: '#3f84de', horizon: '#c2e0ff', sun: '#fffaf0', hemiSky: '#dcecff', hemiGround: '#6f8a4a', near: 1.3, far: 1.45, sunI: 1.08 }, // clear bright
   heath: { k: 0.85, top: '#aab8ca', horizon: '#e8ded2', sun: '#fff0dc', hemiSky: '#ebe4dc', hemiGround: '#7e6c5c', near: 0.35, far: 0.55, sunI: 0.85 }, // moorland mist
   desert: { k: 0.8, top: '#93a8dc', horizon: '#ffc19c', sun: '#ffbb80', hemiSky: '#ffd6b6', hemiGround: '#c27a50', near: 0.85, far: 0.8, sunI: 1.1 }, // rose heat
-  snow: { k: 0.85, top: '#4a82d6', horizon: '#cfe3ff', sun: '#fff3de', hemiSky: '#c4dbff', hemiGround: '#7f8fb0', near: 1.4, far: 1.5, sunI: 1.12, fill: 0.7 }, // crystal cold
+  snow: { k: 0.85, top: '#4a82d6', horizon: '#cfe3ff', sun: '#fff3de', hemiSky: '#c4dbff', hemiGround: '#b4c6e8', near: 1.4, far: 1.5, sunI: 1.12, fill: 0.7 }, // crystal cold (the snow throws light up under everything)
   swamp: { k: 0.85, top: '#7c9a98', horizon: '#a6c2ae', sun: '#e6efc6', hemiSky: '#b6cfbf', hemiGround: '#3c503e', near: 0.32, far: 0.5, sunI: 0.7 }, // green gloom
   lush: { k: 0.8, top: '#6fb0dc', horizon: '#dff0b8', sun: '#ffe8a0', hemiSky: '#def0c6', hemiGround: '#46682e', near: 0.5, far: 0.62, sunI: 1.08 }, // emerald light
   plains: { k: 0.75, top: '#5a94e0', horizon: '#e2eed2', sun: '#fff4d6', hemiSky: '#e6f0dc', hemiGround: '#7d9a4a', near: 1.2, far: 1.4, sunI: 1.06 }, // wide summer
@@ -392,9 +392,12 @@ const GRADES = {
 /** How much of the light falling through a wood shows in its air, by country (the meadow's: 1), more than there or less. */
 const AIR = { lush: 0.4, swamp: 0.7, enchanted: 0.7, heath: 0.3, tundra: 0.1, snow: -0.2, desert: -0.5 }, shaftC = new THREE.Color(), MOONLIT = new THREE.Color('#a9c4ff');
 let airIn = 0, airTo = 0, airNow = 0;
-/** Shafts of light between the trees, where there are trees between you and the sun or the moon; none under a closed sky. */
+/** Who leaves footprints: you, and your friend, on foot on the ground. */
+const onGround = (q) => Math.abs(q.y - heightAt(q.x, q.z)) < 0.4, WALKERS = [{ at: player, on: () => !player.seat && !player.ride && !aloft() && onGround(player) }];
+const walkersNow = () => { if (friend && WALKERS.length < 2) WALKERS.push({ at: friend.st, on: () => friend.k.root.visible && !(friend.st.sitAmt > 0.2) && onGround(friend.st) }); return WALKERS; };
 /** Bare sand underfoot: a beach or a desert (for footprints). */
 const bareSand = (x, z) => { const h = heightAt(x, z), b = biomesAt(x, z, h); return h > 0.03 && Math.max(b.beach, b.desert) > 0.6; };
+/** Shafts of light between the trees, where there are trees between you and the sun or the moon; none under a closed sky. */
 function lightInWood() {
   if (--airIn <= 0) { airIn = 24; let n = 0; const x = player.x + lightDir.x * 14, z = player.z + lightDir.z * 14; for (const t of treeSpots) if ((t.x - x) ** 2 + (t.z - z) ** 2 < 1156) n++; airTo = smooth(3, 26, n); }
   airNow += (airTo - airNow) * 0.03;
@@ -460,7 +463,7 @@ function airOfPlace() {
     towardK(cur.top, M.top, k, 1.05); towardK(cur.horizon, M.horizon, k, 1.08); towardK(cur.glow, M.sun, k * 0.7, 1.05);
     towardK(cur.light, M.sun, k, 1.05); towardK(cur.hemiSky, M.hemiSky, k, 1.05); towardK(cur.hemiGround, M.hemiGround, k, 1.05);
     cur.fogNear *= 1 + (M.near - 1) * w; cur.fogFar *= 1 + (M.far - 1) * w; cur.lightI *= 1 + (M.sunI - 1) * w;
-    if (M.fill) { const f = 1 + (M.fill - 1) * w * cur.day; cur.hemiI *= f; cur.amb *= f; }
+    if (M.fill) { const f = 1 + (M.fill - 1) * w * cur.day * smooth(12, 38, solar.sunElev); cur.hemiI *= f; cur.amb *= f; }
   }
   // (moss on the boulders as much as the country is damp: none in the desert or the ember country, little on the heath)
   mossU.value = Math.max(0, 1 - (moodW.desert || 0) * 1.2 - (moodW.volcanic || 0) - (moodW.heath || 0) * 0.5 - (moodW.coast || 0) * 0.5 - (moodW.snow || 0) * 1.5 - (moodW.tundra || 0) * 0.6);
@@ -515,6 +518,7 @@ function applySky() {
   waterU.uIceLight.value = (0.3 + 0.7 * Math.max(cur.day, 0.08)) * (1 - wx.cloud * 0.25);
   waterU.uLight.value = 0.3 + 0.7 * Math.max(cur.day, 0.1);
   sun.color.copy(cur.light); sun.intensity = cur.lightI;
+  snowLitU.value = cur.day * (1 - 0.65 * smooth(12, 38, solar.sunElev)); // (core/materials.js: snow under a low sun is white, not grey)
   hemi.color.copy(cur.hemiSky); hemi.groundColor.copy(cur.hemiGround); hemi.intensity = cur.hemiI;
   ambient.intensity = cur.amb;
   tintClouds(cur.cloud, cur.glow, sunDir, camera.position);
@@ -581,7 +585,7 @@ export function tick(dt) {
   // mist in the hollows: on the heath and over the swamp, a little in the north and lush country; thickest at dawn and dusk
   safe('tarns', () => updateTarns(player.x, player.z)); // (the upland lakes round you: step 9)
   safe('mist', () => updateMist(dt, clock.elapsed, player.x, player.z, ((moodW.heath || 0) * 0.85 + (moodW.swamp || 0) + (moodW.tundra || 0) * 0.3 + (moodW.lush || 0) * 0.15 + (moodW.enchanted || 0) * 0.4) * (0.45 + 0.55 * (1 - smooth(4, 30, solar.sunElev))) * (1 - wx.rain * 0.5) + (seasonState.mistyHere || 0) * 0.6, scene.fog.color, wx.wind, seasonState.mistyHere || 0));
-  safe('footprints', () => updateFootprints(dt, player, (seasonState.moodHere && seasonState.moodHere.snow > 0.45) || seasonState.coverFloor > 0.5, !player.seat && !aloft() && Math.abs(player.y - heightAt(player.x, player.z)) < 0.4, bareSand)); // (on foot on the ground; footprints.js lays one each stride you cover)
+  safe('footprints', () => updateFootprints(dt, walkersNow(), wx.cover > 0.35 || (seasonState.moodHere && seasonState.moodHere.snow > 0.45), bareSand, wx.snow, sunDir)); // (on foot on the ground; footprints.js lays one each stride you cover)
   safe('effects', () => updateEffects(dt, cur.day));
   safe('precipitation', () => updatePrecip(dt, clock.elapsed, camera, cur, sunDir, solar.sunElev));
   safe('sound', () => updateBeds(dt, { nearWater: 1 - smooth(1.0, 1.9, lakeT(player.x, player.z)), day: cur.day, eve: cur.eve, rain: wx.rain, storm: wx.storm, snow: wx.snow, wind: wx.wind, bugs: seasonState.bugs, moods: moodW })); // (moods: each country's own bed and voices, step 2)

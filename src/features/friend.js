@@ -64,7 +64,7 @@ export function initFriend() {
   if (!away && !animalWalkable(home.x, home.z)) home = other;
   const st = { x: home.x, z: home.z, y: (away ? rawHeight : groundAt)(home.x, home.z), rot: r() * TAU, move: 0, phase: 0, sitAmt: 0, seatTop: 0.44, petAmt: 0, idleT: 0, turn: 0, t: 0, dancing: false, rescue: null,
     state: 'idle', mode: 'alone', timer: 2 + r() * 3, target: null, wave: 0, waveT: 0, greeted: 0, together: false, met: false,
-    ground: 0, lie: 0, hold: 0, gest: null, gestAmt: 0, cheerT: 0, fireA: null, line: 0 };
+    ground: 0, lie: 0, hold: 0, gest: null, gestAmt: 0, cheerT: 0, fireA: null, line: 0, called: 0 };
   // (she lives by the home lake: set down elsewhere with it, she thinks afresh what to do)
   dwell(st, (to) => {
     const p = to(st.x, st.z); Object.assign(st, { x: p.x, z: p.z, rot: st.rot + p.yaw, state: 'idle', timer: 3, target: null, rescue: null, fireA: null, seat: undefined });
@@ -78,7 +78,7 @@ export function initFriend() {
   const say = (text, secs = 4.5, mood = null) => { bubbleText = text; bubble.textContent = text; bubbleLeft = secs; st.mood = mood || moods.get(text) || null; };
   const tamed = () => animals.filter((a) => a.tamed);
   const species = () => Object.keys(store.journal || {}).length;
-  const hello = () => (wx.rain > 0.3 ? 'Hi! You\'re getting soaked out here!' : wx.fog > 0.6 ? FOG : dark() ? 'Hi! Couldn\'t sleep either?' : evening() ? 'Hi! Isn\'t the evening light lovely?' : seasonState.name === 'Winter' ? 'Hi! Brr. Mind the ice.' : 'There you are! Where do we go today?');
+  const hello = () => (wx.rain > 0.3 ? 'Hi! You\'re getting soaked out here!' : wx.fog > 0.6 ? FOG : dark() ? 'Hi! Couldn\'t sleep either?' : evening() ? 'Hi! Isn\'t the evening light lovely?' : wx.cover > 0.35 ? 'Hi! Brr. Mind the ice.' : 'There you are! Where do we go today?');
   /** Something to say, picked from what's true right now; each call moves on to the next. */
   const chat = () => {
     for (const fn of friendLines) { const l = fn(); if (l) return l; }
@@ -94,9 +94,10 @@ export function initFriend() {
     if (cur.stars > 0.5) L.push('Lie down and look up. They are all still where they belong. Nearly all.');
     else if (evening()) L.push('It gets dark soon. Have we wood for the night?');
     if (wx.rain > 0.3) L.push('Rain again. In the tent we would be dry.');
-    if (seasonState.name === 'Autumn') L.push('The leaves are turning. We shall want warm coats before long.');
-    if (seasonState.name === 'Winter') L.push('My breath makes clouds. Let us not stand still too long.');
-    if (seasonState.name === 'Spring') L.push('Everything grows again, as if nothing were the matter.');
+    const year = seasonState.nameHere || ''; // (where you are, not at home: it was spring to them at the pole)
+    if (wx.cover > 0.35) L.push('My breath makes clouds. Let us not stand still too long.');
+    else if (/autumn/i.test(year)) L.push('The leaves are turning. We shall want warm coats before long.');
+    else if (/spring/i.test(year)) L.push('Everything grows again, as if nothing were the matter.');
     L.push(st.together ? 'I like walking with you.' : 'Want to walk together? Just ask.');
     return L[st.line++ % L.length];
   };
@@ -244,6 +245,9 @@ export function initFriend() {
         const sx = hearth.x + Math.sin(st.fireA) * FIRE_R, sz = hearth.z + Math.cos(st.fireA) * FIRE_R;
         if (goTo(sx, sz, dt, 0.4) < 0.4) { st.rot = turnTo(st.rot, Math.atan2(hearth.x - st.x, hearth.z - st.z), dt * 6); wantGround = 1; if (dp < TALK) face = 'happy'; }
       }
+    } else if (st.called > 0) {
+      // you have called: straight to you, whatever they were at (features/waytalk.js)
+      st.called -= dt; st.state = 'idle'; st.timer = 6; face = 'happy'; if (goTo(player.x, player.z, dt, 2) < 2.2) { st.called = 0; st.state = 'greet'; st.greeted = 1; }
     } else if (dp < GREET && player.sitAmt < 0.5) {
       // on her own and you're close: she stops, turns to you and waves (once each time you come up to her)
       if (st.state !== 'greet') { st.state = 'greet'; st.greeted = 0; }

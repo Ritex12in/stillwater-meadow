@@ -5,7 +5,7 @@
 // their shapes, a full one and a cheaper Low one each, and draws them from slots, as world/kitplants.js draws the kit's.
 import * as THREE from 'three';
 import { mulberry32 } from '../core/math.js';
-import { weatherize, addWind, bothSides, slotSet, softEdges } from '../core/materials.js';
+import { weatherize, addWind, bothSides, slotSet, softEdges, underSnow } from '../core/materials.js';
 import { kit } from '../core/assets.js';
 import { heathSprays } from './heathsprays.js';
 import { world } from '../core/state.js';
@@ -164,14 +164,14 @@ function reeds(low) {
 
 /** The kinds: their shapes (full, Low), how many can be drawn at once, how much they sway, and whether they cast shadows. */
 const KINDS = {
-  heather: { make: heather, cap: 1000, wind: 0.16, cast: false, painted: true },
+  heather: { make: heather, cap: 1000, wind: 0.16, cast: false, painted: true, snow: 'sinks' },
   berry: { make: (low) => berryBush(low, false), cap: 260, wind: 0.04, cast: true },
   berrySnow: { make: (low) => berryBush(low, true), cap: 260, wind: 0.03, cast: true },
   berryBare: { make: (low) => berryBush(low, false, true), cap: 60, wind: 0.04, cast: true },
   berrySnowBare: { make: (low) => berryBush(low, true, true), cap: 60, wind: 0.03, cast: true },
   shrub: { make: dryShrub, cap: 700, wind: 0.1, cast: false, painted: true },
   snowgrass: { make: snowGrass, cap: 900, wind: 0.25, cast: false },
-  reeds: { make: reeds, cap: 600, wind: 0.12, cast: false },
+  reeds: { make: reeds, cap: 600, wind: 0.12, cast: false, snow: 'straw' },
 };
 export const UNDERGROWTH_KINDS = Object.keys(KINDS);
 
@@ -189,6 +189,7 @@ export function buildMiddleLayer() {
   for (const [k, K] of Object.entries(KINDS)) {
     K.full = K.make(false); K.low = K.make(true);
     const mat = K.painted ? leafy(K) : weatherize(bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), K.wind, FADE)), 'lam');
+    if (K.snow) underSnow(mat, K.snow);
     sets[k] = slotSet([K.full], mat, K.cap, { cast: K.cast, colored: true });
   }
   world.setMiddleLayer = setMiddleLayer;

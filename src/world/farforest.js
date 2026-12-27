@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { scene, camera } from '../core/render.js';
 import { lot } from '../core/fold.js';
-import { camU, timeU, wxU, snowU, neonU, leafU, farCasters, farShade, pinkOf, THROUGH_GLSL } from '../core/materials.js';
+import { camU, timeU, wxU, snowU, neonU, leafU, farCasters, farShade, pinkOf, THROUGH_GLSL, SNOW_LIGHT_GLSL, snowLitU } from '../core/materials.js';
 import { kit } from '../core/assets.js';
 import { world } from '../core/state.js';
 import { SEEN_GLSL } from '../core/atmosphere.js';
@@ -350,7 +350,7 @@ const FRAGMENT = `${HANDED}
     #define FAR_AT vFarAt
     #define FAR_GAP( g ) smoothstep( 1.0, 5.0, g )
     #define SNOW_AMOUNT vTop.w
-    uniform sampler2D map; uniform float uNeon; uniform float uWet; uniform vec3 uFlower; ${THROUGH_GLSL}
+    uniform sampler2D map; uniform float uNeon; uniform float uWet; uniform vec3 uFlower; ${THROUGH_GLSL} ${SNOW_LIGHT_GLSL}
     #include <common>
     #include <packing>
     #include <bsdfs>
@@ -387,7 +387,7 @@ const FRAGMENT = `${HANDED}
         d *= mix(vec3(0.94, 0.88, 0.91), vec3(1.0), smoothstep(0.0, 0.8, h)); d = mix(d, vec3(dot(d, vec3(0.3333))), 0.42 * ${pinkOf('d')} * (1.0 - uNeon)) * 0.74;
         d = mix(d, vec3(max(d.r, max(d.g, d.b))) * vec3(1.0, 0.93, 1.0), 0.22 * smoothstep(0.55, 1.0, h) + 0.36 * smoothstep(0.55, 1.0, -vWood.w * bright)); own = d * 0.12 * (1.0 - uNeon);
       }
-      d = mix(d * (1.0 - uWet * 0.38), vec3(0.93, 0.95, 0.99), SNOW_AMOUNT * (vWhat.y < -0.5 ? smoothstep(0.22, 0.74, up * 0.55 + 0.14 + 0.27 * vTop.z) : smoothstep(0.3, 0.75, up)));
+      float white = SNOW_AMOUNT * (vWhat.y < -0.5 ? smoothstep(0.22, 0.74, up * 0.55 + 0.14 + 0.27 * vTop.z) : smoothstep(0.3, 0.75, up)); d = mix(d * (1.0 - uWet * 0.38), vec3(0.93, 0.95, 0.99), white);
       vec3 light = ambientLightColor + vLamp.rgb;
       #if NUM_HEMI_LIGHTS > 0
       light += mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, 0.5 + 0.5 * up);
@@ -401,7 +401,7 @@ const FRAGMENT = `${HANDED}
       light += sun * (sunny * here); lit += sun * (sunny * here * vAt.z);
       lit += leafThrough(d) * sun * (leaf * (uLeaf.z * (1.0 - min(sunny, 1.0)) + vWhat.w));
       #endif
-      lit += d * light;
+      lit += d * light; if (white > 0.0) lit = mix(lit, snowLit(lit), white);
       if (blossom) { // (held below white in its own hue, and never below a rose; by night it glows)
         lit = max(lit, d * 0.88 * (1.0 - uNeon)); float m = max(lit.r, max(lit.g, lit.b)); if (m > 0.86) lit *= (0.86 + 0.12 * (1.0 - exp(-(m - 0.86) / 0.12))) / m;
         lit = max(lit, mix(d, vec3(dot(d, vec3(0.3333))), 0.35) * 0.513 * uNeon);
@@ -413,7 +413,7 @@ const FRAGMENT = `${HANDED}
 export function cardMaterial(key, head, place, uniforms = {}) {
   const mat = new THREE.MeshLambertMaterial({ map: set.sheet, side: THREE.DoubleSide }); mat.alphaToCoverage = true; if (set.gl2) mat.defines = { TWO_VIEWS: '' };
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { tNumbers: { value: set.numbers }, uCamF: camU, uLeaf: leafU, uNeon: neonU, uWet: wxU.wet, uFlower: { value: set.flowers }, uSnowFell: wxU.fresh, tSnowLies: snowU.map, uSnowLies: snowU.at }, uniforms);
+    Object.assign(sh.uniforms, { tNumbers: { value: set.numbers }, uCamF: camU, uLeaf: leafU, uNeon: neonU, uWet: wxU.wet, uSnowLit: snowLitU, uFlower: { value: set.flowers }, uSnowFell: wxU.fresh, tSnowLies: snowU.map, uSnowLies: snowU.at }, uniforms);
     sh.vertexShader = vertexOf(set.begin, head, place); sh.fragmentShader = FRAGMENT;
   };
   mat.customProgramCacheKey = () => key; return mat;

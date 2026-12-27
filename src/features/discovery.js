@@ -5,6 +5,8 @@
 //  - "heard of": where the nearest country lies that is rich in what the journey still wants (features/goals.js).
 import { wayFrom, bearingOf, spotOf, placeAt } from '../core/fold.js';
 import { hooks, seasonState } from '../core/state.js';
+import { kindOf } from '../core/goods.js';
+import { likeAt } from '../core/lodes.js';
 import { rareAt, moistAt, dryOf, seaAt, continentAt, domeSite } from '../core/shape.js';
 import { store, saveSoon } from '../systems/save.js';
 import { ITEM } from '../systems/items.js';
@@ -41,6 +43,8 @@ export function showCard(name, sub = '', rare = false) {
   el.classList.add('show');
   cardT = 5; shownNow = { name, sub, rare };
 }
+/** Is this the ice of a pole, as the map has it? (The card said "Snowy highlands" where the map had sent you to "Polar ice".) */
+const polarIce = () => { const c = likeAt(player.x, player.z, true); return !!c && kindOf(c) === 'Polar ice'; };
 /** The country you stand in: the strongest mood when it holds more than half the air (the blossom grove's own air counts). */
 function countryHere() {
   const r = rareAt(player.x, player.z);
@@ -50,6 +54,7 @@ function countryHere() {
   let top = null, w = 0.55;
   for (const k in m) if (m[k] > w) { w = m[k]; top = k; }
   if (top === 'plains' && dryOf(moistAt(player.x, player.z)) > 0.5) top = 'savanna'; // (it has the plains' air: features/seasons.js moodsAt)
+  if ((top === 'snow' || top === 'tundra') && polarIce()) return { id: top, name: 'Polar ice', sub: seasonState.nameHere || '' };
   return top ? { id: top, name: COUNTRY_NAMES[top] || top, sub: seasonState.nameHere || '' } : null;
 }
 function updateCard(dt) {

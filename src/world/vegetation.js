@@ -6,7 +6,7 @@ import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtil
 import { TAU } from '../core/math.js';
 import { field, noise1 } from '../core/fold.js';
 import { HOME } from '../core/shape.js';
-import { std, col, weatherize, addWind, bothSides, lodSet, slotSet, softEdges, neonAtNight } from '../core/materials.js';
+import { std, col, weatherize, addWind, bothSides, lodSet, slotSet, softEdges, neonAtNight, underSnow } from '../core/materials.js';
 import { pineFarGeos, crownFarGeos, pineTrunkFarGeos, crownTrunkFarGeos, pineGeos, crownGeos, flowerHeadGeos, flowerCentreGeo, flowerStemGeo, variantAt, FLOWER_KINDS, FLOWER_CENTRE } from './detail.js';
 import { world, obstacles } from '../core/state.js';
 import { kit, fit } from '../core/assets.js';
@@ -203,7 +203,7 @@ function lilyGeo() {
  */
 export function buildReedsAndPads(x = HOME.x, z = HOME.z) {
   const sets = {
-    reeds: slotSet([new THREE.ConeGeometry(0.035, 1.5, 3).translate(0, 0.75, 0)], addWind(std('#ffffff'), 0.07), 2400, { colored: true }),
+    reeds: slotSet([new THREE.ConeGeometry(0.035, 1.5, 3).translate(0, 0.75, 0)], underSnow(addWind(std('#ffffff'), 0.07), 'straw'), 2400, { colored: true }),
     heads: slotSet([new THREE.CylinderGeometry(0.045, 0.045, 0.24, 5).translate(0, 1.15, 0)], addWind(std('#6e4a2e'), 0.07), 820, { colored: true }),
     pads: slotSet([new THREE.CylinderGeometry(0.55, 0.55, 0.03, 9, 1, false, 0.35, TAU - 0.35)], std('#ffffff'), 440, { colored: true }),
     blooms: slotSet([lilyGeo()], std('#ffffff', { emissive: '#4a2a3e', vertexColors: true, flatShading: false }), 150, { colored: true }),

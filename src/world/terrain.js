@@ -426,8 +426,11 @@ function groundDetail(mat, textured) {
       vYear = yearly; vField = field;
       vLook = look;
       vGrove = grove.x; vSheer = grove.y; vWoods = grove.z;
-      ${textured ? 'vSplat = splat;' : ''}`);
-    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uHigh; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec3 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\n#define TREE_SHADE vGround.xz, gWoodShade, distance(vGround.xz, uCam.xz)\nfloat gWoodShade = 0.0;\nvec2 gCrown = vec2(0.0);\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0;\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
+      ${textured ? 'vSplat = splat;' : ''}`).replace('#include <shadowmap_vertex>', `#ifdef USE_SHADOWMAP
+      if (grove.y < -999.0) worldPosition.y -= grove.y + 1000.0; // (the hem under a tile's edge asks for its shade at the edge, as the ground above it does: down where it hangs it lay in the shade of that ground, and drew the tiles' edges on the snow in thin dark lines)
+      #endif
+      #include <shadowmap_vertex>`);
+    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uHigh; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec3 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\n#define TREE_SHADE vGround.xz, gWoodShade, distance(vGround.xz, uCam.xz)\nfloat gWoodShade = 0.0;\nvec2 gCrown = vec2(0.0);\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0, gField = 0.0, gGlint = 0.0;\n#define SNOW_HOLDS gField\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { vec3 a = fract(vec3(mod(p, 1024.0).xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); } // (not by sin(): in places its numbers fall into rows, and a field of flowers from the air was a weave)
       #define gPick gHash
@@ -477,6 +480,12 @@ function groundDetail(mat, textured) {
         c *= 1.0 - 0.13 * prints;
         return mix(c, soilC * vec3(0.8, 0.78, 0.78), 0.3 * smoothstep(0.62, 0.85, gNoise(q * 0.45 + 13.0)));
       }
+      // how the snow's relief leans at a spot (its height lies beside the sand's picture: world/sandtex.js), from three looks at it; turned back by the angle the picture is laid at (a). What is smaller on it than (least) is smoothed out
+      vec2 snowLean(vec2 p, vec2 px, vec2 py, float a, float least) {
+        float w = max(length(px), length(py)), f = max(1.0, least / max(w, 1e-6)); px *= f; py *= f;
+        float e = max(0.004, 0.7 * w * f), h = SLOPED(tSand, p, px, py).a;
+        return gRot(vec2(SLOPED(tSand, p + vec2(e, 0.0), px, py).a - h, SLOPED(tSand, p + vec2(0.0, e), px, py).a - h) * (0.021 / e), -a);
+      }
     ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec2 q = vGround.xz;
@@ -520,9 +529,9 @@ function groundDetail(mat, textured) {
         }` : ''}
         // the season's snow, by this spot's own chill today (core/year.js), or fresh snow from the sky
         float seasonIn = chillNow(vClime.x, vYear) + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14;
-        gSnowAmt = max(uFreshSnow, 0.79 * smoothstep(0.47, 0.6, seasonIn)) * (1.0 - smoothstep(0.2, 0.6, vLook.w)); // (no snow lies on the volcano's warm black rock)
-        float snowK = smoothstep(0.47, 0.6, vClime.x + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14 + (stands - 0.5) * 0.4 * rockK - vLook.w) * (1.0 - gWall); // (the snowfields of cold country, laid over everything at the end)
-        ${textured ? "gSnowAmt *= 1.0 - 0.15 * smoothstep(0.3, 0.7, vSplat.z); // (a path is trodden: its snow packed, drawn below as trodSnow, so it shows through the snowfields)" : ''}
+        gSnowAmt = max(uFreshSnow, 0.79 * smoothstep(0.47, 0.6, seasonIn) + 0.21 * smoothstep(0.6, 0.76, seasonIn)) * (1.0 - smoothstep(0.2, 0.6, vLook.w)); // (a thin cover where the winter is a mild one, and nothing seen through it in the deep cold; no snow lies on the volcano's warm black rock)
+        gField = smoothstep(0.47, 0.6, vClime.x + (broad - 0.5) * 0.3 + (mid - 0.5) * 0.14 + (stands - 0.5) * 0.4 * rockK - vLook.w) * (1.0 - gWall); gSnowAmt = max(gSnowAmt, gField); // (the snowfields of cold country, on the high peaks all year: they lie on steep land too)
+        ${textured ? "gSnowAmt *= 1.0 - mix(0.15, 0.04, smoothstep(30.0, 180.0, d)) * smoothstep(0.3, 0.7, vSplat.z); // (a path is trodden: its snow packed, drawn below as trodSnow, so it shows through the snowfields)" : ''}
         ${textured ? `
         float deserted = clamp(vLook.x / max(1.0 - vSplat.z, 0.15), 0.0, 1.0); // (the desert's weight is taken off the path: put back)
         float onPath = smoothstep(0.3, 0.65, vSplat.z); // (what is laid over the ground below keeps off a trail: no green on it)
@@ -532,7 +541,7 @@ function groundDetail(mat, textured) {
         if (vSplat.x > 0.0 || deserted > 0.15) sandT = mix(LAID(tSand, 0.0, 6.0).rgb, LAID(tSand, 1.1, 15.0).rgb, 0.35);
         // grass: two scales and angles of the lush texture (so no tile repeats), patches of the
         // flowery one, and the fine one far off where the others would shimmer
-        if ((1.0 - vSplat.x) * (1.0 - vSplat.y) * (1.0 - vSplat.z) * (1.0 - rockK) > 0.0 && deserted < 0.7 && snowK < 1.0) {
+        if ((1.0 - vSplat.x) * (1.0 - vSplat.y) * (1.0 - vSplat.z) * (1.0 - rockK) > 0.0 && deserted < 0.7 && gField < 1.0) {
           vec3 grass = vec3(0.0); float farK = smoothstep(28.0, 70.0, d);
           if (farK < 1.0) {
             grass = mix(LAID(tLush, 0.0, 4.2).rgb, LAID(tLush, 0.83, 9.7).rgb, 0.45);
@@ -567,11 +576,16 @@ function groundDetail(mat, textured) {
         if (gSnowAmt > 0.01) {
           float drift = gNoise(q * 0.08 + 7.0) * 0.6 + gNoise(q * 0.3) * 0.4;
           float ripple = sin(q.x * 1.7 + q.y * 0.6 + gNoise(q * 0.5) * 4.0) * 0.5 + 0.5;
-          gSnow = mix(vec3(0.74, 0.82, 0.95), vec3(0.97, 0.98, 1.0), smoothstep(0.2, 0.75, drift)) * (0.95 + 0.05 * ripple);
+          // (white all over, the hollows hardly less so: what is blue on snow is the shade. It wore blue and white in patches, and in a low sun's yellow light those were blue and tan)
+          gSnow = mix(vec3(0.9, 0.93, 0.975), vec3(0.97, 0.98, 0.995), smoothstep(0.2, 0.75, drift)) * (0.985 + 0.015 * ripple);
+          // its relief: ripples, and the ridges the wind has cut, close by; the same again ten times as large, which are the drifts one sees from further off. By the slope of each it is lit: under a low sun that is all there is to see on it
+          float lies = gSnowAmt * (1.0 - gHem) * (1.0 - smoothstep(0.3, 0.6, vSplat.z)), nearBy = 1.0 - smoothstep(22.0, 70.0, d), wide = 1.0 - smoothstep(220.0, 700.0, d);
+          if (lies * nearBy > 0.0) gCrown -= snowLean(gRot(q, 0.5) / 7.0, gRot(qx, 0.5) / 7.0, gRot(qy, 0.5) / 7.0, 0.5, 0.008) * (nearBy * lies);
+          if (lies * wide > 0.0) gCrown -= snowLean(gRot(q, 0.62) / 71.0, gRot(qx, 0.62) / 71.0, gRot(qy, 0.62) / 71.0, 0.62, 0.014) * (1.1 * wide * lies); // (without the ripples: a metre from one to the next they were a ploughed field)
           vec2 cell = floor(q * 22.0), spot = fract(q * 22.0) - 0.5;
           float glint = step(0.99, gPick(cell)) * smoothstep(0.42, 0.12, length(spot)) * (1.0 - smoothstep(4.0, 22.0, d));
-          gSnow += vec3(0.8) * glint * (0.5 + 0.5 * sin(dot(uCam.xz, vec2(3.1, 2.3)) + gPick(cell + 3.0) * 30.0));
-          if (vSplat.z > 0.3) gSnow = mix(gSnow, trodSnow(q, soil), smoothstep(0.3, 0.7, vSplat.z)); // (on a trail: trodden)
+          gGlint = glint * (0.5 + 0.5 * sin(dot(uCam.xz, vec2(3.1, 2.3)) + gPick(cell + 3.0) * 30.0)); // (a crystal that throws the sun back at you: only where the sun shines)
+          if (vSplat.z > 0.3) gSnow = mix(gSnow, mix(trodSnow(q, soil), vec3(0.79, 0.82, 0.88), 0.75 * smoothstep(30.0, 180.0, d)), smoothstep(0.3, 0.7, vSplat.z)); // (on a trail: trodden. From far off no earth shows in it: a grey crack ran over the white land)
         }
         // the colour textures carry their own colour; the lake bed is the soil, paled
         // (the vertex tint is for grass; the other grounds divide it back out)
@@ -720,9 +734,7 @@ function groundDetail(mat, textured) {
         if (vGround.y < 0.2 && d < 85.0) diffuseColor.rgb *= 1.0 - 0.32 * (1.0 - smoothstep(0.3, 0.7, vClime.z)) * (1.0 - smoothstep(60.0, 85.0, d)) * max(vSplat.x, vSplat.y) * (1.0 - smoothstep(0.02, 0.15, vGround.y + 0.06 * (gNoise(q * 1.7) - 0.5))); // (wet)
         #endif` : ''}
         // in the cold, snow lies in ragged drifts that close up into snowfields (and on the high peaks all year)
-        vec3 snowCol = mix(vec3(0.78, 0.85, 0.96), vec3(0.95, 0.97, 1.0), smoothstep(0.3, 0.75, broad));
-        ${textured ? 'if (snowK > 0.0 && vSplat.z > 0.3) snowCol = mix(snowCol, trodSnow(q, soil), smoothstep(0.3, 0.7, vSplat.z));' : ''} // (a path through the snowfields trodden, as above)
-        diffuseColor.rgb = mix(diffuseColor.rgb, snowCol, snowK);
+        // (it is laid on with all other snow: core/materials.js weatherize)
         // a wood a long way off (docs/beauty-and-discovery.md U5): past the last tree drawn the land takes the colour of its crowns, in clumps, more of
         // them the thicker it stands; and some of it nearer, between the last trees
         // (and past the sun's own shadow map its floor lies in the trees' shade: world/treeshade.js. Where they stand bare, core/year.js seasonMix, most of the light comes through)
@@ -742,14 +754,14 @@ function groundDetail(mat, textured) {
           // (seen along the ground as round crowns side by side, each with its light side and its shady one: gCrown leans the ground's normal. From the air the trees themselves stand there: world/skywoods.js)
           float along = 1.0 - smoothstep(0.1, 0.3, (uCam.y - vGround.y) / d);
           crown *= 1.0 - 0.45 * (1.0 - along) * (1.0 - smoothstep(uWoods.z * 0.75, uWoods.z, d)); // (as far as trees are drawn on it, this is what one sees between them from above: the lower leaves, in the shade. In the crowns' own colour a grove was a pink sheet with trees on it)
-          if (along > 0.0) { vec3 dome = abs(2.0 * vec3(n3, gNoise(at3 + vec2(0.4, 0.0)), gNoise(at3 + vec2(0.0, 0.4))) - 1.0); crown *= 1.0 + along * (0.5 * dome.x - 0.22); gCrown = (dome.x - dome.yz) * 1.1 * along * stand; }
+          if (along > 0.0) { vec3 dome = abs(2.0 * vec3(n3, gNoise(at3 + vec2(0.4, 0.0)), gNoise(at3 + vec2(0.0, 0.4))) - 1.0); crown *= 1.0 + along * (0.5 * dome.x - 0.22); gCrown = mix(gCrown, (dome.x - dome.yz) * 1.1 * along, stand); }
           diffuseColor.rgb = mix(diffuseColor.rgb, crown, stand);
           gSnowAmt *= 1.0 - 0.6 * stand; gWoodShade *= 1.0 - stand;
         }
       }`);
     if (textured) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
       if (gWall > 0.0) normal = normalize(mix(normal, normalize((viewMatrix * vec4(gFace, 0.0)).xyz), gWall));`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', 'normal = normalize(normal + (viewMatrix * vec4(gCrown.x, 0.0, gCrown.y, 0.0)).xyz);\n#include <lights_fragment_begin>').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', 'normal = normalize(normal + (viewMatrix * vec4(gCrown.x, 0.0, gCrown.y, 0.0)).xyz);\n#include <lights_fragment_begin>').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular += 2.2 * gGlint * reflectedLight.directDiffuse;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {
         // (a heart's falls glow by night: their light on the rock beside them and the ground about the pool)
         totalEmissiveRadiance += vec3(0.95, 0.42, 0.68) * gPetal * uNightGlow * 0.5; // (the petals lying in a grove glow by night, as its trees do)

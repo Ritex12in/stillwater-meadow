@@ -207,7 +207,15 @@ some of what the rocket takes only over the sea, and the game has been gone thro
 Then somebody came in on day 67, with six of the eight sections standing, and lost: they tried the engine out first and looked at the tanks on day 76, and splitting the ice for them takes sixty hours at
 one splitter. Nothing in the game had said so. Now the rocket's page tells how many days of work are left at the least, there is a goal for the gas as soon as a splitter stands, every page tells how
 long a thing takes to make and how long the way to it is with the machines you have (`features/ways.js`), and what is in the making already is no longer asked for. What the workshop says to build next is
-the machine that makes the way to your goal much shorter. Next: what players find who come in on day 34, at sea, and on day 67, in the snow; then a whole game from the first day.
+the machine that makes the way to your goal much shorter.
+
+Two more came in, on day 34 at sea and on day 67 in the snow. The one in the snow took it for bare rock: level snow under a low sun was reckoned as any other ground is, and came out grey, with green ferns
+standing in it. Now it lies whole where the winter is deep, in drifts and ridges cut by the wind which the sun picks out (`world/terrain.js` `snowLean`; the drifts' height lies in the fourth channel of the
+sand's picture, `world/sandtex.js`), with a little more light where there is much of it (`core/materials.js` `snowLit`: by day only, on the ground, on what it lies on, and on the far trees alike). What is low
+lies under it, and reeds stand out of it dry (`underSnow`, by the snow map of the place where the plant stands). Both of you leave one row of footprints each, a stride apart, longer when you run, and falling
+snow fills them (`world/footprints.js`). The ice of a lake and of the river that runs into it is one sheet: cracked plates, the snow blown over them in tongues along the wind (`iceSnow` in `world/water.js`; the
+player had taken blue ice with blocky white patches for open water with floes). A trail through the snow is a pale line from afar, no dark crack, and stones under snow are grey. C calls your friend: who hears
+you comes, and from farther off you are told where they are.
 
 ## 8. What could go wrong
 

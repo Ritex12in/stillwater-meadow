@@ -309,9 +309,9 @@ function stroke() {
 // ── Quakes ─────────────────────────────────────────────────────
 const pebbles = { mesh: null, list: [], live: 0 };
 function rollStones(dt, q) {
-  if (!pebbles.mesh) { if (q < 0.12) return; pebbles.mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), weatherize(std('#8d8478'), 'std'), 30); pebbles.mesh.frustumCulled = false; pebbles.mesh.castShadow = true; pebbles.mesh.userData.pooledLandmark = true; scene.add(pebbles.mesh); pebbles.list = Array.from({ length: 30 }, () => ({ k: 0, life: 0 })); }
+  if (!pebbles.mesh) { if (q < 0.12) return; pebbles.mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), weatherize(std('#6d6255'), 'std'), 30); pebbles.mesh.frustumCulled = false; pebbles.mesh.castShadow = true; pebbles.mesh.userData.pooledLandmark = true; scene.add(pebbles.mesh); pebbles.list = Array.from({ length: 30 }, () => ({ k: 0, life: 0 })); }
   if (q <= 0.12 && !pebbles.mesh.visible) return; // (nothing rolls: nothing to work out)
-  if (q > 0.12) for (const p of pebbles.list) if (p.life <= 0 && rnd() < dt * 2.2) { const a = rnd(0, TAU), d = rnd(2.4, 13); Object.assign(p, { x: player.x + Math.cos(a) * d, z: player.z + Math.sin(a) * d, vx: 0, vz: 0, vy: 0, up: 0, s: rnd(0.035, 0.13), r: rnd(0, 6), w: 0, life: rnd(4, 9), k: 0 }); if (heightAt(p.x, p.z) < 0.4 || lakeT(p.x, p.z) < 1.02) p.life = 0; }
+  if (q > 0.12) for (const p of pebbles.list) if (p.life <= 0 && rnd() < dt * 2.2) { const a = rnd(0, TAU), d = rnd(2.4, 13); Object.assign(p, { x: player.x + Math.cos(a) * d, z: player.z + Math.sin(a) * d, vx: 0, vz: 0, vy: 0, up: 0, s: rnd(0.02, 0.075), r: rnd(0, 6), w: 0, life: rnd(4, 9), k: 0 }); if (heightAt(p.x, p.z) < 0.4 || lakeT(p.x, p.z) < 1.02 || !(trailDist(p.x, p.z) < 1.5 || slopeAt(p.x, p.z) > 0.7)) p.life = 0; } // (in the grass, pale and as large as a fist, they hung in the air: "I do not know what they are", 2026-12-27)
   let live = 0;
   pebbles.list.forEach((p, i) => {
     if (p.life > 0) {

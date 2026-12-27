@@ -156,7 +156,7 @@ export function* fillTile(part, lv, ix, iz, trackless = false) {
       for (let i = 0; i < 4; i++) fld[to * 4 + i] = fld[from * 4 + i];
       for (let q = 0; q < 4; q++) look[to * 4 + q] = look[from * 4 + q];
       for (let q = 0; q < 3; q++) grv[to * 3 + q] = grv[from * 3 + q];
-      grv[to * 3 + 1] = -1000; // (the ground's shader knows the skirt by this, and does not take it for a cliff)
+      grv[to * 3 + 1] = -1000 - drop; // (the ground's shader knows the skirt by this, and does not take it for a cliff; and how far it hangs)
     }
   }
   return { lo, hi, drop };

@@ -82,7 +82,7 @@ the near reach. The pictures each asset follows are in `e:\Games\_assets\referen
 | Mossy boulder top | damp country, every boulder | moss on the upward faces of boulders (colour, no new triangles) | same | same | storybook meadow |
 | Rail fence | along stretches of trail in meadow, plains, heath, cold country; by bridges | split posts and 2 rails, bevelled, ~70 tris a 3 m length, snow capped where snow lies | posts and rails as boxes, ~24 | none beyond 120 m | valley, storybook, winter bridge, lookout |
 | Lantern post | at footbridges and crossings, forks of trails | wooden post, arm, hanging lantern that glows at dusk, ~150 tris | post and a glowing box, ~40 | glow sprite at night | valley, winter bridge, lookout |
-| Footprints in snow | behind you in snow | soft prints that fade after 40 s | same, fewer | none | winter bridge, lookout |
+| Footprints in snow | behind you in snow | soft prints of both of you, a stride apart, that falling snow fills | same, fewer | none | winter bridge, lookout |
 | Snow on the trees | trees in snow country | white on the upward faces of crowns (shader) | same | far forest too | winter bridge, lookout |
 | Rabbit | meadow, plains, heath (brown), snow and tundra (white) | sculpted chibi rabbit, hops, sits, flees, ~500 tris | ~150 | none | storybook, crystal circle, lookout |
 | Songbird on a perch | fences, rocks, ruins | small round bird, perches and flits, ~120 tris | ~40 | none | crystal circle (a bluebird on a stone) |

@@ -16,6 +16,16 @@ import { GRADE_GLSL, HAZE_GLSL, LAND_HAZE_GLSL, HAZE_U, brightEnd } from '../cor
 import { BEND_GLSL, bendU } from '../core/bend.js';
 import { iceTexture, ICE_TILE } from './icetex.js';
 
+/**
+ * How much of the snow lies on ice at p (m), with so `much` of it about (0..1): long tongues along the wind, soft at their edges; in the deep cold it lies nearly everywhere, and the wind keeps a few
+ * windows clear. The same on a lake and on the rivers that run into it, so that nobody sees where the one ends. Wants vn().
+ */
+export const ICE_SNOW_GLSL = `
+  float iceSnow(vec2 p, float much) {
+    vec2 w = vec2(p.x * 0.83 + p.y * 0.56, p.y * 0.83 - p.x * 0.56), b = vec2(vn(w * 0.09 + 3.0), vn(w * 0.09 + 17.0)) - 0.5;
+    float drift = vn(w * vec2(0.05, 0.15) + b * 1.7) * 0.58 + vn(w * vec2(0.16, 0.5) + b * 2.7 + 9.0) * 0.3 + vn(w * vec2(0.5, 1.7) - 3.0) * 0.12;
+    return min(1.0, much * 1.1 * smoothstep(0.56 - 0.34 * much, 0.76 - 0.3 * much, drift));
+  }`;
 export const waterU = {
   brightEnd: { value: brightEnd }, // (GRADE_GLSL's own; the rivers and tarns take it from here)
   uTime: { value: 0 },
@@ -181,6 +191,7 @@ export function buildWater() {
         float c = fract(sin(dot(vec2(i.x, j.y), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(j, vec2(127.1, 311.7))) * 43758.5453);
         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
       }
+      ${ICE_SNOW_GLSL}
       vec2 turned(vec2 q) { return vec2(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8); }
       vec2 ripH(vec2 q) { // x: the broad ripples, a metre or two across; y: the small ones on them
         return vec2(vn(q * 0.55 + vec2(uTime * 0.11, uTime * 0.05)) * 0.5
@@ -331,13 +342,13 @@ export function buildWater() {
         c += mix(vec3(0.02, 0.34, 0.95), vec3(0.35, 0.95, 1.0), min(lit, 1.0)) * lit;
         // winter: clear blue ice, white cracks where its plates meet, and snow blown over it in streaks (until 2026-12-25 the snow lay on it in squares, like tiles)
         if (uIce > 0.002) {
-          vec3 ice = mix(vec3(0.44, 0.62, 0.74), vec3(0.74, 0.85, 0.92), vn(p * 0.13) * 0.6 + vn(p * 0.4 + 5.0) * 0.4);
+          vec3 ice = mix(vec3(0.36, 0.5, 0.58), vec3(0.62, 0.74, 0.8), vn(p * 0.13) * 0.6 + vn(p * 0.4 + 5.0) * 0.4);
           ice = mix(ice, vec3(0.93, 0.97, 1.0), 0.9 * texture2D(tIce, p / ${ICE_TILE.toFixed(1)}).r); // (great plates, and finer cracks across them: world/icetex.js)
-          float lies = min(1.0, uSnowIce * 1.1 * smoothstep(0.34, 0.52, vn(p * vec2(0.15, 0.32) + 9.0) * 0.55 + vn(p * vec2(0.7, 1.2) - 3.0) * 0.3 + vn(p * 3.1) * 0.15));
-          ice = mix(ice * vec3(0.82, 0.93, 1.18), vec3(0.93, 0.96, 1.03), lies) * uIceLight;
+          float lies = iceSnow(p, uSnowIce);
+          ice = mix(ice, vec3(0.95, 0.975, 1.01), lies) * uIceLight;
           // (ice is a dull mirror: it takes on the sky and far shore, and the lamps glow on it; snow does not)
           ice += sunColor * pow(max(dot(r, normalize(sunDir)), 0.0), 60.0) * 0.5 * (1.0 - lies);
-          ice = mix(ice, skyc * vec3(0.9, 1.0, 1.2), (0.12 + 0.3 * fres) * (1.0 - 0.7 * lies)) + lampGlint * 0.7;
+          ice = mix(ice, skyc * vec3(0.95, 1.0, 1.06), (0.12 + 0.3 * fres) * (1.0 - 0.8 * lies)) + lampGlint * 0.7;
           c = mix(c, ice, uIce); A = mix(A, 1.0, uIce);
         }
         // (it is hazed as the land beside it is: never all the way, or the hills beyond the horizon would stand on nothing)

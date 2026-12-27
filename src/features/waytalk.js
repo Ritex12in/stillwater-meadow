@@ -8,6 +8,9 @@ import { hooks, seasonState } from '../core/state.js';
 import { latLon, wayFrom } from '../core/fold.js';
 import { HOME, continentAt, seaAt } from '../core/shape.js';
 import { player } from '../characters/player.js';
+import { wave } from './greeting.js';
+import { activity } from '../systems/activity.js';
+import { registerAction } from '../systems/actions.js';
 import { dayNow } from '../systems/clock.js';
 import { noRock } from '../systems/doom.js';
 import { ride } from '../systems/ride.js';
@@ -15,8 +18,9 @@ import { store, saveSoon } from '../systems/save.js';
 import { cur } from '../systems/time.js';
 import { countryNow } from './discovery.js';
 import { friend, friendLines, friendNear, saidWith } from './friend.js';
-import { goalNow } from './goals.js';
+import { goalNow, wayText } from './goals.js';
 import { quiet } from './omens.js';
+import { toast } from '../ui/hud.js';
 
 /** Of what you are at, by the goal's name: [what she says, with what face]. */
 const AT = {
@@ -57,7 +61,7 @@ const AT = {
   cabin: ['I get the window.', 'happy'],
   guidance: ['And how does it know which way is up?', 'think'],
   shield: ['All that black glass, so that the fire stays outside.', 'calm'],
-  fuel: ['Careful. Careful! Carefully, please.', 'worried'],
+  fuel: ['It is so cold that it smokes. I shall not touch anything, I promise.', 'worried'],
   test: ['If it goes wrong, we laugh, and do it again. Promise.', 'worried'],
   launch: ['I have packed seeds. One of every flower I could find.', 'calm'],
 };
@@ -123,8 +127,16 @@ function byHerself() {
   const c = countryNow(); if (c && IN[c] && !T['in:' + c] && !(ride.on && ride.air) && !(BARE.has(c) && seasonState.coverFloor > 0.2)) return ['in:' + c, ...IN[c]];
   return null;
 }
+/** How far off you are heard (m). */
+const HEARD = 60;
+/** You call: whoever hears it waves, answers and comes; from farther off you are told where they are. (C did nothing out of reach, and said nothing: a player lost their friend in the snow, 2026-12-27.) */
+function call() {
+  const st = friend.st; if (friendNear(HEARD)) { wave(); st.waveT = 1.6; st.called = 20; friend.say('Coming!', 3, 'happy'); return; }
+  toast(`Your friend is too far off to hear you: ${wayText({ x: st.x, z: st.z }).replace(/^T/, 't')}.`);
+}
 export function initWayTalk() {
   friendLines.push(ofTheWay);
+  registerAction({ id: 'friend-call', key: 'KeyC', keyLabel: 'C', score: () => 1, quiet: () => true, available: () => !!friend && !friend.st.together && (activity.free || activity.is('sit')) && !friendNear(3.4), label: () => 'Call your friend', run: call });
   hooks.frame.push((dt) => {
     if (ride.on && ride.friend) { if (on !== ride.kind.id) { on = ride.kind.id; aboard = 0; } if (ride.v > 2) aboard += dt; } else on = null;
     if (rest > 0) rest -= dt; if ((t -= dt) > 0) return; t = 1;

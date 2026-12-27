@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { lerp } from '../core/math.js';
 
-import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, edgeOn, leafLight, windowed, neonAtNight, blossomGlow, pinkOf, neonU } from '../core/materials.js';
+import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, slotSet, cutoutDepth, treeWarp, softEdges, edgeOn, leafLight, windowed, neonAtNight, blossomGlow, pinkOf, neonU, underSnow } from '../core/materials.js';
 import { kit, fit } from '../core/assets.js';
 import { variantAt } from './detail.js';
 import { world } from '../core/state.js';
@@ -325,6 +325,10 @@ function mossTop(mat) {
         vec2 mq = vMossW.xz * 9.0 + vMossW.y * 5.0, mi = floor(mq), mf = fract(mq); mf = mf * mf * (3.0 - 2.0 * mf); vec4 mh = fract(sin(vec4(dot(mi, vec2(12.99, 78.23)), dot(mi + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(mi + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(mi + 1.0, vec2(12.99, 78.23)))) * 437.585);
         float tuft = mix(mix(mh.x, mh.y, mf.x), mix(mh.z, mh.w, mf.x), mf.y), stone = clamp(dot(diffuseColor.rgb, vec3(0.45)), 0.0, 1.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.35, 0.14) * (0.45 + tuft * 0.6 + stone * 0.55), clamp(moss * (0.35 + tuft * 0.95), 0.0, 0.88));
+        #ifdef SNOW_AMOUNT
+        // (the stone's own picture is olive with what grows on it: under the snow that is gone, and it is grey)
+        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * vec3(1.1, 1.14, 1.22), 0.85 * smoothstep(0.25, 0.8, SNOW_AMOUNT));
+        #endif
       }`);
   };
   mat.customProgramCacheKey = () => baseKey + '|moss';
@@ -394,10 +398,11 @@ export function buildUndergrowth() {
   const bushFl = fit(pieces('Bush_Common_Flowers'), 1.0, 0.1);
   Object.values(bushFl).forEach(roundNormals);
   const leafMat = (map) => roundLit(leafLight(softEdges(weatherize(wind(std('#ffffff', { map, alphaTest: 0.5, side: THREE.DoubleSide, flatShading: false, vertexColors: true }), 0.05), 'std'))));
-  const bloom = softEdges(neonAtNight(bothSides(wind(new THREE.MeshLambertMaterial({ map: tex('flowers'), alphaTest: 0.5, vertexColors: true }), 0.05)), 0.8));
-  const leafy = softEdges(bothSides(wind(new THREE.MeshLambertMaterial({ map: tex('leaves'), alphaTest: 0.5, vertexColors: true }), 0.3)));
-  const leafyNear = softEdges(bothSides(addWind(new THREE.MeshLambertMaterial({ map: tex('leaves'), alphaTest: 0.5, vertexColors: true }), 0.3, [22, 32])));
-  const shroomMat = wind(std('#ffffff', { map: tex('mushrooms'), flatShading: false }), 0);
+  // (petals, ferns, clover and mushrooms lie under the snow where there is any: core/materials.js underSnow)
+  const bloom = underSnow(softEdges(neonAtNight(bothSides(wind(new THREE.MeshLambertMaterial({ map: tex('flowers'), alphaTest: 0.5, vertexColors: true }), 0.05)), 0.8)));
+  const leafy = underSnow(softEdges(bothSides(wind(new THREE.MeshLambertMaterial({ map: tex('leaves'), alphaTest: 0.5, vertexColors: true }), 0.3))));
+  const leafyNear = underSnow(softEdges(bothSides(addWind(new THREE.MeshLambertMaterial({ map: tex('leaves'), alphaTest: 0.5, vertexColors: true }), 0.3, [22, 32]))));
+  const shroomMat = underSnow(wind(std('#ffffff', { map: tex('mushrooms'), flatShading: false }), 0));
   // the two bushes are laid out on different leaf textures
   const wild = {
     bushes: slotSet([bushPlain], leafMat(tex('leaves_bush')), 480, { cast: true, colored: true, depthMat: cutoutDepth(tex('leaves_bush')) }),

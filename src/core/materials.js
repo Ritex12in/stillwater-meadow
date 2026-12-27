@@ -18,6 +18,15 @@ export function turnWind(angle, x, z) {
 export const gustU = { value: 1 };
 export const wxU = { wet: { value: 0 }, fresh: { value: 0 } };  // how wet surfaces are, and how much snow has fallen on them from the sky (the season's own comes by place: snowU, and the ground's and the grass's own reckoning)
 /** Where the season's snow lies on things round you (world/snowmap.js keeps it): a map from above; `at`: its corner (x, z), and 1 / its width. */
+/**
+ * GLSL: the light on snow. Snow throws back nearly all the light that falls on it, and what it throws up falls back on it from everything about: under a polar winter's sun it came out grey (a player, 2026-12-27:
+ * "it looks like bare rock"). So on snow there is a little more light where there is much of it already: what faces the sun is white, and the shade, where most of it is the sky's, stays a clear blue. (Much more
+ * than this and the drifts are gone, all is the one white. uSnowLit: by day, and most under a low sun; under a high one there is light enough. By night nothing: snow is bright enough by the moon.)
+ */
+export const SNOW_LIGHT_GLSL = `uniform float uSnowLit;
+  vec3 snowLit(vec3 c) { return c + 0.08 * uSnowLit * smoothstep(vec3(0.55), vec3(0.85), c); }
+`;
+export const snowLitU = { value: 0 };
 export const snowU = { map: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RedFormat) }, at: { value: new THREE.Vector3() } };
 export const camU = { value: new THREE.Vector3() };            // camera position, for distance fades
 
@@ -91,20 +100,41 @@ export function weatherize(mat, mode) {
         vSnowOn = max(uSnowFell, texture2D(tSnowLies, (((mvPosition.xyz - viewMatrix[3].xyz) * mat3(viewMatrix)).xz - uSnowLies.xy) * uSnowLies.z).r);`);
       sh.fragmentShader = 'varying float vSnowOn;\n#define SNOW_AMOUNT vSnowOn\n' + sh.fragmentShader;
     }
-    // a material can paint its own snow by defining SNOW_COLOR (the ground does); otherwise plain white
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', '#ifndef SNOW_COLOR\n#define SNOW_COLOR vec3(0.93, 0.95, 0.99)\n#endif\nvoid main() {');
+    // a material can paint its own snow by defining SNOW_COLOR (the ground does), and say where it lies, however steep, with SNOW_HOLDS; otherwise plain white, on what faces up
+    sh.uniforms.uSnowLit = snowLitU;
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', '#ifndef SNOW_COLOR\n#define SNOW_COLOR vec3(0.93, 0.95, 0.99)\n#endif\n#ifndef SNOW_HOLDS\n#define SNOW_HOLDS 0.0\n#endif\n' + SNOW_LIGHT_GLSL + 'float snowOn = 0.0;\nvoid main() {')
+      .replace(/(vec3 outgoingLight = [^;]+;)/, '$1\n  if (snowOn > 0.0) outgoingLight = mix(outgoingLight, snowLit(outgoingLight), snowOn);');
     sh.fragmentShader = 'uniform float uWet;\n' + (mode === 'std'
       ? sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec3 wN = inverseTransformDirection(normal, viewMatrix);
-          float sAmt = SNOW_AMOUNT * smoothstep(0.3, 0.75, wN.y);
+          float sAmt = SNOW_AMOUNT * max(smoothstep(0.3, 0.75, wN.y), SNOW_HOLDS); snowOn = sAmt;
           diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - uWet * 0.38), SNOW_COLOR, sAmt);
           roughnessFactor = mix(roughnessFactor, 0.42, uWet * (1.0 - sAmt));
         }`)
       : sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - uWet * 0.3), vec3(0.93, 0.95, 0.99), SNOW_AMOUNT * 0.85);`));
+        snowOn = SNOW_AMOUNT * 0.85; diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - uWet * 0.3), vec3(0.93, 0.95, 0.99), snowOn);`));
   };
   mat.customProgramCacheKey = () => baseKey + '|wx-' + mode;
+  return mat;
+}
+
+/**
+ * What is low lies under the season's snow, by how much there is of it where the plant stands: a fern, clover, a cushion of heather, the petals on a bush sink into it (in the winter of the
+ * pole ferns stood summer green in the deep snow, and heather in flower). `'straw'`: what is tall enough stands out of it, dry (reeds). Laid on after addWind and weatherize.
+ */
+export function underSnow(mat, mode = 'sinks') {
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r); sh.uniforms.tSnowLies = snowU.map; sh.uniforms.uSnowLies = snowU.at;
+    if (!sh.vertexShader.includes('uniform sampler2D tSnowLies')) sh.vertexShader = 'uniform sampler2D tSnowLies;\nuniform vec3 uSnowLies;\n' + sh.vertexShader;
+    sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+      float snowDeep = smoothstep(0.2, 0.5, texture2D(tSnowLies, ((modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xz - uSnowLies.xy) * uSnowLies.z).r);
+      ${mode === 'straw' ? 'vColor.rgb = mix(vColor.rgb, vec3(1.3, 1.06, 0.7) * (0.05 + 1.2 * dot(vColor.rgb, vec3(0.3, 0.59, 0.11))), snowDeep);' : 'transformed *= 1.0 - snowDeep;'}
+      #endif`);
+  };
+  mat.customProgramCacheKey = () => key + '|under-' + mode;
   return mat;
 }
 

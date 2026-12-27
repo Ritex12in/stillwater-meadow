@@ -142,7 +142,7 @@ test('survey stones: one to a stretch of country, on the map from the start; tra
   expect((await page.evaluate(() => window.__meadow.waypoints.track)).id).toBe(s.id);
   await step(page, 0.1);
   expect((await state(page)).marks.find((k) => k.id === s.id).tracked).toBe(true);
-  await page.keyboard.press('Escape');
+  await step(page, 1.5); await expect(page.locator('#mapPanel'), 'you have seen the way drawn on it: the map goes by itself').toBeHidden();
   // tracking shows the way in the world: a marker with its name and how far, and a mark on the compass
   await step(page, 1);
   await expect(page.locator('#trackMark')).toBeVisible();
@@ -307,7 +307,7 @@ test('the globe: drawn out past its widest the map curls up into the whole plane
   await page.mouse.click(box.x + cx + 90, box.y + cy - 60);
   expect((await view()).chosen).toMatch(/^(spot:|site:|home|lake:)/);
   await expect(page.locator('#mapPlace')).toContainText(/km to the (north|east|south|west)/);
-  await page.locator('#mapTrack').click();
+  await page.locator('#mapTrack').click(); await page.locator('#mapCanvas').dispatchEvent('wheel', { deltaY: 0 }); // (it goes by itself a moment later: not if you go on looking at it)
   const way = await page.evaluate(() => { const m = window.__meadow, t = m.waypoints.track; m.map.settle(); return { id: t.id, on: m.map.marks.find((k) => k.tracked), at: m.map.spotAt(t.x, t.z) }; });
   expect(way.on, 'it is marked, and the way there').toBeTruthy();
   expect(Math.hypot(way.at.x - cx - 90, way.at.y - cy + 60), 'where you clicked').toBeLessThan(16);

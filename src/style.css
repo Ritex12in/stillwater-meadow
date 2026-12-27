@@ -74,7 +74,7 @@ body.arriving :is(.pad, .zoom), body.journeying .zoom { visibility: hidden; }
 .compass .mark:is(.lake, .drink) svg { fill: #8fd3ff; } .compass .mark:is(.lake, .drink) svg.line { fill: none; stroke: #8fd3ff; }
 .compass .mark.home svg:not(.line) { fill: #ffd27a; } .compass .mark.home svg.line { stroke: #ffd27a; }
 .compass .mark.shrine svg.line { stroke: #ff9ec2; }
-.compass .mark.drink { color: #cdeaff; }
+.compass .mark.drink { color: #cdeaff; } .compass .mark.food { color: #ffd9de; } .compass .mark.food svg { fill: #ff8d9b; }
 .compass .mark.track { z-index: 1; color: #ffdf9a; } .compass .mark.track :is(b, i) { padding: 0 6px; border-radius: 6px; background: rgba(10, 16, 20, 0.62); } .compass .mark.track i { color: var(--ink); } /* (yellow on a bright sky was not to be read) */
 .compass .mark.track svg { top: -14px; width: 15px; height: 15px; fill: none; stroke: #ffd27a; stroke-width: 2.2; }
 .compass .mark b { font-weight: 700; }

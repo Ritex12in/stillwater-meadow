@@ -36,6 +36,29 @@ test('words: before you faint the game says so, what of yours helps, and else th
   noErrors(errors);
 });
 
+test('words: where deep water holds you up you are told so, and by which side it is shorter round the lake', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=summer', ''), said = await hears(page), walk = async (most, re) => { const n = (await said()).length; let all = ''; await page.keyboard.down('KeyW'); for (let t = 0; t < most && !re.test(all); t += 2) { await step(page, 2); await page.waitForTimeout(50); all = (await said()).slice(n).join(' | '); } await page.keyboard.up('KeyW'); await step(page, 0.5); return all; };
+  // a lake with an open shore all round it; you stand at its edge and want straight across, to a mark behind it that lies nearer by one side
+  const lake = await inside(page, ['core/shape.js'], ([S]) => { const H = S.HOME; for (const L of S.lakesNear(H.x, H.z, 6000)) { if (L === H || L.R0 < 16 || S.seaAt(L.x, L.z) > 0) continue; let ok = 0; for (let i = 0; i < 24; i++) { const p = L.point(i * Math.PI / 12, 1 + 4 / L.R0); if (S.walkable(p.x, p.z)) ok++; } if (ok > 22) return { x: L.x, z: L.z }; } return null; }); expect(lake, 'such a lake').toBeTruthy();
+  for (const side of [1, -1]) {
+    const right = await inside(page, ['core/shape.js', 'features/waypoints.js'], ([S, W], { lake, side }) => { const L = S.lakeAt(lake.x, lake.z), a = 0.4, p = L.point(a, 1 + 2 / L.r(a)), far = L.point(a + side * 2.1, 1 + 16 / L.R0), m = window.__meadow, yaw = Math.atan2(p.x - L.x, p.z - L.z); m.travelTo(p.x, p.z, L.x, L.z); W.track({ id: 'spot:test', name: 'Over there', x: far.x, z: far.z }); m.camState.yaw = yaw; return (far.x - p.x) * Math.cos(yaw) - (far.z - p.z) * Math.sin(yaw) > 0; }, { lake, side });
+    await step(page, 1); expect(await walk(10, /too deep to wade/)).toMatch(right ? /The water is too deep to wade\. It is shorter round it to the right\./ : /The water is too deep to wade\. It is shorter round it to the left\./);
+  }
+  // and at the sea
+  await cmd(page, 'goto coast'); await step(page, 1.5); expect(await inside(page, ['core/shape.js', 'features/waypoints.js'], ([S, W]) => { const m = window.__meadow, p = m.player; W.track(null); let best = null, wet = 0; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12; let s = 0; for (const r of [15, 30, 60, 120]) s += S.seaAt(p.x + Math.sin(a) * r, p.z + Math.cos(a) * r); if (s > wet) { wet = s; best = a; } } if (best !== null) m.camState.yaw = best + Math.PI; return wet; }), 'the sea is near').toBeGreaterThan(0.5);
+  expect(await walk(60, /too deep to wade/)).toContain('The sea is too deep to wade'); noErrors(errors);
+});
+
+test('words: whoever is hungry and has nothing to eat with them sees on the compass and on the map where the nearest ripe berries are', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=summer', ''), marks = () => page.evaluate(() => window.__meadow.compass().marks.filter((k) => k.kind === 'food').map((k) => ({ name: k.name, far: k.far })));
+  // somewhere with berries about, though not at hand
+  const at = await inside(page, ['world/wilds.js', 'core/shape.js'], async ([W, S]) => { const m = window.__meadow, H = S.HOME; for (const r of [60, 150, 260, 400]) for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + r, x = H.x + Math.sin(a) * r, z = H.z + Math.cos(a) * r; if (!m.geo.walkable(x, z)) continue; m.command('tp ' + x + ' ' + z); for (let i = 0; i < 10; i++) { m.tick(0.1); await new Promise((q) => setTimeout(q)); } let b; for (let i = 0; i < 60 && (b = W.nearestBerries(m.player.x, m.player.z)) === undefined; i++); if (b) { const far = Math.hypot(b.x - m.player.x, b.z - m.player.z); if (far > 14) return { x: b.x, z: b.z, far }; } } return null; }); expect(at, 'such a place').toBeTruthy();
+  await cmd(page, 'need all 0.9'); await step(page, 1.2); expect(await marks()).toEqual([]);
+  await cmd(page, 'need food 0.3'); await expect.poll(async () => { await step(page, 0.6); return (await marks()).length; }, { timeout: 15000 }).toBe(1); const [m] = await marks(); expect(m.name).toBe('Berries'); expect(Math.abs(m.far - at.far)).toBeLessThan(3);
+  await page.keyboard.press('KeyM'); await step(page, 0.5); const on = await page.evaluate(() => { const v = window.__meadow.map; v.settle(); return v.marks.filter((k) => k.kind === 'food').length; }); expect(on, 'on the map too').toBe(1); await page.keyboard.press('Escape');
+  await cmd(page, 'item berries 3'); await step(page, 1.2); expect(await marks(), 'who has something eats that').toEqual([]); noErrors(errors);
+});
+
 test('words: what the rocket still takes of a thing counts what you own, wherever it lies and whatever it has become, and not what has gone into something else', async ({ page }) => {
   const errors = await open(page, 'weather=clear', ''), of = () => inside(page, ['features/goals.js'], ([G]) => { const g = G.goalsView().all.find((q) => q.id === 'land-bauxite'); return { done: g.done, of: g.of }; });
   const [none, all] = (await of()).of; expect(none).toBe(0); expect(all, 'the ore for the hull and the tanks').toBeGreaterThan(150);

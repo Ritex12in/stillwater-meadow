@@ -29,7 +29,7 @@ import { store, saveSoon } from '../systems/save.js';
 import { makeBite, makeCooking } from '../world/dishes.js';
 import { spawnRipple } from '../world/effects.js';
 import { curiosNear } from '../world/curios.js';
-import { poolAt } from '../world/wilds.js';
+import { poolAt, nearestBerries } from '../world/wilds.js';
 import { inPool } from '../world/pools.js';
 import { packActions } from '../ui/backpack.js';
 import { ICONS } from '../ui/icons.js';
@@ -92,6 +92,10 @@ export function freshWater(x = player.x, z = player.z) {
 export const freshBy = () => freshWater();
 /** Is it time to show where there is fresh water (the compass, the map)? */
 export const thirsty = () => !calm() && needs.water < 0.45;
+/** And is it time to show where there is something to eat: hungry, with nothing upon you that can be eaten as it is? */
+export const hungry = () => !calm() && needs.food < 0.45 && !nextFood();
+/** The nearest ripe berries, `{ name, x, z, far }`; nothing if there are none near, or while they are still being looked for. ("To the south-east, 40 m" was all there was to go by, at night, among dark bushes: 2026-12-27.) */
+export const foodNear = (x = player.x, z = player.z) => { const b = nearestBerries(x, z); return b ? { name: 'Berries', x: b.x, z: b.z, far: Math.hypot(b.x - x, b.z - z) } : null; };
 /** Does rain come down on you that can be drunk: rain and no snow, above freezing, and no roof over you? */
 export const rainOn = () => wx.rain > 0.25 && wx.snow < 0.2 && here.air > 0.5 && !(here.shelter && here.shelter.wind > 0.7) && !(ride.on && (ride.kind.closed || ride.alt > 60));
 /** What of yours helps at once against hunger or thirst, in words; or ''. */

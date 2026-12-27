@@ -59,6 +59,7 @@ let hasGlider = () => false, onFall = () => {};
 export function setMovesWorld(o) { if (o.hasGlider) hasGlider = o.hasGlider; if (o.fx) Object.assign(fx, o.fx); if (o.onFall) onFall = o.onFall; }
 
 const water = (x, z) => heightAt(x, z) <= brink(x, z) && !onIce(x, z) && groundAt(x, z) <= heightAt(x, z) + 0.01; // (not ice, a jetty, a bridge or a stepping stone)
+export const deepWater = water;
 const steep = (x, z) => heightAt(x, z) > brink(x, z) && tooSteep(x, z) && !onBridge(x, z); // (a bridge may cross right by a fall: its deck is no cliff)
 const up = { x: 0, z: 1, s: 0 };
 /** The way uphill at a spot (`up.x`, `up.z`, a unit) and how steep it is (`up.s`, m per m). */

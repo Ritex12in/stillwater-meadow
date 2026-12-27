@@ -25,7 +25,7 @@ import { placeName, setStonesRead } from '../world/landmarks.js';
 import { toast, togglePanel } from '../ui/hud.js';
 import { markOnMap } from '../ui/map.js';
 import { wayTo } from './discovery.js';
-import { freshWater, thirsty } from './meals.js';
+import { freshWater, thirsty, foodNear, hungry } from './meals.js';
 import { friendSpot } from './friend.js';
 import { isRead, stonesRead, tracked, goOn, chime } from './waypoints.js';
 
@@ -106,9 +106,10 @@ export function initSurvey() {
     const t0 = performance.now(); do { const n = job.steps.next(); if (n.done) { finish(n.value); return; } } while (performance.now() - t0 < FRAME_MS);
   });
   markOnMap(() => others().map((q) => ({ id: q.id, kind: q.kind, name: q.kind === 'water' ? 'Fresh water' : q.name, face: q.face, a: q.a, b: q.b, icon: q.kind === 'water' ? DROP : HUT, ink: q.kind === 'water' ? '#9fd8ff' : '#e9dcc0', what: q.kind === 'water' ? (q.name === 'River' || q.name === 'Upland lake' ? q.name : `The shore of ${q.name}`) : 'Shelter from the wind' })));
-  // (and as long as you are thirsty, the nearest water; and your friend, when they are not beside you)
+  // (and as long as you are thirsty, the nearest water; hungry with nothing to eat, the nearest berries; and your friend, when they are not beside you)
   markOnMap(() => {
-    const out = [], w = thirsty() && freshWater(player.x, player.z), f = friendSpot();
+    const out = [], w = thirsty() && freshWater(player.x, player.z), b = hungry() && foodNear(), f = friendSpot();
+    if (b) out.push({ id: 'food', kind: 'food', name: b.name, x: b.x, z: b.z, icon: 'food', ink: '#ffb0ba', what: 'The nearest ripe berries' });
     if (w) out.push({ id: 'drink', kind: 'water', name: w.name, x: w.x, z: w.z, icon: 'drink', ink: '#9fd8ff', what: 'The nearest water you can drink' }); if (f && !f.near) out.push({ id: 'friend', kind: 'friend', name: f.name, x: f.x, z: f.z, icon: 'friend', ink: '#ffcfdc', what: 'They are here just now', far: true });
     return out;
   });

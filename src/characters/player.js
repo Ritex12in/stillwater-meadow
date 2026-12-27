@@ -26,6 +26,8 @@ export const player = {
 };
 seenBy(player);
 export let hero = null;
+/** Which way you want to go just now (a step of length one), if you do, and how much of it you get, 0 to 1 (features/wayround.js says what holds you up). */
+export const push = { on: false, x: 0, z: 0, got: 1 };
 // (the plane laid anew behind a closed picture: you are where you were, by other numbers)
 onRebase((dx, dz) => { for (const p of [player, player.slide, player.seat, hero && hero.root.position]) if (p) { p.x += dx; p.z += dz; } });
 const stepListeners = new Set();
@@ -103,6 +105,7 @@ export function updatePlayer(dt, petting) {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const dx = fx * input.iz + rx * input.ix, dz = fz * input.iz + rz * input.ix;
 
+  push.on = false;
   if (player.seat && mag > 0.3 && player.sitAmt > 0.6) standUp();
 
   if (player.seat) {
@@ -165,6 +168,7 @@ export function updatePlayer(dt, petting) {
     if (walkable(p.x, p.z)) { player.x = p.x; player.z = p.z; }
     const ox = player.x - x0, oz = player.z - z0; if (dt > 0) got = Math.min(1, (Math.hypot(ox, oz) / (speed * dt)) * 1.1); // (how much of what you want to go you do: against water, a steep face or a trunk the legs do not run on)
     player.rot = turnTo(player.rot, got > 0.3 ? Math.atan2(ox, oz) : Math.atan2(dx, dz), dt * 9);
+    const d = Math.hypot(dx, dz) || 1; push.on = true; push.x = dx / d; push.z = dz / d; push.got = got;
   }
   if (!(player.slide && player.slide.rescue)) player.move = damp(player.move, mag > 0.05 ? speed * got : player.slide && player.slide.walk ? 2.6 : 0, 8, dt);
   const floor = player.slide ? player.slide.minY : -99;

@@ -59,7 +59,7 @@ export const markOnMap = (fn) => lists.push(fn);
 
 // ── The view ───────────────────────────────────────────────────
 const V = mapEye();
-let open = false, follow = true, dirty = true, chosen = null, marks = [];
+let open = false, follow = true, dirty = true, chosen = null, marks = [], leave = 0; // (leave: "Show me the way" closes the map as it does any page, a moment later, so that you see the way drawn on it; not if you go on looking at it)
 let panel = null, box = null, canvas = null, ctx = null, W = 0, H = 0, dpr = 1;
 let wide = 0.07, least = 0.02;          // the scale where the map is wholly a globe (closer in it opens out flat), and the least there is
 let goal = START_SCALE, hold = null;    // the scale it is going to, and what is kept under the pointer meanwhile
@@ -73,6 +73,7 @@ function setScale(s) { V.scale = s; V.curl = curlOf(s); if (hold) V.bring(hold.h
 function limits() { wide = Math.hypot(W, H) / 2 / FARTHEST; least = chart && chart.failed ? wide * CURL : (0.45 * Math.min(W, H)) / BALL; goal = clamp(goal, least, MAX_SCALE); }
 /** Zoom by `k`, about a spot of the picture (from its middle), or about the middle. While the map follows you it stays about you; and going out, the globe shrinks to its middle. */
 function zoomBy(k, x = 0, y = 0) {
+  leave = 0;
   goal = clamp(goal * k, least, MAX_SCALE); glide = fling = null; const u = !follow && (x || y) && (k > 1 || V.curl < 0.5) ? V.under(x, y) : null; hold = u && { h: u.h, x, y }; dirty = true;
 }
 /** Go to a place on the shortest way: `then()` when there. */
@@ -318,7 +319,7 @@ export function initMap() {
   tip = document.createElement('div'); tip.className = 'map-tip'; tip.setAttribute('aria-hidden', 'true'); box.append(tip);
   const whole = document.createElement('button'); whole.type = 'button'; whole.className = 'glass'; whole.id = 'mapGlobe'; whole.setAttribute('aria-label', 'The whole globe'); whole.innerHTML = GLOBE_ICON; $('mapMe').before(whole);
   onPanel('mapPanel', (o) => {
-    open = o; grab = fling = glide = hold = null; tipAt = null; tip.classList.remove('on'); ptrs.clear(); canvas.classList.remove('dragging'); if (!o) { idle = 0; return; }
+    open = o; leave = 0; grab = fling = glide = hold = null; tipAt = null; tip.classList.remove('on'); ptrs.clear(); canvas.classList.remove('dragging'); if (!o) { idle = 0; return; }
     if (document.pointerLockElement) document.exitPointerLock(); // (the cursor is freed to use the map)
     follow = true; chosen = null; reveal(player.x, player.z); W = box.clientWidth; H = box.clientHeight; limits(); if (goal < wide * 1.6) goal = START_SCALE; V.scale = goal; // (it opens on the land about you, not on the globe)
     resize(); V.look(placeOf(player.x, player.z)); say(); dirty = true;
@@ -330,7 +331,7 @@ export function initMap() {
   // drag to move or turn it, two fingers or the wheel to zoom, a click or tap to choose a place
   const ptrs = new Map(), still = (e) => (e.pointerType === 'touch' ? 14 : 4); let moved = 0, pinch = null; // (how far it may wander and is still a tap: a finger rolls, a mouse does not)
   const spot = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left - W / 2, y: e.clientY - r.top - H / 2 }; };
-  const take = (p, on) => { const u = V.under(p.x, p.y); goal = V.scale; hold = fling = glide = null; grab = { h: u && u.h, x: p.x, y: p.y, px: p.x, py: p.y, vx: 0, vy: 0, on }; };
+  const take = (p, on) => { leave = 0; const u = V.under(p.x, p.y); goal = V.scale; hold = fling = glide = null; grab = { h: u && u.h, x: p.x, y: p.y, px: p.x, py: p.y, vx: 0, vy: 0, on }; };
   const two = () => { const [p, q] = [...ptrs.values()]; return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, span: Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)) }; };
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId); const p = spot(e); ptrs.set(e.pointerId, p); tipAt = null; tip.classList.remove('on');
@@ -354,7 +355,7 @@ export function initMap() {
   $('mapOut').addEventListener('click', () => { zoomBy(1 / 1.5); say(); });
   $('mapMe').addEventListener('click', () => glideTo(placeOf(player.x, player.z), () => { follow = true; }));
   whole.addEventListener('click', () => { const out = goal >= wide * CURL; hold = fling = null; goal = out ? least * 1.04 : START_SCALE * 0.6; say(); dirty = true; });
-  $('mapTrack').addEventListener('click', () => { if (!chosen) return; const T = tracked(); if (T && T.id === chosen.id) goOn(); else track(chosen); say(); dirty = true; });
+  $('mapTrack').addEventListener('click', () => { if (!chosen) return; const T = tracked(); const on = T && T.id === chosen.id; if (on) goOn(); else track(chosen); leave = on ? 0 : 1.2; say(); dirty = true; });
   const sk = $('mapSkate'); if (sk) sk.addEventListener('click', () => { const p = skateTo(chosen); if (p) journey.startJourney(p); });
 
   // walking reveals the land; while the map is open it is kept up to date
@@ -364,6 +365,7 @@ export function initMap() {
     if (lookIn <= 0) { lookIn = 0.4; if (!(Math.hypot(player.x - lastX, player.z - lastZ) < CELL / 2)) { lastX = player.x; lastZ = player.z; reveal(player.x, player.z); } }
     if (open && panel.hidden) { open = false; idle = 0; } // (another panel took its place: that hides it without a word)
     if (!open) { if (chart && (idle += dt) > KEEP_CHART) dropChart(); return; }
+    if (leave > 0 && (leave -= dt) <= 0) { togglePanel('mapPanel', false); return; }
     move(dt); if (follow) { const p = V.place; V.look(placeOf(player.x, player.z)); if (p.face !== V.place.face || Math.hypot(p.a - V.place.a, p.b - V.place.b) * V.scale > 0.5) dirty = true; }
     if (seenRev !== explored.rev) { seenRev = explored.rev; dirty = true; }
     if (Math.hypot(player.x - drawnX, player.z - drawnZ) * V.scale > 0.5 || Math.abs(camState.yaw - drawnYaw) > 0.02) dirty = true;

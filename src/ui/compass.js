@@ -17,7 +17,7 @@ import { store } from '../systems/save.js';
 import { aloft, swift } from '../world/aloft.js';
 import { unreadNear, tracked } from '../features/waypoints.js';
 import { surveyMarks } from '../features/survey.js';
-import { freshWater, thirsty } from '../features/meals.js';
+import { freshWater, thirsty, foodNear, hungry } from '../features/meals.js';
 import { GLYPH } from './glyphs.js';
 
 const $ = (id) => document.getElementById(id), SVG = 'http://www.w3.org/2000/svg';
@@ -45,6 +45,7 @@ export function marksFrom(x, z) {
   const T = tracked(); // (what you are tracking comes before everything but home)
   if (T && Math.hypot(T.x - x, T.z - z) > 12) out.push({ key: 'track', name: T.name, x: T.x, z: T.z, kind: 'track' });
   if (thirsty()) { const w = freshWater(x, z); if (w && w.far > 12) out.push({ key: 'drink', name: w.name, x: w.x, z: w.z, kind: 'drink' }); } // (whoever is thirsty is shown where there is something to drink)
+  if (hungry()) { const b = foodNear(x, z); if (b && b.far > 4) out.push({ key: 'eat', name: b.name, x: b.x, z: b.z, kind: 'food' }); } // (and whoever is hungry, with nothing to eat, the nearest berries)
   const shrine = shrineSitesNear(x, z, 2500)[0];
   if (shrine && Math.hypot(shrine.x - x, shrine.z - z) > 30) out.push({ key: 'shrine:' + shrine.id, name: shrine.name, x: shrine.x, z: shrine.z, kind: 'shrine' });
   for (const m of surveyMarks(x, z)) if (!(T && wayFrom(T.x, T.z, m.x, m.z).far < 15)) out.push(m); // (what a stone you have read tells of the land about you)
@@ -114,7 +115,7 @@ export function initCompass() {
     for (const p of points) p.px = place(p.el, p.at, heading, w);
     view = { heading, marks: marks.map((m) => { const w = wayFrom(player.x, player.z, m.x, m.z); return { name: m.name, kind: m.kind, bearing: bearingOf(player.x, player.z, w.x, w.z), far: w.far }; }) };
     // (where names would run together the later one goes without, and shows only its sign: first where you have said you want to go, then water for the thirsty, then what is nearer)
-    const named = [], signs = [], first = (m) => (m.kind === 'track' ? 0 : m.kind === 'drink' ? 1 : 2);
+    const named = [], signs = [], first = (m) => (m.kind === 'track' ? 0 : m.kind === 'drink' || m.kind === 'food' ? 1 : 2);
     view.marks.map((m, i) => [m, i]).sort((a, b) => first(a[0]) - first(b[0]) || a[0].far - b[0].far).forEach(([m, i]) => {
       const p = pins[i], px = place(p.el, m.bearing, heading, w), d = far(m.far);
       if (p.dist.textContent !== d) p.dist.textContent = d;

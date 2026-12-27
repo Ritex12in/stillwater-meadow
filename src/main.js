@@ -82,6 +82,7 @@ import { initBackpack, backpackView } from './ui/backpack.js';
 import { initFoundPlaces, foundView } from './features/places.js';
 import { updateTarns, setTarnsLow, tarnsView, tarnsNear, tarnDepth } from './world/tarns.js';
 import { initDiscovery, discoveryView, heardOf, showCard } from './features/discovery.js';
+import { initWayRound } from './features/wayround.js';
 import { initArrival, arrive, arrivalView } from './features/arrival.js';
 import { DAWN, dayNow, daysLeft, setDays } from './systems/clock.js';
 import { initMap, mapView } from './ui/map.js';
@@ -316,7 +317,7 @@ askAll(camera, ...cloudsApart()); // (the shaders of all that is there by now: t
 
 await figuresReady('girl');
 // ── Features, each isolated so one failing can't take down the rest ──
-const features = { initCloudSea, initFoundPlaces, initTravelLog, initDiscovery, initArrival, initMap, initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initWorkshop, initGather: () => initGather((x, z) => travelTo(x, z)), initMachines, initJourney: () => initJourney(bringCompanions), initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initGreeting, initFriend, initLamp, initMeals, initSleep: () => initSleep((x, z) => travelTo(x, z)), initClothes, initNeeds, initAsteroid: () => initAsteroid(renderer), initMeteors, initObservatory: () => initObservatory(renderer), initGoals, initOmens, initWayTalk, initAround, initComeUpon, initOthers, initEnding, initRocket, initLanded, initSowing, initFoley };
+const features = { initCloudSea, initFoundPlaces, initTravelLog, initDiscovery, initArrival, initMap, initWaypoints: () => initWaypoints(travelTo, () => groundStats().queued), initWayRound, initWorkshop, initGather: () => initGather((x, z) => travelTo(x, z)), initMachines, initJourney: () => initJourney(bringCompanions), initGlider, initCamp, initLandmarks, initPetVoices, initDucks, initWildlife, initHerd: buildHerd, initWhales, initWhiteStag, initSeasons, initFlowers, initFishing, initCampfire, initStargaze, initPhoto: () => initPhoto(renderNow), initMusic, initPets, initNames, initGreeting, initFriend, initLamp, initMeals, initSleep: () => initSleep((x, z) => travelTo(x, z)), initClothes, initNeeds, initAsteroid: () => initAsteroid(renderer), initMeteors, initObservatory: () => initObservatory(renderer), initGoals, initOmens, initWayTalk, initAround, initComeUpon, initOthers, initEnding, initRocket, initLanded, initSowing, initFoley };
 for (const [name, init] of Object.entries(features)) {
   try {
     const r = init();

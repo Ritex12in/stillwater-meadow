@@ -290,6 +290,17 @@ Three more diaries (27 December), one of the first six days, one of days 34 to 3
   keeps its place, and before a rock you are told that it can be climbed on foot. What a seaplane or a boat needs of the place is said on the workshop's page before you walk there.
 - **Rivers.** Seen from above, eight of 51 had a hairpin in them: two arms a few metres apart, with a cracked wall between. A course that comes back beside itself is cut short, and no river turns by more than 19 degrees from one six metres
   to the next (`straighten` and `easeBends` in `core/shape.js`; `WORLD_GEN` 12).
+- **What you own counts, wherever it lies.** Somebody with 160 aluminium ore in the chest and twelve bars in the furnace was sent a day over the sea for red earth. What a goal asks for is reckoned with all you own, in whatever form, and with
+  what is in the making (`toFetch` in `features/goals.js`). Of a vein that is used up you hear how much is still wanted, and nothing if that was all. A seaplane says that its tank is empty and leads to where fuel comes from.
+- **Before it is too late.** The game says "drink now" while there is still time to walk to the water (`faintsIn` in `systems/needs.js`). What you rode when you fainted comes home with you, and a bicycle left on a steep slope rolls down to where
+  it can stand (`bringAlong`, `rollsTo` in `systems/ride.js`).
+- **Setting things down.** Where a thing cannot stand, its pale ghost shows the nearest place where it can, and E sets it down there. It is put away only when you have gone a long way off, and that is said.
+- **Crystal.** A crystal cave was a mossy boulder with a slit. It is an arch of rock you can step into, with crystals out of its rock on every side, and the mark stands before its mouth (`doorOf` in `world/veins.js`). The glowing crystals of the
+  enchanted wood say that they are only pretty; the big ones stand in your way, and no tree has its roots on a vein.
+- **Under sail.** While hours go by the clock runs on with the boat's own longitude (`drift` in `systems/time.js`): it had gone back by a quarter of an hour at the end. Behind the boat lies the open sea. Ashore the view turns to the way on.
+- **What holds you up.** Whoever runs at deep water hears after a moment that it is too deep to wade, and by which side of the lake it is shorter to where the mark is (`features/wayround.js`). "Show me the way" closes the page it stands on, for what it
+  shows is out there; the map goes a second later, so that you see the way drawn on it. The hungry who carry nothing to eat see the nearest ripe berries on the compass and on the map, as the thirsty see water.
+- **Rock and water.** A river begins in a round spring instead of a straight edge. Where two walls meet the rock is no longer drawn out into stripes. A place is found when it can be seen, not through a hill.
 
 ## 8. What could go wrong
 

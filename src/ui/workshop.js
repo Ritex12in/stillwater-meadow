@@ -160,8 +160,8 @@ function fromWhere(id) {
 /** Why a machine of yours cannot be taken apart here, all of it in one line; or null. */
 function whyNotApart(r) { const why = at || W.canAt(r) ? takeApart(r.id, true) : `have it beside a ${W.stationName(r.at)}`; return why ? `to take ${machineOf(r.id).the} apart, ${why}` : null; }
 let tallOf = '', tall = 0;
-/** The box of what is chosen grows for a long text, and does not shrink again as long as you are on that page: its buttons stand at its foot, and the second click on one is to meet it. */
-function holdTall(q) { const of = `${at ? at.id : tab}|${window.innerWidth}|${window.innerHeight}`; if (of !== tallOf) { tallOf = of; tall = 0; } q.style.minHeight = ''; if (!q.firstChild) return; tall = Math.max(tall, q.offsetHeight); q.style.minHeight = `${tall}px`; }
+/** The box of what is chosen grows for a long text, and does not shrink again as long as you are on that page: its buttons stand at its foot, and the second click on one is to meet it. (Its words are given the room that is missing, and give it back where the window has none: held by its own height the box lay over the stations below, and its button under them.) */
+function holdTall(q) { const of = `${at ? at.id : tab}|${window.innerWidth}|${window.innerHeight}`; if (of !== tallOf) { tallOf = of; tall = 0; } q.style.removeProperty('--tall'); const text = q.querySelector('.wk-text'); if (!text) return; tall = Math.max(tall, q.offsetHeight); q.style.setProperty('--tall', `${text.offsetHeight + tall - q.offsetHeight}px`); }
 function drawWhat() {
   const q = part('wk-what'), r = recipeOf(chosen); if (at && builtKind(at.kind).power) { drawSource(q); return; }
   if (!r || !shown().includes(r)) { set(q, ''); return; }
@@ -174,7 +174,7 @@ function drawWhat() {
   const other = away && r.at !== 'fire' ? builtOf(r.at).map((it) => Math.hypot(it.x - player.x, it.z - player.z)).sort((a, b) => a - b)[0] : 0;
   const raw = Object.keys(r.cost).some((id) => madeBy(id)) ? rawly(r) : null, on = one ? inHand(r) : null, afloat = !!r.shore && !!r.blocked(), by = lacks.length && !on ? laidBy(short) : null, nowhere = by ? lacks.filter((id) => !(by.has[id] >= short[id])) : lacks, inIt = by && (by.it.near ? `the hold of your ${by.it.name.toLowerCase()}` : `your chest${by.n > 1 ? 's' : ''}`); // (nowhere: what lies in no chest of yours either)
   const yours = r.sort === 'machine' && owned(r) > 0, apart = yours ? whyNotApart(r) : null, mine = yours ? `<button type="button" class="btn" data-do="apart" title="All it was built of is yours again"${apart ? ' disabled' : ''}>Take yours apart</button>` : ''; // (one of these is yours: the button says from the start what it needs. It came and went, and said one thing here and the next one there)
-  set(q, `<div class="wk-text">${pic(faceOf(r))}<div><h3>${esc(r.name)}</h3><p>${esc(r.says)}</p>${r.place ? '' : `<p class="how">${esc(how)}${r.tank ? `<br>${esc(r.tank)}` : ''}</p>`}</div>
+  set(q, `<div class="wk-text">${pic(faceOf(r))}<div><h3>${esc(r.name)}</h3><p>${esc(r.says)}${r.tank ? ` ${esc(r.tank)}` : ''}</p>${r.place ? '' : `<p class="how">${esc(how)}</p>`}</div>
     <div class="wide"><div class="wk-costs">${Object.entries(c).map(([id, n]) => { const h = atHand(id); return `<button type="button" class="wk-cost${h < n && !on ? ' lacks' : ''}" data-do="ask" data-id="${id}" title="${esc(nameOf(id))}">${pic(iconOf(id))}${h < n && !on ? `${h} / ${n}` : n}<small>${esc(wordFor(n, id))}</small></button>`; }).join('')}</div>
     ${on ? `<p class="wk-on">One is in the making. ${esc(goesOn(on))}.</p>` : nowhere.length ? `<ul class="wk-from">${nowhere.slice(0, 4).map((id) => `<li><b>${esc(amount(short[id], id))}</b> &nbsp;${fromWhere(id)}</li>`).join('')}</ul>` : ''}
     ${by ? `<p class="wk-by">${nowhere.length ? `In ${esc(inIt)}` : `All it lacks lies in ${esc(inIt)}`}: ${esc(costText(by.has))}. ${esc(W.wayTo(by.it))}.</p>` : ''}

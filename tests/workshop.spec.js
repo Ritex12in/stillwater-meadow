@@ -145,6 +145,20 @@ test('workshop: what lies in a chest is at hand for what is made near it', async
   noErrors(errors);
 });
 
+test('workshop: in a low window nothing lies over its buttons, and there is room for the words of what is chosen', async ({ page }) => {
+  const errors = await start(page); await cmd(page, 'build machineshop now'); await cmd(page, 'make buggy'); await step(page, 0.6);
+  const size = page.viewportSize(), see = () => page.evaluate(() => {
+    const P = document.querySelector('#workPanel'), at = (s) => P.querySelector(s).getBoundingClientRect(), hit = (b) => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && (e === b || b.contains(e)); };
+    return { apart: at('.wk-jobs').top - at('.wk-what').bottom, words: Math.round(at('.wk-text').height), all: P.querySelector('.wk-text').scrollHeight - P.querySelector('.wk-text').clientHeight < 3, foot: Math.round(window.innerHeight - P.getBoundingClientRect().bottom), covered: [...P.querySelectorAll('.wk-do button, .wk-tabs button, .wk-at')].filter((b) => !hit(b)).map((b) => b.textContent) };
+  });
+  await press(page, 'KeyN', 0.5); await page.click('#workPanel .wk-tabs [data-id="machine"]');
+  for (const [w, h, words] of [[1280, 720, 170], [1536, 730, 180], [1024, 768, 200], [1366, 640, 300], [1920, 950, 250], [900, 420, 120]]) {
+    await page.setViewportSize({ width: w, height: h }); await step(page, 0.3);
+    for (const id of ['supersonic', 'bicycle', 'buggy']) { await page.click('#workPanel .wk-tile[data-id="' + id + '"]'); await step(page, 0.3); const s = await see(), name = w + ' x ' + h + ', ' + id; expect(s.apart, name + ': the stations stand below the box').toBeGreaterThanOrEqual(0); expect(s.covered, name + ': covered').toEqual([]); expect(s.foot, name + ': all of it is in the window').toBeGreaterThanOrEqual(0); if (!s.all) expect(s.words, name + ': room for the words').toBeGreaterThan(words); }
+  }
+  await page.setViewportSize(size); noErrors(errors);
+});
+
 test('workshop: a machine of yours is taken apart where it was made, also while you sit in it: all it was built of is yours again, and the fuel in it; and what it takes for that is said from the start', async ({ page }) => {
   const errors = await start(page), said = () => page.locator('#toast').innerText(), mine = () => page.evaluate(() => window.__meadow.store.machines.map((q) => q.kind));
   const first = (fn, arg) => page.evaluate(([f, a]) => new Function('it', 'a', `return (${f})(it, a)`)(window.__meadow.store.machines[0], a), [fn.toString(), arg]), apart = '#workPanel [data-do="apart"]', needs = async (what, line) => { await step(page, 1.2); await expect(page.locator(apart), 'it cannot be pressed').toBeDisabled(); await expect(page.locator('#workPanel .wk-do'), what).toContainText(line); };

@@ -1,5 +1,4 @@
 // Around the World in 80 Days: build the world in a fixed order, and run the frame loop. (The page begins in boot.js.)
-import './style.css';
 import { updateAtmosphere, setCoolHaze, setHeightHaze, heightHazeView, clearAir, landAir } from './core/atmosphere.js'; // patches the fog shader; keep first
 import * as THREE from 'three';
 import { clamp, smooth, rng } from './core/math.js';
@@ -14,7 +13,7 @@ import { travel, drift, rebase } from './core/fold.js';
 import { onClosed } from './systems/needs.js';
 import { hooks, seasonState, seats, world, obstacles } from './core/state.js';
 import { clock } from './core/clock.js';
-import { buildSky, sky, skyU, setSkyClouds } from './world/sky.js';
+import { buildSky, sky, skyU, setSkyClouds, drawSkyClouds, cloudsApart } from './world/sky.js';
 import { updateSkyClouds } from './world/skyclouds.js';
 import { setCherryPetals, updateCherryPetals, resizeCherryPetals } from './world/cherrypetals.js';
 import { buildLights, hemi, ambient, sun, placeSun, aimShadows } from './world/lights.js';
@@ -69,7 +68,7 @@ import { buildMiddleLayer, setMiddleLayerLow, middleLayerView } from './world/un
 import { mossU } from './world/kitplants.js';
 import { buildBiomeThings } from './world/biomethings.js';
 import { biomesAt, biomeAt } from './core/biome.js';
-import { initPost, resizePost, renderFrame, post } from './systems/post.js';
+import { initPost, resizePost, renderFrame, lastPicture, post } from './systems/post.js';
 import { store, onSave, flush, saveSoon, landChanged, worldSeedText, lastSpot } from './systems/save.js';
 import { keep } from './systems/kept.js';
 import { initHud, updateHud, renderPrompts, setClockLabel, togglePanel, reportProblem, showFatal, toast } from './ui/hud.js';
@@ -313,7 +312,7 @@ onQualityChange((o) => {
   { const full = o.grass >= 1 && !(SOFTWARE && quality.setting === 'auto'), best = full && o.view >= 2; setGroundClear(setWaterLook(full ? cl : 0, best ? 5 : 3, best && renderer.capabilities.isWebGL2, renderer.capabilities.isWebGL2)); } // (the water mirrors the clouds on High and up; clear shallows on Ultra: world/water.js)
 });
 window.addEventListener('resize', resize);
-askAll(camera); // (the shaders of all that is there by now: the browser builds them while the page goes on, core/ahead.js)
+askAll(camera, ...cloudsApart()); // (the shaders of all that is there by now: the browser builds them while the page goes on, core/ahead.js)
 
 await figuresReady('girl');
 // ── Features, each isolated so one failing can't take down the rest ──
@@ -630,6 +629,7 @@ export function tick(dt) {
   updateHud(dt);
 }
 function renderNow() {
+  drawSkyClouds(renderer, camera, lastPicture());
   renderFrame(quality.opts.effects);
 }
 

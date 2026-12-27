@@ -4,6 +4,7 @@
 //
 // What can be done beside the page is begun here, too (core/beside.js): the figures and the trees at once, the ground where you begin as soon as there is
 // a planet. And the models, which need no planet, are fetched while it is made (core/assets.js).
+import './style.css'; // (here, before all else, or in a built game it comes after the panels' own style sheets and undoes what they say)
 import { worldSeed, worldSeedText, WORLD_GEN, seedOpen, settleSeed, played, lastSpot, store } from './systems/save.js';
 import { query } from './core/env.js';
 import { setPlanet } from './core/planet.js';

@@ -5,7 +5,8 @@
 //    by how much cloud lies toward the sun from each point (a few texture reads a pixel: for weak cards);
 //  - volumetric: a slab of air (over the meadow from 1.1 to 2.1 km up) marched through in steps, each step's light
 //    found by a short march toward the sun, so the clouds have lit tops, grey bellies and a silver
-//    edge round the sun (24 or 40 steps: for good cards; slow on weak ones, which Auto steps down from).
+//    edge round the sun (some 24 or 40 steps: for good cards; slow on weak ones, which Auto steps down from). They are worked out ahead of
+//    each frame on a picture half as wide and half as high, which the dome lays over its blue (world/sky.js drawSkyClouds).
 // Either way the clouds wrap round the world as you travel (they are fixed to the land, drifting
 // on the wind), fade into the haze toward the horizon, and hide the stars, sun and moon behind them.
 // One 64³ noise texture, tiling, baked once when clouds are first asked for (a tenth of a second).
@@ -41,19 +42,22 @@ float cUp(float y) { return clamp((y - cKind.x) / (cKind.y - cKind.x), 0.0, 1.0)
 float cMore = 0.0; // (how much more cover than overhead there is where one is just looking)
 void cOver(vec2 p) { cMore = clamp(dot(cLean, p - cCam.xz), -0.7, 0.7); }
 float cThresh() { return mix(0.62, 0.0, clamp(cCover + cMore, 0.0, 1.3)); }
+float cNear = 0.0; // (how near a cloud is to the last point looked at, as the big shapes have it: under 0 outside one)
 float cGrain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); } // (neighbouring pixels start as far apart as can be: with chance numbers a cloud's edge looked like sand)
 #endif
 #if CLOUDS >= 2
-// how much cloud at a point: the big shapes, cut away above (rounded tops) and below (flat bellies), the edges frayed
-float cDensAt(vec2 at, float y, bool fine) {
+// how deep in a cloud a point lies, under 0 outside: the big shapes, cut away above (rounded tops) and below (flat bellies), the edges frayed
+float cDeep(vec2 at, float y, bool fine) {
   float hf = cUp(y);
   vec3 q = vec3(at.x, y * 1.6, at.y);
-  float b = textureLod(cNoise, q / TILE, 0.0).r;
+  float b = textureLod(cNoise, q / TILE, 0.0).r, th = cThresh();
   float shape = smoothstep(0.0, 0.07, hf) * smoothstep(1.0, 0.55, hf);
-  float d = (b * shape - cThresh() - hf * 0.18) / (1.0 - cThresh());
+  cNear = b - th - hf * 0.18;
+  float d = (b * shape - th - hf * 0.18) / (1.0 - th);
   if (fine && d > 0.0) d -= textureLod(cNoise, q / FINE, 0.0).g * cKind.z * (1.0 - d);
-  return clamp(d, 0.0, 1.0);
+  return min(d, 1.0);
 }
+float cDensAt(vec2 at, float y, bool fine) { return max(cDeep(at, y, fine), 0.0); } // (how much cloud there is at it)
 float cDens(vec3 p, bool fine) { cOver(p.xz); return cDensAt(cAt(p.xz), p.y, fine); }
 #elif CLOUDS == 1
 float cFlat(vec2 xz) {
@@ -68,35 +72,36 @@ uniform float cMist;
 // the fog between you and the sky (h: how high over the horizon; hz: the haze's own colour): a thin layer, seen through overhead, but not aslant
 vec3 skyMist(vec3 c, float h, vec3 hz) { return cMist > 0.01 ? mix(c, hz, 1.0 - exp(-1.2 * cMist * cMist / max(h, 0.04))) : c; }
 #if CLOUDS >= 2
+// how much cloud lies between two points, on the whole, that are so deep in one: as on an even slope from the one to the other, of which what is under 0 does not count
+float cPart(float a, float b) { float m = max(a, b), n = min(a, b); return m <= 0.0 ? 0.0 : 0.5 * (n >= 0.0 ? m + n : m * m / (m - n)); }
 float cHG(float c, float g) { float g2 = g * g; return (1.0 - g2) / pow(1.0 + g2 - 2.0 * g * c, 1.5); }
 vec4 skyClouds(vec3 d, vec3 sunD, vec3 hz) {
   if (d.y < 0.012 || cCam.y > cKind.y - 1.0) return vec4(0.0); // (you fly over their tops: there are none above you)
   float t0 = max((cKind.x - cCam.y) / d.y, 0.0), t1 = (cKind.y - cCam.y) / d.y;
   t1 = min(t1, t0 + 9000.0);
-  float n = max(0.4, min(1.0, (cKind.y - cKind.x) / 1300.0)) * float(CSTEPS), dt = (t1 - t0) / n, t = t0 + dt * cGrain(gl_FragCoord.xy); // (a thin layer needs fewer steps)
-  float T = 1.0; vec3 col = vec3(0.0);
+  float fade = exp(-max(t0 - 1500.0, 0.0) / 16000.0) * smoothstep(0.012, 0.06, d.y); if (fade < 0.02) return vec4(0.0); // (far clouds melt into the haze, and thin out toward the horizon)
+  float n = max(0.4, min(1.0, (cKind.y - cKind.x) / 1300.0)) * float(CSTEPS), big = inversesqrt(max(dot(cMap.xy, cMap.xy), dot(cMap.zw, cMap.zw))), dt = min((t1 - t0) / n, 300.0 * big); // (a thin layer needs fewer steps; low down one looks a long way through it, and small clouds would fall between them. big: the size of this country's clouds)
+  float s = dt * cGrain(gl_FragCoord.xy), t = t0 + s, k0 = -1.0, l0 = -1.0, T = 1.0; vec3 col = vec3(0.0);
   float cs = dot(d, sunD), phase = 0.7 + 0.45 * mix(cHG(cs, 0.45), cHG(cs, -0.2), 0.5);
   vec3 sunL = normalize(sunD + vec3(0.0, 0.25, 0.0));
-  for (int i = 0; i < CSTEPS; i++) {
-    if (float(i) >= n) break;
-    vec3 p = cCam + d * t;
-    float k = cDens(p, true);
-    if (k > 0.004) {
+  // Long strides through clear air, as far as there is hardly a cloud, and short steps near one and in it, as long as you see into it. (Until 2026-12-27 all were of one length, and a point was in a cloud
+  // or out of it: a thin edge was there for one dot and not for the next, and round every cloud ran a pattern of them.)
+  for (int i = 0; i < CSTEPS * 2; i++) {
+    vec3 p = cCam + d * t; cOver(p.xz);
+    float k = cDeep(cAt(p.xz), p.y, true), near = cNear, m = cPart(k0, k), a = 1.0 - exp(-m * s * 0.012);
+    if (a > 0.0004) {
       float ld = 0.0;
       for (int j = 0; j < CLSTEPS; j++) ld += cDens(p + sunL * (90.0 + float(j) * 260.0), false);
-      // light through the cloud toward the sun: Beer's law, with light scattered many times kept softer (no black bellies)
-      float tau = ld * 2.6 * 4.0 / float(CLSTEPS), light = max(exp(-tau), exp(-tau * 0.25) * 0.55), powder = 1.0 - exp(-k * 5.0);
-      float hf = cUp(p.y);
-      vec3 c = cShade * mix(0.8, 1.12, hf) + cLit * light * mix(0.75, 1.0, powder) * phase * 1.2;
+      // light through the cloud toward the sun: Beer's law, with light scattered many times kept softer (no black bellies); of the two ends of the stretch the mean
+      float tau = ld * 2.6 * 4.0 / float(CLSTEPS), l1 = max(exp(-tau), exp(-tau * 0.25) * 0.55), light = l0 < 0.0 ? l1 : 0.5 * (l0 + l1), powder = 1.0 - exp(-max(k, m) * 5.0); l0 = l1;
+      vec3 c = cShade * mix(0.8, 1.12, cUp(p.y)) + cLit * light * mix(0.75, 1.0, powder) * phase * 1.2;
       c = c / (1.0 + max(max(c.r, c.g), c.b) * 0.3) * 1.2; // (a soft shoulder: the rim by a low sun glows, not a white blot)
-      float a = 1.0 - exp(-k * dt * 0.012);
       col += T * a * c; T *= 1.0 - a;
       if (T < 0.03) break;
     }
-    t += dt;
+    if (t >= t1) break;
+    k0 = k; s = max(clamp(-near * 1300.0 * big, dt * mix(1.0, 0.28, T), dt * 1.6), (t1 - t) / float(CSTEPS * 2 - i)); t += s;
   }
-  // far clouds melt into the haze, and thin out toward the horizon
-  float fade = exp(-max(t0 - 1500.0, 0.0) / 16000.0) * smoothstep(0.012, 0.06, d.y);
   float cover = (1.0 - T) * fade;
   col = mix(hz * (1.0 - T), col, fade) * fade;
   return vec4(col, cover);

@@ -129,17 +129,20 @@ const LAST = END_GLSL + `#ifdef SHADED
     gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
   }`;
 
-let renderer, scene, camera, target = null, glow = null, wideOk = null;
+let renderer, scene, camera, shown = null, target = null, glow = null, wideOk = null;
 const size = new THREE.Vector2(), quad = new FullScreenQuad(null), kept = {}, half = {};
 export const post = { ao: false, dayGlow: 0, bloom: 0, focus: false, focusDist: 8, rays: 0, sunPos: new THREE.Vector2(), raysTint: new THREE.Color(), grade: false, sat: 1, con: 1, lift: new THREE.Color(0, 0, 0), gain: new THREE.Color(1, 1, 1) };
 
 export function initPost(r, s, c) { renderer = r; scene = s; camera = c; }
 /** The picture has another size (or the level changed): the targets go, and come back at the right size when next they are needed. */
 export function resizePost() {
+  shown = null;
   if (target) { target.dispose(); target = null; }
   Object.values(half).forEach((t) => t.dispose());
   if (glow) glow.dispose();
 }
+/** The scene as it was drawn last: where its alpha is under 0.7 the sky shows (world/sky.js). Null when it went straight onto the page. */
+export const lastPicture = () => shown;
 /** Whether the scene can be drawn in half floats with four samples. */
 function wideColour() {
   if (wideOk === null) {
@@ -152,7 +155,7 @@ function wideColour() {
 /** The scene's own target, with four samples where WebGL 2 allows, so edges stay smooth, and with its depth to be read afterwards. */
 function sceneTarget(wide) {
   if (target && target.wide === wide) return target;
-  if (target) target.dispose();
+  if (target) target.dispose(); shown = null;
   const gl2 = renderer.capabilities.isWebGL2, o = { format: THREE.RGBAFormat, type: wide ? THREE.HalfFloatType : THREE.UnsignedByteType };
   target = gl2 ? new THREE.WebGLMultisampleRenderTarget(size.x, size.y, o) : new THREE.WebGLRenderTarget(size.x, size.y, o);
   target.wide = wide;
@@ -177,7 +180,7 @@ const values = (names) => Object.fromEntries(names.map((n) => [n, { value: null 
 export function renderFrame(effects) {
   const glowNow = Math.max(post.bloom, post.dayGlow), useGlow = effects && glowNow > 0.02, useRays = effects && post.rays > 0.02, gl2 = renderer.capabilities.isWebGL2, useShade = post.ao && gl2;
   brightEnd.x = 1;
-  if (!useGlow && !post.focus && !useRays && !post.grade && !useShade) { renderer.render(scene, camera); return; }
+  if (!useGlow && !post.focus && !useRays && !post.grade && !useShade) { shown = null; renderer.render(scene, camera); return; }
   renderer.getDrawingBufferSize(size);
   const wide = useShade && wideColour(), t = sceneTarget(wide), near = camera.near, far = camera.far, tan = Math.tan((camera.fov * Math.PI) / 360);
   brightEnd.x = wide ? 0 : 1;
@@ -213,6 +216,6 @@ export function renderFrame(effects) {
   if (focus) draw('focus', () => new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.clone(BokehShader.uniforms), defines: { DEPTH_PACKING: 0, PERSPECTIVE_CAMERA: 1 }, vertexShader: VERT, fragmentShader: BokehShader.fragmentShader, depthTest: false, depthWrite: false }), (u) => {
     u.tColor.value = flat.texture; u.tDepth.value = t.depthTexture; u.nearClip.value = near; u.farClip.value = far; u.focus.value = post.focusDist; u.aspect.value = camera.aspect; u.aperture.value = 0.0012; u.maxblur.value = 0.012;
   }, null);
-  renderer.setRenderTarget(null); renderer.autoClear = clear; info.autoReset = was;
+  renderer.setRenderTarget(null); renderer.autoClear = clear; info.autoReset = was; shown = t.texture;
 }
 const lensV = new THREE.Vector4(), onV = new THREE.Vector4(), NONE = new THREE.Color(0, 0, 0), ALL = new THREE.Color(1, 1, 1);

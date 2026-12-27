@@ -45,6 +45,14 @@ function readyFor(m, o, sc) {
   if (p === undefined) p = a[v] = ask(m, o, sc);
   return p.waits !== true;
 }
+/**
+ * Is the shader ready of a mesh that is drawn apart from the scene, in a pass of its own ahead of the picture? If nobody has asked for it yet, it is asked for now. (Its material a raw one: into the shader of any other
+ * three writes how many lights the scene has, and it would be made a second time, with the page waiting, when it is drawn where there are none.)
+ */
+export function readyApart(mesh, camera) {
+  if (!ext) return true; const was = world, lit = lights; world = camera; lights = null;
+  try { return readyFor(mesh.material, mesh, scene); } finally { world = was; lights = lit; }
+}
 const forget = (e) => { e.target.removeEventListener('dispose', forget); e.target.ahead = undefined; };
 
 /** Have three set the program going that it will want for this. Returns the program to draw with: the new one, or the old until that is ready. */

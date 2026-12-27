@@ -3,6 +3,7 @@
 // moon with faint seas on its face; and over the cold country, the northern lights.
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
+import { readyApart } from '../core/ahead.js';
 import { GRADE_GLSL, brightEnd } from '../core/atmosphere.js';
 import { CLOUD_GLSL, cloudU, cloudNoise } from './skyclouds.js';
 import { dipFrom } from '../core/bend.js';
@@ -128,11 +129,15 @@ vec3 nightSky(vec3 d) {                                       // (d: a way among
 }
 `;
 
+/** GLSL: a way to look, measured up from the horizon you see and not from the level of your eyes: from a height the horizon lies well below that, and all that stands over
+ * it (the pale band, a sunset's colours, the last clouds) has to come down to it, or a wide belt of bare haze lies between it and the land. Near the zenith nothing moves. */
+const OVER_GLSL = 'uniform float dip; vec3 over(vec3 d) { float h = (d.y + dip) / (1.0 + dip), k = sqrt(max(1.0 - h * h, 0.0) / max(1.0 - d.y * d.y, 1e-5)); return vec3(d.x * k, h, d.z * k); }\n';
+
 export function buildSky() {
   sky = new THREE.Mesh(
     new THREE.SphereGeometry(700, 32, 18),
     new THREE.ShaderMaterial({
-      uniforms: Object.assign({}, skyU, rockU, cloudU),
+      uniforms: Object.assign({}, skyU, rockU, cloudU, laidU),
       defines: { CLOUDS: 0, CSTEPS: 24, CLSTEPS: 2 },
       side: THREE.BackSide,
       depthWrite: false,
@@ -147,12 +152,10 @@ export function buildSky() {
       fragmentShader: GRADE_GLSL + `
         uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 sunColor; uniform vec3 sunDir;
         uniform vec3 moonDir; uniform float moonAmt; uniform float moonPhase;
-        uniform float stars; uniform float uTime; uniform float uPA; uniform float aurora; uniform float sunDisc; uniform float dusk; uniform float dip;
+        uniform float stars; uniform float uTime; uniform float uPA; uniform float aurora; uniform float sunDisc; uniform float dusk;
+        uniform sampler2D cPicture; uniform vec4 cPix;
         varying vec3 vDir;
-        // A way to look, measured up from the horizon you see and not from the level of your eyes: from a height the horizon lies well below that, and all that stands over
-        // it (the pale band, a sunset's colours, the last clouds) has to come down to it, or a wide belt of bare haze lies between it and the land. Near the zenith nothing moves.
-        vec3 over(vec3 d) { float h = (d.y + dip) / (1.0 + dip), k = sqrt(max(1.0 - h * h, 0.0) / max(1.0 - d.y * d.y, 1e-5)); return vec3(d.x * k, h, d.z * k); }
-        ` + DUSK_GLSL + NIGHT_GLSL + ROCK_GLSL + CLOUD_GLSL + `
+        ` + OVER_GLSL + DUSK_GLSL + NIGHT_GLSL + ROCK_GLSL + CLOUD_GLSL + `
         uniform mat3 skyTurn; uniform vec2 poleWay;
         // the northern lights: curtains hanging in the sky toward the nearer pole, folding slowly,
         // green below and fading to violet at their tops, made of fine vertical rays
@@ -211,25 +214,72 @@ export function buildSky() {
           vec3 moonCol = mix(vec3(0.16, 0.18, 0.24), vec3(0.97, 0.95, 0.87) * (1.0 - 0.2 * smoothstep(0.4, 0.68, maria)), lit);
           c = mix(c, moonCol, disc * moonAmt * above * mix(0.3, 1.0, lit) * (1.0 - rk.a)); // (the dark side only dims the sky behind it: in a twilight sky it is not a black disc)
           if (rockIs.y + rockIs.z > 0.0) c = rockSky(c, d, h, rk);
-          #if CLOUDS > 0
+          #if CLOUDS >= 2
+          vec2 at = gl_FragCoord.xy * cPix.xy, e1 = cPix.zw, e2 = vec2(e1.x, -e1.y); // (four looks close about the place: what one dot of the small picture has more than the next is not seen)
+          vec4 cl = 0.25 * (texture2D(cPicture, at + e1) + texture2D(cPicture, at - e1) + texture2D(cPicture, at + e2) + texture2D(cPicture, at - e2));
+          #elif CLOUDS == 1
           vec4 cl = skyClouds(o, over(normalize(sunDir)), horizonColor);
+          #endif
+          #if CLOUDS > 0
           c = c * (1.0 - cl.a) + cl.rgb;
           #endif
           c = skyMist(c, h, horizonColor + sunColor * (pow(s, 5.0) * 0.16 + near * 0.3 + s * s * 0.08)); // (or a hill lost in the fog stood out against a blue sky)
           if (rockFlash.w + rockDust > 0.0) c = rockLight(c, d);
-          gl_FragColor = vec4(meadowGrade(c), 1.0 - smoothstep(-0.14, -0.05, sunDir.y) * (1.0 - disc * moonAmt * above * lit)); // (its alpha: what may shine as a lamp does, systems/post.js SHINE. The moon and the stars, but not the bright sky about a low sun)
+          gl_FragColor = vec4(meadowGrade(c), 0.5 - 0.5 * smoothstep(-0.14, -0.05, sunDir.y) * (1.0 - disc * moonAmt * above * lit)); // (its alpha: what may shine as a lamp does, systems/post.js SHINE. The moon and the stars, but not the bright sky about a low sun. A half is all of it, and never more: by that the clouds know where the sky is seen, below)
         }`,
     })
   );
   sky.renderOrder = 3; // (last of the solid things, so its clouds are worked out only where the sky shows: world/terrain.js updateGround)
   // keep the stars one or two pixels wide whatever the resolution or zoom
-  const px = new THREE.Vector2();
   sky.onBeforeRender = (renderer, _scene, cam) => {
     if (!cam.isPerspectiveCamera) return;
     renderer.getDrawingBufferSize(px); skyU.dip.value = dipFrom(cam.matrixWorld.elements[13]);
     skyU.uPA.value = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / cam.zoom) / 2) / Math.max(px.y, 1);
   };
   scene.add(sky);
+  buildClouds();
+}
+const px = new THREE.Vector2();
+
+// ── The volumetric clouds, ahead of the picture ──
+// They are worked out before each frame on a picture of their own, half as wide and half as high, and the dome lays that over its blue. A quarter of the dots, so each may be looked into more closely than dot for
+// dot in the dome (as it was until 2026-12-27), where the edge of every cloud was a pattern of dots. A cloud has no line so sharp that it would be missed.
+// Behind trees and hills they need not be known. Where the sky did not show in the last frame, nor close by, what was there is carried on, turned with the view, and looked into anew a patch at a time; if a trunk
+// has just moved out of the way, that is what one sees for the length of a frame.
+const apart = { mesh: null, stage: new THREE.Scene(), pictures: [], had: 0, turn: 0, view: new THREE.Matrix4() }; // (two pictures by turns, this frame's and the last; had: how many hold something; view: the last frame's, without where it stood)
+/** How the dome finds them: the picture, one over the size of what is drawn, and how far apart the four looks into it are. */
+const laidU = { cPicture: { value: null }, cPix: { value: new THREE.Vector4() } };
+function buildClouds() {
+  apart.mesh = new THREE.Mesh(sky.geometry, new THREE.RawShaderMaterial({ // (a raw one, or its shader would be made twice: core/ahead.js readyApart)
+    glslVersion: THREE.GLSL3, side: THREE.BackSide, depthTest: false, depthWrite: false, defines: { CLOUDS: 2, CSTEPS: 24, CLSTEPS: 2 },
+    uniforms: Object.assign({ dip: skyU.dip, sunDir: skyU.sunDir, horizonColor: skyU.horizonColor, cScene: { value: null }, cLast: { value: null }, cWas: { value: apart.view }, cDot: { value: new THREE.Vector3() }, cTurnOf: { value: 0 } }, cloudU),
+    vertexShader: 'uniform mat4 modelViewMatrix, projectionMatrix; in vec3 position; out vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = 0.0; }',
+    fragmentShader: `precision highp float; precision highp int; uniform vec3 sunDir, horizonColor, cDot; uniform sampler2D cScene, cLast; uniform mat4 cWas; uniform int cTurnOf; in vec3 vDir; out vec4 oColor;
+      ` + OVER_GLSL + CLOUD_GLSL + `
+      // (cDot: one over the size of the frame, and whether there was one before this. Of each sixteen patches of eight dots square one is looked into anew, seen or not)
+      bool hidden(vec3 d, out vec2 at) {
+        vec4 q = cWas * vec4(d, 0.0); at = q.xy / q.w * 0.5 + 0.5; ivec2 c = ivec2(gl_FragCoord.xy) >> 3;
+        if (cDot.z < 0.5 || q.w <= 0.0 || min(at.x, at.y) < 0.0 || max(at.x, at.y) > 1.0 || (c.x + c.y * 5 + cTurnOf) % 16 == 0) return false;
+        for (int i = 0; i < 5; i++) if (textureLod(cScene, at + (i < 4 ? vec2(i & 1, i >> 1) * 7.0 - 3.5 : vec2(0.0)) * cDot.xy, 0.0).a < 0.7) return false;
+        return true;
+      }
+      void main() { vec2 at; vec3 d = over(normalize(vDir)); oColor = d.y < 0.012 ? vec4(0.0) : hidden(vDir, at) ? textureLod(cLast, at, 0.0) : skyClouds(d, over(normalize(sunDir)), horizonColor); }`,
+  }));
+  apart.mesh.material.userData.slow = true; apart.mesh.frustumCulled = false; apart.stage.add(apart.mesh);
+}
+/** What is to have its shader made at the start though it is not in the scene (main.js askAll). */
+export const cloudsApart = () => (sky.material.defines.CLOUDS >= 2 ? [apart.mesh] : []);
+/** Before each frame: the volumetric clouds as this camera sees them. `last`: the frame before this one, if it is at hand (systems/post.js lastPicture). */
+export function drawSkyClouds(renderer, camera, last) {
+  if (sky.material.defines.CLOUDS < 2) return; if (!readyApart(apart.mesh, camera)) { laidU.cPicture.value = null; return; } // (a clear sky for the second it takes, when they have just been chosen)
+  renderer.getDrawingBufferSize(px); const w = Math.ceil(px.x / 2), h = Math.ceil(px.y / 2), ext = renderer.extensions, U = apart.mesh.material.uniforms, P = apart.pictures;
+  if (!P.length) for (let k = 0; k < 2; k++) P.push(new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, type: ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType })); // (a silver edge is brighter than white)
+  else if (P[0].width !== w || P[0].height !== h) { P.forEach((t) => t.setSize(w, h)); apart.had = 0; }
+  if (camera.parent === null) camera.updateMatrixWorld(); skyU.dip.value = dipFrom(camera.matrixWorld.elements[13]); P.reverse();
+  U.cScene.value = last; U.cLast.value = P[1].texture; U.cDot.value.set(1 / px.x, 1 / px.y, last && apart.had ? 1 : 0); U.cTurnOf.value = apart.turn = (apart.turn + 1) % 16;
+  laidU.cPicture.value = P[0].texture; laidU.cPix.value.set(1 / px.x, 1 / px.y, 0.3 / w, 0.3 / h); apart.mesh.position.copy(sky.position);
+  const was = renderer.getRenderTarget(); renderer.setRenderTarget(P[0]); renderer.render(apart.stage, camera); renderer.setRenderTarget(was); apart.had = 1;
+  apart.view.copy(camera.matrixWorldInverse).setPosition(0, 0, 0).premultiply(camera.projectionMatrix);
 }
 
 /** The clouds in the dome: 0 none (the painted puffs of world/ambient.js instead), 1 painted, 2 volumetric, 3 finer. */
@@ -238,4 +288,5 @@ export function setSkyClouds(level) {
   if (level > 0) cloudU.cNoise.value = cloudNoise();
   if (D.CLOUDS === want.CLOUDS && D.CSTEPS === want.CSTEPS && D.CLSTEPS === want.CLSTEPS) return;
   Object.assign(D, want); m.needsUpdate = true;
+  if (level >= 2) { Object.assign(apart.mesh.material.defines, want); apart.mesh.material.needsUpdate = true; }
 }

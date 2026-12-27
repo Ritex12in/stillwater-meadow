@@ -42,15 +42,15 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 /* ── quiet mode: the interface fades while you just look around ── */
 .auto-hide { transition: opacity 0.25s ease; }
 body.quiet:not(.under-way) .auto-hide, body.quiet .auto-hide:not(.compass, .goal) { opacity: 0; pointer-events: none; transition: opacity 0.8s ease; } /* (while you are on your way, the way stays: ui/hud.js) */
-body.quiet .brand { opacity: 0.45; }
+body.quiet .brand { opacity: 0.9; } /* (at half its strength nobody could read the hour against leaves or a bright sky) */
 /* on a journey (features/journey.js) the view is the film's: only the prompts stay */
 body.journeying .auto-hide, body.journeying .brand, body.arriving .auto-hide, body.arriving .brand, body.arriving .prompts { opacity: 0; pointer-events: none; transition: opacity 0.8s; }
 body.arriving :is(.pad, .zoom), body.journeying .zoom { visibility: hidden; }
 
 /* ── title ── */
 .brand { position: fixed; top: var(--top); left: var(--left); pointer-events: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 18px rgba(0, 0, 0, 0.5); transition: opacity 0.8s ease; }
-.brand::before { content: ""; position: absolute; inset: -40px -70px -36px -60px; z-index: -1; background: radial-gradient(ellipse at 35% 45%, rgba(10, 16, 20, 0.34), rgba(10, 16, 20, 0) 70%); }
-.brand p { margin: 0; font: 700 11px/1.4 var(--font-ui); letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.brand::before { content: ""; position: absolute; inset: -46px -90px -40px -70px; z-index: -1; background: radial-gradient(50% 50% at 50% 50%, rgba(10, 16, 20, 0.27), rgba(10, 16, 20, 0.17) 45%, rgba(10, 16, 20, 0)); } /* (it ends before its own edges, which showed as a box) */ body .goal::before { background: radial-gradient(50% 50% at 50% 50%, rgba(10, 16, 20, 0.27), rgba(10, 16, 20, 0.17) 45%, rgba(10, 16, 20, 0)); }
+.brand p { margin: 0; font: 700 11px/1.4 var(--font-ui); letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink); text-shadow: 0 0 2px rgba(6, 12, 16, 0.85), 0 0 5px rgba(6, 12, 16, 0.6), 0 1px 10px rgba(6, 12, 16, 0.42); font-variant-numeric: tabular-nums; } /* (a dark edge: to be read on leaves in the sun as well as on a bright sky) */
 .brand #clock b { display: block; margin-bottom: 5px; font: italic 500 clamp(26px, 2.5vw, 36px)/1 var(--font-story); letter-spacing: -0.008em; text-transform: none; color: var(--ink); }
 .brand #clock i { display: none; }
 .brand #clock span { display: block; }
@@ -60,18 +60,18 @@ body.arriving :is(.pad, .zoom), body.journeying .zoom { visibility: hidden; }
 .hint b { display: inline-block; margin: 0 0.12em; padding: 0.2em 0.62em 0.24em; border: 1px solid rgba(255, 250, 240, 0.7); border-radius: 0.4em; background: rgba(12, 14, 18, 0.42); font: 700 0.6em/1.25 var(--font-ui); letter-spacing: 0.05em; vertical-align: 0.12em; text-shadow: none; }
 .hint.gone { opacity: 0; }
 /* the compass: the half of the horizon you face, with a few named places on it */
-.compass { position: fixed; top: var(--top); left: 50%; transform: translateX(-50%); width: clamp(240px, calc(100vw - 990px), 440px); height: 67px; pointer-events: none; background: radial-gradient(56% 78% at 50% 40%, rgba(10, 16, 20, 0.44), rgba(10, 16, 20, 0.24) 55%, rgba(10, 16, 20, 0)); overflow: hidden; transition: opacity 0.8s ease;
+.compass { position: fixed; top: var(--top); left: 50%; transform: translateX(-50%); width: clamp(240px, calc(100vw - 990px), 440px); height: 67px; pointer-events: none; background: radial-gradient(50% 50% at 50% 50%, rgba(10, 16, 20, 0.28), rgba(10, 16, 20, 0.19) 50%, rgba(10, 16, 20, 0)); overflow: hidden; transition: opacity 0.8s ease;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
 .compass::before { content: ""; position: absolute; left: 50%; top: 2px; width: 1px; height: 8px; background: var(--ink); opacity: 0.8; }
 .compass .track { position: absolute; left: 50%; top: 0; height: 100%; border-top: 1px solid rgba(255, 255, 255, 0.22); width: 0; }
-.compass .pt, .compass .mark { position: absolute; top: 7px; left: 0; white-space: nowrap; translate: -50% 0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 0 10px rgba(0, 0, 0, 0.4); }
+.compass .pt, .compass .mark { position: absolute; top: 7px; left: 0; white-space: nowrap; translate: -50% 0; text-shadow: 0 0 2px rgba(6, 12, 16, 0.85), 0 0 5px rgba(6, 12, 16, 0.6), 0 1px 10px rgba(6, 12, 16, 0.42); }
 .compass .pt { font: 600 10px var(--font-ui); letter-spacing: 0.12em; color: var(--ink-soft); }
 .compass .pt.main { font-size: 13px; color: var(--ink); }
 .compass .mark { top: 24px; display: flex; flex-direction: column; align-items: center; gap: 1px; font: 600 10.5px/1.15 var(--font-ui); color: var(--ink); } /* (low lines: at the font's own height the distance lay over the coordinates below it) */
 .compass .mark::before { content: ""; position: absolute; top: -9px; left: 50%; translate: -50% 0; width: 6px; height: 6px; border-radius: 50%; background: #9fd8e8; box-shadow: 0 0 6px rgba(159, 216, 232, 0.8); }
 .compass .mark.home::before { background: #ffd27a; box-shadow: 0 0 6px rgba(255, 210, 122, 0.85); }
 .compass .mark.shrine::before { background: #ff9ec2; box-shadow: 0 0 6px rgba(255, 158, 194, 0.85); }
-.compass .mark.track { color: #ffd27a; }
+.compass .mark.track { z-index: 1; color: #ffdf9a; } .compass .mark.track :is(b, i) { padding: 0 6px; border-radius: 6px; background: rgba(10, 16, 20, 0.62); } .compass .mark.track i { color: var(--ink); } /* (yellow on a bright sky was not to be read) */
 .compass .mark.track::before { width: 8px; height: 8px; top: -10px; background: #ffd27a; box-shadow: 0 0 8px rgba(255, 210, 122, 0.95); }
 .compass .mark.waystone::before { background: #7fe3ff; box-shadow: 0 0 6px rgba(127, 227, 255, 0.85); }
 .compass .mark b { font-weight: 700; }
@@ -135,7 +135,8 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .catches .st { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 12px; text-align: right; }
 
 /* ── prompts ── */
-.prompts { position: fixed; left: 50%; bottom: var(--bottom); transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; width: min(640px, calc(100vw - 32px)); pointer-events: none; }
+.prompts { position: fixed; left: 50%; bottom: var(--bottom); transform: translateX(-50%); display: grid; justify-items: center; gap: 8px; width: min(780px, calc(100vw - 540px)); pointer-events: none; }
+@media (max-width: 1000px) { .prompts { width: calc(100vw - 32px); } }
 .prompts .line { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .action, .more { pointer-events: auto; display: flex; align-items: center; gap: 9px; padding: 8px 16px 8px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass-strong); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: var(--ink); font: 600 13.5px var(--font-ui); white-space: nowrap; cursor: pointer; }
 .more { padding: 8px 14px; font-size: 12px; color: var(--ink-soft); }
@@ -146,7 +147,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 @keyframes nudge { from { transform: translateY(0); } to { transform: translateY(-3px); } }
 #promptExtra .action, #promptPrimary .action + .action { font-size: 12.5px; padding: 6px 14px 6px 7px; }
 #promptPrimary { align-items: center; }
-.lock-tip { position: fixed; left: 50%; bottom: calc(var(--bottom) + 52px); transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; font: 600 12.5px var(--font-ui); white-space: nowrap; pointer-events: none; }
+.lock-tip { position: fixed; left: 50%; bottom: calc(var(--bottom) + max(40px, var(--prompts, 40px)) + 12px); transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; font: 600 12.5px var(--font-ui); white-space: nowrap; pointer-events: none; }
 
 .toast { position: fixed; z-index: 7; left: 50%; top: calc(var(--top) + 74px); transform: translate(-50%, -8px); box-sizing: border-box; width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 12px; background: var(--glass-strong); border: 1px solid var(--line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font: 600 13.5px/1.45 var(--font-ui); text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.4s ease, transform 0.4s ease; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -247,10 +248,11 @@ body:has(.g-reel:not([hidden])) .pad { visibility: hidden; }
 .pack-info .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .catches.places-found li { grid-template-columns: minmax(0, 1fr) auto auto; }
 /* The marker over what you are tracking (features/waypoints.js): placed each frame */
-.track-mark { transition: opacity 0.4s ease; position: fixed; left: 0; top: 0; z-index: 3; translate: -50% -50%; pointer-events: none; display: grid; justify-items: center; gap: 2px; white-space: nowrap; font: 700 11.5px var(--font-ui); color: #ffd27a; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 10px rgba(0, 0, 0, 0.5); }
+.track-mark { transition: opacity 0.4s ease; position: fixed; left: 0; top: 0; z-index: 3; translate: -50% -50%; pointer-events: none; display: grid; justify-items: center; gap: 2px; white-space: nowrap; font: 700 12.5px/1.25 var(--font-ui); color: #ffdf9a; }
+.track-mark::before { content: ""; grid-area: 2 / 1 / 4 / 2; place-self: stretch; margin: -3px -10px -4px; border-radius: 10px; background: rgba(10, 16, 20, 0.62); } .track-mark b { grid-area: 2 / 1; } .track-mark span { grid-area: 3 / 1; } /* (on a dark ground: yellow on a bright sea or sky was not to be read) */
 body:has(.region-card.show) .track-mark { opacity: 0; } /* (the name of a land stands where the marker does) */
-.track-mark i { width: 11px; height: 11px; margin-bottom: 4px; border-right: 3px solid #ffd27a; border-bottom: 3px solid #ffd27a; rotate: 45deg; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
-.track-mark span { color: var(--ink); font-weight: 600; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.track-mark i { grid-area: 1 / 1; width: 11px; height: 11px; margin-bottom: 7px; border-right: 3px solid #ffd27a; border-bottom: 3px solid #ffd27a; rotate: 45deg; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
+.track-mark span { color: var(--ink); font-weight: 600; font-size: 11px; font-variant-numeric: tabular-nums; }
 /* Travelling to a waystone: the view fades out and in */
 .fade { position: fixed; inset: 0; z-index: 55; background: #0e1418; opacity: 0; pointer-events: none; transition: opacity 0.36s ease; }
 .fade.on { opacity: 1; }

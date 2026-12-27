@@ -1,7 +1,7 @@
 // The on-screen interface: toasts, action prompts, the clock label, panels and menus, and the
 // quiet mode that fades the interface away while you just look around.
 import { coarsePointer } from '../core/env.js';
-import { runAction, moving, isAsked } from '../systems/actions.js';
+import { runAction, moving, isAsked, answerLate, idles } from '../systems/actions.js';
 import { onActivity } from '../systems/input.js';
 
 const $ = (id) => document.getElementById(id);
@@ -68,14 +68,17 @@ const ICON = {
   eye: '<path d="M3 12c3-4.500 6-6.500 9-6.500s6 2 9 6.500c-3 4.500-6 6.500-9 6.500S6 16.500 3 12z"/><circle cx="12" cy="12" r="2.600"/>',
   stop: '<rect x="6.500" y="6.500" width="11" height="11" rx="1.500"/>',
   rise: '<path d="M12 15.500V5M7.500 9.500L12 5l4.500 4.500M5 20h14"/>',
+  tent: '<path d="M12 4.500L3.500 19.500h17zM12 4.500V11M9 19.500l3-6 3 6"/>',
 };
 export const TOOL_ICON = { axe: ICON.axe, pick: ICON.pick, shovel: ICON.shovel, sickle: ICON.sickle };
 const iconFor = (id) => ICON[
   /^(stand|get-up|campfire-leave)$/.test(id) ? 'rise' : id === 'fetch' ? 'stick' : id === 'friend-talk' ? 'talk' : id === 'friend-walk' ? 'pair' : id === 'sit' ? 'sit' : /campfire/.test(id) ? 'fire' : /^pet/.test(id) ? 'paw' : /^feed/.test(id) ? 'fish'
     : /^fish/.test(id) ? 'rod' : /pick/.test(id) ? 'flower' : /lie/.test(id) ? 'star'
-      : /jump$/.test(id) ? 'jump' : /^drink/.test(id) ? 'drop' : id === 'eat' ? 'meal' : /^sleep/.test(id) ? 'moon' : /^lamp|lantern/.test(id) ? 'lamp' : /^work-/.test(id) ? 'tool' : id === 'gather-stop' ? 'stop' : /telescope|keepers|look-closer|^stone-/.test(id) ? 'eye' : 'hand'];
+      : /jump$/.test(id) ? 'jump' : /^drink/.test(id) ? 'drop' : id === 'eat' ? 'meal' : /^(sleep|rest)/.test(id) ? 'moon' : id === 'camp-here' ? 'tent' : /^lamp|lantern/.test(id) ? 'lamp' : /^work-/.test(id) ? 'tool' : id === 'gather-stop' ? 'stop' : /telescope|keepers|look-closer|^stone-/.test(id) ? 'eye' : 'hand'];
 /** Is it told in words on a touch screen? What is of use here; not what only passes the time, nor what does not go, nor what is better not touched by mistake just now (`small`: to get off while it goes). */
-const told = (a) => isAsked(a.id, a.sort && a.sort()) || !(a.idle || (typeof a.light === 'function' ? a.light() : a.light) || (a.disabled && a.disabled()) || (a.small && a.small()));
+const told = (a) => isAsked(a.id, a.sort && a.sort()) || !(idles(a) || (typeof a.light === 'function' ? a.light() : a.light) || (a.disabled && a.disabled()) || (a.small && a.small()));
+/** What a place is there for: the water, a bed or the tent, a hold, a tank, a station, a machine. Such an offer is always to be seen, however many others there are. ("Fill the flask" at the lake, "Sleep till morning" at the tent and "Open its hold" at the boat stood behind "+1 more".) */
+const OF_PLACE = new Set(['drink', 'sleep', 'sleep-tent', 'camp-here', 'ride-on', 'ride-hold', 'ride-fill', 'work-use', 'work-fetch', 'campfire-cook']);
 let touchAt = -1e9;
 /**
  * Touch screens: what can be done here, at the right thumb. In the corner, always in the same place, the jump, and beside it small round ones for what passes the
@@ -103,18 +106,21 @@ function renderPad(list) {
 }
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-/** Show the best action prominently, and beside it, smaller, a second one that is of use too; the rest sit behind a "more" chip. (What only passes the time was shown, and "Drink" hidden behind it.) */
+/** Show the best action prominently, and beside it, smaller, up to two more that are of use too; the rest sit behind a "more" chip: but never a single one, which takes no more room than the words "+1 more" (they hid "Fill the flask", and "Pitch camp"). */
 export function renderPrompts(list) {
+  answerLate(list);
   const learns = document.body.classList.contains('first-keys'), key = list.map((a) => a.id + '|' + a.label() + '|' + (a.urgent && a.urgent() ? 1 : 0) + '|' + (a.disabled && a.disabled() ? 1 : 0) + (a.small && a.small() ? 's' : '')).join('§') + '|' + moreOpen + (going > 1.8) + learns;
   if (key === lastKey) return;
   lastKey = key;
   shown = list;
   if (coarsePointer) { renderPad(list); return; }
-  list = list.filter((x) => !(x.quiet && x.quiet()) && !(x.idle && (going > 1.8 || learns)) && !(learns && x.disabled && x.disabled())); // (while the first keys are shown, only what is of use. A key everyone knows, Space to jump, is not prompted for; on a touch screen it is a button. A pastime is for whoever stands still: "Lie down and watch the stars" stood there all through a night's run)
+  list = list.filter((x) => !(x.quiet && x.quiet()) && !(idles(x) && (going > 1.8 || learns)) && !(learns && x.disabled && x.disabled())); // (while the first keys are shown, only what is of use. A key everyone knows, Space to jump, is not prompted for; on a touch screen it is a button. A pastime is for whoever stands still: "Lie down and watch the stars" stood there all through a night's run)
   primaryEl = primaryEl || $('promptPrimary');
   moreEl = moreEl || $('promptMore');
   extraEl = extraEl || $('promptExtra');
-  const second = list[1], front = second && !second.idle && !(second.disabled && second.disabled()) && window.innerWidth > 1000 ? 2 : 1;
+  const off = (x) => !!(x.disabled && x.disabled()), wide = window.innerWidth > 1000, [, second, third] = list; let front = 1; if (wide && second && !idles(second) && !off(second)) front = third && !idles(third) && !off(third) && !(typeof third.light === 'function' ? third.light() : third.light) ? 3 : 2;
+  const here = list.slice(front).filter((x) => OF_PLACE.has(x.id) && !off(x)); if (here.length) { list = [...list.slice(0, front), ...here, ...list.slice(front).filter((x) => !here.includes(x))]; front += here.length; }
+  if (list.length === front + 1) front++;
   primaryEl.replaceChildren(...list.slice(0, front).map(chip));
   const rest = list.slice(front);
   moreEl.hidden = rest.length === 0;
@@ -122,6 +128,7 @@ export function renderPrompts(list) {
   moreEl.setAttribute('aria-expanded', String(moreOpen));
   extraEl.replaceChildren(...(moreOpen ? rest.map(chip) : []));
   if (!rest.length && moreOpen) moreOpen = false;
+  document.body.style.setProperty('--prompts', list.length ? primaryEl.closest('.prompts').offsetHeight + 'px' : '0px'); // (what stands over them goes higher when they take two lines)
 }
 
 // ── Panels ────────────────────────────────────────
@@ -143,8 +150,29 @@ function syncMenuButtons() {
 export const anyPanelOpen = () => [...panels.keys()].some((id) => !$(id).hidden);
 
 // ── Quiet mode: fade the interface after a few idle seconds ────
-let idle = 0, going = 0; // (going: while you are on your way, and a moment longer, the compass and the goal stay: the keys that are held down say nothing after the first moment)
+let idle = 0, going = 0, underWayShown = false; // (going: while you are on your way, and a moment longer, the compass and the goal stay: the keys that are held down say nothing after the first moment)
 const wake = () => { idle = 0; document.body.classList.remove('quiet'); };
+let riding = 0;
+/** You are carried along, by a machine or the wind (machines/dial.js says so each frame): then you are on your way, though you hold no key, and the compass stays. */
+export const underWay = () => { riding = 0.6; };
+
+// ── Kept apart ─────────────────────────────────────────────────
+// The marker over the place you are going to (features/waypoints.js) goes where that place is in the picture: over the hint, the dial, the messages. It steps aside for whatever is to be read there, and back again.
+const TO_READ = '.dial, .dial-note, .hint:not(.gone), #promptPrimary > *, #promptExtra > *, .more, .lock-tip, .goal, #clock, .needs.any, .compass, .toolbar, .zoom, .pad-btn, .toast.show, .bubble', APART = 8;
+const aside = { x: 0, y: 0, t: 0, w: 0, h: 0, boxes: [] };
+function keepApart(dt) {
+  const el = $('trackMark'); if (!el || el.hidden) { aside.t = 0; return; } const at = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(el.style.transform); if (!at) return;
+  if ((aside.t -= dt) <= 0) {
+    aside.t = 0.2; aside.w = el.offsetWidth / 2 + 10 + APART; aside.h = el.offsetHeight / 2 + 4 + APART; // (the dark ground of the name is wider than the name: style.css)
+    aside.boxes = [...document.querySelectorAll(TO_READ)].map((e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e.closest('.auto-hide') || e).opacity > 0.1 ? r : null; }).filter(Boolean);
+  }
+  const { w, h, boxes } = aside, W = window.innerWidth, H = window.innerHeight, x0 = +at[1], y0 = +at[2]; let x = Math.max(Math.min(x0, W - w), w), y = y0; // (nor half off the glass of a telephone)
+  for (let n = 0; n < 6; n++) {
+    const b = boxes.find((r) => r.left < x + w && r.right > x - w && r.top < y + h && r.bottom > y - h); if (!b) break;
+    const ways = [[x, b.top - h - 0.5], [x, b.bottom + h + 0.5], [b.left - w - 0.5, y], [b.right + w + 0.5, y]].map(([p, q]) => ({ p, q, far: Math.abs(p - x0) + Math.abs(q - y0) + (p < w || p > W - w || q < h || q > H - h ? 1e4 : 0) + (boxes.some((r) => r !== b && r.left < p + w && r.right > p - w && r.top < q + h && r.bottom > q - h) ? 300 : 0) })).sort((p, q) => p.far - q.far); x = ways[0].p; y = ways[0].q;
+  }
+  const k = 1 - Math.exp(-dt * 12); aside.x += (x - x0 - aside.x) * k; aside.y += (y - y0 - aside.y) * k; const put = Math.abs(aside.x) + Math.abs(aside.y) < 0.5 ? '' : `calc(-50% + ${aside.x.toFixed(1)}px) calc(-50% + ${aside.y.toFixed(1)}px)`; if (el.style.translate !== put) el.style.translate = put;
+}
 
 export function initHud() {
   $('promptMore').addEventListener('click', () => { moreOpen = !moreOpen; lastKey = ''; renderPrompts(shown); });
@@ -164,7 +192,8 @@ export function updateHud(dt) {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.classList.remove('show'); }
   idle += dt;
   if (idle > 7 && !anyPanelOpen()) document.body.classList.add('quiet');
-  const was = going > 0; going = moving() ? 3 : Math.max(0, going - dt); if (was !== going > 0) document.body.classList.toggle('under-way', going > 0);
+  const was = going > 0 || riding > 0; riding = Math.max(0, riding - dt); going = moving() ? 3 : Math.max(0, going - dt); const is = going > 0 || riding > 0; if (was !== is || is !== underWayShown) document.body.classList.toggle('under-way', underWayShown = is);
+  keepApart(dt);
 }
 
 let clockEl = null, lastClock = '';

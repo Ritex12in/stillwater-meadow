@@ -1,7 +1,7 @@
 /* What you read off a machine while you ride it (machines/dial.js): how fast, how high, how much fuel; the wind, where it is the wind that carries you. */
 .dial { position: fixed; right: var(--right); bottom: var(--bottom); display: flex; align-items: flex-end; gap: 16px; padding: 10px 15px 11px; border-radius: 16px; pointer-events: none; color: var(--ink); font-variant-numeric: tabular-nums; animation: dial-in 0.5s ease; }
 @keyframes dial-in { from { opacity: 0; transform: translateY(10px); } }
-body.under-sail :is(.lock-tip, .dial) { display: none; } /* (asleep aboard, while it sails on: features/sleep.js) */
+body.under-sail :is(.lock-tip, .dial, .track-mark) { display: none; } body.under-sail :is(.compass, .goal, .toolbar) { opacity: 0; } /* (asleep aboard, or only sitting there, while it sails on: features/sleep.js) */
 .dial div { display: grid; justify-items: end; gap: 1px; }
 .dial b { font: 700 25px/1 var(--font-ui); letter-spacing: -0.01em; }
 .dial small { font: 700 9.5px/1.2 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); }
@@ -15,8 +15,9 @@ body.under-sail :is(.lock-tip, .dial) { display: none; } /* (asleep aboard, whil
 .dial .wind { justify-items: center; }
 .dial .wind svg { width: 30px; height: 30px; display: block; overflow: visible; transform: rotate(var(--a, 0rad)); transition: transform 0.35s ease-out; }
 .dial .wind.bad svg { color: #ff9b80; }
-.dial-note { position: absolute; right: 0; bottom: calc(100% + 8px); max-width: 300px; width: max-content; padding: 5px 11px; border-radius: 10px; font: 600 12.5px/1.35 var(--font-ui); text-align: right; color: var(--ink); background: var(--glass-strong); }
+.dial-note { position: absolute; right: 0; bottom: calc(100% + 8px); max-width: 284px; width: max-content; padding: 6px 12px; border-radius: 10px; font: 600 12.5px/1.35 var(--font-ui); text-align: right; color: var(--ink); background: var(--glass-strong); }
 @media (pointer: coarse) { .dial { left: 0; right: 0; margin: 0 auto; width: max-content; animation: none; padding: 6px 12px 7px; } .dial b { font-size: 19px; } .dial-note { right: 50%; transform: translateX(50%); text-align: center; } body:has(.toast.show) .dial-note { visibility: hidden; } } /* (as you get in, both said the same, one over the other) */
 @media (pointer: coarse) and (max-width: 600px) { .dial { left: var(--left); right: auto; margin: 0; gap: 11px; padding: 6px 10px 7px; } .dial .tank { width: 46px; } .dial b { font-size: 18px; } .dial .high b { font-size: 15px; } .dial small { font-size: 9px; letter-spacing: 0.05em; } .dial:has(.wind:not([hidden])) { gap: 9px; padding: 6px 9px 7px; }
-  .dial-note { position: fixed; left: 50%; right: auto; top: calc(var(--top) + 246px); bottom: auto; transform: translateX(-50%); max-width: calc(100vw - 32px); } } /* (held upright, the right side is the thumb's: the dial stands at the left, and its line where messages stand) */
+  .dial-note { position: fixed; left: 50%; right: auto; top: calc(var(--top) + 246px); bottom: auto; transform: translateX(-50%); max-width: calc(100vw - 56px); } } /* (held upright, the right side is the thumb's: the dial stands at the left, and its line where messages stand) */
+@media (pointer: coarse) and (min-width: 601px) { .dial-note { position: fixed; left: var(--left); right: auto; bottom: var(--bottom); transform: none; max-width: calc(50vw - 100px); text-align: left; } } /* (held sideways: over the boat it hid what you steer, and lay on the buttons at the right thumb) */
 @media (prefers-reduced-motion: reduce) { .dial, .dial .tank.low small { animation: none; } }

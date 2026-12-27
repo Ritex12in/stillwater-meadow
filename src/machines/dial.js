@@ -1,5 +1,6 @@
 // The small dial at the edge of the picture while you ride: speed, height over what is under you, fuel, the wind where it is the wind that carries you, and one line when something is to be known.
 import './dial.css';
+import { underWay } from '../ui/hud.js';
 import { camState } from '../systems/input.js';
 
 let box = null, parts = null, wait = 0, was = null, said = {};
@@ -11,7 +12,7 @@ function build() {
 }
 /** Show how `s` (systems/ride.js `ride`) stands; `null`: put the dial away. Called every frame, redrawn ten times a second. */
 export function dial(s) {
-  if (!s) { if (box) box.hidden = true; was = null; return; } if (s.kind.nodial) return;
+  if (!s) { if (box) box.hidden = true; was = null; return; } if (s.wet || s.air || Math.abs(s.v) > 0.6) underWay(); if (s.kind.nodial) return; // (the wind carries you though you hold no key)
   if (!box) build(); const now = performance.now(), K = s.kind; if (was === K && now - wait < 100) return; wait = now;
   if (was !== K) { was = K; said = {}; box.hidden = false; parts.wind.hidden = !K.wind; parts.tank.hidden = !K.tank; parts.high.hidden = !(K.flies || K.bare); parts.tank.querySelector('small').textContent = K.burnt || 'fuel'; }
   put(parts.fast.querySelector('b'), 'v', String(Math.round(Math.abs(s.v) * 3.6)));

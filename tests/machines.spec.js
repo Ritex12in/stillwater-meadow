@@ -35,15 +35,15 @@ test('machines: with the sail up the boat goes on while you sleep or only sit, a
   const fit = async (sleep) => { for (const [what, k] of Object.entries({ food: 1, water: 1, warmth: 1, sleep })) await cmd(page, `need ${what} ${k}`); }; // (or thirst wakes you before the coast comes)
   // the night at sea
   await fit(0.3); await put(spots.out); await step(page, 5); const a = await now(); expect(a.v, 'under way').toBeGreaterThan(2);
-  expect((await offer()).label).toBe('Sleep till morning, sailing on'); await press(page, 'KeyZ', 14);
+  expect((await offer()).label).toBe('Sleep till morning, sailing on'); await press(page, 'KeyZ', 25);
   const b = await now(), h = await hour(page), far = Math.hypot(b.x - a.x, b.z - a.z);
   expect(b.on, 'still aboard').toBe(true); expect(h).toBeGreaterThan(7); expect(h).toBeLessThan(8.6); expect((await page.evaluate(() => window.__meadow.needs.needs)).sleep).toBeGreaterThan(0.9);
   expect(far, 'a night\'s way').toBeGreaterThan(1200); expect(far).toBeLessThan(7000); expect(b.sea).toBeGreaterThan(0.95); expect(b.up, 'the sail stands').toBe(1); expect(Math.cos(Math.atan2(b.x - a.x, b.z - a.z) - a.rot), 'straight ahead').toBeGreaterThan(0.95);
   // rested, you can let the hours go by awake as well
-  await hourOf(page, 9); await fit(1); await put(spots.out); await step(page, 5); const c = await now(); expect((await offer()).label).toBe('Sail on for six hours'); await press(page, 'KeyZ', 14);
+  await hourOf(page, 9); await fit(1); await put(spots.out); await step(page, 5); const c = await now(); expect((await offer()).label).toBe('Sail on for six hours'); await press(page, 'KeyZ', 25);
   const d = await now(); expect(Math.hypot(d.x - c.x, d.z - c.z), 'six hours\' way').toBeGreaterThan(700); expect(await hour(page)).toBeGreaterThan(14.4); expect(await activity(page)).toBe('ride');
   // off a coast: the sail is down, the land some hundred metres before the bow; and so near it the boat is not left to itself
-  await hourOf(page, 22); await fit(0.3); await put(spots.coast); await step(page, 5); expect(await offer()).toBeTruthy(); await press(page, 'KeyZ', 14);
+  await hourOf(page, 22); await fit(0.3); await put(spots.coast); await step(page, 5); expect(await offer()).toBeTruthy(); await press(page, 'KeyZ', 25);
   const e = await now(); expect(e.up, 'the sail is down').toBe(0); expect(e.v).toBeLessThan(0.6); expect(e.land).toBeGreaterThan(200); expect(e.land).toBeLessThan(900); expect(await toastText(page)).toContain('land ahead');
   await inside(page, ['systems/ride.js'], ([R]) => { R.ride.up = R.ride.sail = 1; R.ride.v = 4; }); await fit(0.3); await step(page, 0.3); expect(await offer(), 'not so near the land').toBeFalsy();
   noErrors(errors);

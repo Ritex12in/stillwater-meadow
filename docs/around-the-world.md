@@ -237,6 +237,12 @@ The one at sea was never told that one can fly, and fainted of thirst with a sin
 low, and again at nothing, a sentence says what is the matter and what helps, or the way to the nearest fresh water, and an hour is left for it (`ui/needs.js`, `freshBy` in `features/meals.js`). What the rocket still takes of
 an ore counts all you own, in whatever form and wherever it lies (`owned` in `systems/build.js`): ore that had gone into a seaplane was ticked off. In the last two weeks the birds are gone, as your friend has always said.
 
+Sailing was half a trade: with the wind in your face, or none at all, the boat stood and nothing said what to do, and a night at sea ended wherever the bow had pointed. Now R holds the course to the place you have marked,
+on one side of the wind and then on the other, round the land between (`systems/course.js` finds the way, `systems/helm.js` steers), and the nights and hours that go by keep to it (`features/sleep.js`). A line beside the dial
+says what there is to do: where the wind blows, how far to turn, how long the drift ashore takes. By day, and not tired, Z rests by a fire or in the tent until the work near by is done, pitches the tent you carry, or says why
+it cannot. The land where a night ends is made before the picture opens (`systems/setdown.js`). The ships at anchor are ships now (`world/ships.js`), three kinds with their rigging, lit by night: they had been boxes with a
+board for a sail, and boats went through them.
+
 ## 8. What could go wrong
 
 - **A seam where two faces meet, or a jump when a square changes.** Step 1 exists to find out. For the ground's height and climate there

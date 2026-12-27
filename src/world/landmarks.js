@@ -4,13 +4,15 @@
 // geometry shared) as often as sites near you need it, up to a few: nothing is built or thrown away
 // as you walk once those are made. Far ones are hidden; a castle shows from further than a hut.
 // Each standing building blocks the way with a few circles round its footprint.
-import { TAU, smooth } from '../core/math.js';
+import { TAU, clamp, smooth, angDiff } from '../core/math.js';
 import { scene } from '../core/render.js';
 import { sitesNear, VOLCANO, heartLayout, heartSeat, groundAt, coldAt, snowOf, lakeT, trailDist } from '../core/shape.js';
 import { hooks, obstacles, tide } from '../core/state.js';
 import { cur } from '../systems/time.js';
 import * as THREE from 'three';
-import { lookoutTower, lavaBridge, heartPlace, waystone, pagoda, stiltHut, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, ship, buildingMats } from './buildings.js';
+import { lookoutTower, lavaBridge, heartPlace, waystone, pagoda, stiltHut, stoneCircle, cairn, hotSpring, crystalGrotto, volcanoTop, buildingMats } from './buildings.js';
+import { shipSteps } from './ships.js';
+import { waterRim } from '../machines/wake.js';
 import { siteBuilding, gridded, FAR_AT } from './ruins.js';
 import { castleSteps, millSteps, kasbahSteps, NEAR_AT } from './castles.js';
 import { observatorySteps } from './observatory.js';
@@ -19,6 +21,7 @@ import { seats } from '../core/state.js';
 import { glowTex, WIND_DIR } from '../core/materials.js';
 import { softPuffs } from './puffs.js';
 import { wx } from '../systems/weather.js';
+import { windAt } from '../systems/weatherfield.js';
 import { biomesAt } from '../core/biome.js';
 import { air } from './aloft.js';
 import { onRebase, onRefold } from '../core/fold.js';
@@ -26,7 +29,7 @@ import { treadGrass } from './grassfield.js';
 
 /** Per kind: how far off it shows, how many can stand at once, its variants, and its footprint (blockers: [x, z, r] round its middle).
  * `unique(s)`: a model made for each site at once; `steps(s, low)`: one made for each site a little at a time over frames
- * (a generator, as world/ruins.js buildingSteps; it stands once made). */
+ * (a generator, as world/ruins.js buildingSteps; it stands once made); `far`: how many times further off than others it keeps its near form. */
 const KINDS = {
   pagoda: { view: 520, pool: 3, make: [0, 1, 2].map((v) => () => pagoda(v)) },
   castle: { view: 1100, pool: 2, steps: (s, low) => castleSteps(s.variant, { ground: siteGround(s), turn: s.turn, low, ice: false, spots: heartSpots(s, false) }) }, // (the meadow's heart: the castle and the windmills and the ruined arch round it, made for its site: step 8)
@@ -45,7 +48,7 @@ const KINDS = {
   grotto: { view: 500, pool: 2, make: [0, 1].map((v) => () => crystalGrotto(v)) },
   volcano: { view: 2600, pool: 1, make: [() => volcanoTop()] },
   beachhut: { view: 380, pool: 3, make: [0, 1, 2].map((v) => () => stiltHut(v + 3)) },
-  ship: { view: 1400, pool: 2, make: [0, 1, 2].map((v) => () => ship(v)) },
+  ship: { view: 1400, pool: 2, far: 2.2, steps: function* (s, low) { const ship = yield* shipSteps(s.variant, low); ship.rim = waterRim(ship.group, [ship.line], 2); return ship; } }, // (world/ships.js; tall, and nothing before it but water)
   waystone: { view: 520, pool: 2, make: [0, 1, 2].map((v) => () => waystone(v)) },
   heart: { view: 1300, pool: 1, make: [0, 1, 2, 3].map((v) => () => heartPlace(v)) }, // (four kinds: their own pagodas and old cherry)
 };
@@ -130,7 +133,7 @@ function copyFor(kind, v) {
   return c;
 }
 function place(c, s, kind) {
-  c.site = s;
+  if (kind === 'ship') s = Object.assign({}, s, { turn: headUp(s) }); c.site = s;
   c.group.position.set(s.x, s.y - 0.05 + (kind === 'volcano' ? VOLCANO.height - VOLCANO.deep : 0), s.z);
   c.group.rotation.y = s.turn;
   c.group.visible = true;
@@ -149,6 +152,8 @@ function place(c, s, kind) {
   setAbout(c);
   if (kind === 'waystone') lightStone(c); else if (kind === 'spring') clearPools();
 }
+/** A ship at anchor lies with her bow to the wind: so from afar she shows where it blows from. */
+const headUp = (s) => { const W = windAt(s.x, s.z); return Math.atan2(-W.x, -W.z); };
 /** No grass in the hot springs' water: a tuft of dry grass stood in the middle of each. */
 function clearPools() {
   const list = []; for (const vs of made.spring || []) if (vs) for (const c of vs.copies) if (c.site) { if (!c.bare || c.bare.x !== c.site.x || c.bare.z !== c.site.z) c.bare = { x: c.site.x, z: c.site.z, r: c.steamR + 1.1 }; list.push(c.bare); }
@@ -246,7 +251,7 @@ function nearOrFar(camera) {
       continue;
     }
     const far = c.group.userData.far; if (!c.site || !far) continue;
-    const isFar = Math.hypot(camera.position.x - c.site.x, camera.position.z - c.site.z) > at;
+    const isFar = Math.hypot(camera.position.x - c.site.x, camera.position.z - c.site.z) > at * (KINDS[kind].far || 1);
     if (far.visible !== isFar) for (const ch of c.group.children) ch.visible = ch === far ? isFar : !isFar;
   }
 }
@@ -328,7 +333,11 @@ export function initLandmarks() {
     if (mats.rune) mats.rune.emissiveIntensity = cur.eve * 2.4; // (the stones' runes glow at night)
     for (const vs of made.windmill || []) if (vs) for (const c of vs.copies) if (c.site && c.sails) c.sails.rotation.z += dt * 0.5;
     for (const k of ['castle']) for (const vs of made[k] || []) if (vs && vs.proto.spin) for (const c of vs.copies) if (c.site) for (const sl of vs.proto.spin) sl.rotation.z += dt * 0.5; // (the windmills round a meadow castle)
-    for (const vs of made.ship || []) if (vs) for (const c of vs.copies) if (c.site) { c.group.rotation.z = Math.sin(t * 0.6 + c.site.x) * 0.03; c.group.position.y = tide.up - 0.05 + Math.sin(t * 0.8 + c.site.z) * 0.08; } // (riding the swell)
+    for (const vs of made.ship || []) if (vs) for (const c of vs.copies) if (c.site) { // (riding the swell, and swinging round her anchor as the wind turns)
+      const g = c.group; g.rotation.order = 'YXZ'; g.rotation.z = Math.sin(t * 0.6 + c.site.x) * 0.026; g.rotation.x = Math.sin(t * 0.47 + c.site.z) * 0.011; g.position.y = tide.up - 0.05 + Math.sin(t * 0.8 + c.site.z) * 0.08;
+      if ((c.look = (c.look || 0) - dt) <= 0) { c.look = 1; const by = clamp(angDiff(c.site.turn, headUp(c.site)), -0.03, 0.03); c.swings = Math.abs(by) > 0.004 ? by : 0; if (c.swings) setAbout(c); }
+      if (c.swings) g.rotation.y = c.site.turn += c.swings * dt; if (vs.proto.rim) vs.proto.rim(g.userData.far.visible ? null : tide.up);
+    }
     for (const k of ['spring', 'volcano', 'lavabridge']) for (const vs of made[k] || []) if (vs) for (const c of vs.copies) if (c.site && c.steam) {
       const big = c.steamR > 20 ? 1 : 0, rise = 3.5 + big * 120, cs = Math.cos(c.site.turn), sn = Math.sin(c.site.turn), blow = rise * (0.12 + wx.wind * 0.75), wx0 = (WIND_DIR[0] * cs - WIND_DIR[1] * sn) * blow, wz0 = (WIND_DIR[0] * sn + WIND_DIR[1] * cs) * blow;
       c.steamAt = (c.steamAt + dt * 0.12) % 1;

@@ -12,7 +12,7 @@ import { damp, clamp, angDiff } from '../core/math.js';
 import { coarsePointer, say } from '../core/env.js';
 import { hooks, obstacles, pushOut } from '../core/state.js';
 import { WORLD, heightAt, groundAt, seaAt, lakeAt, riverNear, riverIce, walkable, landNear, nearestShore, trailAt, crossingAt, onIce, groveAt } from '../core/shape.js';
-import { onCross, travel } from '../core/fold.js';
+import { onCross, travel, wayFrom } from '../core/fold.js';
 import { maySea } from '../core/lie.js';
 import { player, hero } from '../characters/player.js';
 import { mv } from '../characters/moves.js';
@@ -24,8 +24,10 @@ import { store, saveSoon, onSave } from './save.js';
 import { keep } from './kept.js';
 import { have, takeOf, costText } from './items.js';
 import { addHolds, HAND, builtNear, builtKind } from './build.js';
-import { passHours, onClosed, addShelter, veil, needs, lowest, busy } from './needs.js';
+import { passHours, onClosed, addShelter, veil, needs, lowest, busy, play, advance, newWeather, hurry, WAKE_AT } from './needs.js';
 import { seaLift } from './doom.js';
+import { pointOf, farWords, hourWords } from './course.js';
+import { soonAt, soonOver, readyThere } from './setdown.js';
 import { friend } from '../features/friend.js';
 import { registerCommand } from '../ui/console.js';
 import { toast } from '../ui/hud.js';
@@ -291,7 +293,7 @@ function boxOf(it) {
   boxes.set(id, b = { id: 'machine-' + id, kind: it.kind, name: K.name, get slots() { const m = byId(id); return m ? m.hold || (m.hold = Array(K.hold).fill(null)) : []; }, get x() { return where(byId(id) || it).x; }, get z() { return where(byId(id) || it).z; }, near() { const m = byId(id); return !!m && (where(m) === player ? Math.abs(ride.v) < 1.5 && !ride.air : Math.hypot(m.x - player.x, m.z - player.z) < 11); } }); return b;
 }
 const holding = (it) => { const K = kinds.get(it.kind); return !!K && K.hold > 0; };
-const holdHere = () => { if (ride.on) return ride.it && holding(ride.it) && Math.abs(ride.v) < 1.5 && !ride.air ? ride.it : null; const b = activity.free && beside(); return b && holding(b.it) ? b.it : null; };
+const holdHere = () => { if (ride.on) return ride.it && holding(ride.it) && Math.abs(ride.v) < 1.5 && !ride.air ? ride.it : null; const b = activity.free && beside(); return b && holding(b.it) && boxOf(b.it).near() ? b.it : null; }; // (offered where it opens, and no further off: ten metres away it was on the screen, and T did nothing)
 
 // ── Fuel ───────────────────────────────────────────────────────
 /** What would go into a tank out of the backpack: `[[item, how many], …]`. */
@@ -304,9 +306,24 @@ function replaceRide(it, fuel) { const n = replace(it, { fuel }); if (ride.on &&
 /** On water with nothing to move you (no fuel, no wind to use): let it drift ashore. The day goes, you do not. (You come to the shore while the picture is closed.) */
 let drifts = false, waits = 0;
 const farOut = (x, z) => (seaAt(x, z) < 0.5 ? 300 : (coasts(x, z).next().value || [])[2]);
+/** How long that takes (hours): about as fast as a middling wind would sail you there. (It was three times as fast as that: whoever lay in a calm was better off than under sail.) */
+const driftHours = (far) => clamp(far / 300, 3, 24);
+let ashoreAt = null, seeking = null; // (the nearest coast, once it is found: { by: where from, at, d, words }; and the search for it, some of it each frame: far out it takes a while)
+function seekShore() {
+  if (!adrift()) { seeking = null; return; } const { x, z } = player; if (ashoreAt && Math.hypot(ashoreAt.by.x - x, ashoreAt.by.z - z) < 400) return;
+  if (!seeking || Math.hypot(seeking.x - x, seeking.z - z) > 400) { ashoreAt = null; seeking = { x, z, it: coasts(x, z, true) }; }
+  for (const until = performance.now() + 1.2; performance.now() < until;) { const q = seeking.it.next(); if (q.done) return; if (!q.value) continue; const [px, pz, d] = q.value, by = keep({ x, z }); ashoreAt = { by, at: keep({ x: px, z: pz }), d, words: `about ${hourWords(driftHours(d))}, ${farWords(d)} to the ${pointOf(x, z, wayFrom(x, z, px, pz))}` }; seeking = null; return; }
+}
 async function driftAshore() {
-  if (!ride.on) return; const far = farOut(player.x, player.z); if (!far) { toast('No land is near. Wait for wind, or for a sail.', 4); return; }
-  drifts = true; waits = 0; await passHours(clamp(far / 900, 3, 24), { text: 'It drifts, and you with it. In the end there is land.' }); if (!drifts && ride.on) getOff(); drifts = false;
+  if (!ride.on) return; const q = ashoreAt, far = q ? q.d : farOut(player.x, player.z); if (!far) { toast('No land is near. Wait for wind, or for a sail.', 4); return; }
+  const hours = driftHours(far), night = hours >= 6 ? hours / 3 : 0, text = 'It drifts, and you with it. In the end there is land.'; drifts = true; waits = 0; if (q) soonAt(q.at.x, q.at.z);
+  await play([
+    { secs: 1.1, each: (k) => veil.set(k, '') },
+    { secs: 0, done: () => { advance(hours - night, { least: WAKE_AT }); if (night) advance(night, { asleep: true, least: WAKE_AT }); newWeather(); } },
+    { secs: 9, each: (k) => { veil.set(1, text); if (k > 0.3 && readyThere()) hurry(); } }, // (till the land there is made)
+    { secs: 1.3, each: (k) => veil.set(1 - k, text), done: () => { veil.set(0, ''); saveSoon(); } },
+  ]);
+  soonOver(); if (!drifts && ride.on) getOff(); drifts = false;
 }
 /** What flies has nothing left to fly with, and has come down to the sea, the woods or a hillside, where it cannot stand: the picture closes while it goes on, and you are beside it on the nearest land that will do. */
 export function comeDown() {
@@ -331,11 +348,11 @@ function setAshore() {
 onClosed(setAshore);
 /**
  * Spots a little way up the nearest coasts, ring by ring round one out at sea: `[x, z, how far]`. Far off it is the planet's own cells that are asked first (maySea): seaAt keeps a block of numbers for every two kilometres it is
- * asked about (core/lie.js), and there may be a thousand of those between you and the land.
+ * asked about (core/lie.js), and there may be a thousand of those between you and the land. (`slow`: null after each ring, so that the search can be spread over some frames.)
  */
-export function* coasts(x, z) {
+export function* coasts(x, z, slow = false) {
   for (let r = 60; r < 42000; r *= 1.1) for (let k = 0; k < 32; k++) {
-    const a = k / 32 * Math.PI * 2, n = Math.sin(a), c = Math.cos(a), px = x + n * r, pz = z + c * r; if (r < 3500 ? seaAt(px, pz) >= 0.5 : maySea(px, pz)) continue;
+    if (slow && !k) yield null; const a = k / 32 * Math.PI * 2, n = Math.sin(a), c = Math.cos(a), px = x + n * r, pz = z + c * r; if (r < 3500 ? seaAt(px, pz) >= 0.5 : maySea(px, pz)) continue;
     for (let d = r; d < r + 500; d += 12) if (seaAt(x + n * d, z + c * d) < 0.02) { yield [x + n * d, z + c * d, r]; break; }
   }
 }
@@ -360,7 +377,7 @@ function coastNear(x, z) {
   const K = ride.kind, salt = seaAt(x, z) > 0.4, inland = K.flies && !salt, q = landFrom(x, z), by = (p) => p && berthFor(K.id, p.x, p.z, 150, salt && !K.flies), b = by(q) || (inland && by(seaShore(x, z)));
   if (b) return keep(b); if (!q || inland) return null; const far = Math.max(1, Math.hypot(q.x - x, q.z - z)); for (let d = 0; d < far; d += 2) { const px = q.x + (x - q.x) / far * d, pz = q.z + (z - q.z) / far * d; if (waterAt(px, pz, 5) !== null) return keep({ x: px, z: pz }); } return null;
 }
-const adrift = () => ride.on && !ride.air && ride.wet && ride.t > 6 && ride.v < 2.5 && ride.kind.home !== 'worn' && canLeave() !== true && (ride.kind.tank ? ride.fuel <= 0 : ride.kind.becalmed && ride.kind.becalmed(ride));
+const adrift = () => ride.on && !ride.air && ride.wet && ride.t > 6 && ride.v < (ride.kind.becalmed ? 3.8 : 2.5) && ride.kind.home !== 'worn' && canLeave() !== true && (ride.kind.tank ? ride.fuel <= 0 : ride.kind.becalmed && ride.kind.becalmed(ride));
 
 // ── The bare test plane (typed: `fly 200 600`) ─────────────────
 /** Set off in the bare test plane from where you are, `v` metres a second, `alt` metres over the land. */
@@ -511,14 +528,14 @@ export function initRide() {
     pace('slow', -1, 'Slow down'); pace('fast', 1, 'Flat out');
     registerAction({ id: 'ride-tap', key: 'ride-tap', keyLabel: '', score: () => (ride.kind.tap.first ? 2000 : 900), available: () => on() && ride.kind.tap, label: () => ride.kind.tap.say, icon: () => ride.kind.tap.icon, run: () => { thumb.held = ride.kind.tap.secs; } });
   }
-  registerAction({ id: 'ride-on', icon: () => ICON.on, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && beside(), label: () => { const b = beside(); return b ? (b.K.verb || 'Get on') + ' ' + b.K.the : ''; }, score: () => { const b = beside(); return b ? 1.5 - Math.max(0, b.d) * 0.5 : -9; }, run: () => { const b = beside(); if (b) getOn(b.it); } });
-  registerAction({ id: 'ride-off', icon: () => ICON.off, key: 'KeyE', keyLabel: 'E', available: () => activity.is('ride') && ride.on && !ride.doze && canLeave() === true, label: () => ride.kind.off || 'Get off', score: () => 1000, small: () => Math.abs(ride.v) > 2.5, run: () => getOff() });
+  registerAction({ id: 'ride-on', icon: () => ICON.on, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && !wade && beside(), label: () => { const b = beside(); return b ? (b.K.verb || 'Get on') + ' ' + b.K.the : ''; }, score: () => { const b = beside(); return b ? 1.5 - Math.max(0, b.d) * 0.5 : -9; }, run: () => { const b = beside(); if (b) getOn(b.it); } });
+  registerAction({ id: 'ride-off', icon: () => ICON.off, key: 'KeyE', keyLabel: 'E', available: () => activity.is('ride') && ride.on && !ride.doze && ride.t > 1.2 && canLeave() === true, label: () => ride.kind.off || 'Get off', score: () => 1000, small: () => Math.abs(ride.v) > 2.5, run: () => getOff() });
   window.addEventListener('keydown', (e) => { if (e.code !== 'KeyE' || e.repeat || !activity.is('ride') || !ride.on || busy() || ride.t < 0.5 || (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return; const ok = canLeave(); if (ok !== true) toast(`${ok}.`, 2.4); }); // (no button for what cannot be done: asked for all the same, it says why)
   registerAction({ id: 'ride-worn', icon: () => ICON.worn, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && wearable(), label: () => { const it = wearable(), K = it && kinds.get(it.kind); return K ? `${K.verb || 'Put on'} ${K.the}` : ''; }, score: () => -40, run: () => { const it = wearable(); if (it) getOn(it); } });
   registerAction({ id: 'ride-fill', icon: () => ICON.fill, key: 'KeyF', keyLabel: 'F', available: () => { const t = tankHere(); return t && t.fuel < t.K.tank * 0.97 && filling(t.it, t.K, t.fuel).length; }, label: () => { const t = tankHere(); return t ? `Fill it up (${costText(Object.fromEntries(filling(t.it, t.K, t.fuel)))})` : ''; }, score: () => -5, run: fillUp });
   registerAction({ id: 'ride-hold', icon: () => ICON.hold, key: 'KeyT', keyLabel: 'T', available: () => !!holdHere(), label: () => 'Open its hold', score: () => -6, run: () => { const it = holdHere(); if (it) openChest(boxOf(it)); } });
-  registerAction({ id: 'ride-drift', icon: () => ICON.drift, key: 'KeyG', keyLabel: 'G', available: adrift, label: () => 'Let it drift ashore (hours go by)', score: () => 50, run: driftAshore });
-  hooks.frame.push((dt, t) => { parked(dt, t); wading(dt); lookOut(dt); if (ride.on) { poseMate(dt); dial(ride); } hum(null, dt); });
+  registerAction({ id: 'ride-drift', icon: () => ICON.drift, key: 'KeyG', keyLabel: 'G', available: adrift, light: () => !!ride.kind.becalmed && !!ride.blows && ride.blows.speed > 3.6, label: () => `Let it drift ashore (${ashoreAt ? ashoreAt.words : 'hours go by'})`, score: () => 50, run: driftAshore }); // (with wind to sail by it is there too, but nobody needs it)
+  hooks.frame.push((dt, t) => { parked(dt, t); wading(dt); lookOut(dt); seekShore(); if (ride.on) { poseMate(dt); dial(ride); } hum(null, dt); });
   onCross(() => { for (const e of shown.values()) lay(e); });
   cameraWalls.push((x, y, z) => { for (const e of shown.values()) if (e.K.wall && !(ride.on && e.m === ride.m)) { const p = e.m.g.position; if (e.K.wall(x - p.x, y - p.y, z - p.z)) return true; } return false; });
   addHolds((x, z, r = HAND) => list().filter((it) => holding(it) && Math.hypot(where(it).x - x, where(it).z - z) <= r).map(boxOf));

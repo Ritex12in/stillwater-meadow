@@ -42,16 +42,16 @@ function drawRibbon(R, dt) {
 }
 
 /**
- * The water close about a hull: its shade, and a rim of broken foam, so that it lies in the water and not on it. `rims`: an outline for each hull, [[x, z], …] once round it.
+ * The water close about a hull: its shade, and a rim of broken foam, so that it lies in the water and not on it. `rims`: an outline for each hull, [[x, z], …] once round it; `wide`: how many times as broad as about a boat.
  * Gives `level(y)`, to be called when the machine has been put in its place: the rim lies flat at that height, however the hull heels (null: there is none).
  */
-export function waterRim(group, rims) {
+export function waterRim(group, rims, wide = 1) {
   const P = [], K = [], I = [], rnd = (i, k) => { const s = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return s - Math.floor(s); };
   const lay = (rows, [r, g, b]) => { for (const pts of rims) {
     const n = pts.length, o = P.length / 3, cx = pts.reduce((s, p) => s + p[0], 0) / n, cz = pts.reduce((s, p) => s + p[1], 0) / n;
     pts.forEach(([x, z], i) => {
       const [ax, az] = pts[(i + n - 1) % n], [bx, bz] = pts[(i + 1) % n]; let u = bz - az, v = ax - bx; const l = Math.hypot(u, v) || 1; if (u * (x - cx) + v * (z - cz) < 0) { u = -u; v = -v; }
-      const k = 0.5 * rnd(i, 1) + 0.25 * (rnd((i + 1) % n, 1) + rnd((i + n - 1) % n, 1)); for (const row of rows) { const [out, a] = row(k); P.push(x + u / l * out, 0, z + v / l * out); K.push(r, g, b, a); }
+      const k = 0.5 * rnd(i, 1) + 0.25 * (rnd((i + 1) % n, 1) + rnd((i + n - 1) % n, 1)); for (const row of rows) { const [o, a] = row(k), out = o * wide; P.push(x + u / l * out, 0, z + v / l * out); K.push(r, g, b, a); }
     });
     for (let i = 0; i < n; i++) for (let q = 0; q < rows.length - 1; q++) { const a = o + i * rows.length + q, b = o + (i + 1) % n * rows.length + q; I.push(a, a + 1, b, b, a + 1, b + 1); }
   } };

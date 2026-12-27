@@ -1,11 +1,14 @@
 // The slow machines: the bicycle, the sailing boat, the balloon (docs/around-the-world.md, section 5). How each looks is in looks/; how you get on and off, and
 // what they all share, in systems/ride.js; here is how each goes.
 import { damp, clamp, smooth, lerp } from '../core/math.js';
+import { obstacles } from '../core/state.js';
 import { groundAt, walkable, slopeAt } from '../core/shape.js';
 import { latAt } from '../core/lie.js';
 import { player } from '../characters/player.js';
 import { pace } from '../systems/needs.js';
 import { windAt } from '../systems/weatherfield.js';
+import { paceBy, paddled, DEAD, CALM } from '../systems/course.js';
+import { steer, letGo, sayOf } from '../systems/helm.js';
 import { machineKind, machinesView, rollOn, wayAt, waterAt, topAt, shoreNear, landAhead, say } from '../systems/ride.js';
 import { aloft } from '../world/aloft.js';
 import { footing } from './footing.js';
@@ -63,11 +66,8 @@ machineKind({
 });
 
 // ───────────── the sailing boat ─────────────
-// It goes by the wind there is (systems/weatherfield.js): not into it, well across it, a little less before it. The sail sets itself; you steer, hoist and lower it. A calm, or the wind
-// in your face, and you paddle.
-const BEST = 10, DEAD = 0.55;
-/** How well it goes at an angle off the wind (0: straight into it, π: straight before it). */
-export const sailing = (off) => (off < DEAD ? 0 : off < 1.65 ? smooth(DEAD - 0.12, 1.65, off) ** 0.75 : lerp(1, 0.68, smooth(1.9, Math.PI, off)));
+// It goes by the wind there is (systems/weatherfield.js): not into it, well across it, a little less before it (how fast: systems/course.js). The sail sets itself; you steer, hoist and lower it, or have the
+// course held to the mark on your map (systems/helm.js). A calm, or the wind in your face, and you paddle.
 const wind = { x: 0, z: 0, speed: 0 }, byNight = { x: 0, z: 0, speed: 0 };
 let foam = null, arms = null;
 /** The wake: foam behind, two lines spreading from the bow. `w` how wide the hull is. */
@@ -79,38 +79,40 @@ export function wake(s, dt, { stern = 2.6, w = 0.75, full = 8, y = player.y }) {
 export function wakeOff() { if (foam) for (const R of [foam, ...arms]) R.lay(0, 0, 0, 0, 0, 0, 0); }
 /** The waves lift it: up and down, bow and stern, side to side; higher with the wind. */
 export const swell = (t, w) => { const h = 0.02 + 0.011 * w; return { y: h * (Math.sin(t * 1.15) + 0.5 * Math.sin(t * 1.9 + 1)), pitch: h * 0.42 * Math.sin(t * 1.33 + 0.6), roll: h * 0.5 * Math.sin(t * 0.87 + 2) }; };
+/** Something stands in the water where its end (x, z) is going, nearer than it was at (px, pz): another ship, a rock. (Your boat sailed through the ships that lie at anchor.) */
+const runsInto = (x, z, px, pz) => obstacles.some((o) => { const d = Math.hypot(o.x - x, o.z - z); return d < o.r + 0.8 && d < Math.hypot(o.x - px, o.z - pz); });
 /** Move over the water by `v` metres a second; stops at the shore. True if it is held. `ahead`, `astern`: how far its ends are. */
 export function floatOn(s, dt, ahead, astern) {
   const fx = Math.sin(player.rot), fz = Math.cos(player.rot), d = s.v * dt, e = s.v >= 0 ? ahead : -astern, x = player.x + fx * d, z = player.z + fz * d, lv = waterAt(x, z, 5);
-  if (d && (lv === null || waterAt(x + fx * e, z + fz * e, 4) === null)) { const hard = Math.abs(s.v) > 2.5; s.v *= -0.12; return hard ? 2 : 1; }
+  if (d && (lv === null || waterAt(x + fx * e, z + fz * e, 4) === null || runsInto(x + fx * e, z + fz * e, player.x + fx * e, player.z + fz * e))) { const hard = Math.abs(s.v) > 2.5; s.v *= -0.12; return hard ? 2 : 1; }
   player.x = x; player.z = z; if (lv !== null) s.level = s.level === undefined ? lv : damp(s.level, lv, 3, dt); return 0;
 }
 machineKind({
-  id: 'sailboat', name: 'Sailing boat', the: 'the sailing boat', says: 'Six metres of oak with a hold under the foredeck. The wind takes you to the other shores.', home: 'water', verb: 'Board', off: 'Step ashore', blocks: [[0, 1.6, 0.8], [0, 0.2, 1], [0, -1.5, 0.95]], show: 700, hold: 24,
+  id: 'sailboat', name: 'Sailing boat', the: 'the sailing boat', says: 'Six metres of oak with a hold under the foredeck. The wind takes you to the other shores.', home: 'water', verb: 'Board', off: 'Step ashore', blocks: [[0, 1.6, 0.8], [0, 0.2, 1], [0, -1.5, 0.95]], show: 700, hold: 24, helm: true,
   cruise: 8, top: 13, wind: true, view: { dist: 11, up: 2.2, pitch: 0.24, lead: 9 }, sink: sailboat.sink, rims: sailboat.rims, seats: sailboat.seats, make: sailboat.make, move: sailboat.move, alive: false, rest: { sail: 0, boom: 0.06, side: 1, wind: 0.8, luff: 0 },
-  keys: `${say('W hoists the sail, S lowers it, A and D steer', 'Stick up hoists the sail, down lowers it, sideways steers')}. Across the wind it goes best; into the wind it does not go: then you paddle with ${say('W', 'the stick up')}.`,
-  start(s) { Object.assign(s, { sail: 0, boom: 0.05, side: 1, swing: 0.05, luff: 0, wind: 0, look: 0, blows: { x: 0, z: 1, speed: 5 }, level: undefined, dip: 0 }); s.up = 0; },
+  keys: `${say('W hoists the sail, S lowers it, A and D steer', 'Stick up hoists the sail, down lowers it, sideways steers')}. Across the wind it goes best, into the wind not at all. ${say('R holds the course to a mark on your map', 'It can hold the course to a mark on your map')}.`,
+  start(s) { Object.assign(s, { sail: 0, boom: 0.05, side: 1, swing: 0.05, luff: 0, wind: 0, look: 0, blows: { x: 0, z: 1, speed: 5 }, level: undefined, dip: 0, note: '', told: 0 }); s.up = 0; letGo(); },
   step(s, c, dt) {
-    s.look -= dt; if (s.look <= 0) { s.look = 0.25; windAt(player.x, player.z, wind); } const W = s.blows, k = 1 - Math.exp(-dt * 0.8); W.x += (wind.x - W.x) * k; W.z += (wind.z - W.z) * k; W.speed = Math.hypot(W.x, W.z);
+    s.look -= dt; if (s.look <= 0) { s.look = 0.25; windAt(player.x, player.z, wind); } const W = s.blows, k = 1 - Math.exp(-dt * 0.8); W.x += (wind.x - W.x) * k; W.z += (wind.z - W.z) * k; W.speed = Math.hypot(W.x, W.z); c = steer(s, c, dt); // (what you press, or what the helmsman does)
     const fx = Math.sin(player.rot), fz = Math.cos(player.rot), along = W.x * fx + W.z * fz, across = W.x * fz - W.z * fx, to = Math.atan2(across, along), off = Math.PI - Math.abs(to);
     // the sail goes up and down, and out as far as the wind wants it
-    if (c.z > 0.1) s.up = 1; else if (c.z < -0.1) s.up = 0; s.sail = clamp(s.sail + (s.up ? 0.55 : -0.8) * dt, 0, 1);
-    const full = smooth(0.2, 1, s.sail), drive = sailing(off) * full; s.luff = damp(s.luff, full * smooth(DEAD + 0.12, DEAD - 0.1, off), 4, dt);
+    if (c.z > 0.1 && !c.row) s.up = 1; else if (c.z < -0.1) s.up = 0; s.sail = clamp(s.sail + (s.up ? 0.55 : -0.8) * dt, 0, 1);
+    const full = smooth(0.2, 1, s.sail); s.luff = damp(s.luff, full * smooth(DEAD + 0.12, DEAD - 0.1, off), 4, dt);
     const out = off < DEAD ? 0.12 : clamp((off - 0.4) * 0.52, 0.12, 1.32); s.swing = damp(s.swing, (Math.abs(across) < W.speed * 0.06 ? sign(s.swing) : sign(across)) * (s.sail < 0.2 ? 0.05 : out), 2.6, dt); s.side = sign(s.swing); s.boom = Math.abs(s.swing); s.wind = to;
-    // how fast: soon under way, slower to lose it; W against the wind or in a calm is the paddle
-    const go = BEST * Math.min(1.3, W.speed / 7) * drive, row = c.z > 0.1 && go < 1.6 && s.sail > 0.99 * s.up ? 1.6 : c.z < -0.1 && s.sail < 0.05 ? -0.9 : 0, want = Math.abs(row) > go ? row : go; s.paddle = damp(s.paddle || 0, want === row && row ? 1 : 0, 3, dt);
+    // how fast: soon under way, slower to lose it; where the wind does little, W is the paddle as well
+    const go = paceBy(W, player.rot) * full, row = c.row || (c.z > 0.1 && s.sail > 0.99 * s.up) ? paddled(go) : c.z < -0.1 && s.sail < 0.05 ? -0.9 : 0, want = go + row; s.paddle = damp(s.paddle || 0, Math.abs(row) > 0.35 ? 1 : 0, 3, dt);
     s.v += (want - s.v) * (1 - Math.exp(-dt * (want > s.v ? 0.42 : 0.2 + 0.05 * Math.abs(s.v)))); s.power = 0;
-    s.steer = damp(s.steer, c.x, 3.5, dt); player.rot -= s.steer * (0.24 + 0.05 * Math.abs(s.v)) * clamp(0.35 + Math.abs(s.v) / 3, 0, 1) * sign(s.v + 0.01) * dt;
+    s.steer = damp(s.steer, c.x, 3.5, dt); player.rot -= s.steer * (0.24 + 0.05 * Math.abs(s.v)) * clamp(0.55 + Math.abs(s.v) / 3, 0, 1) * sign(s.v + 0.01) * dt;
     const held = floatOn(s, dt, 3, 2.6); if (held === 2) s.bump = 1; s.wet = true; s.air = false; s.alt = 0;
     // it lies over from the wind, digs in its bow when a gust takes it, and rides the waves
     const force = full * (off > DEAD ? 1 : 0.2) * clamp(W.speed / 9, 0, 1.4) * Math.abs(across) / Math.max(1, W.speed), sea = swell(s.t, W.speed);
     s.heel = damp(s.heel || 0, -sign(across) * 0.36 * force, 1.6, dt); s.roll = s.heel + sea.roll - s.steer * 0.03 * Math.min(1, s.v / 4); s.pitch = damp(s.pitch, sea.pitch - 0.02 * clamp(s.v / 8, 0, 1), 5, dt);
-    player.y = (s.level || 0) + sea.y - sailboat.sink; s.vy = 0; s.note = s.sail > 0.9 && off < DEAD && s.v < 2.5 ? 'You point into the wind: turn away from it, or paddle.' : W.speed < 2.6 && s.sail > 0.9 ? 'There is hardly any wind here.' : '';
+    player.y = (s.level || 0) + sea.y - sailboat.sink; s.vy = 0; if ((s.told -= dt) <= 0) { s.told = 0.25; s.note = sayOf(s); }
     wake(s, dt, { y: s.level || 0 }); if (s.v > 5.5 && Math.random() < dt * 14) { const q = Math.random() < 0.5 ? 1 : -1; puff(player.x + fx * 2.7 + fz * q * 0.35, player.y + 0.25, player.z + fz * 2.7 - fx * q * 0.35, fz * q * 1.6 + fx * 2, 1.3 + Math.random(), -fx * q * 1.6 + fz * 2, { life: 0.6, from: 0.25, to: 0.8, colour: '#ffffff', a: 0.55, drop: 6 }); }
   },
   /** How fast it goes on by itself, the tiller held straight, by the wind at a place and an hour (m/s): the night under sail, features/sleep.js. */
-  onBy(x, z, rot, t) { const W = windAt(x, z, byNight, t), fx = Math.sin(rot), fz = Math.cos(rot); return BEST * Math.min(1.3, W.speed / 7) * sailing(Math.PI - Math.abs(Math.atan2(W.x * fz - W.z * fx, W.x * fx + W.z * fz))); },
-  canLeave: (s) => (Math.abs(s.v) > 3.2 ? say('Lower the sail first (S)', 'Lower the sail first') : shoreNear(s) ? true : 'No land within reach'), becalmed: (s) => s.v < 1.2, stop: wakeOff,
+  onBy: (x, z, rot, t) => paceBy(windAt(x, z, byNight, t), rot),
+  canLeave: (s) => (Math.abs(s.v) > 3.2 ? say('Lower the sail first (S)', 'Lower the sail first') : shoreNear(s) ? true : 'No land within reach'), becalmed: (s) => s.v < 1.2 || s.blows.speed < CALM, stop() { letGo(); wakeOff(); },
 });
 
 // ───────────── the balloon ─────────────

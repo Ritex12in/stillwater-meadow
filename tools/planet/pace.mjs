@@ -33,14 +33,14 @@ const steps = [
   ['Steel, a bicycle, warm clothes', ['foot'], { 'axe-steel': 1, 'pick-steel': 1, 'shovel-steel': 1, 'sickle-steel': 1, cloth: 6 }, ['bicycle', 'furnace', 'furnace'], 1],
   ['A sailing boat', ['bicycle'], {}, ['sailboat', 'chest'], 2],
   ['Machine shop, still, laboratory, windmills', ['bicycle', 'sailboat'], {}, ['machineshop', 'still', 'lab', 'windmill', 'windmill'], 2],
-  ['A buggy, and fuel for it', ['bicycle', 'sailboat'], { fuel: 20 }, ['buggy'], 2], // (rubber and sulphur may lie so far over the sea that it is better left out: both ways are tried)
-  ['A seaplane', ['buggy', 'sailboat'], { fuel: 40 }, ['seaplane', 'splitter'], 2],
+  ['A buggy, and fuel for it', ['bicycle', 'sailboat'], { fuel: 17 }, ['buggy'], 2], // (the first fuel is in a machine's own list. Rubber and sulphur may lie so far over the sea that it is better left out: both ways are tried)
+  ['A seaplane', ['buggy', 'sailboat'], { fuel: 35 }, ['seaplane', 'splitter'], 2],
 ];
 const AIR = ['buggy', 'sailboat', 'seaplane'];
-if (PLAN !== 'sea') { steps.push(['A jet', AIR, { fuel: 60 }, ['jet'], 2]); AIR.push('jet'); } if (PLAN === 'sound') { steps.push(['The plane faster than sound', AIR.slice(), { fuel: 60 }, ['supersonic'], 2]); AIR.push('supersonic'); }
+if (PLAN !== 'sea') { steps.push(['A jet', AIR, { fuel: 52 }, ['jet'], 2]); AIR.push('jet'); } if (PLAN === 'sound') { steps.push(['The plane faster than sound', AIR.slice(), { fuel: 50 }, ['supersonic'], 2]); AIR.push('supersonic'); }
 const take = (cost, back) => { const c = Object.assign({}, cost); for (const id in c) { const n = Math.min(c[id], back[id] || 0); if (n) back[id] -= n; c[id] -= n; if (!c[id]) delete c[id]; } return c; };
 { // (whoever has a jet flies it as long as anything lies far off, then takes it apart: its engine is the rocket's pump. The plane faster than sound is built out of the jet, and ends the same way)
-  const last = PLAN === 'sea' ? null : AIR[AIR.length - 1], back = last ? Object.assign({}, R.recipeOf(last).cost) : {}; if (PLAN === 'sound') { const s = steps[steps.length - 1], j = Object.assign({}, R.recipeOf('jet').cost); s[5] = 0; s[6] = j; }
+  const last = PLAN === 'sea' ? null : AIR[AIR.length - 1], back = last ? Object.assign({}, R.recipeOf(last).cost, { fuel: 0 }) : {}; if (PLAN === 'sound') { const s = steps[steps.length - 1], j = Object.assign({}, R.recipeOf('jet').cost, { fuel: 0 }); s[5] = 0; s[6] = j; }
   const order = last ? ['pad', 'hull', 'tanks', 'shield', 'guidance', 'cabin', 'engine', 'fuel'] : null, secs = R.recipes().filter((q) => q.sort === 'rocket'); if (order) secs.sort((a, b) => order.indexOf(a.id.slice(7)) - order.indexOf(b.id.slice(7)));
   const cost = {}; for (const r of secs) cost[r.id] = r.id === 'rocket-engine' || r.id === 'rocket-fuel' ? take(r.cost, back) : r.cost; // (the rest of it comes back too late to be of use)
   for (const r of secs) steps.push(['The rocket: ' + r.name.toLowerCase(), r.id === 'rocket-fuel' && last ? AIR.filter((m) => m !== last) : AIR, cost[r.id], [], 2, r.hours]);

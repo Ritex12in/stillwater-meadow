@@ -57,7 +57,7 @@ export function machineKind(def) { if (def.tank && !def.wind) def.says += ` A fu
 export const kindOf = (id) => kinds.get(id) || null;
 export { say };
 /** How far a machine goes on a unit of what it burns (m), at its usual pace over the usual ground (`usual`: what it takes for that, of all it can). */
-const goesOn = (K) => K.range / K.tank / (K.usual || 1);
+export const goesOn = (K) => K.range / K.tank / (K.usual || 1);
 /** So many metres, as one says how far the fuel takes you: "800 m", "4.5 km", "32 km". */
 export const farOf = (m) => (m < 950 ? `${Math.max(50, Math.round(m / 50) * 50)} m` : m < 9500 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000)} km`);
 export const kindList = () => [...kinds.values()];
@@ -306,7 +306,7 @@ export function addMachine(kind, x, z, rot = 0, fuel = 0) {
   list().push(it); saveSoon(); soon = 0; return it;
 }
 /**
- * Take a machine of yours apart: all it was built of is yours again, with the fuel that was in it. So none is a loss: its engine goes into the next, and the jet's at last into the rocket (features/rocket.js:
+ * Take a machine of yours apart: all it was built of is yours again, with the fuel that is left in it. So none is a loss: its engine goes into the next, and the jet's at last into the rocket (features/rocket.js:
  * until 2026-12-27 a jet cost four days and gave back one). It stands near you: a seaplane lies at the shore, and its machine shop may be some way up it. If you sit in it you get off. Null, or why not; with `ask` nothing is done: only whether it could be.
  */
 const REACH_APART = 190;
@@ -314,7 +314,7 @@ export function takeApart(kind, ask = false) {
   const K = kinds.get(kind), r = recipeOf(kind); if (!K || !r) return 'That cannot be taken apart'; const far = (q) => (q.worn ? 0 : Math.hypot(q.x - player.x, q.z - player.z));
   const on = (q) => ride.on && ride.it && ride.it.id === q.id, mine = list().filter((q) => q.kind === kind).sort((a, b) => (on(b) ? 1 : 0) - (on(a) ? 1 : 0) || far(a) - far(b)); let it = mine[0]; if (!it) return 'You have none'; if (!on(it) && far(it) > REACH_APART) return `bring it here first: ${K.home === 'water' ? 'it lies' : 'it stands'} ${farOf(far(it))} away`;
   if ((it.hold || []).some(Boolean)) return 'empty its hold first'; if (on(it) && !ask) { const id = it.id; if (getOff() !== true || ride.on) return 'come to a stand first'; it = list().find((q) => q.id === id) || it; }
-  const back = Object.assign({}, r.cost), burns = K.tank ? K.burnt || 'fuel' : '', left = burns ? Math.floor((it.fuel || 0) / K.burns[burns] + 0.02) : 0; if (left > 0) back[burns] = (back[burns] || 0) + left;
+  const back = Object.assign({}, r.cost), burns = K.tank ? K.burnt || 'fuel' : ''; delete back[burns]; const left = burns ? Math.floor((it.fuel || 0) / K.burns[burns] + 0.02) : 0; if (left > 0) back[burns] = (back[burns] || 0) + left;
   const l = list(), i = l.findIndex((q) => q.id === it.id), e = shown.get(it.id); l.splice(i, 1); const fits = roomHere(back); if (!fits || ask) l.splice(i, 0, it); if (!fits) return `make room for what it is made of: ${costText(back)}`; if (ask) return null; // (asked when it is off the list: its own hold is no room for it)
   if (e) away(e); boxes.delete(it.id); for (const id in back) giveHere(id, back[id]);
   knocks(player.x, player.z, 3, 380); saveSoon(); toast(`${K.name} taken apart. You have ${costText(back)} back.`, 4); return null;

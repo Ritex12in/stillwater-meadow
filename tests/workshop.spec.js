@@ -148,7 +148,7 @@ test('workshop: what lies in a chest is at hand for what is made near it', async
 test('workshop: a machine of yours is taken apart where it was made, also while you sit in it: all it was built of is yours again, and the fuel in it; and what it takes for that is said from the start', async ({ page }) => {
   const errors = await start(page), said = () => page.locator('#toast').innerText(), mine = () => page.evaluate(() => window.__meadow.store.machines.map((q) => q.kind));
   const first = (fn, arg) => page.evaluate(([f, a]) => new Function('it', 'a', `return (${f})(it, a)`)(window.__meadow.store.machines[0], a), [fn.toString(), arg]), apart = '#workPanel [data-do="apart"]', needs = async (what, line) => { await step(page, 1.2); await expect(page.locator(apart), 'it cannot be pressed').toBeDisabled(); await expect(page.locator('#workPanel .wk-do'), what).toContainText(line); };
-  await cmd(page, 'build machineshop now'); await cmd(page, 'make buggy'); await step(page, 0.6); expect(await mine()).toEqual(['buggy']);
+  await cmd(page, 'build machineshop now'); await cmd(page, 'make buggy'); await step(page, 0.6); expect(await mine()).toEqual(['buggy']); expect(await page.evaluate(() => window.__meadow.store.machines[0].fuel), 'the first fuel, of its own list').toBe(3);
   // what else has an engine in it says that there is one to be had
   await press(page, 'KeyN', 0.5); await page.click('#workPanel .wk-tabs [data-id="machine"]'); await page.click('#workPanel .wk-tile[data-id="seaplane"]'); await step(page, 0.3); await expect(page.locator('#workPanel .wk-what')).toContainText('take the buggy apart');
   await page.click('#workPanel .wk-what [data-do="go"][data-id="buggy"]'); await step(page, 0.3); await expect(page.locator('#workPanel .wk-tile.chosen')).toHaveAttribute('data-id', 'buggy');
@@ -164,7 +164,7 @@ test('workshop: a machine of yours is taken apart where it was made, also while 
   // you sit in it: that is no hindrance
   await page.evaluate(async () => { const [R] = await window.__mod('systems/ride.js'); R.getOn(R.machines()[0]); }); await step(page, 1.5); expect(await page.evaluate(() => window.__meadow.activity.current)).toBe('ride');
   await expect(page.locator(apart)).toBeEnabled(); await page.click(apart); await step(page, 0.6); expect(await mine(), 'it is gone').toEqual([]); expect(await said()).toContain('taken apart'); expect(await page.evaluate(() => window.__meadow.activity.current), 'and you stand beside where it was').toBe('free');
-  const cost = await page.evaluate(async () => { const [R] = await window.__mod('systems/recipes.js'); return R.recipeOf('buggy').cost; }); for (const id in cost) expect(await have(page, id), id).toBe(cost[id]); expect(await have(page, 'fuel'), 'and the fuel').toBeGreaterThan(0);
+  const cost = await page.evaluate(async () => { const [R] = await window.__mod('systems/recipes.js'); return R.recipeOf('buggy').cost; }); expect(cost.fuel).toBe(3); for (const id in cost) if (id !== 'fuel') expect(await have(page, id), id).toBe(cost[id]); const left = await have(page, 'fuel'); expect(left, 'and what was left of the fuel').toBeGreaterThan(0); expect(left, 'its first fuel is burnt, and does not come back').toBeLessThanOrEqual(2);
   await expect(page.locator(apart), 'there is no other').toHaveCount(0); expect(await page.evaluate(() => window.__meadow.store.aim || null), 'and it is not what you want next').toBe(null); noErrors(errors);
 });
 
@@ -211,9 +211,9 @@ test('workshop: the splitter stands still without power, and works with a windmi
   noErrors(errors);
 });
 
-test('workshop: a machine says what it burns and that its tank is empty; and the one you chose stays chosen while you look at the stations it takes', async ({ page }) => {
+test('workshop: a machine says what it burns, and whether there is something in its tank when it is done; and the one you chose stays chosen while you look at the stations it takes', async ({ page }) => {
   const errors = await start(page); await cmd(page, 'build bench now'); await step(page, 0.5); await press(page, 'KeyN', 0.4); const tab = (name) => page.locator('#workPanel [data-do="tab"]').filter({ hasText: name }).first().click(), tile = (id) => page.locator(`#workPanel .wk-tile[data-id="${id}"]`).click(), what = page.locator('#workPanel .wk-what');
-  await tab('Machines'); await tile('balloon'); await expect(what).toContainText('It comes with an empty tank, and burns coal or wood.'); await tile('bicycle'); await expect(what).not.toContainText('empty tank'); await tile('seaplane'); await expect(what).toContainText('It comes with an empty tank, and burns fuel, from a still.');
+  await tab('Machines'); await tile('balloon'); await expect(what).toContainText('It comes with an empty tank, and burns coal or wood.'); await tile('bicycle'); await expect(what).not.toContainText('empty tank'); await tile('seaplane'); await expect(what).toContainText('The 5 fuel go into its tank, enough for 27 km. More of it comes from a still.');
   await tab('Build'); await tile('still'); expect(await page.evaluate(() => window.__meadow.store.aim), 'the seaplane is what you want').toBe('seaplane'); await tab('Machines'); await tile('sailboat'); expect(await page.evaluate(() => window.__meadow.store.aim)).toBe('sailboat');
   await press(page, 'Escape', 0.3); noErrors(errors);
 });

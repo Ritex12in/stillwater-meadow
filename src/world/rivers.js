@@ -19,9 +19,9 @@
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { hash, smooth, TAU } from '../core/math.js';
-import { tide } from '../core/state.js';
+import { tide, world } from '../core/state.js';
 import { lot } from '../core/fold.js';
-import { riversNear, riverIce, height, seaAt, lakeAt, RIVER_DEPTH } from '../core/shape.js';
+import { riversNear, riverIce, height, seaAt, lakeAt, RIVER_DEPTH, moistAt, dryOf } from '../core/shape.js';
 import { waterU, asWater, MIRROR_GLSL, ICE_SNOW_GLSL } from './water.js';
 import { GRADE_GLSL, HAZE_GLSL, LAND_HAZE_GLSL } from '../core/atmosphere.js';
 import { BEND_GLSL } from '../core/bend.js';
@@ -182,6 +182,7 @@ function rockParts(moss = false) {
     mossGeo.setAttribute('color', new THREE.BufferAttribute(c, 3));
     mossMat = weatherize(std('#ffffff', { vertexColors: true }), 'std');
   }
+  if (world.terrain) rockMat.color = mossMat.color = world.terrain.material.color; // (the tint the season gives the ground: features/seasons.js)
   return moss ? { rockGeo: mossGeo, rockMat: mossMat } : { rockGeo, rockMat };
 }
 const TINT = new THREE.Color(), HEART_ROCK = new THREE.Color(0.8, 0.7, 0.74);
@@ -367,7 +368,8 @@ function ribbon(r) {
       E.set(Math.sin(s.ry * 3.1) * 0.25, s.ry, Math.cos(s.ry * 2.3) * 0.25); Q.setFromEuler(E);
       P.set(s.x - ox, s.y, s.z - oz); S.set(s.sx, s.sy, s.sz);
       inst.setMatrixAt(k, M.compose(P, Q, S));
-      inst.setColorAt(k, r.heart ? TINT.copy(ROCK_TINTS[s.tint]).multiply(HEART_ROCK) : ROCK_TINTS[s.tint]); // (a heart's stones are darker, with the pink light on them: the owner's picture, `#9e7585`)
+      const dry = r.heart ? 0 : dryOf(moistAt(s.x, s.z)); TINT.copy(ROCK_TINTS[s.tint]); if (r.heart) TINT.multiply(HEART_ROCK); else if (dry > 0) { TINT.r *= 1 + 0.2 * dry; TINT.b *= 1 - 0.22 * dry; } // (warm in dry country, as the ground's rock)
+      inst.setColorAt(k, TINT); // (a heart's stones are darker, with the pink light on them: the owner's picture, `#9e7585`)
     });
     inst.castShadow = true; inst.receiveShadow = true; inst.frustumCulled = false;
     mesh.add(inst); // (its shape and material are shared by every river: not thrown away)

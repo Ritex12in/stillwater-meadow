@@ -7,7 +7,7 @@ import { wayFrom, bearingOf, spotOf, placeAt } from '../core/fold.js';
 import { hooks, seasonState } from '../core/state.js';
 import { kindOf } from '../core/goods.js';
 import { likeAt } from '../core/lodes.js';
-import { rareAt, moistAt, dryOf, seaAt, continentAt, domeSite } from '../core/shape.js';
+import { rareAt, moistAt, dryOf, seaAt, continentAt, domeSite, highGround, heightAt } from '../core/shape.js';
 import { store, saveSoon } from '../systems/save.js';
 import { ITEM } from '../systems/items.js';
 import { taken } from '../systems/taken.js';
@@ -16,11 +16,11 @@ import { onPanel } from '../ui/hud.js';
 import { FAR, landOf, landSpot, ledTo, showLand, showGoal, everHad, goalDone, goalNow, wayText } from './goals.js';
 
 // ───────────── the name card ─────────────
-export const COUNTRY_NAMES = { meadow: 'Mild meadow', plains: 'Verdant plains', lush: 'Lush woods', heath: 'Golden heath', savanna: 'Acacia savanna', snow: 'Snowy highlands', tundra: 'Aurora tundra', cliffs: 'Windy cliffs', desert: 'Golden desert', swamp: 'Mystic swamp', enchanted: 'Enchanted wood', volcanic: 'Volcanic country', coast: 'Coast and sea', grove: 'Blossom grove' };
+export const COUNTRY_NAMES = { meadow: 'Mild meadow', plains: 'Verdant plains', lush: 'Lush woods', heath: 'Golden heath', savanna: 'Acacia savanna', snow: 'Snowy highlands', tundra: 'Aurora tundra', heights: 'Bare heights', cliffs: 'Windy cliffs', desert: 'Golden desert', swamp: 'Mystic swamp', enchanted: 'Enchanted wood', volcanic: 'Volcanic country', coast: 'Coast and sea', grove: 'Blossom grove' };
 const RARE_SUB = { golden: 'A rare place: the sun stays low here', misty: 'A rare place: the mist never lifts here', autumn: 'A rare place: the leaves stay turned here' };
-const HOLD = 3, AGAIN = 90; // (seconds in a country before its card shows; seconds before the same card shows again)
+const HOLD = 5, AGAIN = 90, QUIET = 40; // (seconds in a country before its card shows; seconds before the same card shows again; and before any other does: on foot along an edge three names came up within four hundred metres)
 const lastShown = {};
-let cardEl = null, cardT = 0, here = null, cand = null, candT = 0, shownNow = null, clockS = 0;
+let cardEl = null, cardT = 0, lastCard = -1e9, here = null, cand = null, candT = 0, shownNow = null, clockS = 0;
 
 function cardDom() {
   if (cardEl) return cardEl;
@@ -54,6 +54,7 @@ function countryHere() {
   let top = null, w = 0.55;
   for (const k in m) if (m[k] > w) { w = m[k]; top = k; }
   if (top === 'plains' && dryOf(moistAt(player.x, player.z)) > 0.5) top = 'savanna'; // (it has the plains' air: features/seasons.js moodsAt)
+  if (top === 'tundra' && highGround(heightAt(player.x, player.z)) > 0.3) top = 'heights'; // (cold because it is high, at any latitude: a mountain's bare shoulder at 21 N was "Aurora tundra")
   if ((top === 'snow' || top === 'tundra') && polarIce()) return { id: top, name: 'Polar ice', sub: seasonState.nameHere || '' };
   return top ? { id: top, name: COUNTRY_NAMES[top] || top, sub: seasonState.nameHere || '' } : null;
 }
@@ -67,9 +68,9 @@ function updateCard(dt) {
   if (c.id === here) { cand = null; return; }
   if (!cand || cand.id !== c.id) { cand = c; candT = 0; }
   candT += dt;
-  if (candT >= (c.rare ? 0.5 : HOLD)) {
+  if (candT >= (c.rare ? 0.5 : HOLD) && (c.rare || clockS - lastCard > QUIET)) {
     here = c.id; cand = null;
-    if (!(clockS - (lastShown[c.id] ?? -1e9) < AGAIN)) { showCard(c.name, c.sub, !!c.rare); lastShown[c.id] = clockS; }
+    if (!(clockS - (lastShown[c.id] ?? -1e9) < AGAIN)) { showCard(c.name, c.sub, !!c.rare); lastShown[c.id] = lastCard = clockS; }
   }
 }
 

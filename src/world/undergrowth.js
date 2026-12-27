@@ -8,6 +8,7 @@ import { mulberry32 } from '../core/math.js';
 import { weatherize, addWind, bothSides, slotSet, softEdges, underSnow } from '../core/materials.js';
 import { kit } from '../core/assets.js';
 import { heathSprays } from './heathsprays.js';
+import { reedClump } from './reeds.js';
 import { world } from '../core/state.js';
 
 const TAU = Math.PI * 2;
@@ -75,12 +76,6 @@ function builder() {
     bead(x, y, z, r, c) {
       const t = v(x, y + r, z, c), b = v(x, y - r, z, c.map((q) => q * 0.7)), s = [v(x + r, y, z, c), v(x, y, z + r, c), v(x - r, y, z, c), v(x, y, z - r, c)];
       for (let i = 0; i < 4; i++) { idx.push(t, s[i], s[(i + 1) % 4]); idx.push(b, s[(i + 1) % 4], s[i]); }
-    },
-    /** A short upright cylinder of `n` sides (a cattail's head). */
-    tube(x, y, z, r, h, n, c) {
-      const ring = (yy) => Array.from({ length: n }, (_, i) => v(x + Math.cos((i / n) * TAU) * r, yy, z + Math.sin((i / n) * TAU) * r, c));
-      const a = ring(y), b = ring(y + h), top = v(x, y + h + r, z, c);
-      for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(a[i], b[i], a[j], a[j], b[i], b[j], b[i], top, b[j]); }
     },
     build() {
       const g = new THREE.BufferGeometry();
@@ -151,17 +146,6 @@ function snowGrass(low) {
   }
   return B.build();
 }
-/** Reeds: tall green strips, some with a cattail's brown head. Full 12 reeds and 3 heads, Low 6 and 1. */
-function reeds(low) {
-  const B = builder(), R = mulberry32(0x2EED), n = low ? 6 : 12, heads = low ? 1 : 3;
-  for (let i = 0; i < n; i++) {
-    const a = R() * TAU, d = R() * 0.22, h = 0.8 + R() * 0.6;
-    B.blade(Math.cos(a) * d, Math.sin(a) * d, 0, h, 0.022, a, 0.1 + R() * 0.15, C('#3e5a2a'), C('#8aa45a'), low ? 1 : 3);
-    if (i < heads) { B.blade(Math.cos(a) * d, Math.sin(a) * d, 0, h + 0.15, 0.008, a, 0.0, C('#4a6a30'), C('#6a8a40'), 1); B.tube(Math.cos(a) * d, h - 0.1, Math.sin(a) * d, 0.035, 0.2, low ? 4 : 6, C('#5a3a22')); }
-  }
-  return B.build();
-}
-
 /** The kinds: their shapes (full, Low), how many can be drawn at once, how much they sway, and whether they cast shadows. */
 const KINDS = {
   heather: { make: heather, cap: 1000, wind: 0.16, cast: false, painted: true, snow: 'sinks' },
@@ -171,7 +155,7 @@ const KINDS = {
   berrySnowBare: { make: (low) => berryBush(low, true, true), cap: 60, wind: 0.03, cast: true },
   shrub: { make: dryShrub, cap: 700, wind: 0.1, cast: false, painted: true },
   snowgrass: { make: snowGrass, cap: 900, wind: 0.25, cast: false },
-  reeds: { make: reeds, cap: 600, wind: 0.12, cast: false, snow: 'straw' },
+  reeds: { make: reedClump, cap: 600, wind: 0.12, cast: false, snow: 'straw' },
 };
 export const UNDERGROWTH_KINDS = Object.keys(KINDS);
 
@@ -188,7 +172,7 @@ export function buildMiddleLayer() {
   const sprays = (kit && kit.tex.heath_sprays) || heathSprays(), leafy = (K) => softEdges(weatherize(keepsLeaves(bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true, map: sprays, alphaTest: 0.42 }), K.wind, FADE))), 'lam'));
   for (const [k, K] of Object.entries(KINDS)) {
     K.full = K.make(false); K.low = K.make(true);
-    const mat = K.painted ? leafy(K) : weatherize(bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), K.wind, FADE)), 'lam');
+    const thin = () => bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), K.wind, FADE)), mat = K.painted ? leafy(K) : K.snow === 'straw' ? thin() : weatherize(thin(), 'lam'); // (what stands out of the snow as straw is not white with it)
     if (K.snow) underSnow(mat, K.snow);
     sets[k] = slotSet([K.full], mat, K.cap, { cast: K.cast, colored: true });
   }

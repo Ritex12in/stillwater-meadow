@@ -74,6 +74,7 @@ const IN = {
   savanna: ['From here you can see as far as tomorrow.', 'happy'],
   snow: ['Listen. The snow eats every sound. Even this one.', 'wow'],
   tundra: ['Nothing here is taller than I am. I like it.', 'happy'],
+  heights: ['Up here the wind has taken away everything that was not a stone.', 'wow'],
   cliffs: ['Hold my hand, please. It is only because of the wind.', 'calm'],
   desert: ['The only shade here is my own shadow, and it keeps walking behind me.', 'think'],
   swamp: ['Something just said plop. It was not me.', 'worried'],

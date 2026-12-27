@@ -164,5 +164,5 @@ export function advanceTime(dt, x = 0, z = 0) {
   // a new moon gives darker nights than a full one, but more stars
   solar.moonLight = 0.4 + 0.6 * risen * full;
   cur.lightI *= lerp(1, solar.moonLight, 1 - smooth(-6, 2, e));
-  cur.stars *= 1.2 - 0.35 * risen * full;
+  cur.stars *= (1.2 - 0.35 * risen * full) * (1 - smooth(-9, -1, e)); // (and none once the sun comes up: over a sunrise they still stood in the bright sky)
 }

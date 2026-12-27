@@ -90,7 +90,7 @@ import { initWaypoints, waypointsView, travelToPoint, travelling, track } from '
 import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, skipJourney, journeyMoment } from './features/journey.js';
 import { initMachines } from './machines/index.js';
 import { withLights, lightsView } from './machines/lights.js';
-import { setDown, aloft } from './world/aloft.js';
+import { setDown, aloft, air } from './world/aloft.js';
 import { rideView, machinesView, boardAgain, landFrom } from './systems/ride.js';
 import { initLamp, withLamp, lampView } from './features/lamp.js';
 import { initWorkshop } from './features/workshop.js';
@@ -136,7 +136,7 @@ import { initPets, petsView, fetchView } from './features/pets.js';
 import { initFriend, friendView, friend } from './features/friend.js';
 import { initGreeting } from './features/greeting.js';
 import { initFoley } from './features/foley.js';
-import { updateLakeLife, updateLifeLake, lifeLake, lifeStats, lifeOf } from './world/lakelife.js';
+import { updateLakeLife, updateLifeLake, lifeLake, lifeStats, lifeOf, setLakeLifeLow } from './world/lakelife.js';
 import { seasonNow, holdPhase, settleSeason, moodsAtSpot } from './features/seasons.js';
 
 let renderer;
@@ -290,7 +290,7 @@ const SOFTWARE = quality.software; // (drawn by the processor: systems/quality.j
 onQualityChange((o) => {
   grassU.density.value = o.grass;
   forms.full = o.grass >= 1 ? (o.view >= 2 ? 110 : 180) : o.grass >= 0.65 ? 220 : 330; // (the figures' full form: from where you play on Ultra, nearer to them on High, close up only on Low; core/sculpt.js)
-  setMiddleLayerLow(o.grass < 0.65); setPathsideLow(o.grass < 0.65); setCuriosLow(o.grass < 0.65); setTarnsLow(o.grass < 0.65); hazeOn = o.grass >= 0.65; // (the height haze from Medium up) // (and the fences and lantern posts: boxes on Low) // (the middle layer: cheaper shapes and half as many on Low)
+  setMiddleLayerLow(o.grass < 0.65); setPathsideLow(o.grass < 0.65); setCuriosLow(o.grass < 0.65); setTarnsLow(o.grass < 0.65); setLakeLifeLow(o.grass < 0.65); hazeOn = o.grass >= 0.65; // (the height haze from Medium up) // (and the fences and lantern posts: boxes on Low) // (the middle layer: cheaper shapes and half as many on Low)
   setGrassTier(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 3 : 2) : o.grass >= 0.65 ? 1 : 0); // (the grass's blades: fewer on lower settings, and drawn by the processor)
   setMeadowReach(SOFTWARE && quality.setting === 'auto' ? 0 : o.grass >= 1 ? (o.view >= 2 ? 52 : 40) : o.grass >= 0.65 ? 26 : 16); // (the meadow's flowers and herbs: further on better settings; none drawn by the processor, below)
   plantU.flowers.value = o.flowers ? 1 : 0;
@@ -452,13 +452,20 @@ function gradeOfPlace() {
   post.sat = sat + rest; post.con = con + rest; post.gain.add(gradeC.setRGB(rest, rest, rest)); moteC.add(gradeC.set('#fff1c2').multiplyScalar(rest));
   moteSize = size + 0.11 * rest; moteAmt = motes + rest;
 }
+/**
+ * How much of the way to a country's air this frame goes: on foot it is about you within a second or two; the faster and the higher you go, the slower, and from high up you see many countries at once and none has the
+ * light to itself. (It went by the frame, at any speed: under a jet the haze turned from blue to yellow-green all at once, over one stretch of heath.)
+ */
+let airOn = 0, mistyAir = 0;
+function airTurns() { const dt = Math.min(0.25, Math.max(clock.elapsed - airOn, 1 / 240)); airOn = clock.elapsed; return 1 - Math.exp(-dt / (0.8 + 5 * smooth(12, 70, air.v) + 4 * smooth(40, 240, air.over))); }
 function airOfPlace() {
-  groveAir += ((seasonState.groveHere || 0) * (seasonState.winterHere ? 0.35 : 1) - groveAir) * 0.02;
+  const turns = airTurns(), low = 1 - 0.55 * smooth(80, 420, air.over);
+  groveAir += ((seasonState.groveHere || 0) * (seasonState.winterHere ? 0.35 : 1) * low - groveAir) * turns;
   // toward a colour, at about the brightness the thing already has (so night stays night), a little lifted
   const towardK = (c, hex, k, lift) => { airC.set(hex); c.lerp(airC.multiplyScalar(Math.min(1.7, (lumOf(c) + 0.03) / lumOf(airC) * lift)), k); };
   const here = seasonState.moodHere || {};
   for (const id in MOODS) {
-    const M = MOODS[id], w = (moodW[id] = (moodW[id] || 0) + ((here[id] || 0) - (moodW[id] || 0)) * 0.02), k = M.k * w;
+    const M = MOODS[id], w = (moodW[id] = (moodW[id] || 0) + ((here[id] || 0) * low - (moodW[id] || 0)) * turns), k = M.k * w;
     if (k < 0.002) continue;
     towardK(cur.top, M.top, k, 1.05); towardK(cur.horizon, M.horizon, k, 1.08); towardK(cur.glow, M.sun, k * 0.7, 1.05);
     towardK(cur.light, M.sun, k, 1.05); towardK(cur.hemiSky, M.hemiSky, k, 1.05); towardK(cur.hemiGround, M.hemiGround, k, 1.05);
@@ -467,6 +474,15 @@ function airOfPlace() {
   }
   // (moss on the boulders as much as the country is damp: none in the desert or the ember country, little on the heath)
   mossU.value = Math.max(0, 1 - (moodW.desert || 0) * 1.2 - (moodW.volcanic || 0) - (moodW.heath || 0) * 0.5 - (moodW.coast || 0) * 0.5 - (moodW.snow || 0) * 1.5 - (moodW.tundra || 0) * 0.6);
+  // the valley whose mist never lifts (a rare place: core/shape.js): white air close about you at every hour, thickest at dawn and dusk, the sun a pale light in it. (Its banks and its haze in
+  // the hollows are drawn from Medium up only: on Low its name card stood over a clear bright noon)
+  mistyAir += ((seasonState.mistyHere || 0) * low - mistyAir) * turns;
+  if (mistyAir > 0.002) {
+    const m = mistyAir, noon = smooth(10, 45, solar.sunElev);
+    towardK(cur.top, '#b7c5d3', 0.72 * m, 1.06); towardK(cur.horizon, '#e8eef2', 0.85 * m, 1.06); towardK(cur.glow, '#fff2dc', 0.6 * m, 0.9); towardK(cur.light, '#fff6ea', 0.6 * m, 1); towardK(cur.hemiSky, '#e4ebf1', 0.75 * m, 1.08);
+    if (cur.cloud) towardK(cur.cloud, '#eef2f5', 0.6 * m, 1);
+    cur.fogNear *= 1 - 0.95 * m; cur.fogFar *= 1 - (0.8 - 0.06 * noon) * m; cur.lightI *= 1 - (0.6 - 0.14 * noon) * m; cur.hemiI *= 1 + 0.4 * m; cur.amb *= 1 + 0.6 * m;
+  }
   const g = smooth(0.15, 0.7, groveAir);
   if (g <= 0.002) return;
   const toward = (c, hex, k, lift = 1.12) => { airC.set(hex); c.lerp(airC.multiplyScalar(Math.min(1.7, (lumOf(c) + 0.03) / lumOf(airC) * lift)), k * g); };
@@ -496,7 +512,7 @@ function applySky() {
   skyU.stars.value = cur.stars;
   skyU.aurora.value += ((seasonState.auroraHere || 0) * (1 - wx.cloud * 0.9) - skyU.aurora.value) * 0.01;
   neonU.value = (1 - smooth(-10, -2, solar.sunElev)) * (1 - wx.fog * 0.4) * (1 - wx.snow * 0.85); // the flowers glow neon once the sun is well down (dimmed under snow)
-  landAir.x = 0.62 + 0.38 * clamp(Math.max(wx.fog, wx.rain * 0.5, wx.snow * 0.5), 0, 1); // far hills show through the haze, unless the weather hides them
+  landAir.x = 0.62 + 0.38 * clamp(Math.max(wx.fog, wx.rain * 0.5, wx.snow * 0.5, mistyAir * 0.9), 0, 1); // far hills show through the haze, unless the weather hides them
   groundU.bloom.value = seasonState.flowerFrac ?? 1;
   plantU.bloom.value = seasonState.flowerFrac ?? 1;
   const wildOn = seasonState.flowerFrac > 0.05 && world.wildAllowed !== false; // the wildflowers die back under the snow (or are switched off)

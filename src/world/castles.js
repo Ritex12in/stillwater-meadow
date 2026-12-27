@@ -131,14 +131,14 @@ function headAt(o, u, ch) {
 /**
  * The walls of a plan as slabs (the mid form; the render of a rendered castle near; the far form, plain). `colour` the
  * wall's, `inset` how far its faces stand behind the stones' (a render set back from its dressings), `merlons` whether
- * to draw the battlements' last course (near, the stones are), `far` the plain far form (coarse, no openings but the
- * gate, no texture), `snow` white on what faces the sky. A generator: it stops after each wall.
+ * to draw the battlements' last course (near, the stones are), `far` the plain far form (coarse, its battlements in larger
+ * steps, no openings but the gate: its windows lie flat on the wall; no texture), `snow` white on what faces the sky. A generator: it stops after each wall.
  */
 function* slabForm(bag, mat, plan, { ground, colour, inset = 0, merlons = true, far = false, snow = false, texU = 3, texV = null, R = Math.random, parapet = true }) {
   const ch = plan.style.courseH, tv = texV || 4 * ch;
   for (const r of plan.runs) {
     const g = geometry(r), t = r.t, P = parapet ? r.parapet : null, L = r.len, shade = 0.94 + 0.1 * R(), base = mul(colour, shade);
-    const col = (q, n) => { if (far) return n[1] > 0.5 ? mul(base, 1.05) : mul(base, 0.82); let c = base; const gy = ground(q[0], q[2]), up = q[1] - gy; if (up < 1.4) c = mul(c, 0.8 + 0.2 * Math.max(0, up) / 1.4); if (snow && n[1] > 0.5) c = SNOW; return c; };
+    const col = (q, n) => { if (far) return n[1] > 0.5 ? (snow ? SNOW : mul(base, 1.05)) : mul(base, 0.82); let c = base; const gy = ground(q[0], q[2]), up = q[1] - gy; if (up < 1.4) c = mul(c, 0.8 + 0.2 * Math.max(0, up) / 1.4); if (snow && n[1] > 0.5) c = SNOW; return c; };
     const ext = (para) => {
       let a = 0, b = L;
       if (r.kind === 'line') {
@@ -201,13 +201,17 @@ function* slabForm(bag, mat, plan, { ground, colour, inset = 0, merlons = true, 
     // the parapet: a thinner wall on the outer face over the body, the battlements' merlons on its last course
     if (P) {
       const [pa, pb] = ext(true), yB0 = r.courses * ch, yP = yB0 + (P.courses - 1) * ch, n0 = t / 2 - P.t, n1 = t / 2 - inset;
-      const k = Math.max(1, Math.round((pb - pa + P.merlon) / (P.crenel + P.merlon))), unit = (pb - pa + P.merlon) / k, cw = (unit * P.crenel) / (P.crenel + P.merlon), ms = [];
+      const big = far ? 1.7 : 1, own = P.merlon * big, gap = P.crenel * big, k = Math.max(1, Math.round((pb - pa + own) / (gap + own))), unit = (pb - pa + own) / k, cw = (unit * gap) / (gap + own), ms = [];
       for (let i = 0; i < k - 1; i++) { const m0 = pa + i * unit + cw, m1 = Math.min(pb, m0 + unit - cw); if (m1 - m0 > 0.1) ms.push([m0, m1]); }
-      const pcols = cols(pa, pb, far ? [] : ms.flat());
+      const pcols = cols(pa, pb, ms.flat());
       pcols.forEach(([ua, ub], i) => {
-        const um = (ua + ub) / 2, merl = !far && merlons && ms.some(([m0, m1]) => um > m0 && um < m1), top = far ? yP + ch : merl ? yP + ch : yP;
+        const um = (ua + ub) / 2, merl = merlons && ms.some(([m0, m1]) => um > m0 && um < m1), top = merl ? yP + ch : yP;
         if (top > yB0 + 0.01) piece(ua, ub, n0, n1, yB0, top, top, [true, true]);
       });
+    }
+    if (far) for (const o of r.openings) {
+      if (o.gate || o.kind === 'door') continue; const lit = o.kind === 'window', w = lit ? 0.12 : 0.1, y0 = o.c0 * ch, y1 = o.c1 * ch + (o.head === 'flat' ? 0 : (o.u1 - o.u0) * 0.35), A = g.pos(o.u0 - w, t / 2 + 0.05), B = g.pos(o.u1 + w, t / 2 + 0.05), M = g.pos((o.u0 + o.u1) / 2, 0);
+      bag.quad(lit ? buildingMats().glass : mat, [A[0], y0, A[1]], [B[0], y0, B[1]], [B[0], y1, B[1]], [A[0], y1, A[1]], [M[0], (y0 + y1) / 2, M[1]], lit ? [1, 1, 1] : IRON);
     }
     yield;
   }
@@ -292,7 +296,7 @@ function openingsInto(bag, plan, low) {
  * doors. `far`: the roofs only, plain. A generator, as slabForm.
  */
 function* castlePartsInto(bag, plan, { low, far, roof, banner, snow, R }) {
-  const C = plan.castle, m = mats(), rm = far ? m.far : m.roof, seg = far ? 6 : low ? 10 : 18, rows = far ? 0 : low ? 6 : 12;
+  const C = plan.castle, m = mats(), rm = far ? m.far : m.roof, seg = far ? (snow ? 8 : 6) : low ? 10 : 18, rows = far ? (snow ? 5 : 0) : low ? 6 : 12; // (under snow the far roofs too are white but for their eaves)
   if (C.coned) for (const tw of C.towers) {
     const h = tw.outer * (2.1 + 0.6 * R()), geo = coneRoof(tw.outer + 0.35, h, tw.round ? seg : 4, roof, snow, Math.max(1, rows), !tw.round).translate(tw.cx, tw.top, tw.cz);
     bag.geo(rm, geo);
@@ -328,7 +332,7 @@ function* castlePartsInto(bag, plan, { low, far, roof, banner, snow, R }) {
 // ───────────── the castle ─────────────
 const GREY = [[0.74, 0.72, 0.67], [0.68, 0.68, 0.66], [0.76, 0.71, 0.62]], DRESS = [[0.78, 0.66, 0.52], [0.72, 0.7, 0.66], [0.66, 0.6, 0.52]];
 const RENDER = [[0.98, 0.97, 0.93], [0.98, 0.93, 0.81], [0.97, 0.87, 0.81], [0.96, 0.86, 0.67]]; // (limewash white, cream, a pink harl, ochre)
-const ICE = [0.82, 0.86, 0.92];
+const ICE = [0.84, 0.92, 1.04], ICE_RENDER = [[0.93, 0.97, 1.03], [0.82, 0.9, 1.02], [0.98, 0.99, 1.01]]; // (in the snow: cold pale stone; or limed a cold white, a pale blue)
 /**
  * A castle made for its site, over frames (a generator: world/landmarks.js runs it a few ms a frame). `ground(lx, lz)`:
  * the ground under a point of it, from its foot. `turn`: how the site turns it. `spots`: where its windmills, its ruined
@@ -337,7 +341,7 @@ const ICE = [0.82, 0.86, 0.92];
  */
 export function* castleSteps(variant, { ground, turn = 0, low = false, ice = false, spots = [] }) {
   const plan = planFor(variant, false, 'castle', 20), C = plan.castle, R = mulberry32((plan.seed ^ 0xca57) >>> 0); yield;
-  const render = R() < (ice ? 0.3 : 0.5), wallCol = render ? RENDER[Math.floor(R() * RENDER.length)] : null;
+  const render = R() < (ice ? 0.3 : 0.5), limes = ice ? ICE_RENDER : RENDER, wallCol = render ? limes[Math.floor(R() * limes.length)] : null;
   const stoneCol = ice ? ICE : render ? DRESS[Math.floor(R() * DRESS.length)] : GREY[Math.floor(R() * GREY.length)];
   const roof = ice ? [0.3, 0.5, 0.52] : ROOFS[Math.floor(R() * ROOFS.length)], banner = BANNERS[Math.floor(R() * BANNERS.length)], wear = 0.2 + 0.3 * R();
   // (the plan's gate is on its -z wall; the site's front, where the way comes in, is +z: the body turned half round)

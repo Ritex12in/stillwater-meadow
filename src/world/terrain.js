@@ -44,7 +44,7 @@ import { treeShadeU } from './treeshade.js';
  * `mix`: over how much of the way from one size of a far picture to the next both are drawn (groundDetail's laidFar; little on Low).
  * `high`: how much of a view from the air this is, 0 to 1 (world/aloft.js). `flowers`: how far out the field flowers are drawn one by one (m; world/grassfield.js). `grass`: from where to where (m) the ground stops being the floor under blades of grass.
  */
-export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, woods: { value: new THREE.Vector3(235, 1, 235) }, mix: { value: 0.5 }, high: { value: 0 }, flowers: { value: 0 }, grass: { value: new THREE.Vector2(18, 75) } };
+export const groundU = { bloom: { value: 1 }, autumn: { value: 0 }, woods: { value: new THREE.Vector3(235, 1, 235) }, mix: { value: 0.5 }, high: { value: 0 }, flowers: { value: 0 }, grass: { value: new THREE.Vector2(18, 75) }, dug: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, earth: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) } }; // (dug, earth: what lies in the ground near you, world/veinview.js: x, z, how far its ground reaches, 1: it fades; the colour of its earth and how much of it, none: bare rock)
 
 // ── the grid every tile shares ──
 // (the numbers of a tile, and how it is filled: world/tilefill.js)
@@ -415,11 +415,11 @@ function groundDetail(mat, textured) {
         tLush: { value: kit.tex.grass_lush }, tFlowers: { value: kit.tex.grass_flowers }, tFine: { value: kit.tex.grass_fine },
         tSoil: { value: kit.tex.soil }, tRock: { value: rockTexture() }, uMix: groundU.mix, uWaterT: waterU.uTime,
         tViolet: { value: kit.tex.bloom_violet }, tOrange: { value: kit.tex.bloom_orange }, uBloom: groundU.bloom,
-        tLeaves: { value: kit.tex.leaves_litter }, uAutumn: groundU.autumn, tSand: { value: sandTexture() },
+        tLeaves: { value: kit.tex.leaves_litter }, uAutumn: groundU.autumn, uDug: groundU.dug, uEarth: groundU.earth,
       });
     }
     sh.uniforms.uNightGlow = neonU;
-    sh.uniforms.tPetals = { value: petalTexture() };
+    sh.uniforms.tPetals = { value: petalTexture() }; sh.uniforms.tSand = { value: sandTexture() }; // (both made in code: they are there without the nature pictures too)
     sh.vertexShader = 'varying vec3 vGround;\nattribute vec3 clime;\nvarying vec3 vClime;\nattribute vec2 yearly;\nvarying vec2 vYear;\nattribute vec4 field;\nvarying vec4 vField;\nattribute vec4 look;\nvarying vec4 vLook;\nattribute vec3 grove;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\n' + (textured ? 'attribute vec4 splat;\nvarying vec4 vSplat;\n' : '') + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vGround = (modelMatrix * vec4(transformed, 1.0)).xyz;
       vClime = clime;
@@ -430,7 +430,7 @@ function groundDetail(mat, textured) {
       if (grove.y < -999.0) worldPosition.y -= grove.y + 1000.0; // (the hem under a tile's edge asks for its shade at the edge, as the ground above it does: down where it hangs it lay in the shade of that ground, and drew the tiles' edges on the snow in thin dark lines)
       #endif
       #include <shadowmap_vertex>`);
-    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uHigh; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec3 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\n#define TREE_SHADE vGround.xz, gWoodShade, distance(vGround.xz, uCam.xz)\nfloat gWoodShade = 0.0;\nvec2 gCrown = vec2(0.0);\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0, gField = 0.0, gGlint = 0.0;\n#define SNOW_HOLDS gField\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves, tSand;\nuniform float uBloom, uAutumn, uMix, uWaterT;\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
+    sh.fragmentShader = 'uniform vec2 uGrass; uniform float uHigh; uniform float uFieldAt; uniform float uFieldOut; varying vec4 vField;\nvarying vec3 vGround;\nvarying vec3 vClime;\nvarying vec2 vYear;\nvarying vec4 vLook;\nvarying float vGrove;\nvarying float vSheer;\nvarying float vWoods;\nuniform vec3 uWoods;\nuniform vec3 uFalls[3];\nuniform vec3 uCam; uniform vec3 uShade;\nuniform float uFreshSnow;\nuniform float uNightGlow;\nuniform sampler2D tPetals, tSand;\n' + SEASON_GLSL + '#define SNOW_AMOUNT gSnowAmt\n#define TREE_SHADE vGround.xz, gWoodShade, distance(vGround.xz, uCam.xz)\nfloat gWoodShade = 0.0;\nvec2 gCrown = vec2(0.0);\nfloat gSnowAmt = 0.0;\nfloat gPetal = 0.0;\nfloat gStone = 0.48;\nfloat gWall = 0.0, gSheer = 0.0, gHem = 0.0, gField = 0.0, gGlint = 0.0;\n#define SNOW_HOLDS gField\nvec3 gFace = vec3(0.0, 1.0, 0.0);\n' + (textured ? 'varying vec4 vSplat;\nuniform sampler2D tLush, tFlowers, tFine, tSoil, tRock, tViolet, tOrange, tLeaves;\nuniform float uBloom, uAutumn, uMix, uWaterT; uniform vec4 uDug[4], uEarth[4];\n#define SNOW_COLOR gSnow\nvec3 gSnow = vec3(0.93, 0.95, 0.99);\n' : '') + `
       // (wrapped first: far from the middle of the world the numbers get too big for sin() to scatter)
       float gHash(vec2 p) { vec3 a = fract(vec3(mod(p, 1024.0).xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); } // (not by sin(): in places its numbers fall into rows, and a field of flowers from the air was a weave)
       #define gPick gHash
@@ -499,13 +499,23 @@ function groundDetail(mat, textured) {
         // (each layer below is worked out only where it shows: most of the land has no path, sand, rock, lake bed or snow, and grass far off is one
         // picture. A picture looked up inside such a branch is told its slope on the screen (LAID): else the graphics card looks it up everywhere)
         vec3 g3x = dFdx(vFogPos) * mat3(viewMatrix), g3y = dFdy(vFogPos) * mat3(viewMatrix); vec2 qx = g3x.xz, qy = g3y.xz; // (from where it lies before the camera, not in the world: tens of kilometres out the world's own numbers go in steps of millimetres, and steep snow at your feet was covered in rings of black dots)
+        ${textured ? `// what lies in the ground for you to dig, near you: the ground about it is bare rock, or its own earth, ragged to where the grass begins
+        float bare = 0.0, earthK = 0.0; vec3 earthC = vec3(0.0);
+        for (int i = 0; i < 4; i++) {
+          vec2 off = q - uDug[i].xy; float reach = uDug[i].z;
+          if (dot(off, off) < reach * reach) {
+            float k = 1.0 - length(off) / reach;
+            if (uEarth[i].a > 0.0) { k = (uDug[i].w > 0.5 ? smoothstep(0.0, 0.62, k + 0.1 * (gNoise(q * 0.9) - 0.5)) : smoothstep(0.06, 0.3, k + 0.42 * (gNoise(q * 1.3) - 0.5) + 0.24 * (gNoise(q * 4.7) - 0.5))) * uEarth[i].a * smoothstep(0.0, 0.08, k); if (k > earthK) { earthK = k; earthC = uEarth[i].rgb; } }
+            else bare = max(bare, min(1.0, k * 2.3));
+          }
+        }` : ''}
         float rockK = 0.0, stands = 0.5, level = 1.0; // (how much of what you see here is bare rock, how far this bit of it stands out, and whether anything could lie on it)
         ${textured ? `// rock: a picture made in code (world/rocktex.js), laid on from above and from the sides, whichever way the face looks (from above alone it smeared
         // down every slope), and larger the further off, so that a mountain a mile away still shows its crags. Grass gives way to it stone by stone
         vec3 rockC = vec3(0.0);
         // (rock is reckoned at the corners of the ground's cells. Where a cliff's line steps over by a cell, a strip of its face hangs between corners that all lie level,
         // and wore the meadow's grass from top to bottom: so how sheer the face itself is counts too, and such a strip is lit as the wall it is)
-        vec3 face = cross(g3y, g3x); float fl = max(length(face), 1e-9), wall = smoothstep(0.45, 0.28, abs(face.y) / fl) * (1.0 - gHem), sheer = max(vSplat.w, 0.85 * wall);
+        vec3 face = cross(g3y, g3x); float fl = max(length(face), 1e-9), wall = smoothstep(0.45, 0.28, abs(face.y) / fl) * (1.0 - gHem), sheer = max(max(vSplat.w, 0.85 * wall), bare);
         if (sheer > 0.01 || vLook.w > 0.2) {
           vec3 fn = inverseTransformDirection(vNormal, viewMatrix), fw;
           gWall = wall * smoothstep(0.35, 0.7, fn.y); gFace = face / (dot(face, vGround - uCam) > 0.0 ? -fl : fl); fn = normalize(mix(fn, gFace, gWall)); fw = fn * fn; fw *= fw; fw = max(fw / (fw.x + fw.y + fw.z) - (uMix < 0.2 ? 0.3 : 0.1), 0.0); // (Low: from one side nearly everywhere)
@@ -536,7 +546,7 @@ function groundDetail(mat, textured) {
         float deserted = clamp(vLook.x / max(1.0 - vSplat.z, 0.15), 0.0, 1.0); // (the desert's weight is taken off the path: put back)
         float onPath = smoothstep(0.3, 0.65, vSplat.z); // (what is laid over the ground below keeps off a trail: no green on it)
         vec3 alb = vec3(0.0), soil = vec3(0.0), sandT = vec3(0.0);
-        if (vSplat.y + vSplat.z > 0.0) soil = LAID(tSoil, 0.0, 3.2).rgb;
+        if (vSplat.y + vSplat.z + earthK > 0.0) soil = LAID(tSoil, 0.0, 3.2).rgb;
         // sand: a picture of its own, drawn in code (world/sandtex.js), at two scales and angles so it does not repeat
         if (vSplat.x > 0.0 || deserted > 0.15) sandT = mix(LAID(tSand, 0.0, 6.0).rgb, LAID(tSand, 1.1, 15.0).rgb, 0.35);
         // grass: two scales and angles of the lush texture (so no tile repeats), patches of the
@@ -593,6 +603,7 @@ function groundDetail(mat, textured) {
         alb = mix(alb, sandT * vec3(1.12, 1.1, 1.08) * untint, vSplat.x);               // sand
         alb = mix(alb, mix(vec3(dot(soil, vec3(0.299, 0.587, 0.114))), soil, 0.35) * vec3(1.1, 1.15, 0.95) * untint, vSplat.y); // lake bed
         alb = mix(alb, rockC * untint, rockK); // rock up high
+        if (earthK > 0.0) alb = mix(alb, earthC * (0.2 + 0.8 * dot(soil, vec3(0.3, 0.59, 0.11)) / 0.38) * untint, earthK); // and the earth about a find
         // the path: its ground is the country's (the owner, 2026-12-04: "trails texture should vary place to place"):
         // earth in the meadows, pale and dusty on the dry heath, dark and damp in the cold, gravel up among the rocks,
         // packed sand in the desert, dark mud in the swamp, mossy in the enchanted wood; worn paler down its middle,
@@ -619,7 +630,7 @@ function groundDetail(mat, textured) {
         diffuseColor.rgb += vec3(0.025, 0.02, -0.02) * (broad - 0.5) * 2.0 * diffuseColor.g;
         ${textured ? `// the climate: parched heath turns the grass gold (clumps of it paler, patches greener)
         // (in warm country there is a drought: gold then, green in the rains: core/year.js droughtNow)
-        float dryNow = clamp(vClime.y + droughtNow(vClime.x, vYear), 0.0, 1.0) * (1.0 - 0.85 * rockK); // (grass, not stone)
+        float dryNow = clamp(vClime.y + droughtNow(vClime.x, vYear), 0.0, 1.0) * (1.0 - max(0.85 * rockK, earthK)); // (grass, not stone)
         diffuseColor.rgb *= mix(vec3(1.0), vec3(1.3, 1.07, 0.64) * (0.92 + 0.16 * mid), dryNow);
         // (and the heath's own ground is straw, not a tinted green: where the grass is thin (Low) or beyond its reach the ground is
         // all there is to see, and a green ground under gold grass read as the meadow again; docs/beauty-and-discovery.md "Fill the world")
@@ -650,10 +661,10 @@ function groundDetail(mat, textured) {
         {
           ${textured ? '' : 'float ripple = 0.9 + 0.1 * sin(dot(q, vec2(0.83, 0.31)) * 2.3 + gNoise(q * 0.2) * 5.0);'}
           vec3 sand = ${textured ? 'sandT * vec3(1.08, 1.0, 0.9) * (0.94 + 0.12 * broad)' : 'vec3(0.93, 0.76, 0.5) * ripple * (0.92 + 0.16 * broad)'}; // (the desert in its own sand picture: world/sandtex.js)
-          ${textured ? "diffuseColor.rgb = mix(diffuseColor.rgb, mix(sand, sand * vec3(0.84, 0.78, 0.7), smoothstep(0.3, 0.8, vSplat.z)), smoothstep(0.15, 0.7, deserted) * (1.0 - 0.8 * rockK * (1.0 - onPath))); // (a path over the desert: packed sand, darker, the sand's own weight put back on it)" : 'diffuseColor.rgb = mix(diffuseColor.rgb, sand, smoothstep(0.15, 0.7, vLook.x));'}
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.31, 0.18) * (0.85 + 0.3 * broad), smoothstep(0.2, 0.8, vLook.y) * 0.75${textured ? ' * (1.0 - onPath)' : ''});
+          ${textured ? "diffuseColor.rgb = mix(diffuseColor.rgb, mix(sand, sand * vec3(0.84, 0.78, 0.7), smoothstep(0.3, 0.8, vSplat.z)), smoothstep(0.15, 0.7, deserted) * (1.0 - max(0.8 * rockK * (1.0 - onPath), earthK))); // (a path over the desert: packed sand, darker, the sand's own weight put back on it)" : 'diffuseColor.rgb = mix(diffuseColor.rgb, sand, smoothstep(0.15, 0.7, vLook.x));'}
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.31, 0.18) * (0.85 + 0.3 * broad), smoothstep(0.2, 0.8, vLook.y) * 0.75${textured ? ' * (1.0 - onPath) * (1.0 - earthK)' : ''});
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.82, 0.86), smoothstep(0.2, 0.8, vLook.z)${textured ? ' * (1.0 - onPath)' : ''});
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.12, 0.13) * (0.85 + 0.3 * mid) * mix(1.0, 0.15 + 1.75 * stands, rockK), smoothstep(0.2, 0.75, vLook.w));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.12, 0.13) * (0.85 + 0.3 * mid) * mix(1.0, 0.15 + 1.75 * stands, rockK), smoothstep(0.2, 0.75, vLook.w)${textured ? ' * (1.0 - 0.85 * earthK)' : ''});
         }
         // a blossom grove: the ground mossy and dark in the trees' shade, petals lying on it in drifts
         // (after the owner's picture: almost no green, pink over everything)

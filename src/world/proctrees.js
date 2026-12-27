@@ -443,8 +443,12 @@ export function woodOf(r, P, branches) {
   for (const b of branches) {
     if (Math.max(b.radii[0], b.radii[1]) < 0.02) continue;
     const radii = b.radii.slice(), sides = b.depth === 0 ? P.round || 9 : b.depth === 1 ? 6 : b.depth === 3 && P.bow ? 3 : 4;
-    if (b.depth === 0) for (let i = 0; i < Math.min(3, radii.length); i++) radii[i] *= 1 + flare * Math.exp(-i * (P.roots ? 0.75 : 1.2)); // the trunk flares into the ground
-    tube(wood, b.pts, radii, sides, b.depth === 0 ? base : () => 0.9, b.depth === 0 ? 2 : 1, 0.35);
+    let pts = b.pts;
+    if (b.depth === 0) {
+      for (let i = 0; i < Math.min(3, radii.length); i++) radii[i] *= 1 + flare * Math.exp(-i * (P.roots ? 0.75 : 1.2)); // the trunk flares into the ground
+      const f = pts[0]; pts = [V(f.x, f.y - 0.25 - radii[0] * 0.9, f.z), ...pts]; radii.unshift(radii[0] * 1.03); // (and goes on in it as deep as it is thick: on a slope the downhill side of a baobab hung in the air, cut off level)
+    }
+    tube(wood, pts, radii, sides, b.depth === 0 ? base : () => 0.9, b.depth === 0 ? 2 : 1, 0.35);
   }
   if (P.roots) { // its roots: ridges down the foot of the trunk that run out and dive into the ground
     const q = branches.find((b) => b.depth === 0).pts, R = P.radius, far = P.reach || 1, axis = (y) => { let i = 1; while (i < q.length - 1 && q[i].y < y) i++; return V().copy(q[i - 1]).lerp(q[i], clamp((y - q[i - 1].y) / (q[i].y - q[i - 1].y), 0, 1)); };

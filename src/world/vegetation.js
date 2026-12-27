@@ -12,6 +12,7 @@ import { world, obstacles } from '../core/state.js';
 import { kit, fit } from '../core/assets.js';
 import { kitTrees, kitRocks, kitFlowerSlots, KIT_FLOWER_COLOURS } from './kitplants.js';
 import { setLakeLifeSets, updateLakeLife } from './lakelife.js';
+import { reedTuft, bulrush, lilyPad } from './reeds.js';
 import { buildLogs } from './logs.js';
 import { buildGrassField } from './grassfield.js';
 export { buildUndergrowth } from './kitplants.js';
@@ -205,9 +206,10 @@ function lilyGeo() {
  */
 export function buildReedsAndPads(x = HOME.x, z = HOME.z) {
   const sets = {
-    reeds: slotSet([new THREE.ConeGeometry(0.035, 1.5, 3).translate(0, 0.75, 0)], underSnow(addWind(std('#ffffff'), 0.07), 'straw'), 2400, { colored: true }),
-    heads: slotSet([new THREE.CylinderGeometry(0.045, 0.045, 0.24, 5).translate(0, 1.15, 0)], addWind(std('#6e4a2e'), 0.07), 820, { colored: true }),
-    pads: slotSet([new THREE.CylinderGeometry(0.55, 0.55, 0.03, 9, 1, false, 0.35, TAU - 0.35)], std('#ffffff'), 440, { colored: true }),
+    // (the last shape of each is the cheap one: LOW_FORM in world/lakelife.js)
+    reeds: slotSet([reedTuft(false, 0), reedTuft(false, 1), reedTuft(true)], underSnow(bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.07)), 'straw'), 2400, { colored: true }),
+    heads: slotSet([bulrush(false), bulrush(true)], bothSides(addWind(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.07)), 820),
+    pads: slotSet([lilyPad(false), lilyPad(true)], std('#ffffff', { vertexColors: true, flatShading: false, roughness: 0.55 }), 440, { colored: true }),
     blooms: slotSet([lilyGeo()], std('#ffffff', { emissive: '#4a2a3e', vertexColors: true, flatShading: false }), 150, { colored: true }),
   };
   world.padMesh = sets.pads;     // (the seasons hide the lilies in winter through these two,

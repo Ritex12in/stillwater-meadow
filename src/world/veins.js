@@ -21,21 +21,21 @@ const TAU = Math.PI * 2;
  * `level`: it lies level, whatever the ground does; `tall`: how high it stands (m: where its glint and the count go).
  */
 export const VEINS = {
-  iron: { name: 'An iron vein', r: 3.0, often: 0.27, steep: 0.34, lean: 0.8, tall: 1.9 },
-  coal: { name: 'A seam of coal', r: 3.0, often: 0.27, steep: 0.4, lean: 0.8, tall: 1.8, face: 'down' },
-  oil: { name: 'An oil seep', r: 3.1, often: 0.24, steep: 0.12, lean: 0, tall: 0.8, level: true },
-  copper: { name: 'A copper vein', r: 2.8, often: 0.27, steep: 0.62, lean: 0.55, tall: 2.0, face: 'down' },
-  titanium: { name: 'A titanium vein', r: 2.7, often: 0.27, steep: 0.72, lean: 0.5, tall: 3.2, face: 'down' },
-  sulphur: { name: 'A sulphur vent', r: 2.7, often: 0.32, steep: 0.42, lean: 0.8, tall: 1.4 },
-  obsidian: { name: 'Black glass', r: 2.4, often: 0.32, steep: 0.62, lean: 0.55, tall: 2.6 },
-  sand: { name: 'Glass sand', r: 4.2, often: 0.24, steep: 0.3, lean: 1, tall: 1.3 },
-  clay: { name: 'A clay bank', r: 3.0, often: 0.62, steep: 0.62, lean: 0.55, tall: 1.2, face: 'water' },
-  bauxite: { name: 'Red earth', r: 3.4, often: 0.26, steep: 0.36, lean: 0.9, tall: 1.6 },
-  rubber: { name: 'Rubber trees', r: 3.2, often: 0.26, steep: 0.36, lean: 0.35, tall: 5.5 },
-  grain: { name: 'Wild grain', r: 3.7, often: 0.24, steep: 0.24, lean: 1, tall: 1.2 },
-  flax: { name: 'Wild flax', r: 3.3, often: 0.24, steep: 0.24, lean: 1, tall: 0.9 },
-  ice: { name: 'Clean ice', r: 2.9, often: 0.26, steep: 0.34, lean: 0.8, tall: 1.9 },
-  crystal: { name: 'A crystal cave', r: 3.2, often: 0.3, steep: 0.75, lean: 0.25, tall: 2.5, face: 'down', hill: true },
+  iron: { name: 'An iron vein', looks: 'beds of rusty red stone', r: 3.0, often: 0.27, steep: 0.34, lean: 0.8, tall: 1.9 },
+  coal: { name: 'A seam of coal', looks: 'a black band in a grassy bank', r: 3.0, often: 0.27, steep: 0.4, lean: 0.8, tall: 1.8, face: 'down' },
+  oil: { name: 'An oil seep', looks: 'a black pool that bubbles', r: 3.1, often: 0.24, steep: 0.12, lean: 0, tall: 0.8, level: true },
+  copper: { name: 'A copper vein', looks: 'green knobs on grey rock', r: 2.8, often: 0.27, steep: 0.62, lean: 0.55, tall: 2.0, face: 'down' },
+  titanium: { name: 'A titanium vein', looks: 'tall slabs of steel-blue stone', r: 2.7, often: 0.27, steep: 0.72, lean: 0.5, tall: 3.2, face: 'down' },
+  sulphur: { name: 'A sulphur vent', looks: 'yellow crystals round a hole that smokes', r: 2.7, often: 0.32, steep: 0.42, lean: 0.8, tall: 1.4 },
+  obsidian: { name: 'Black glass', looks: 'black blades that shine, set like a fan', r: 2.4, often: 0.32, steep: 0.62, lean: 0.55, tall: 2.6 },
+  sand: { name: 'Glass sand', looks: 'a pale dune with ripples on it', r: 4.2, often: 0.24, steep: 0.3, lean: 1, tall: 1.3 },
+  clay: { name: 'A clay bank', looks: 'red and blue-grey lumps in a bank by the water', r: 3.0, often: 0.62, steep: 0.62, lean: 0.55, tall: 1.2, face: 'water' },
+  bauxite: { name: 'Red earth', looks: 'a low hill of red earth with pale pebbles in it', r: 3.4, often: 0.26, steep: 0.36, lean: 0.9, tall: 1.6 },
+  rubber: { name: 'Rubber trees', looks: 'three pale trunks close together, a cup tied to each', r: 3.2, often: 0.26, steep: 0.36, lean: 0.35, tall: 7.4 },
+  grain: { name: 'Wild grain', looks: 'a golden stand, as high as your chest', r: 3.7, often: 0.24, steep: 0.24, lean: 1, tall: 1.2 },
+  flax: { name: 'Wild flax', looks: 'thin stalks with sky-blue flowers', r: 3.3, often: 0.24, steep: 0.24, lean: 1, tall: 0.9 },
+  ice: { name: 'Clean ice', looks: 'clear blue blocks, heaved up out of the snow', r: 2.9, often: 0.26, steep: 0.34, lean: 0.8, tall: 1.9 },
+  crystal: { name: 'A crystal cave', looks: 'a dark cave with violet points in it', r: 3.2, often: 0.3, steep: 0.75, lean: 0.25, tall: 2.5, face: 'down', hill: true },
 };
 /** Every good that lies in veins. */
 export const VEIN_GOODS = Object.keys(VEINS);

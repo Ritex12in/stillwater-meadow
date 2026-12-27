@@ -9,6 +9,7 @@ import { std, col, weatherize, addWind, bothSides, instancedVariants, lodSet, sl
 import { kit, fit } from '../core/assets.js';
 import { variantAt } from './detail.js';
 import { world } from '../core/state.js';
+import { moistAt, dryOf } from '../core/shape.js';
 import { GROWN, KINDS } from './newtrees.js';
 import { blossomSpray, blossomBonsai } from './blossomtrees.js';
 import { twigCards, bareInWinter, bareShade } from '../core/bare.js';
@@ -326,8 +327,12 @@ function mossTop(mat) {
         float tuft = mix(mix(mh.x, mh.y, mf.x), mix(mh.z, mh.w, mf.x), mf.y), stone = clamp(dot(diffuseColor.rgb, vec3(0.45)), 0.0, 1.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.35, 0.14) * (0.45 + tuft * 0.6 + stone * 0.55), clamp(moss * (0.35 + tuft * 0.95), 0.0, 0.88));
         #ifdef SNOW_AMOUNT
-        // (the stone's own picture is olive with what grows on it: under the snow that is gone, and it is grey)
-        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * vec3(1.1, 1.14, 1.22), 0.85 * smoothstep(0.25, 0.8, SNOW_AMOUNT));
+        // (the stone's own picture is olive with what grows on it: under the snow that is gone, and it is grey, or as the rock of the land is)
+        vec3 land = diffuse;
+        #ifdef USE_COLOR
+        land *= vColor;
+        #endif
+        diffuseColor.rgb = mix(diffuseColor.rgb, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * vec3(1.1, 1.14, 1.22) * land / max(dot(land, vec3(0.3, 0.59, 0.11)), 0.02), 0.85 * smoothstep(0.25, 0.8, SNOW_AMOUNT));
         #endif
       }`);
   };
@@ -345,6 +350,8 @@ export function kitRocks() {
   const WIDE = [1, 1, 1, 0.44, 0.565, 0.4, 0.235, 0.465]; // (half the breadth of each shape: the crags are narrow, and you can go up to them)
   const wildCrag = meadow ? slotSet([1, 2, 3, 4, 5].map((i) => first(fit(pieces('Rock_' + i), 1.2), /Rock/)), weatherize(mossTop(std('#ffffff', { map: tex('crag'), flatShading: false })), 'std'), ROCK_SLOTS, { cast: true, colored: true }) : null;
   world.setWildRocks = (list) => {
+    // (they are pieces of the land's own rock: the tint the season gives the ground is theirs too, one colour for both. Grey blocks lay about in orange country)
+    if (world.terrain && mat.color !== world.terrain.material.color) { mat.color = world.terrain.material.color; if (wildCrag) wildCrag.material.color = mat.color; }
     for (const r of list) {
       if (r.shape !== undefined) continue;
       // (decided once per rock: which shape, and that shape's own proportions and brightness;
@@ -353,6 +360,7 @@ export function kitRocks() {
       r.crag = p >= 3; r.shape = r.crag ? p - 3 : p; r.wide = Math.min(0.95, (WIDE[p] * (r.sx + r.sz)) / (2 * r.s));
       if (r.crag) r.color = r.color.clone().multiplyScalar(1.6);
       else { r.sx *= 0.95; r.sz *= 0.95; r.sy *= 1.2; r.color = r.color.clone().multiplyScalar(2.4); }
+      const dry = dryOf(moistAt(r.x, r.z)); if (dry > 0) { r.color.r *= 1 + 0.2 * dry; r.color.b *= 1 - 0.22 * dry; } // (warm sandstone in dry country: world/terrain.js)
     }
     wildMedium.setItems(list, (r) => (r.crag ? -1 : r.shape));
     if (wildCrag) wildCrag.setItems(list, (r) => (r.crag ? r.shape : -1));

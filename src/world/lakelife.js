@@ -15,6 +15,7 @@ import { flowersOut } from '../core/year.js';
 import { col } from '../core/materials.js';
 import { hooks, world, seasonState } from '../core/state.js';
 import { swift } from './aloft.js';
+import { underVein } from './veins.js';
 
 const REED_GREENS = ['#6b7f3a', '#7f8f45', '#5a7034'].map(col), REED_STRAW = ['#a39a62', '#b3a871', '#8f8650'].map(col);
 const PAD_GREENS = ['#4f8a3c', '#5e9a46', '#447a36'].map(col), BLOOMS = ['#f7c6d6', '#ffffff', '#f3a8c3'].map(col);
@@ -34,7 +35,7 @@ export function lifeOf(lake) {
     for (let i = 0; i < n; i++) {
       const a = ca + r(-spread, spread), t = ct + r(-0.04, 0.04), s = r(0.7, 1.25), rx = r(-0.12, 0.12), rz = r(-0.12, 0.12), ry = R() * TAU - lake.ang, color = cols[Math.floor(R() * cols.length)];
       if (kit.dock && near) continue;
-      const p = lake.point(a, t), reed = { x: p.x, z: p.z, y: Math.max(height(p.x, p.z), -0.6), s, rx, rz, ry, color };
+      const p = lake.point(a, t), reed = { x: p.x, z: p.z, y: Math.max(height(p.x, p.z), -0.6), s, rx, rz, ry, color }; if (underVein(p.x, p.z, 2)) continue; // (a bank of clay is not to stand behind them)
       reeds.push(reed);
       if (i % 3 === 0) heads.push(reed);
     }
@@ -68,7 +69,9 @@ export function lifeOf(lake) {
 }
 
 // ── drawing: the three nearest lakes' reeds and lilies, from fixed slots ──
-let sets = null, shown = '';
+let sets = null, shown = '', low = false; const close = new Set(), LOW_FORM = { reeds: 2, heads: 1, pads: 1, blooms: 0 };
+/** The graphics level changed: Low draws the cheaper shapes at every lake, the others only at those you are not near. */
+export function setLakeLifeLow(v) { if (v !== low) { low = v; shown = ''; } }
 /** Hand over the slot sets the reeds and lilies are drawn with (world/vegetation.js makes them, with the home lake's own). */
 export function setLakeLifeSets(s) { sets = s; shown = ''; }
 const LIFE_REACH = 330;
@@ -78,16 +81,17 @@ export function updateLakeLife(x, z) {
   // (each lake's lilies by its own season: no pads on ice, no flowers out of their season)
   const near = lakesNear(x, z, LIFE_REACH).slice(0, 3);
   const ice = near.map((L) => lakeIce(L) > 0.4), bloom = near.map((L) => flowersOut(lakeChill(L), seasonState.season, seasonState.cooling, yearOf(L)) > 0.3);
-  const key = near.map((L, i) => L.id + (ice[i] ? '*' : '') + (bloom[i] ? '+' : '')).join('|');
+  for (const L of near) { const d = shore(L, x, z); if (d < 90) close.add(L.id); else if (d > 130) close.delete(L.id); }
+  const full = near.map((L) => !low && close.has(L.id)), key = near.map((L, i) => L.id + (ice[i] ? '*' : '') + (bloom[i] ? '+' : '') + (full[i] ? '!' : '')).join('|');
   if (key === shown) return;
   shown = key;
   const all = { reeds: [], heads: [], pads: [], blooms: [] };
   near.forEach((L, i) => {
     const life = lifeOf(L);
-    for (const k in all) { if ((k === 'pads' || k === 'blooms') && ice[i]) continue; if (k === 'blooms' && !bloom[i]) continue; for (const it of life[k]) all[k].push(it); }
+    for (const k in all) { if ((k === 'pads' || k === 'blooms') && ice[i]) continue; if (k === 'blooms' && !bloom[i]) continue; for (const it of life[k]) { it.full = full[i]; all[k].push(it); } }
   });
   let dropped = 0;
-  for (const k in all) { sets[k].setItems(all[k], () => 0); dropped += sets[k].dropped; }
+  for (const k in all) { sets[k].setItems(all[k], (it) => (!it.full ? LOW_FORM[k] : k === 'reeds' && it.ry * 40 - Math.floor(it.ry * 40) > 0.5 ? 1 : 0)); dropped += sets[k].dropped; }
   lifeStats.reeds = all.reeds.length; lifeStats.pads = all.pads.length; lifeStats.lakes = near.length; lifeStats.dropped = dropped;
 }
 /** For tests: what is drawn just now. */

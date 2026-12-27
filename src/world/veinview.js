@@ -7,16 +7,22 @@ import { scene } from '../core/render.js';
 import { BEND_GLSL, bendU } from '../core/bend.js';
 import { clamp, smooth } from '../core/math.js';
 import { onRefold } from '../core/fold.js';
-import { obstacles } from '../core/state.js';
+import { obstacles, world } from '../core/state.js';
 import { std, weatherize, bothSides, neonAtNight, timeU, camU, windU, windWayU } from '../core/materials.js';
 import { cur } from '../systems/time.js';
 import { leftOf } from '../systems/taken.js';
+import { kit } from '../core/assets.js';
+import { moistAt, dryOf, coldAt, snowCold, snowOf, biomesAt, groveAt } from '../core/shape.js';
 import { treadGrass } from './grassfield.js';
+import { groundU } from './terrain.js';
+import { rockTexture } from './rocktex.js';
+import { sandTexture } from './sandtex.js';
 import { swift } from './aloft.js';
 import { VEINS, VEIN_CELL, veinOf, veinKnown } from './veins.js';
 import { digGeos } from './veinshapes.js';
+import { rubberMats } from './rubbertrees.js';
 
-const SLOTS = 6, PARTS = ['still', 'gloss', 'moving', 'lit'], NEAR = 122, NEAR_LOW = 92, FAR = 330, reachU = { value: NEAR }, skyU = { value: new THREE.Color(0.7, 0.8, 0.9) };
+const SLOTS = 6, PARTS = ['still', 'gloss', 'moving', 'lit', 'wood', 'crown'], NEAR = 122, NEAR_LOW = 92, FAR = 330, reachU = { value: NEAR }, skyU = { value: new THREE.Color(0.7, 0.8, 0.9) };
 /** The colour each good glints in. */
 export const GLINT = { iron: '#ff9a63', coal: '#cfd4e6', oil: '#b59aff', copper: '#74ffc6', titanium: '#a9d0ff', sulphur: '#fff06a', obsidian: '#c3a0ff', sand: '#fff3cf', clay: '#ffb48a', bauxite: '#ff8a5c', rubber: '#fffdf0', grain: '#ffe07a', flax: '#9fd0ff', ice: '#c8f4ff', crystal: '#d3b4ff' };
 
@@ -42,9 +48,39 @@ function dug(mat, moves, come = true) {
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r); sh.uniforms.uTime = timeU; sh.uniforms.uWind = windU; sh.uniforms.uWay = windWayU; if (come) { sh.uniforms.uCam = camU; sh.uniforms.uReach = reachU; }
-    sh.vertexShader = `attribute vec4 pc;\nattribute vec2 by;\nattribute vec3 aLeft;\nattribute vec4 aBed;\nuniform float uTime;\n${moves ? 'attribute vec4 mv;\nuniform float uWind;\nuniform vec3 uWay;\n' : ''}${come ? 'uniform vec3 uCam;\nuniform float uReach;\n' : ''}` + sh.vertexShader.replace('#include <begin_vertex>', chunk(moves, come));
+    const asks = (list) => list.filter(([, name]) => !sh.vertexShader.includes(` ${name};`)).map(([type, name]) => `uniform ${type} ${name};\n`).join(''); // (what a tree's wind has asked for already is not asked for twice)
+    sh.vertexShader = `attribute vec4 pc;\nattribute vec2 by;\nattribute vec3 aLeft;\nattribute vec4 aBed;\n${asks([['float', 'uTime']])}${moves ? 'attribute vec4 mv;\n' + asks([['float', 'uWind'], ['vec3', 'uWay']]) : ''}${come ? asks([['vec3', 'uCam'], ['float', 'uReach']]) : ''}` + sh.vertexShader.replace('#include <begin_vertex>', chunk(moves, come));
   };
   mat.customProgramCacheKey = () => key + '|dug' + (moves ? '-moves' : '') + (come ? '-come' : '');
+  return mat;
+}
+/**
+ * What it is of (`pat`: world/veinshapes.js), in the pictures the ground wears (world/terrain.js), so that it is a piece of the land it stands in: the land's own rock in the colour it has there (`aLand`: how dry that country is, how
+ * much a volcano's, a blossom grove's, and how thick moss lies on what faces up), ore in its own colour under the light and shade of stone, earth and turf. (They were bare facets of flat colour on a painted land: "as if from another game", a player.)
+ */
+function wears(mat) {
+  if (!kit || !kit.tex.grass_lush) return mat; // (the pictures could not be loaded: then the ground has none either)
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r); sh.uniforms.tRock = { value: rockTexture() }; sh.uniforms.tSoil = { value: kit.tex.soil }; sh.uniforms.tLush = { value: kit.tex.grass_lush }; sh.uniforms.tSand = { value: sandTexture() }; sh.uniforms.uAir = skyU; sh.uniforms.uGround = { value: world.terrain ? world.terrain.material.color : new THREE.Color(1, 1, 1) }; // (the ground's own tint, of the country and the season: features/seasons.js)
+    sh.vertexShader = 'attribute vec3 pat;\nattribute vec4 aLand;\nvarying vec3 vPat;\nvarying vec4 vLand;\nvarying float vTop;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPat = pat; vLand = aLand; vTop = normal.y;');
+    sh.fragmentShader = 'uniform sampler2D tRock, tSoil, tLush, tSand;\nuniform vec3 uAir, uGround;\nvarying vec3 vPat;\nvarying vec4 vLand;\nvarying float vTop;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  { bool ore = vPat.z > 1.5; vec4 big = texture2D(tRock, vPat.xy / (ore ? 4.0 : 15.0) + 0.13), small = texture2D(tRock, vPat.xy / (ore ? 1.3 : 2.6) + 0.41); vec3 soil = texture2D(tSoil, vPat.xy / 3.2).rgb, lush = texture2D(tLush, vPat.xy / 4.2).rgb;
+    vec3 rk = big.rgb * (0.62 + 0.65 * small.g), lum = vec3(0.3, 0.59, 0.11); float own = dot(diffuseColor.rgb, lum), stands = 0.5 * (big.a + small.a);
+    vec3 turf = mix(vec3(0.43, 0.56, 0.24), vec3(0.76, 0.63, 0.34), vLand.x) * (0.25 + 0.75 * dot(lush, lum) / LUSH);
+    if (vPat.z > 3.5) { float crack = smoothstep(0.44, 0.3, small.a) + 0.5 * smoothstep(0.42, 0.3, big.a); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.98, 1.0), min(0.55 * crack, 0.6)); totalEmissiveRadiance += diffuseColor.rgb * uAir * 0.42; }
+    else if (vPat.z > 1.5) diffuseColor.rgb *= mix(1.0, clamp(rk.g * rk.g / 0.45, 0.3, 1.7), vPat.z - 2.0);
+    else if (vPat.z > 0.5) {
+      vec3 land = rk * rk * 1.26 * mix(mix(vec3(1.0), vec3(1.2, 1.0, 0.78), vLand.x), vec3(1.05, 1.04, 1.42), vLand.z);
+      land = mix(land, vec3(0.13, 0.12, 0.13) * (0.15 + 1.75 * big.a), vLand.y) * mix(1.0, own / 0.44, 0.5);
+      diffuseColor.rgb = mix(land, turf * 0.9, vLand.w * smoothstep(0.55, 0.9, vTop) * smoothstep(0.62, 0.4, stands));
+    }
+    else if (vPat.z < -2.5) diffuseColor.rgb *= 0.35 + 0.65 * dot(texture2D(tSand, vPat.xy / 5.0).rgb, lum) / SAND;
+    else if (vPat.z < -1.5) diffuseColor.rgb = mix(diffuseColor.rgb * (0.25 + 0.75 * dot(lush, lum) / LUSH), turf, 0.6);
+    else if (vPat.z < -0.5) diffuseColor.rgb *= 0.2 + 0.8 * dot(soil, lum) / SOIL;
+    if (vPat.z < -0.5 || (vPat.z > 0.5 && vPat.z < 1.5)) diffuseColor.rgb *= uGround; }`.replace(/LUSH/g, '0.40').replace(/SOIL/g, '0.38').replace(/SAND/g, '0.74'));
+  };
+  mat.customProgramCacheKey = () => key + '|wears';
   return mat;
 }
 /** Crystals glow a little by day too, in their own colour. */
@@ -70,28 +106,29 @@ function makeMats() {
   const white = (o) => std('#ffffff', Object.assign({ vertexColors: true }, o)), depth = (moves) => dug(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), moves, false);
   // (which way a face looks is in the shapes themselves, so that a dune can be smooth; what grows is lit as grass and leaves are)
   mats = {
-    still: dug(weatherize(white({ flatShading: false }), 'std'), false), gloss: dug(shines(weatherize(white({ roughness: 0.24 }), 'std')), false),
+    still: wears(dug(weatherize(white({ flatShading: false }), 'std'), false)), gloss: wears(dug(shines(weatherize(white({ roughness: 0.24 }), 'std')), false)),
     moving: dug(bothSides(weatherize(new THREE.MeshLambertMaterial({ vertexColors: true }), 'lam')), true), lit: dug(shines(aglow(neonAtNight(white({ roughness: 0.2 }), 0.75), 0.42)), false),
     shadow: depth(false), movingShadow: depth(true),
   };
+  { const { wood, crown, depth: cut } = rubberMats(); mats.wood = dug(wood, false); mats.crown = dug(crown, false); mats.crownShadow = dug(cut, false, false); }
 }
 
 const kinds = new Map(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), T = new THREE.Quaternion(), P = new THREE.Vector3(), V = new THREE.Vector3(), N = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 let low = false, shown = [], blocks = [], lost = 0;
 const formOf = (k, good) => {
   const i = low ? 1 : 0; if (k.forms[i]) return k.forms[i];
-  const g = k.forms[i] = digGeos(good, low); for (const part of PARTS) if (g[part]) { g[part].setAttribute('aLeft', k.left); g[part].setAttribute('aBed', k.bed); g[part].boundingSphere = k.ball; }
+  const g = k.forms[i] = digGeos(good, low); for (const part of PARTS) if (g[part]) { g[part].setAttribute('aLeft', k.left); g[part].setAttribute('aBed', k.bed); if (g[part].attributes.pat) g[part].setAttribute('aLand', k.land); g[part].boundingSphere = k.ball; }
   return g;
 };
 function setOf(good) {
   let k = kinds.get(good); if (k) return k;
   if (!mats) makeMats();
-  k = { forms: [null, null], left: new THREE.InstancedBufferAttribute(new Float32Array(SLOTS * 3), 3).setUsage(THREE.DynamicDrawUsage), bed: new THREE.InstancedBufferAttribute(new Float32Array(SLOTS * 4), 4), ball: new THREE.Sphere() }; kinds.set(good, k); // (left: the share left, the jolt of a stroke, and the last number of its bed)
+  k = { forms: [null, null], left: new THREE.InstancedBufferAttribute(new Float32Array(SLOTS * 3), 3).setUsage(THREE.DynamicDrawUsage), bed: new THREE.InstancedBufferAttribute(new Float32Array(SLOTS * 4), 4), land: new THREE.InstancedBufferAttribute(new Float32Array(SLOTS * 4), 4), ball: new THREE.Sphere() }; kinds.set(good, k); // (left: the share left, the jolt of a stroke, and the last number of its bed)
   const g = formOf(k, good);
   for (const part of PARTS) {
     if (!g[part]) continue;
     const m = k[part] = new THREE.InstancedMesh(g[part], mats[part], SLOTS);
-    m.count = 0; m.visible = false; m.castShadow = part !== 'lit'; m.receiveShadow = part !== 'lit'; m.userData.pooledLandmark = true; m.customDepthMaterial = part === 'moving' ? mats.movingShadow : mats.shadow;
+    m.count = 0; m.visible = false; m.castShadow = part !== 'lit'; m.receiveShadow = part !== 'lit'; m.userData.pooledLandmark = true; m.customDepthMaterial = part === 'moving' ? mats.movingShadow : part === 'crown' ? mats.crownShadow : mats.shadow;
     scene.add(m);
   }
   return k;
@@ -106,13 +143,29 @@ let warm = null, soon = false;
 /** The shaders of all the parts, at the beginning, behind the loading picture: each is drawn for a few frames with nothing in it. */
 function warmUp() {
   if (!mats) makeMats();
-  const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3], ['pc', 4], ['by', 2], ['mv', 4]]) g.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(3 * n), n)); for (const [k, n] of [['aLeft', 3], ['aBed', 4]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n), n));
-  warm = { frames: 0, list: PARTS.map((part) => { const m = new THREE.InstancedMesh(g, mats[part], 1); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = part !== 'lit'; m.customDepthMaterial = part === 'moving' ? mats.movingShadow : mats.shadow; m.userData.pooledLandmark = true; scene.add(m); return m; }) };
+  const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3], ['pc', 4], ['by', 2], ['mv', 4], ['pat', 3], ['uv', 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(new Float32Array(3 * n), n)); for (const [k, n] of [['aLeft', 3], ['aBed', 4], ['aLand', 4]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n), n));
+  warm = { frames: 0, list: PARTS.map((part) => { const m = new THREE.InstancedMesh(g, mats[part], 1); m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = part !== 'lit'; m.customDepthMaterial = part === 'moving' ? mats.movingShadow : part === 'crown' ? mats.crownShadow : mats.shadow; m.userData.pooledLandmark = true; scene.add(m); return m; }) };
 }
 /** The shapes of the kinds that glint further off, one at a time, when there is a moment to spare (each takes some hundredths of a second). */
 function makeAhead(list) {
   const next = list.find((v) => !kinds.has(v.good)); if (!next || soon) return; soon = true;
   const go = () => { soon = false; setOf(next.good); makeAhead(far); }; if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 6000 }); else setTimeout(go, 700);
+}
+
+/** The country a vein lies in, as its rock shows it: how dry, how much a volcano's, how much a blossom grove's, and how thick moss lies on it. */
+const landOf = (v) => v.land || (v.land = (() => {
+  const wet = moistAt(v.x, v.z), dry = dryOf(wet), B = biomesAt(v.x, v.z, v.y), fire = smooth(0.2, 0.7, B.volcanic), snow = snowOf(snowCold(coldAt(v.x, v.z, v.y), wet));
+  return [dry, fire, smooth(0.2, 0.8, groveAt(v.x, v.z)), 0.9 * (1 - fire) * (1 - snow) * (1 - smooth(0.1, 0.6, dry)) * (1 - Math.max(B.desert, B.beach))];
+})());
+/** The ground a vein lies in: its own earth, [colour, how much of it, how far beyond its reach (1: just so far), 1: it goes over into the land by degrees, and not in rags]; what is not named here breaks out of bare rock (null: the land as it is). */
+const GROUND = {
+  iron: ['#8d4f36', 0.95, 1.5], coal: ['#473c34', 0.8, 1.4], oil: ['#32291f', 0.95, 1.5], sulphur: ['#a8935a', 0.85, 1.5], obsidian: ['#453c3d', 0.9, 1.5], clay: ['#8f5b43', 0.85, 1.4], bauxite: ['#ab4a2c', 0.97, 1.5],
+  sand: ['#dcc596', 0.85, 1.7, 1], rubber: ['#6d5a41', 0.6, 1.4], grain: ['#a58747', 0.6, 1.25], flax: ['#8d8a58', 0.5, 1.25], ice: null,
+}, FOUR = groundU.dug.value;
+/** The ground about the four nearest is drawn so (world/terrain.js): what it changes to at your feet it does not do at a line. */
+function underThem(list) {
+  const from = at || { x: 0, z: 0 }, near = list.filter((v) => GROUND[v.good] !== null).sort((a, b) => (a.x - from.x) ** 2 + (a.z - from.z) ** 2 - (b.x - from.x) ** 2 - (b.z - from.z) ** 2);
+  FOUR.forEach((u, i) => { const v = near[i], g = v && GROUND[v.good]; u.set(v ? v.x : 0, v ? v.z : 0, v ? v.r * (g ? g[2] : 1.75) + 0.6 : 0, (g && g[3]) || 0); if (g) C.set(g[0]); groundU.earth.value[i].set(C.r, C.g, C.b, g ? g[1] : 0); });
 }
 
 const share = (v) => clamp(leftOf(v.id, v.all) / v.all, 0, 1), lively = new Map(); // (veins being worked: `share` as it is drawn just now, `jolt` of the last stroke)
@@ -130,11 +183,11 @@ function setNear(list) {
       for (let i = 0; i < n; i++) { const v = vs[i]; M.compose(P.set(v.x, v.y, v.z), T.setFromUnitVectors(UP, N.set(v.nx, 1, v.nz).normalize()).multiply(Q.setFromAxisAngle(UP, v.ry)), V.setScalar(v.s)); m.setMatrixAt(i, M); }
       m.count = n; m.visible = true; m.instanceMatrix.needsUpdate = true;
     }
-    for (let i = 0; i < n; i++) k.bed.setXYZW(i, ...vs[i].bed.slice(0, 4)); k.bed.needsUpdate = true; setLeft(k);
+    for (let i = 0; i < n; i++) { k.bed.setXYZW(i, ...vs[i].bed.slice(0, 4)); k.land.setXYZW(i, ...landOf(vs[i])); } k.bed.needsUpdate = k.land.needsUpdate = true; setLeft(k);
   }
   for (const b of blocks) { const i = obstacles.indexOf(b); if (i >= 0) obstacles.splice(i, 1); }
   blocks = []; for (const v of list) if (STAYS.has(v.good) || share(v) > 0) for (const b of v.blocks || (v.blocks = blocksOf(v))) { obstacles.push(b); blocks.push(b); }
-  treadGrass(list, 'veins');
+  treadGrass(list, 'veins'); underThem(list);
 }
 function setLeft(k) { k.of.forEach((v, i) => { if (i >= SLOTS) return; const l = lively.get(v.id); if (!l) v.seen = share(v); k.left.setXYZ(i, l ? l.share : v.seen, l ? l.jolt : 0, v.bed[4]); }); k.left.needsUpdate = true; }
 
@@ -211,4 +264,4 @@ export function setVeinsLow(isLow) {
   const list = shown; shown = []; setNear(list);
 }
 /** For tests: what is laid out just now. */
-export const veinsView = () => ({ near: shown.map((v) => ({ id: v.id, good: v.good, x: v.x, z: v.z, y: v.y, left: leftOf(v.id, v.all), all: v.all })), far: far.length, dots: dots.mesh ? dots.mesh.geometry.instanceCount : 0, waiting: waiting.length, lost, low, blocks: blocks.length, tris: [...kinds].reduce((n, [, k]) => n + PARTS.reduce((m, p) => m + (k[p] && k[p].visible ? (k[p].geometry.attributes.position.count / 3) * k[p].count : 0), 0), 0) });
+export const veinsView = () => ({ near: shown.map((v) => ({ id: v.id, good: v.good, x: v.x, z: v.z, y: v.y, left: leftOf(v.id, v.all), all: v.all })), far: far.length, dots: dots.mesh ? dots.mesh.geometry.instanceCount : 0, waiting: waiting.length, lost, low, blocks: blocks.length, tris: [...kinds].reduce((n, [, k]) => n + PARTS.reduce((m, p) => m + (k[p] && k[p].visible ? ((k[p].geometry.index || k[p].geometry.attributes.position).count / 3) * k[p].count : 0), 0), 0) });

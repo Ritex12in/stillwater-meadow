@@ -5,7 +5,7 @@
 // asked about yet that is what takes the time, up to some seconds for a stretch of trails, and the picture used to stand still for it. It begins with the ground about the
 // place where you begin, from the nearest tile outward, while the page is still about other things; later it makes what the page asks for.
 //
-// And while the map is open, the trails of a piece of it at a time (world/trailsketch.js), whenever the page wants no ground.
+// And while the map is open, the trails of a piece of it at a time (world/trailsketch.js), whenever the page wants no ground; and where in a far country a thing of the ground lies (world/veinseek.js), for a mark to lead there.
 //
 // The figures: built here by the page's own code, for what their sculptures come to (noted.js).
 //
@@ -57,9 +57,15 @@ async function trailed(m) {
   const { sketch } = await import('../world/trailsketch.js'); if (!sketch(m.trails)) { land.push(m); return; }
   const { pts } = m.trails; postMessage({ trails: pts, ...learnt() }, [pts.buffer]);
 }
+/** The finds in a far country, a cell at a time: what the page has asked for meanwhile comes first. */
+async function sought(m) {
+  const { seekVeins } = await import('../world/veinseek.js'); if (!seekVeins(m.seek)) { land.push(m); return; }
+  const { n, list } = m.seek; postMessage({ sought: { of: m.seek.of, tried: n, list }, ...learnt() });
+}
 function work(m) {
   if (m.begin) return begin(m.begin);
   if (m.trails) return trailed(m);
+  if (m.seek) return sought(m);
   if (m.cross !== undefined) step(m.cross);
   else if (m.look) { // (first its rivers, then its trails: what is found is handed over as it comes)
     const [x, z] = m.look; for (const plain of [true, false]) { SH.withoutTrails(plain); for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) SH.slopeAt(x + i * 35, z + j * 35); SH.withoutTrails(false); postMessage({ look: true, ...learnt() }); }

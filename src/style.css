@@ -67,13 +67,16 @@ body.arriving :is(.pad, .zoom), body.journeying .zoom { visibility: hidden; }
 .compass .pt, .compass .mark { position: absolute; top: 7px; left: 0; white-space: nowrap; translate: -50% 0; text-shadow: 0 0 2px rgba(6, 12, 16, 0.85), 0 0 5px rgba(6, 12, 16, 0.6), 0 1px 10px rgba(6, 12, 16, 0.42); }
 .compass .pt { font: 600 10px var(--font-ui); letter-spacing: 0.12em; color: var(--ink-soft); }
 .compass .pt.main { font-size: 13px; color: var(--ink); }
+.compass .pt.under { opacity: 0.12; }
 .compass .mark { top: 24px; display: flex; flex-direction: column; align-items: center; gap: 1px; font: 600 10.5px/1.15 var(--font-ui); color: var(--ink); } /* (low lines: at the font's own height the distance lay over the coordinates below it) */
-.compass .mark::before { content: ""; position: absolute; top: -9px; left: 50%; translate: -50% 0; width: 6px; height: 6px; border-radius: 50%; background: #9fd8e8; box-shadow: 0 0 6px rgba(159, 216, 232, 0.8); }
-.compass .mark.home::before { background: #ffd27a; box-shadow: 0 0 6px rgba(255, 210, 122, 0.85); }
-.compass .mark.shrine::before { background: #ff9ec2; box-shadow: 0 0 6px rgba(255, 158, 194, 0.85); }
+.compass .mark svg { position: absolute; top: -13px; left: 50%; translate: -50% 0; width: 13px; height: 13px; fill: #f4efe2; stroke: rgba(8, 14, 18, 0.8); stroke-width: 2.4; paint-order: stroke; stroke-linejoin: round; stroke-linecap: round; overflow: visible; } /* (the map's own signs: ui/glyphs.js) */
+.compass .mark svg.line { fill: none; stroke: #f4efe2; stroke-width: 1.7; filter: drop-shadow(0 0 1px rgba(8, 14, 18, 0.95)) drop-shadow(0 0 1px rgba(8, 14, 18, 0.7)); }
+.compass .mark:is(.lake, .drink) svg { fill: #8fd3ff; } .compass .mark:is(.lake, .drink) svg.line { fill: none; stroke: #8fd3ff; }
+.compass .mark.home svg:not(.line) { fill: #ffd27a; } .compass .mark.home svg.line { stroke: #ffd27a; }
+.compass .mark.shrine svg.line { stroke: #ff9ec2; }
+.compass .mark.drink { color: #cdeaff; }
 .compass .mark.track { z-index: 1; color: #ffdf9a; } .compass .mark.track :is(b, i) { padding: 0 6px; border-radius: 6px; background: rgba(10, 16, 20, 0.62); } .compass .mark.track i { color: var(--ink); } /* (yellow on a bright sky was not to be read) */
-.compass .mark.track::before { width: 8px; height: 8px; top: -10px; background: #ffd27a; box-shadow: 0 0 8px rgba(255, 210, 122, 0.95); }
-.compass .mark.waystone::before { background: #7fe3ff; box-shadow: 0 0 6px rgba(127, 227, 255, 0.85); }
+.compass .mark.track svg { top: -14px; width: 15px; height: 15px; fill: none; stroke: #ffd27a; stroke-width: 2.2; }
 .compass .mark b { font-weight: 700; }
 .compass .mark.dot b, .compass .mark.dot i { visibility: hidden; }
 .compass .where { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font: 600 10.5px/1.15 var(--font-ui); letter-spacing: 0.06em; color: var(--ink-soft); font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 0 10px rgba(0, 0, 0, 0.4); }
@@ -277,7 +280,9 @@ body:has(.panel:not([hidden])) .lock-tip, body.first-keys .lock-tip { display: n
 .postcards figure:nth-child(even) { transform: rotate(0.8deg); }
 .postcards img { display: block; width: 100%; border-radius: 2px; }
 /* the album (docs/beauty-and-discovery.md step 5): a page for each kind; the kinds not yet photographed stand empty */
-.postcards figure.empty { background: rgba(244, 236, 220, 0.35); box-shadow: none; }
+.postcards figure.empty { background: rgba(244, 236, 220, 0.06); box-shadow: inset 0 0 0 1px rgba(244, 236, 220, 0.14); }
+.postcards .empty .blank { border-color: rgba(244, 236, 220, 0.24); color: rgba(244, 236, 220, 0.42); }
+.postcards .empty figcaption { color: rgba(244, 236, 220, 0.8); }
 .postcards .blank { aspect-ratio: 16 / 9; display: grid; place-items: center; border: 1.5px dashed rgba(74, 60, 44, 0.45); border-radius: 2px; font: 700 24px var(--font-story); color: rgba(74, 60, 44, 0.5); }
 .postcards figure.rare:not(.empty) { box-shadow: 0 0 0 2px #d9b24a, 0 2px 8px rgba(0, 0, 0, 0.35); }
 .places-found li.rare .st { color: #d9b24a; } .places-found li.uncommon .st { color: #8fc7e8; }

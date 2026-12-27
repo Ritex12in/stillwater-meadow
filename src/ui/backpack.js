@@ -27,7 +27,7 @@ export const onTop = (w) => rides.push(w);
 const SORTS = ['part', 'tool', 'station', 'food', 'machine', 'rocket'];
 /** What a good or a part goes into, small things first: `[{ name, icon (SVG text, or ''), gives (the id of what it makes, or null) }]` (from the recipes that ask for it: systems/recipes.js). */
 export function usesOf(id) {
-  const out = []; for (const r of recipes()) { if (!r.cost || !r.cost[id] || (r.hidden && r.hidden()) || out.some((q) => q.name === r.name)) continue; const gives = r.gives ? Object.keys(r.gives)[0] : TOOL[r.id] ? r.id : null; out.push({ name: r.name, icon: gives && (ITEM[gives] || TOOL[gives]) ? picture(gives) : '', gives, at: SORTS.indexOf(r.sort) }); }
+  const out = []; for (const r of recipes()) { if (!r.cost || !r.cost[id] || (r.hidden && r.hidden()) || out.some((q) => q.name === r.name)) continue; const gives = r.gives ? Object.keys(r.gives)[0] : TOOL[r.id] ? r.id : null; out.push({ name: r.name, icon: gives && (ITEM[gives] || TOOL[gives]) ? picture(gives) : '', gives, sort: r.sort, at: SORTS.indexOf(r.sort) }); }
   return out.sort((a, b) => a.at - b.at);
 }
 const share = (v) => `${Math.round(v * 100)}%`;

@@ -27,13 +27,13 @@ import { creel, takeFish, fishValue, speciesName, SPECIES } from './fishing.js';
 import { askName } from './names.js';
 import { meow, bark } from './voices.js';
 import { photoOn } from './photo.js';
-import { have, takeOf } from '../systems/items.js';
+import { have, takeOf, nameOf } from '../systems/items.js';
 import { addWarmth } from '../systems/needs.js';
 import { ride } from '../systems/ride.js';
 import { taken, leftOf } from '../systems/taken.js';
 import { keep } from '../systems/kept.js';
 import { dayNow } from '../systems/clock.js';
-import { VEINS, VEIN_CELL, veinOf } from '../world/veins.js';
+import { VEIN_CELL, veinOf } from '../world/veins.js';
 import { wayTo } from './discovery.js';
 
 export const NEED = { cat: 4, dog: 2 };
@@ -247,7 +247,7 @@ export function initPets() {
     if (d > SMELLS || d < 18 || taken.known.some((k) => k.id === v.id) || leftOf(v.id, v.all) <= 0) return;
     taken.known.push(keep({ id: v.id, good: v.good, x: v.x, z: v.z, all: v.all, day: dayNow() })); saveSoon(); quietFor = 30;
     dog.heading = Math.atan2(v.x - dog.x, v.z - dog.z); bark(dog.x, dog.z, dog.scale || 1, 2); spawnHeart(dog);
-    toast(`${Label(dog)} has a scent: ${VEINS[v.good].name.replace(/^./, (c) => c.toLowerCase())}, ${Math.round(d / 10) * 10} m to the ${wayTo(player.x, player.z, v.x, v.z)}. It is on your map.`, 5);
+    toast(`${Label(dog)} has a scent: ${nameOf(v.good).replace(/^./, (c) => c.toLowerCase())}, ${Math.round(d / 10) * 10} m to the ${wayTo(player.x, player.z, v.x, v.z)}. It is on your map.`, 5);
   });
   addWarmth((x, z) => { let n = 0; for (const a of animals) if (a.tamed && !a.aboard && Math.hypot(a.x - x, a.z - z) < 2.6) n++; return n ? 7 + 3 * Math.min(2, n - 1) : 0; });
 

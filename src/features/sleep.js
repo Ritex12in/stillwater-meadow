@@ -222,7 +222,7 @@ async function sailOn(asleep, hours = asleep ? howLong() : REST) {
   ], { riding: true });
   soonOver(); wx.rate = rate; abroad = null; nap = null; document.body.classList.remove('under-sail'); ride.watch = false; ride.doze = 0; veil.set(0, ''); lookAbout(); saveSoon(); if (asleep && N.gone > 4) markGoal('sleep');
   const end = P && P.end, to = bound ? nameOf(bound) : '', came = `${two || !asleep ? 'The boat has come' : 'With the tiller tied the boat has come'} ${kmText(far())}`;
-  toast(`${said()}${far() >= 40 ? ` ${came}${end === 'there' && to ? `, and we are close to ${to}` : to && P.left > 100 ? `: ${farWords(P.left)} are left to ${onLand(bound) ? 'the shore of ' : ''}${to}` : end === 'land' ? ', and there is land ahead' : ''}.` : end === 'land' ? ' There is land ahead.' : end === 'there' && to ? ` We are close to ${to}.` : ''}`, 6);
+  toast(`${said()}${far() >= 40 ? ` ${came}${end === 'there' && to ? `, and we are close to ${to}` : to && P.left > 100 ? `: ${farWords(P.left)} are left to ${onLand(bound) ? 'the shore by ' : ''}${to}` : end === 'land' ? ', and there is land ahead' : ''}.` : end === 'land' ? ' There is land ahead.' : end === 'there' && to ? ` We are close to ${to}.` : ''}`, 6);
   if (two && !N.why && (end === 'land' || end === 'there' || (asleep && N.gone > 2))) { const [says, face] = end === 'land' || end === 'there' ? (asleep ? LAND : SIGHTED) : dark ? WATCH[Math.floor(dayNow()) % WATCH.length] : WATCH_DAY; friend.say(says, 5, face); }
   return N.gone;
 }

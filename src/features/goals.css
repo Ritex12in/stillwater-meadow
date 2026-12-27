@@ -22,9 +22,10 @@ body.arriving .goal, body.photo-mode .goal { opacity: 0; pointer-events: none; }
 .panel.goals p { margin: 7px 0 0; color: var(--ink-soft); font-size: 14px; line-height: 1.5; }
 .g-pic { flex: none; overflow: hidden; border-radius: 12px; line-height: 0; background: rgba(255, 255, 255, 0.07); }
 .g-pic svg { width: 100%; height: 100%; display: block; }
-.g-item { width: 100%; height: 100%; display: grid; place-items: center; background: radial-gradient(circle at 50% 42%, rgba(255, 246, 224, 0.26), rgba(255, 246, 224, 0.05) 72%); }
-.g-item svg { width: 56%; height: 74%; }
-.g-item img { width: 78%; height: 86%; object-fit: contain; }
+.g-item { position: relative; width: 100%; height: 100%; }
+.g-item > div { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at 50% 50%, rgba(255, 246, 224, 0.38), rgba(255, 246, 224, 0) 58%); }
+.g-item > div svg { width: 54%; height: 72%; filter: drop-shadow(0 2px 3px rgba(20, 24, 30, 0.45)); }
+.g-item > div img { width: 78%; height: 86%; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(20, 24, 30, 0.35)); }
 .g-item img:not([src]) { visibility: hidden; }
 .g-now { display: flex; gap: 18px; align-items: center; }
 .g-now .g-pic { width: 192px; height: 144px; }
@@ -44,10 +45,13 @@ body.arriving .goal, body.photo-mode .goal { opacity: 0; pointer-events: none; }
 .g-next li small.way { color: var(--sun); }
 .g-next button:disabled small.way { color: var(--ink-soft); }
 .g-next .g-pic { width: 100%; height: auto; aspect-ratio: 4 / 3; opacity: 0.78; }
+.g-more, .g-could { padding: 10px 13px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); font-size: 13.5px !important; }
+.g-more b { display: block; margin-bottom: 2px; color: var(--ink); font: italic 500 16px/1.25 var(--font-story); }
+.g-could { margin-top: 16px !important; color: var(--ink) !important; }
 .g-done { display: grid; gap: 4px; }
 .g-done p { margin: 0; font-size: 13px; }
 .g-done b { color: var(--ink); font-weight: 700; margin-right: 4px; }
 .g-none { font: italic 500 20px/1.3 var(--font-story) !important; }
-.compass .mark.dome::before { background: #8fdcb8; box-shadow: 0 0 6px rgba(143, 220, 184, 0.85); }
+.compass .mark.dome svg { fill: #8fdcb8; }
 @media (max-width: 600px) { .g-now { flex-direction: column; align-items: flex-start; } .g-now .g-pic { width: 100%; height: auto; aspect-ratio: 4 / 3; max-height: 150px; } }
 @media (prefers-reduced-motion: reduce) { .goal.new span, .goal.done span { animation: none; } .goal i::after { transition: none; } }

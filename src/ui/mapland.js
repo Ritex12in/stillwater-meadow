@@ -101,7 +101,14 @@ function sureOf(T) {
   });
 }
 
-const hs = new Float32Array((PX + 1) * (PX + 1)), shade = [0, 0]; let img = null;
+const hs = new Float32Array((PX + 1) * (PX + 1)), few = new Float32Array(PX * PX * 3), shade = [0, 0]; let img = null;
+/** The few spots of a first rough look run into one another (and on to the cell's edge, so that the next cell goes on from there). In squares it looked like another map. */
+function melt(d, N, big) {
+  for (let y = 0; y < PX; y++) for (let x = 0; x < PX; x++) {
+    const X = (x + 0.5) / big - 0.5, Y = (y + 0.5) / big - 0.5, i = clamp(Math.floor(X), 0, N - 2), j = clamp(Math.floor(Y), 0, N - 2), u = X - i, v = Y - j, p = (j * N + i) * 3, q = p + N * 3, at = (y * PX + x) * 4;
+    for (let k = 0; k < 3; k++) { const e = few[p + k] + (few[p + 3 + k] - few[p + k]) * u, f = few[q + k] + (few[q + 3 + k] - few[q + k]) * u; d[at + k] = e + (f - e) * v; } d[at + 3] = 255;
+  }
+}
 /** Paint a cell, worked out at `N` x `N` spots of it: 2 for a first rough look, PX for good. */
 function paintCell(T, k, N) {
   if (!T.canvas) { T.canvas = document.createElement('canvas'); T.canvas.width = T.w * PX; T.canvas.height = T.h * PX; T.ctx = T.canvas.getContext('2d'); }
@@ -115,11 +122,11 @@ function paintCell(T, k, N) {
   for (let v = 0; v < N; v++) for (let u = 0; u < N; u++) {
     const p = hs[v * Q + u], e = hs[v * Q + u + 1], f = hs[(v + 1) * Q + u], w = hs[(v + 1) * Q + u + 1], da = (e + w - p - f) / (2 * gap), db = (f + w - p - e) / (2 * gap), gx = da * ax + db * bx, gz = da * az + db * bz;
     colour(o.x + (ax * (u + 0.5) + bx * (v + 0.5)) * gap, o.z + (az * (u + 0.5) + bz * (v + 0.5)) * gap, (p + e + f + w) / 4, Math.hypot(da, db), clamp(-gx * shade[0] - gz * shade[1], -1.2, 1.2), gz * n.x - gx * n.z - gx * n.x - gz * n.z, N === PX && (Math.floor(p / 20) !== Math.floor(w / 20) || Math.floor(e / 20) !== Math.floor(f / 20)));
-    for (let y = v * big; y < (v + 1) * big; y++) for (let x = u * big; x < (u + 1) * big; x++) { const at = (y * PX + x) * 4; d[at] = r; d[at + 1] = g; d[at + 2] = b; d[at + 3] = 255; }
+    if (big > 1) { const at = (v * N + u) * 3; few[at] = r; few[at + 1] = g; few[at + 2] = b; } else { const at = (v * PX + u) * 4; d[at] = r; d[at + 1] = g; d[at + 2] = b; d[at + 3] = 255; }
     if (u % every || v % every) continue; const c = chill === chill ? clamp(Math.round((chill - COLD0) / COLD1), 1, 255) : 0, l = Math.round(light * 200);
     for (let y = 0; y < wide; y++) for (let x = 0; x < wide; x++) { const at = (ly * DOTS + (v / every) * wide + y) * T.w * DOTS + lx * DOTS + (u / every) * wide + x; T.cold[at] = c; T.lit[at] = l; }
   }
-  T.ctx.putImageData(img, lx * PX, ly * PX); if (N < PX) T.rough.push(k);
+  if (big > 1) melt(d, N, big); T.ctx.putImageData(img, lx * PX, ly * PX); if (N < PX) T.rough.push(k);
 }
 
 // ── The season on them ─────────────────────────────────────────

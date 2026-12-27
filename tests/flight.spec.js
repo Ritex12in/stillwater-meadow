@@ -116,9 +116,9 @@ test('flight: a mark you set yourself is let go of when you have flown over it a
   // one of the goals' own, and a survey stone you have not read
   for (const id of ['land:iron', 'waystone:nobody-has-read-it']) { await aloft(page, 'jet', land, { up: 200, v: 200 }); await mark(id, 'The thing itself', 900); await fly(page, [], 14); const T = await on(); if (id !== 'land:iron') expect(T, id).toMatchObject({ id }); expect((await said()).join(' ')).not.toMatch(/The thing itself lies behind you/); }
   // come down some way off it
-  await aloft(page, 'jet', land, { up: 50, v: 30 }); await mark('spot:4,1000,1002', '41.1° N, 3.1° E', 60, 90); await fly(page, ['b'], 40, '!s.air && Math.abs(s.v) < 0.1'); await step(page, 0.2); expect(await on(), 'you are there').toBeNull();
+  await aloft(page, 'jet', land, { up: 50, v: 30 }); await mark('spot:4,1000,1002', '41.1° N, 3.1° E', 60, 90); await fly(page, ['b'], 40, '!s.air && Math.abs(s.v) < 0.1'); await step(page, 0.2); expect(await on(), 'you are there: the ore, whose mark waited, is what you go for again').toMatchObject({ id: 'land:iron' });
   // and driving past one
-  await inside(page, ['systems/ride.js'], ([R]) => { R.ride.v = 0; }); await cmd(page, 'ride off'); await cmd(page, `tp ${land.x} ${land.z}`); await cmd(page, 'ride buggy'); await step(page, 1); await mark('spot:4,1000,1003', '41.2° N, 3.2° E', 16); await inside(page, ['systems/ride.js'], ([R]) => { R.ride.v = 16; }); await step(page, 0.3); expect(await on()).toBeNull(); expect(await said()).toContain('You have reached 41.2° N, 3.2° E.');
+  await inside(page, ['systems/ride.js'], ([R]) => { R.ride.v = 0; }); await cmd(page, 'ride off'); await cmd(page, `tp ${land.x} ${land.z}`); await cmd(page, 'ride buggy'); await step(page, 1); await mark('spot:4,1000,1003', '41.2° N, 3.2° E', 16); await inside(page, ['systems/ride.js'], ([R]) => { R.ride.v = 16; }); await step(page, 0.3); expect(await on()).toMatchObject({ id: 'land:iron' }); expect((await said()).join('\n')).toContain('You have reached 41.2° N, 3.2° E. On to the thing itself, ');
   noErrors(errors);
 });
 

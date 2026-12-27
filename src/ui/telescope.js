@@ -62,8 +62,15 @@ function drawField() {
 /** What a rocket is made of that is not found at home, the nearest first, and where: on what other land, by its name. */
 function wanted() { const own = continentAt(HOME.x, HOME.z); return Object.keys(FAR).map((key) => ({ key, L: landOf(key, HOME.x, HOME.z) })).filter((q) => q.L && q.L.far > 1500).sort((a, b) => a.L.far - b.L.far).map(({ key, L }) => ({ key, name: ITEM[key].name, from: FAR[key] + (own && L.land === own.id ? '' : ' on ' + landName(PLANET.lands[L.land])), far: L.far, lat: L.lat, lon: L.lon, h: outAt(L.lat, L.lon) })); }
 const underSun = () => outAt(-TILT * Math.cos(TAU * yearSeen()), latLon(player.x, player.z).lon + (NOON - timeCtl.hour) * 15);
+const newChart = () => globeChart(quality.opts.grass < 0.65 ? 512 : 1024);
+let ahead = null, beat = false;
+/** The globe's picture is begun as you come up to the telescope, or later to the desk (`near`: how far off the middle of the room you are, m), and kept till you go: it takes the graphics card some seconds, and whoever turned the page before that saw a black field with a ring turning in it. */
+function begin(near) {
+  if (!ahead && near < (goalDone('scope') ? 5 : 14)) ahead = newChart(); if (!ahead) return;
+  if (near > 40) { ahead.end(); ahead = null; } else if (!ahead.whole && !ahead.failed && (!ahead.ready || (beat = !beat))) ahead.work(); // (coarse first, and then, half as fast, as sharp as it gets: its coasts were steps)
+}
 function makeGlobe() {
-  chart = globeChart(quality.opts.grass < 0.65 ? 512 : 1024); eye = mapEye(); lands = wanted(); D.globe.prepend(chart.canvas); aim = -1; aimT = 0; hand = false; const p = latLon(HOME.x, HOME.z); lat = p.lat; lon = p.lon;
+  chart = ahead && !ahead.failed ? ahead : newChart(); ahead = null; if (chart.ready) chart.look(); eye = mapEye(); lands = wanted(); D.globe.prepend(chart.canvas); aim = -1; aimT = 0; hand = false; const p = latLon(HOME.x, HOME.z); lat = p.lat; lon = p.lon;
   D.list.replaceChildren(...lands.map((q, i) => { const li = el('li'), b = el('button'); b.type = 'button'; b.innerHTML = iconOf(q.key); const text = el('span'); text.append(el('b', '', q.name), el('i', '', `${q.from}, ${(q.far / 1000).toFixed(q.far < 9500 ? 1 : 0)}\u00a0km`)); b.append(text); b.classList.toggle('got', everHad(q.key)); b.addEventListener('click', () => { aim = i; aimT = 0; hand = true; go(); }); li.append(b); return li; }));
   D.pins.replaceChildren(...lands.map((q) => { const e = el('div', 'tele-pin'); e.innerHTML = iconOf(q.key); return e; }), el('div', 'tele-pin home'));
 }
@@ -114,14 +121,14 @@ function next() {
   const w = landSpot(q.key), near = w && w.vein && wayFrom(player.x, player.z, w.x, w.z).far < q.far - 700; if (was && w) toast(`${q.name}: ${near ? 'there is some nearer than the keeper knew, ' : ''}${wayText(w).replace(/^T/, 't')}. It is on your compass.`, 6);
 }
 function close() {
-  if (!on) return; on = false; box.classList.remove('open'); document.body.classList.remove('looking'); activity.leave('dialog'); const c = chart; chart = null; setTimeout(() => { box.hidden = !on; if (c) c.end(); }, 500);
+  if (!on) return; on = false; box.classList.remove('open'); document.body.classList.remove('looking'); activity.leave('dialog'); ahead = chart; chart = null; setTimeout(() => { box.hidden = !on; }, 500);
   if (target) { target.dispose(); target = null; }
   const was = goalDone('scope'); markGoal('dome'); markGoal('scope'); markGoal('star'); if (!was) { store.seenRock = 1; saveSoon(); if (!noRock()) toast(say('O shows what to do now, and what comes after.', 'The line at the top left says what to do now: touch it for what comes after.'), 6); }
 }
 export const closeTelescope = () => close();
 registerCommand('scope', 'scope: look through the telescope, wherever you are | scope close', (a) => { if (a[0] === 'close') { close(); return 'Closed.'; } return lookThrough() ? 'The round field of view.' : 'Not just now.'; });
-export function tendTelescope(dt) {
-  if (!on) return; t += dt;
+export function tendTelescope(dt, near = 99) {
+  if (!on) { begin(near); return; } t += dt;
   if (page === 0) { drawField(); if (first) { let k = 0; while (k + 1 < FIRST.length && t > FIRST[k + 1][1]) k++; if (k !== told && t > FIRST[0][1]) { told = k; D.line.textContent = FIRST[k][0]; D.line.classList.remove('new'); void D.line.offsetWidth; D.line.classList.add('new'); D.pages[0].classList.toggle('end', k === FIRST.length - 1); } if (t > 14) D.pages[0].classList.add('counted'); } if (!chart.ready && !chart.failed) chart.work(); } else drawGlobe(dt);
 }
 /** For the tests. */

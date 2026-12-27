@@ -174,7 +174,7 @@ const windNow = () => { const s = blow.speed || 1; wind.x = blow.x / s; wind.z =
 function dress(cam) {
   const it = thePad(); if (!it) { if (S.g.visible) { S.g.visible = false; S.ball.visible = false; S.spot = ''; blockOff(null); } world.rocketPad = null; return null; }
   if (laid <= 0 || S.spot === '' || it.x !== S.x || it.z !== S.z) { laid = 2; layOut(it); } const d = (S.near = Math.hypot(S.x - cam.x, S.z - cam.z)), j = jobNow(), r = mine(), low = flight.crew ? flight.low : S.low; S.g.visible = !S.away;
-  world.rocketPad = S.mark || (S.mark = { key: 'rocket', name: 'Your rocket', x: 0, z: 0, kind: 'home' }); S.mark.x = S.x; S.mark.z = S.z;
+  world.rocketPad = S.mark || (S.mark = { key: 'rocket', name: 'Your rocket', x: 0, z: 0, kind: 'home', icon: 'rocket' }); S.mark.x = S.x; S.mark.z = S.z;
   const level = flight.crew && !low ? 2 : d < (low ? 0 : S.full && S.full.g.visible ? 82 : 75) ? 2 : d < (low ? (S.mid && S.mid.g.visible ? 175 : 160) : S.mid && S.mid.g.visible ? 285 : 265) ? 1 : 0, key = [level, r.done.join(), j ? j.id : '', S.look || ''].join('|');
   const next = PARTS.filter((p) => !has(p.id) && p.after.every((q) => has(q))).map((p) => p.id);
   for (const [name, L] of [['full', 2], ['mid', 1]]) { let m = S[name]; if (level === L && !m) { m = S[name] = new RocketModel(); S.g.add(m.g); } if (!m) continue; m.g.visible = level === L; if (level === L && (key !== S.key || j)) m.set({ done: r.done, job: j && j.id, k: j ? j.k : 0, low: L === 1, lie: S.lie, next, look: S.look || null }); }

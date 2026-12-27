@@ -361,7 +361,7 @@ export function initObservatory(renderer) {
   let trodden = null; // (no grass and no flowers in the room, and little by its walls)
   hooks.frame.push((dt) => {
     if (!trodden || trodden.x !== domeSite().x || trodden.z !== domeSite().z) treadGrass([trodden = { x: domeSite().x, z: domeSite().z, r: R + 0.6 }], 'dome');
-    tendTelescope(dt); const V = now, s = domeSite(), far = Math.hypot(camera.position.x - s.x, camera.position.z - s.z); dry.set(s.x, s.z, far < 90 ? R - THICK / 2 : 0, s.y + DY + DR); // (no rain or snow falls in the round room)
+    tendTelescope(dt, awayFrom(player.x, player.z)); const V = now, s = domeSite(), far = Math.hypot(camera.position.x - s.x, camera.position.z - s.z); dry.set(s.x, s.z, far < 90 ? R - THICK / 2 : 0, s.y + DY + DR); // (no rain or snow falls in the round room)
     if (!V || !V.group.parent || !V.group.visible) return;
     const up = doom.on && doom.dir.y > 0.02, D = doom.dir;
     // it turns after the rock while that is up, and waits for it where it will come up

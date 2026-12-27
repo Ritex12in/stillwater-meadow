@@ -19,5 +19,5 @@ const tells = (it) => { const K = kindOf(it.kind); return K && K.tank ? (it.fuel
 export function initMachineMarks() {
   markOnMap(() => machinesView().map((it) => ({ id: `machine:${it.id}`, kind: 'machine', name: `Your ${it.name.toLowerCase()}`, x: it.x, z: it.z, icon: ICON[it.kind], what: tells(it), ink: '#ffcf7a', far: true })));
   /** The one nearest to a spot, as a mark for the compass; null within a few steps of it. */
-  world.machineLeft = (x, z) => { let best = null, bd = Infinity; for (const it of machinesView()) { const d = wayFrom(x, z, it.x, it.z).far; if (d < bd) { bd = d; best = it; } } return best && bd > 25 ? { key: `machine:${best.id}`, name: `Your ${best.name.toLowerCase()}`, x: best.x, z: best.z, kind: 'home' } : null; };
+  world.machineLeft = (x, z) => { let best = null, bd = Infinity; for (const it of machinesView()) { const d = wayFrom(x, z, it.x, it.z).far; if (d < bd) { bd = d; best = it; } } return best && bd > 12 ? { key: `machine:${best.id}`, name: `Your ${best.name.toLowerCase()}`, x: best.x, z: best.z, kind: 'home', icon: 'machine' } : null; };
 }

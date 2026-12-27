@@ -168,7 +168,7 @@ function drawWhat() {
   if (r.stands && r.stands()) { set(q, `<div class="wk-text">${pic(faceOf(r))}<div><h3>${esc(r.name)}</h3><p>${esc(r.says)}</p><p class="wk-on">It stands.</p></div></div>`); q.classList.remove('small'); return; }
   const c = W.costHere(r, 1), short = shortOf(c), lacks = Object.keys(short), why = W.whyNot(r, 1, at), away = !at && !W.canAt(r), big = BIG.has(r.sort), one = big || r.sort === 'tool' || !r.gives;
   const per = r.gives ? Object.values(r.gives) : [1], most = one ? 0 : W.mostOf(r), said = (n) => per.map((k) => k * n).join(' + ');
-  const how = [r.at === 'hand' ? 'By hand' : r.at === 'fire' ? 'At a fire' : `At the ${W.stationName(r.at)}`, r.hours ? `${W.hoursText(r.hours)}${per[0] > 1 && !one ? ` for ${said(1)}` : ''}` : '', r.power ? 'at full power' : ''].filter(Boolean).join(' · ');
+  const how = [`${r.at === 'hand' ? 'By hand' : r.at === 'fire' ? 'At a fire' : `At the ${W.stationName(r.at)}`}${r.shore ? `, ${r.shore}` : ''}`, r.hours ? `${W.hoursText(r.hours)}${per[0] > 1 && !one ? ` for ${said(1)}` : ''}` : '', r.power ? 'at full power' : ''].filter(Boolean).join(' · ');
   const maker = r.power && (at || W.stationsFor(r)[0]), load = (most * r.hours) / Math.max(1, at ? 1 : W.stationsFor(r).length), long = maker ? W.wouldTake(maker, load) : load; // (as the wind will blow; while it does not at all, as if it did)
   const all = most > 1 ? ` · ${said(most)}${r.hours ? ` in ${W.hoursText(long < 999 ? long : load)}` : ''}` : ''; // (how long it takes is known before the click)
   const other = away && r.at !== 'fire' ? builtOf(r.at).map((it) => Math.hypot(it.x - player.x, it.z - player.z)).sort((a, b) => a - b)[0] : 0;

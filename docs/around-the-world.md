@@ -269,6 +269,26 @@ one makes out from across a meadow, in the snow too (`world/berrybush.js`); a gl
 drink out of a pail and stay on its planks. Along the edge of water you go on when you walk at it aslant, and your legs stand still when you do. Your friend comes when you ask her from up to 16 m. Behind an open page lay the offers of the world,
 unseen, and one took the click meant for "Eat". The clouds of High are the same in shape, without the dots they were strewn with.
 
+Three more diaries (27 December), one of the first six days, one of days 34 to 39 in the air and one of eighteen days with a sailing boat, and what came of them:
+
+- **The mark stands on a find.** A flyer followed the mark of the ice by night, and four times it ran away from them: it led to the middle of an icy country, and jumped to whatever lay nearest as they came. Now the finds of a far country are looked
+  for as soon as you ask the way (`world/veinseek.js`, by the helper beside the page); the mark stands on one within some seconds and stays there. A place of your own on the map no longer costs you the way to the ore: that mark waits and comes back
+  (`goOn` in `features/waypoints.js`). The compass shows the map's signs in place of dots (`ui/glyphs.js`) and the nearest fresh water when you are thirsty. Every card on the page of goals tells more, and the page says what you could build with what
+  you have. Once you have looked through the telescope, the map's globe shows where the rocket's things lie.
+- **You are told in time.** Rain can be drunk, and there are fish in the sea. Before you cast off you hear what you lack for the way (`features/waytalk.js`). A rest keeps its word, and a faint tells the truth. A climb no longer parts you from your friend.
+- **What you look at is what you get.** The boulder before you, not the tree at your shoulder; the bicycle beside the bench. A bare rock face gives stone without end to whoever has a pick. A chest says what is in it. The shrine's steps are walked up, its box takes a
+  berry and its bell rings. A fallen log is hopped over.
+- **On wheels and in the air.** Wheels slide past a trunk they graze, and the rails of a fence hold them. By the sea you walk down to where the sea is drawn. A seaplane says what it is doing for as long as S is held, does not take off toward a shore that is
+  too near, and turns to the shore by itself.
+- **Nothing between the camera and you.** Leaves, roofs, wings and the friend's head open; the camera takes the clearest spot near the one you chose, and looks over your shoulder where a wall leaves it no room.
+- **Looks.** Rock goes down to the grass, without green teeth. A lake keeps its shore from the air. The round shrub has leaves. Thawing snow
+  draws back into patches with an edge, last out of the hollows and off the shaded slopes. By night a glowing flower near by has its veins and folds, and petals in the air are as light as the evening sky behind them.
+- **By sea, and home again.** A boat that has come to lie on the sand is pushed off and floats (`pushedOff` in `systems/ride.js`); somebody's had stood in a beach under full sail. Over the sea the way begins at your boat. A find is chosen by the
+  way there and home again (`fetching` in `features/goals.js`): four pages had given four distances to the same sand, one of them over the sea, and it lay a mile from the workshop. What you have asked the way to, or are gathering, is what you
+  are at, and the line says so (`store.goals.at`). Your friend is glad when you come home after a day and more (`reunion` in `features/waytalk.js`).
+- **At work.** Just off the bicycle at an ore, E is for the ore. A key pressed with your mouth full is answered when it is empty (`holdsUp` in `systems/actions.js`). A job can be put first in a station's row, the button that makes a thing
+  keeps its place, and before a rock you are told that it can be climbed on foot. What a seaplane or a boat needs of the place is said on the workshop's page before you walk there.
+
 ## 8. What could go wrong
 
 - **A seam where two faces meet, or a jump when a square changes.** Step 1 exists to find out. For the ground's height and climate there

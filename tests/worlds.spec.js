@@ -193,3 +193,19 @@ test('flower seeds go into the backpack, 32 of a kind to a stack; a full backpac
   expect(await page.evaluate(() => window.__meadow.pack.count('flower')), 'nothing picked').toBe(full.flowers);
   noErrors(errors);
 });
+
+test('what stands along the top: a sign for each kind of place; something to drink for whoever is thirsty; a lake named when you stand by it; the night by its name, and the hour at home when it is another', async ({ page }) => {
+  const errors = await open(page, 'weather=clear&season=summer', ''); const cmd = (line) => page.evaluate((l) => String(window.__meadow.command(l)), line), marks = () => page.evaluate(() => window.__meadow.compass().marks.map((k) => k.kind)); await cmd('time 12'); await step(page, 1);
+  await expect(page.locator('#clock')).toContainText('Day 1'); await cmd('time 2'); await step(page, 1); await expect(page.locator('#clock'), 'before five in the morning it is still the night of the day before').toContainText('Night 1'); await cmd('time 12'); await step(page, 1);
+  const signs = await page.evaluate(() => [...document.querySelectorAll('#compass .mark')].filter((m) => !m.hidden).map((m) => ({ name: m.querySelector('b').textContent, sign: (m.querySelector('path').getAttribute('d') || '').length, big: m.querySelector('svg').getBoundingClientRect().width }))); expect(signs.length).toBeGreaterThan(0); for (const s of signs) { expect(s.sign, s.name).toBeGreaterThan(10); expect(s.big, s.name).toBeGreaterThan(8); }
+  // away from home's lake, so that the water is somewhere else than underfoot
+  const away = await page.evaluate(() => { const m = window.__meadow, h = m.home; for (let r = 260; r < 900; r += 40) for (let a = 0; a < 6.28; a += 0.4) { const x = h.x + Math.sin(a) * r, z = h.z + Math.cos(a) * r, L = m.lakes(3000).map((q) => Math.hypot(q.x - x, q.z - z) - q.r); if (Math.min(...L) > 45 && m.geo.walkable(x, z)) return { x, z }; } return null; }); expect(away).toBeTruthy(); await cmd(`tp ${away.x} ${away.z}`); await step(page, 1.5); expect(await marks()).not.toContain('drink');
+  await cmd('need water 0.2'); await expect.poll(async () => { await step(page, 0.6); return (await marks()).includes('drink'); }, { timeout: 20000, message: 'the way to the water' }).toBe(true); await cmd('need all 1'); await step(page, 1.2); expect(await marks(), 'and gone once you have drunk').not.toContain('drink');
+  // a lake: not named from afar, though it is the nearest; named at its shore
+  const lake = await page.evaluate(() => { const m = window.__meadow, p = m.player, L = m.lakes(6000).filter((q) => q.id !== 'home').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; return { name: L.name, x: L.x, z: L.z, r: L.r }; }), said = () => page.evaluate(() => window.__said.join(' | '));
+  await page.evaluate(() => { window.__said = []; new MutationObserver(() => window.__said.push(document.getElementById('toast').textContent)).observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true }); }); await cmd(`tp ${lake.x + lake.r + 130} ${lake.z}`); await step(page, 2); await page.waitForTimeout(2300); expect(await said()).not.toContain(lake.name + ' · ');
+  await cmd(`tp ${lake.x + lake.r + 8} ${lake.z}`); await step(page, 2); await expect.poll(said, { timeout: 8000 }).toContain(lake.name + ' · ');
+  // two hours to the east
+  await cmd('tp 40N 40E'); await step(page, 2); await expect(page.locator('#toast')).toContainText('to the east the sun rises earlier');
+  noErrors(errors);
+});

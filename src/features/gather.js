@@ -16,7 +16,7 @@ import { keep } from '../systems/kept.js';
 import { dayNow } from '../systems/clock.js';
 import { pace } from '../systems/needs.js';
 import { packSlots, held, hold, onPack, take, addItem, removeItem, kindOf } from '../systems/pack.js';
-import { ITEM, TOOL, give, room, nameOf } from '../systems/items.js';
+import { ITEM, TOOL, give, room, nameOf, amount } from '../systems/items.js';
 import { recipe } from '../systems/recipes.js';
 import { onQualityChange } from '../systems/quality.js';
 import { dust, placeRule, standsBy } from '../systems/build.js';
@@ -254,9 +254,12 @@ function work(dt) {
 }
 
 // ───────────── what you know ─────────────
-/** What a good is for, in a few words: what is made of it, or of the metal in it ("For wire and circuits."); if nothing is yet, what the backpack says of it last ("No fire can hurt it."). */
+/** `by(good)`: does your rocket still need some of it? (features/goals.js, once you know what a rocket is made of.) */
+export const rocketWants = { by: () => false };
+const THE = /^(station|machine|rocket)$/;
+/** What a good is for, in a few words: your rocket first, if it needs it, then what is made of it, or of the metal in it ("For your rocket, wire and circuits."); if nothing is yet, what the backpack says of it last ("No fire can hurt it."). */
 function madeOf(good) {
-  const plain = nameOf(good).replace(/ ore$/, ''), all = usesOf(good), metal = all.find((q) => q.gives && q.name === plain), of = metal ? [...all.filter((q) => q !== metal), ...usesOf(metal.gives)] : all, u = [...new Set(of.map((q) => q.name.toLowerCase()))];
+  const plain = nameOf(good).replace(/ ore$/, ''), all = usesOf(good), metal = all.find((q) => q.gives && q.name === plain), of = metal ? [...all.filter((q) => q !== metal), ...usesOf(metal.gives)] : all, u = [...new Set([...(rocketWants.by(good) ? ['your rocket'] : []), ...of.filter((q) => !(q.sort === 'rocket' && rocketWants.by(good))).map((q) => (THE.test(q.sort) ? 'the ' : '') + (q.gives && ITEM[q.gives] ? amount(2, q.gives).replace(/^2 /, '') : low(q.name)))])];
   if (u.length) return `For ${u.length > 3 ? `${u.slice(0, 3).join(', ')} and more` : u.length > 1 ? `${u.slice(0, -1).join(', ')} and ${u[u.length - 1]}` : u[0]}.`;
   const says = ((ITEM[good] || {}).says || '').split(/(?<=\.) /); return metal ? `Melted, it makes ${plain.toLowerCase()}.` : says.length > 1 ? says[says.length - 1] : '';
 }
@@ -264,7 +267,7 @@ function madeOf(good) {
 function known(v, quiet) {
   if (taken.known.some((k) => k.id === v.id)) return;
   taken.known.push(keep({ id: v.id, good: v.good, x: v.x, z: v.z, all: v.all, day: dayNow() })); saveSoon();
-  const all = !Object.keys(taken.found || {}).length; if (first(v.good, v.x, v.z) && !quiet) toast(`${VEINS[v.good].name}. ${madeOf(v.good)}${all ? ' Whatever glints like this in the land, near or far, is there to be gathered.' : ''}`, all ? 8 : 4.5);
+  const all = !Object.keys(taken.found || {}).length; if (first(v.good, v.x, v.z) && !quiet) toast(`${VEINS[v.good].name}${VEINS[v.good].name.toLowerCase().includes(low(nameOf(v.good)).split(' ')[0]) ? '' : `: ${low(nameOf(v.good))}`}. ${madeOf(v.good)}${all ? ' Whatever glints like this in the land, near or far, is there to be gathered.' : ''}`, all ? 8 : 4.5);
 }
 /** The first time you come upon a good: where, and on what day. */
 function first(good, x, z) { const f = taken.found || (taken.found = {}); if (f[good]) return false; f[good] = { where: countryName(x, z), day: dayNow() }; return true; }
@@ -360,11 +363,11 @@ export function initGather(travelTo) {
   // the veins you have found, on the map until they are used up: a stone in the good's own colour, a leaf for what grows
   const GROWS = 'M8 14.500V9C4.500 8.700 3 6.200 3 2.500c3 0.200 5 1.800 5 4.200 0-2.400 2-4 5-4.200 0 3.700-1.500 6.200-5 6.500', STONE = 'M5 2.500h6l3 4.500-6 7-6-7z';
   const INK = { iron: '#e58a5c', coal: '#aab2bd', oil: '#a5a8e0', copper: '#63d0b0', titanium: '#d5e4f4', sulphur: '#f4e04e', obsidian: '#ab97da', sand: '#f0d9a0', clay: '#d99a6c', bauxite: '#ee6f55', rubber: '#8fd06a', grain: '#f2c14e', flax: '#8fb2ff', ice: '#a8ecff', crystal: '#e29bff' };
-  markOnMap(() => knownVeins().filter((v) => v.left > 0).map((v) => ({ id: `vein:${v.id}`, kind: 'vein', name: VEINS[v.good].name, x: v.x, z: v.z, icon: /rubber|grain|flax/.test(v.good) ? GROWS : STONE, ink: INK[v.good], what: `${v.left} ${low(nameOf(v.good))} left in it` })));
+  markOnMap(() => knownVeins().filter((v) => v.left > 0).map((v) => ({ id: `vein:${v.id}`, kind: 'vein', name: nameOf(v.good), x: v.x, z: v.z, icon: /rubber|grain|flax/.test(v.good) ? GROWS : STONE, ink: INK[v.good], what: `${v.left} ${low(nameOf(v.good))} left in it` })));
 
   registerCommand('item', 'item <id> [how many]: anything gathered or made, or a tool (without an id: their names)', (a) => {
     const id = a[0] || ''; if (!ITEM[id] && !TOOL[id]) return [`Items: ${Object.keys(ITEM).join(', ')}`, `Tools: ${Object.keys(TOOL).join(', ')}`];
-    const n = Math.max(1, Math.min(999, Math.floor(+a[1]) || 1)), got = give(id, n); return got < n ? `Only ${got} of ${n}: the backpack is full.` : `${n} ${low(nameOf(id))}.`;
+    const n = Math.max(1, Math.min(999, Math.floor(+a[1]) || 1)), got = give(id, n); return got < n ? `Only ${got} of ${n}: the backpack is full.` : `${amount(n, id)}.`;
   });
   registerCommand('vein', `vein <good>: go to the nearest one (${VEIN_GOODS.join(', ')})`, (a) => {
     const good = a[0]; if (!VEINS[good]) return `vein <good>: ${VEIN_GOODS.join(', ')}`;

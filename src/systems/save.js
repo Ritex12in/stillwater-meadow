@@ -78,7 +78,7 @@ export function seedOf(v) {
 /** A new world's seed, at random (never 1, the first world). */
 export const randomSeed = () => 2 + Math.floor(Math.random() * (MAX_SEED - 1));
 /** What belongs to one world rather than to you. */
-const WORLD_KEYS = ['gen', 'begun', 'days', 'where', 'places', 'anchor', 'camp', 'lanterns', 'found', 'explored', 'waypoints', 'surveyed', 'track', 'seen',
+const WORLD_KEYS = ['gen', 'begun', 'days', 'where', 'places', 'anchor', 'camp', 'lanterns', 'found', 'explored', 'waypoints', 'surveyed', 'track', 'aside', 'seen',
   'pack', 'packUid', 'hand', 'campKit', 'glider', 'needs', 'veins', 'built', 'machines', 'goals', 'doom', 'rocket', 'lamp', 'lakeFire', 'crew', 'round', 'landed', 'beds'];
 /**
  * The world this visit is in. The address wins; then the world last played; a save from before
@@ -117,7 +117,7 @@ function checkLand() {
   if (store.gen === WORLD_GEN) return;
   const had = (store.found && store.found.length > 1) || (store.waypoints && store.waypoints.length) || store.camp || (store.lanterns && store.lanterns.length) || (store.explored && Object.keys(store.explored).length > 1);
   if (store.lanterns && store.lanterns.length) store.lanternsBack = (store.lanternsBack || 0) + store.lanterns.length;
-  for (const k of ['where', 'found', 'explored', 'waypoints', 'surveyed', 'track', 'camp', 'lanterns', 'seen', 'built', 'machines', 'veins', 'doom', 'rocket', 'beds']) delete store[k];
+  for (const k of ['where', 'found', 'explored', 'waypoints', 'surveyed', 'track', 'aside', 'camp', 'lanterns', 'seen', 'built', 'machines', 'veins', 'doom', 'rocket', 'beds']) delete store[k];
   if (store.landed) delete store.landed.at; // (the capsule comes down afresh: features/landed.js)
   landChanged = !!had;
   store.gen = WORLD_GEN;

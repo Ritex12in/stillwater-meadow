@@ -19,7 +19,7 @@ import { burst } from '../systems/audio.js';
 import { needs, wants, eat, drink, play, busy, advance, beat, calm, here, veil } from '../systems/needs.js';
 import { daysGone } from '../systems/clock.js';
 import { ride } from '../systems/ride.js';
-import { ITEM, have, give, room, pay, canPay, nameOf, iconOf, countsAs } from '../systems/items.js';
+import { ITEM, have, give, room, pay, canPay, amount, iconOf, countsAs } from '../systems/items.js';
 import { wx } from '../systems/weather.js';
 import { recipe, recipes, recipeOf } from '../systems/recipes.js';
 import { itemKind, count, has, add, take, roomFor, changed } from '../systems/pack.js';
@@ -232,7 +232,7 @@ const hoursText = (h) => (h < 0.75 ? 'less than an hour' : `${Math.round(h)} ${M
 function render() {
   const f = F.fire, list = menu(), wood = have('wood'), key = JSON.stringify([list.map((r) => [r.id, whyNot(r), Object.keys(r.cost).map(have)]), Math.round(hoursLeft(f)), wood, F.now && [F.now.r.id, F.now.n]]); if (key === F.key) return; F.key = key;
   el.innerHTML = `<p class="f-head"><b>At the fire</b><span>burns ${hoursText(hoursLeft(f))} more</span></p><div class="f-row">${list.map((r, i) => {
-    const why = whyNot(r), on = F.now && F.now.r === r, cost = Object.entries(r.cost).map(([id, n]) => `<span class="${have(id) >= n || on ? '' : 'lacks'}">${n} ${nameOf(id).toLowerCase()}</span>`).join(', ') || 'the snow about you', out = r.gives ? Object.values(r.gives)[0] : 1;
+    const why = whyNot(r), on = F.now && F.now.r === r, cost = Object.entries(r.cost).map(([id, n]) => `<span class="${have(id) >= n || on ? '' : 'lacks'}">${amount(n, id)}</span>`).join(', ') || 'the snow about you', out = r.gives ? Object.values(r.gives)[0] : 1;
     return `<button type="button" class="f-dish${why && !on ? ' off' : ''}${on ? ' on' : ''}" data-id="${r.id}" title="${r.says}">${i < 6 ? `<kbd>${i + 1}</kbd>` : ''}<i>${iconOf(r.gives ? Object.keys(r.gives)[0] : r.id)}</i><b>${r.name}</b><small>${cost}</small>${on ? `<em>${F.now.n * out}</em>` : out > 1 ? `<em class="out">${out}</em>` : ''}</button>`;
   }).join('')}</div><p class="f-foot"><button type="button" class="btn" data-do="wood"${wood && hoursLeft(f) < 14.5 ? '' : ' disabled'}><kbd>R</kbd> Lay on wood${wood ? ` (${wood})` : ''}</button><button type="button" class="btn" data-do="out"><kbd>X</kbd> Put it out</button></p>`;
 }
@@ -291,7 +291,7 @@ export async function cook(r) {
     done: () => {
       const n = now.n; P.kind = null; drop(); if (r.made) r.made(null); else for (const id in r.gives) give(id, r.gives[id] * n);
       fresh = r.gives ? { id: Object.keys(r.gives)[0], till: beat.t + 40 } : null; F.key = ''; if (F.open) render();
-      toast(r.id === 'snow' ? 'The snow is water now, and you drink it warm.' : r.id === 'flask' ? 'A flask: it fills wherever you drink.' : `${nameOf(fresh.id)}: ${r.gives[fresh.id] * n}, in your backpack.`); hero.face.flash('happy', 1.4);
+      toast(r.id === 'snow' ? 'The snow is water now, and you drink it warm.' : r.id === 'flask' ? 'A flask: it fills wherever you drink.' : `${amount(r.gives[fresh.id] * n, fresh.id)}, in your backpack.`); hero.face.flash('happy', 1.4);
       if (friendNear(6) && ITEM[(fresh || {}).id]) remark('cook', ['That smells wonderful.', 'Is some of that for me?', 'You could do that every evening.']);
     },
   };

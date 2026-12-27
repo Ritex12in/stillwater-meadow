@@ -29,12 +29,13 @@ import { whereText } from './compass.js';
 import { CELL, explored, isExplored, reveal } from '../systems/explored.js';
 import { KIND_LABEL } from '../features/places.js';
 import { placeName } from '../world/landmarks.js';
-import { travelPoints, pointFor, isRead, tracked, track } from '../features/waypoints.js';
+import { travelPoints, pointFor, isRead, tracked, track, goOn } from '../features/waypoints.js';
 import * as journey from '../features/journey.js';
 import { mapEye, outTo, outAt, placeUnder, degreesOf, between, farBetween } from './mapsheet.js';
 import { drawLand, paintLand, landLeft, piecesInView, reachOf } from './mapland.js';
 import { seekTrails, drawTrailsOnBall, trailsView } from './maptrails.js';
 import { globeChart } from './globemap.js';
+import { GLYPH } from './glyphs.js';
 import { drawGrid } from './mapgrid.js';
 
 const $ = (id) => document.getElementById(id);
@@ -45,26 +46,6 @@ const FINGERS = matchMedia('(pointer: coarse)').matches;                  // (no
 const DAY_MOVES = 0.25;                                                  // how often the globe is drawn again for the sun's sake (s: it goes round in twenty minutes)
 
 // ── The marks ──────────────────────────────────────────────────
-// (each drawn in a 16 x 16 box; `line` ones are drawn as strokes)
-const GLYPH = {
-  home: { d: 'M2 8l6-5.500 6 5.500v6H9.600v-4H6.400v4H2z' },
-  shrine: { d: 'M2.500 5h11M4 7.500h8M5 5v9M11 5v9', line: true },
-  castle: { d: 'M3 14V5h2v2h2V5h2v2h2V5h2v9z' }, icecastle: { d: 'M3 14V5h2v2h2V5h2v2h2V5h2v9z' },
-  pagoda: { d: 'M8 2l5 4H3zM8 6l6 4H2zM5 10h6v4H5z' },
-  heart: { d: 'M8 2l5 4H3zM8 6l6 4H2zM5 10h6v4H5z' }, // (the heart of a blossom grove: its pagodas)
-  ruin: { d: 'M3 14V8a5 5 0 0 1 10 0v6h-2.500V8a2.500 2.500 0 0 0-5 0v6z' },
-  hut: { d: 'M2 8l6-5 6 5h-2v6H4V8z' }, beachhut: { d: 'M2 8l6-5 6 5h-2v6H4V8z' },
-  windmill: { d: 'M8 8L3 3M8 8l5-5M8 8l-5 5M8 8l5 5', line: true },
-  circle: { d: 'M8 3a5 5 0 1 0 0.010 0z', line: true }, observatory: { d: 'M2.500 14V9.600h11V14zM3 8.600a5 5 0 0 1 4-4.900V8.600zM9 3.700a5 5 0 0 1 4 4.900H9z' },
-  palace: { d: 'M3 14V9h10v5zM5 9a3 3 0 0 1 6 0M8 3v3', line: true }, lavabridge: { d: 'M2 12q6-7 12 0M2 12h12', line: true },
-  cairn: { d: 'M8 3l5 11H3z' }, tower: { d: 'M4 6l4-4 4 4M5 6v3h6V6M6 9l-1 5M10 9l1 5', line: true }, volcano: { d: 'M2 14l4-9h4l4 9z' },
-  spring: { d: 'M8 2c3 4 4.500 6 4.500 8a4.500 4.500 0 0 1-9 0c0-2 1.500-4 4.500-8z' },
-  grotto: { d: 'M8 2l5 6-5 6-5-6z' },
-  ship: { d: 'M2 10h12l-2 4H4zM7.500 2v7h1V4l3.500 5H8.500' },
-  camp: { d: 'M8 3l6 11H9l-1-4-1 4H2z' },
-  waystone: { d: 'M5.500 14l1-11.500h3l1 11.500z' },
-  spot: { d: 'M4.500 14V2.500M4.500 3h8l-2.200 2.800L12.500 8.600h-8', line: true },
-};
 const paths = new Map();
 /** An icon ready to be drawn: one of the above by its name, or somebody else's own (its path in a 16 x 16 box, or `{ d, line }`). */
 const glyph = (icon) => { const G = GLYPH[icon] || (typeof icon === 'string' && /^[Mm]/.test(icon) ? { d: icon } : icon && icon.d ? icon : null); if (!G) return null; let p = paths.get(G.d); if (!p) paths.set(G.d, (p = { path: new Path2D(G.d), line: !!G.line })); return p; };
@@ -111,12 +92,13 @@ function move(dt) {
 // ── The picture of the whole planet ────────────────────────────
 const chartSize = () => (quality.software ? 256 : quality.opts.grass < 0.65 ? 512 : 1024);
 function dropChart() { if (chart) chart.end(); chart = null; chartIn = 0; $('mapGlobe').hidden = false; if (W) limits(); }
-/** Make it when it is first wanted, a step a frame, and let it come in. */
-function tendChart(dt) {
-  if (Math.min(goal, V.scale) > wide * 4.5) return;
+let still = 0; const wanted = () => Math.min(goal, V.scale) <= wide * 4.5; // (how long the flat map has lain still, all in view of it painted; is the map drawn out so far that the globe comes in?)
+/** Make it when it is first wanted, a step a frame, and let it come in; or ahead of that, while the flat map lies still (`busy`: it does not): for its first second the globe was a black ball. */
+function tendChart(dt, busy) {
+  const far = wanted(); still = busy ? 0 : still + dt; if (!far && still < 0.8) return;
   if (!chart) { chart = globeChart(chartSize()); chart.size = chartSize(); box.insertBefore(chart.canvas, canvas); chartSeen = -1; }
   if (chart.failed) { if (least < wide * CURL) { chart.canvas.remove(); limits(); $('mapGlobe').hidden = true; dirty = true; } return; }
-  if (!chart.whole && chart.work()) dirty = true; if (!chart.ready) return;
+  if (!chart.whole && chart.work() && far) dirty = true; if (!chart.ready || !far) return;
   if (chartIn < 1) { chartIn = Math.min(1, chartIn + dt / 0.35); dirty = true; }
   sunIn -= dt; if (sunIn <= 0) { sunIn = quality.software ? 4 : DAY_MOVES; dirty = true; }
 }
@@ -166,7 +148,8 @@ function places() {
   for (const list of lists) try { for (const m of list() || []) put(at(m)); } catch (e) { if (!failed.has(list)) { failed.add(list); console.warn('A list of marks for the map:', e); } } // (one that fails does not take the map with it)
   for (const m of [chosen, T]) if (m) put(at(Object.assign({ kind: 'spot' }, m)));
   if (V.curl > 0.5) landNames().forEach(put);
-  return out;
+  // (a find that is marked for another reason as well, because your rocket needs it or because you are on your way to it, has one mark and one name)
+  const said = out.filter((m) => m.kind === 'want' || (T && m.id === T.id)).map((m) => [m, outTo(m)]); return said.length ? out.filter((m) => m.kind !== 'vein' || !said.some(([q, a]) => q !== m && ((b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2)(outTo(m)) < (25 / BALL) ** 2)) : out;
 }
 const farText = (m) => (m < 60 ? 'here' : m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
 const WAYS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
@@ -180,6 +163,7 @@ function tellOf(place) {
 }
 
 // ── Drawing ────────────────────────────────────────────────────
+let wayRoom = null; // (where on the sheet its length is written: names keep off it)
 /** The shortest way over the ball from you to what you track, and how long it is. */
 function drawWay(T, me) {
   const to = placeOf(T.x, T.z), a = outTo(me), b = outTo(to), far = farBetween(a, b); if (far < 40) return; const n = clamp(Math.ceil(far / 260), 2, 160), way = between(a, b, n), globe = V.curl >= 1, step = Math.max(40, (far / n) * V.scale * 4);
@@ -188,13 +172,16 @@ function drawWay(T, me) {
     for (const h of way) { const p = globe ? V.ball(h) : V.at(placeUnder(h), h, last || undefined), on = p && (globe ? p.z < 0 === back : true); if (on && last && Math.hypot(p.x - last.x, p.y - last.y) < step) { ctx.lineTo(p.x, p.y); run++; } else if (on) ctx.moveTo(p.x, p.y); if (on && Math.abs(p.x) < W / 2 - 40 && Math.abs(p.y) < H / 2 - 24) seen.push(p); last = on ? p : null; }
     if (!run) continue; ctx.setLineDash([7, 6]); ctx.lineCap = 'butt'; ctx.globalAlpha = back ? 0.25 : 1; if (!back) { ctx.strokeStyle = 'rgba(12, 18, 22, 0.55)'; ctx.lineWidth = 4; ctx.setLineDash([]); ctx.stroke(); ctx.setLineDash([7, 6]); } ctx.strokeStyle = 'rgba(255, 210, 122, 0.95)'; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     if (back || seen.length < 3) continue; const p = seen[seen.length >> 1], q = seen[(seen.length >> 1) - 1], l = Math.hypot(p.x - q.x, p.y - q.y) || 1, up = p.x < q.x ? -1 : 1;
-    if (Math.hypot(seen[0].x - seen[seen.length - 1].x, seen[0].y - seen[seen.length - 1].y) > 70) say2(farText(far), p.x + ((p.y - q.y) / l) * 13 * up, p.y - ((p.x - q.x) / l) * 13 * up + 4, '#ffd27a');
+    if (Math.hypot(seen[0].x - seen[seen.length - 1].x, seen[0].y - seen[seen.length - 1].y) > 70) { const x = p.x + ((p.y - q.y) / l) * 13 * up, y = p.y - ((p.x - q.x) / l) * 13 * up + 4; say2(farText(far), x, y, '#ffd27a'); wayRoom = { x0: x - 25, x1: x + 25, y0: y - 12, y1: y + 5 }; }
   }
 }
 function say2(text, x, y, ink, font = '700 11px Manrope, system-ui, sans-serif', side = 'center') { ctx.font = font; ctx.textAlign = side; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(text, x, y); ctx.fillStyle = ink; ctx.fillText(text, x, y); }
 
+const inks = {};
+/** A sign's own colour, light enough for letters over the land ("A clay bank" stood there in brown on green). */
+const plainInk = (ink) => inks[ink] || (inks[ink] = !/^#[0-9a-f]{6}$/i.test(ink) ? ink : (() => { const c = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16)), l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2], k = l < 190 ? (190 - l) / (255 - l) : 0; return `rgb(${c.map((v) => Math.round(v + (255 - v) * k)).join(', ')})`; })());
 function drawMarks() {
-  const T = tracked(), globe = V.curl > 0.5, named = [], picked = (f) => !!chosen && f.id === chosen.id, on = (f) => picked(f) || (!!T && T.id === f.id);
+  const T = tracked(), globe = V.curl > 0.5, named = wayRoom ? [wayRoom] : [], picked = (f) => !!chosen && f.id === chosen.id, on = (f) => picked(f) || (!!T && T.id === f.id);
   const list = []; for (const f of places()) { const p = V.at(f, outTo(f)); if (p && Math.abs(p.x) < W / 2 + 40 && Math.abs(p.y) < H / 2 + 40) list.push({ f, x: p.x, y: p.y, near: clamp(p.z / 0.22, 0, 1) }); }
   // (the chosen place first, then those nearest the middle: where names would run together, the later ones go without; the lands last: their names step aside)
   list.sort((p, q) => (p.f.kind === 'land') - (q.f.kind === 'land') || picked(q.f) - picked(p.f) || on(q.f) - on(p.f) || Math.hypot(p.x, p.y) - Math.hypot(q.x, q.y));
@@ -216,14 +203,17 @@ function drawMarks() {
     if (T && T.id === f.id) { ctx.strokeStyle = 'rgba(255, 210, 122, 0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 15, 0, 7); ctx.stroke(); }
   }
   // the names: under the lake's water, or under the place's mark (an unread stone's shows only when you choose it)
-  for (const { f, x, y, big, near, ink } of list) {
+  for (const m of list) {
+    const { f, x, y, big, near, ink } = m;
     const lake = f.kind === 'lake', land = f.kind === 'land', unread = f.kind === 'waystone' && !f.read; let label = false;
     if ((big && V.scale >= wide * 1.4 && !unread) || (big && globe && near > 0.4) || on(f)) {
       ctx.globalAlpha = near; ctx.font = land ? `italic 500 ${f.size}px "Bodoni Moda", Georgia, serif` : lake && big && !globe ? 'italic 500 15px "Bodoni Moda", Georgia, serif' : '600 11px Manrope, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
       const tw = ctx.measureText(f.name).width / 2 + 5, tx = Math.abs(x) < W / 2 - 4 ? clamp(x, tw - W / 2, W / 2 - tw) : x /* (whole, by the map's edge as well) */, b = { x0: tx - tw, x1: tx + tw, y1: land ? y + 10 : (lake ? y + Math.max(16, 46 * V.scale + 14) : y + 23) + 5 }; b.y0 = b.y1 - 19;
       const free = () => !named.some((q) => b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0) && !(land && list.some((q) => q.big && q.f.kind !== 'land' && q.x > b.x0 - 12 && q.x < b.x1 + 12 && q.y > b.y0 - 12 && q.y < b.y1 + 12));
       if (land) for (const d of [-22, 44, -66, 88]) if (!free()) { b.y0 += d; b.y1 += d; } // (a land has room beside: a line up, down, two up, two down)
-      if (picked(f) || free()) { const ty = b.y1 - 5; named.push(b); label = true; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(f.name, tx, ty); ctx.fillStyle = land ? '#fff1d0' : ink; ctx.fillText(f.name, tx, ty); }
+      const signs = () => list.some((q) => q !== m && q.big && q.f.kind !== 'lake' && q.f.kind !== 'land' && q.x > b.x0 - 8 && q.x < b.x1 + 8 && q.y > b.y0 - 8 && q.y < b.y1 + 8);
+      if (!land && !lake && (!free() || signs())) { b.y0 -= 41; b.y1 -= 41; if (!free() || signs()) { b.y0 += 41; b.y1 += 41; } } // (under its sign, or over it, if something else is there)
+      if (picked(f) || free()) { const ty = b.y1 - 5; named.push(b); label = true; ctx.strokeStyle = 'rgba(12, 18, 22, 0.85)'; ctx.lineWidth = 3.5; ctx.strokeText(f.name, tx, ty); ctx.fillStyle = land ? '#fff1d0' : plainInk(ink); ctx.fillText(f.name, tx, ty); }
     }
     marks.push({ tracked: !!T && T.id === f.id, id: f.id, name: f.name, kind: f.kind, x: Math.round(x + W / 2), y: Math.round(y + H / 2), label, read: f.kind === 'waystone' ? !!f.read : undefined, f });
   }
@@ -255,7 +245,7 @@ function draw(bare = false) {
   drawLand(ctx, V, W, H, dpr, landHere()); if (bare) return shown;
   ctx.setTransform(dpr, 0, 0, dpr, w / 2, h / 2);
   drawTrailsOnBall(ctx, V, W, H, 1 - landHere()); drawGrid(ctx, V, W, H, clear);
-  const me = placeOf(player.x, player.z), T = tracked(); if (T) drawWay(T, me);
+  const me = placeOf(player.x, player.z), T = tracked(); wayRoom = null; if (T) drawWay(T, me);
   drawMarks(); drawYou(me); drawScale(); return shown;
 }
 
@@ -364,7 +354,7 @@ export function initMap() {
   $('mapOut').addEventListener('click', () => { zoomBy(1 / 1.5); say(); });
   $('mapMe').addEventListener('click', () => glideTo(placeOf(player.x, player.z), () => { follow = true; }));
   whole.addEventListener('click', () => { const out = goal >= wide * CURL; hold = fling = null; goal = out ? least * 1.04 : START_SCALE * 0.6; say(); dirty = true; });
-  $('mapTrack').addEventListener('click', () => { if (!chosen) return; const T = tracked(); track(T && T.id === chosen.id ? null : chosen); say(); dirty = true; });
+  $('mapTrack').addEventListener('click', () => { if (!chosen) return; const T = tracked(); if (T && T.id === chosen.id) goOn(); else track(chosen); say(); dirty = true; });
   const sk = $('mapSkate'); if (sk) sk.addEventListener('click', () => { const p = skateTo(chosen); if (p) journey.startJourney(p); });
 
   // walking reveals the land; while the map is open it is kept up to date
@@ -377,7 +367,7 @@ export function initMap() {
     move(dt); if (follow) { const p = V.place; V.look(placeOf(player.x, player.z)); if (p.face !== V.place.face || Math.hypot(p.a - V.place.a, p.b - V.place.b) * V.scale > 0.5) dirty = true; }
     if (seenRev !== explored.rev) { seenRev = explored.rev; dirty = true; }
     if (Math.hypot(player.x - drawnX, player.z - drawnZ) * V.scale > 0.5 || Math.abs(camState.yaw - drawnYaw) > 0.02) dirty = true;
-    const busy = chart && !chart.ready && !chart.failed; tendChart(dt); // (one heavy thing a frame)
+    const busy = chart && !chart.ready && !chart.failed && wanted(); tendChart(dt, painting || !!grab); // (one heavy thing a frame)
     if (landHere() > 0 && (seekIn -= dt) <= 0) { seekIn = 0.15; seekTrails(piecesInView(V, W, H), () => { dirty = true; }); }
     if (!busy) { const land = landHere() > 0 && paintLand(V, W, H, ROUGH_MS, FINE_MS), more = findStones(2) || land; shownIn -= dt; if (more ? shownIn <= 0 : painting) { shownIn = 0.1; dirty = true; } painting = more; } // (what is newly painted is shown ten times a second, and at the end)
     sayIn -= dt; if (sayIn <= 0) { sayIn = 1; say(); }

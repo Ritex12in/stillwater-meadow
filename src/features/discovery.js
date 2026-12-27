@@ -49,7 +49,7 @@ const polarIce = () => { const c = likeAt(player.x, player.z, true); return !!c 
 function countryHere() {
   const r = rareAt(player.x, player.z);
   if (r.kind && r.k > 0.8) return { id: 'rare:' + r.id, name: r.name, sub: RARE_SUB[r.kind], rare: true };
-  if ((seasonState.groveHere || 0) > 0.6) return { id: 'grove', name: COUNTRY_NAMES.grove, sub: seasonState.nameHere || '' };
+  if ((seasonState.groveHere || 0) > 0.6 && seaAt(player.x, player.z) < 0.2) return { id: 'grove', name: COUNTRY_NAMES.grove, sub: seasonState.nameHere || '' };
   const m = seasonState.landHere || {}; // (the land's own, whatever the season)
   let top = null, w = 0.55;
   for (const k in m) if (m[k] > w) { w = m[k]; top = k; }
@@ -84,7 +84,8 @@ let lookIn = 0;
 function noteSeen(dt) {
   if ((lookIn -= dt) > 0) return; lookIn = 1; const S = seenHere(), put = (list, v) => { if (v && !list.includes(v)) { list.push(v); saveSoon(); } };
   if (here && COUNTRY_NAMES[here]) put(S.countries, here);
-  if (seaAt(player.x, player.z) < 0.05) { const c = continentAt(player.x, player.z); put(S.lands, c && c.name); }
+  // (on dry ground you are on a land, also on an isle, where the sea is never far)
+  if (seaAt(player.x, player.z) < 0.05 || (!player.riding && player.mode !== 'glide' && heightAt(player.x, player.z) > 0.25)) { const c = continentAt(player.x, player.z), n = c && c.name, first = n && S.lands.length > 0 && !S.lands.includes(n); if (first && heldS > 0) return; put(S.lands, n); if (first) { showCard(n, 'A land you have not been in', true); lastCard = clockS; } }
 }
 /** What the land gives that the first days ask for, and where it is from; what the rocket wants is in goals.js (FAR). */
 const NEAR = { iron: 'from old rock', coal: 'from the lowlands', flax: 'from grassland' };
@@ -103,20 +104,20 @@ export function heardOf(x = player.x, z = player.z) {
   }
   return out.sort((a, b) => b.first - a.first || a.far - b.far).slice(0, 5).map((h) => ({ what: h.what, kind: h.kind, name: h.name, from: h.from, way: wayText(h), led: ledTo(h.what === 'land' ? h.kind : 'dome') || (h.what === 'place' && ledTo('scope')), text: `${h.name}, ${h.from}. ${wayText(h)}` }));
 }
-let told = '', fillIn = 0;
+let told = '', fillIn = 0, order = null; // (order: once you have chosen a row they stay where they are, as long as the log lies open)
 /** The rows of the log. Each is a button that puts its place on the compass; looked over again while the log lies open (the land about you is still being looked through when you open it). */
 function fillLog(open) {
-  const box = document.getElementById('heardList'); if (!box) return; const list = heardOf(), key = JSON.stringify(list); if (!open && key === told) return; told = key; const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+  const box = document.getElementById('heardList'); if (!box) return; const list = heardOf(), place = (h) => { const i = order.indexOf(h.kind); return i < 0 ? 99 : i; }; if (order) list.sort((a, b) => place(a) - place(b)); const key = JSON.stringify(list); if (!open && key === told) return; told = key; const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
   box.replaceChildren(...(list.length ? list.map((h) => {
     const li = el('li', `got ${h.what}`, ''), b = el('button', '', ''), nm = el('span', 'nm', h.name), st = el('span', 'st', h.way); b.type = 'button'; nm.append(el('span', 'for', h.from)); st.append(el('span', 'way', h.led ? 'Shown on the compass' : 'Show me the way')); b.append(nm, st); b.disabled = h.led;
-    b.addEventListener('click', () => { if (h.what === 'land') showLand(h.kind); else showGoal(goalDone('dome') ? 'scope' : 'dome'); fillLog(); }); li.append(b); return li;
+    b.addEventListener('click', () => { order = list.map((q) => q.kind); if (h.what === 'land') showLand(h.kind); else showGoal(goalDone('dome') ? 'scope' : 'dome'); fillLog(); }); li.append(b); return li;
   }) : [el('li', '', 'You have held all that the journey asks for.')]));
 }
 
 export function initDiscovery() {
   const log = document.getElementById('journal');
   hooks.frame.push((dt) => { updateCard(dt); noteSeen(dt); if (log && !log.hidden && (fillIn -= dt) <= 0) { fillIn = 0.7; fillLog(); } });
-  onPanel('journal', (open) => { if (open) fillLog(true); });
+  onPanel('journal', (open) => { if (open) { order = null; fillLog(true); } });
 }
 /** For tests: the card showing (or null), and what has been seen of this world. */
 export const discoveryView = () => ({ card: shownNow && Object.assign({}, shownNow), here, seen: JSON.parse(JSON.stringify(seenHere())) });

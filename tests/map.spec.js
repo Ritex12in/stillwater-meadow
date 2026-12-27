@@ -28,7 +28,7 @@ test('the map shows only the land you have explored, fills in as you walk, marks
   // only places you have found are marked: the home lake is, the other lakes about are not
   const s0 = await state(page), lakes = await page.evaluate(() => window.__meadow.lakes(1500).map((L) => 'lake:' + L.id)), found = await page.evaluate(() => window.__meadow.found().map((f) => f.id));
   expect(s0.marks.map((k) => k.id)).toContain('lake:home');
-  expect(s0.marks.filter((k) => !['waystone', 'observatory'].includes(k.kind) && !found.includes(k.id)), 'nothing unfound is marked, but the survey stones and the old dome you are told of').toEqual([]);
+  expect(s0.marks.filter((k) => !['waystone', 'observatory', 'friend'].includes(k.kind) && !found.includes(k.id)), 'nothing unfound is marked, but the survey stones, the old dome you are told of, and your friend').toEqual([]);
   expect(lakes.filter((id) => !found.includes(id)).length, 'there are lakes about not yet found').toBeGreaterThan(2);
 
   // walking on fills the map in

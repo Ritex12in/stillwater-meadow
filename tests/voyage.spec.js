@@ -39,6 +39,16 @@ test('voyage: with a mark up wind R holds the course, on one side of the wind an
   noErrors(errors);
 });
 
+test('voyage: at a place of your own the boat lies still, though what a goal leads to had waited for it: that is shown again, and R holds on to it', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm on'); await cmd(page, 'goal furnace'); await cmd(page, 'ride sailboat'); await hourOf(page, 10);
+  const q = await spotAt(page, 7, 1500), n = [Math.sin(q.to), Math.cos(q.to)], at = (d) => ({ x: q.x + n[0] * d, z: q.z + n[1] * d }), own = at(420); await put(page, q.x, q.z, q.to);
+  const tracked = () => inside(page, ['features/waypoints.js'], ([W]) => { const T = W.tracked(); return T && T.id; }); await inside(page, ['features/waypoints.js'], ([W], [far, own]) => { W.track({ id: 'goal:iron', name: 'Iron ore', ...far }); W.track({ id: 'spot:test', name: 'The Old Buoy', ...own }); }, [at(1400), own]);
+  await step(page, 0.3); await press(page, 'KeyR', 1); expect((await boat(page)).helm.on).toBe(true); await sail(page, 300); let b = await boat(page); expect(b.helm.on, 'it is there').toBe(false); expect(Math.hypot(b.x - own.x, b.z - own.z)).toBeLessThan(60);
+  expect(await toastText(page)).toContain('You have reached the Old Buoy. On to the iron ore, '); expect(await tracked()).toBe('goal:iron'); await step(page, 12); b = await boat(page); expect(b.up, 'the sail is down').toBe(0); expect(Math.hypot(b.x - own.x, b.z - own.z), 'and there it lies').toBeLessThan(90);
+  expect((await offer(page, 'helm')).label).toBe('Hold the course to the iron ore'); await press(page, 'KeyR', 3); expect((await boat(page)).helm.on).toBe(true);
+  noErrors(errors);
+});
+
 test('voyage: to a mark behind the land the course goes round the coast, and ends at the shore nearest to it, where you can step off', async ({ page }) => {
   const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm on'); await cmd(page, 'ride sailboat'); await hourOf(page, 10);
   // a mark on dry land near a coast, and water from which the straight way to it leads over land
@@ -58,7 +68,7 @@ test('voyage: the hours that go by hold the course too: a night and six hours by
   const errors = await open(page, 'weather=clear', ''); await cmd(page, 'ride sailboat'); await hourOf(page, 22); await fit(page, 0.3);
   const q = await spotAt(page, 7.5, 1500); await put(page, q.x, q.z, q.to + 1.2); const T = [q.x - Math.sin(q.to + 0.4) * 7000, q.z - Math.cos(q.to + 0.4) * 7000]; await mark(page, ...T, 'Your camp'); await press(page, 'KeyR', 3); const far = () => inside(page, ['core/fold.js'], ([F], T) => F.wayFrom(window.__meadow.player.x, window.__meadow.player.z, ...T).far, T);
   expect((await offer(page, 'sleep-sailing')).label).toBe('Sleep till morning, sailing on to your camp'); const f0 = await far(); await press(page, 'KeyZ', 25); const h = await hour(page); expect(h).toBeGreaterThan(7); expect(h).toBeLessThan(8.6);
-  const f1 = await far(); expect(f0 - f1, 'nearer by the morning, though it lies up wind').toBeGreaterThan(900); expect(await toastText(page)).toMatch(/Morning\. .*kilometres: .* (is|are) left to (the shore of )?your camp\.|we are close to your camp/); expect((await boat(page)).helm.on, 'and goes on').toBe(true);
+  const f1 = await far(); expect(f0 - f1, 'nearer by the morning, though it lies up wind').toBeGreaterThan(900); expect(await toastText(page)).toMatch(/Morning\. .*kilometres: .* (is|are) left to (the shore by )?your camp\.|we are close to your camp/); expect((await boat(page)).helm.on, 'and goes on').toBe(true);
   // awake, the same by day; off the shore there the sail comes down
   await hourOf(page, 9); await fit(page); const near = await inside(page, ['systems/course.js', 'core/shape.js'], ([C, S]) => { for (let k = 0; k < 60; k++) { const a = k * 2.4, r = 900 + k * 90, x = S.HOME.x + Math.sin(a) * r, z = S.HOME.z + Math.cos(a) * r; if (S.seaAt(x, z) > 0) continue; for (let i = 0; i < 24; i++) { const b = i * Math.PI / 12, sx = x + Math.sin(b) * 1300, sz = z + Math.cos(b) * 1300; let wet = true; for (let d = 0; d < 700 && wet; d += 60) wet = S.seaAt(sx - Math.sin(b) * d, sz - Math.cos(b) * d) > 0.95; if (wet) return { x, z, sx, sz, b }; } } return null; }); expect(near).toBeTruthy();
   await put(page, near.sx, near.sz, near.b + Math.PI); await mark(page, near.x, near.z, 'The Red Bay'); await step(page, 3); expect((await boat(page)).helm.on, 'another mark: another course, without a word').toBe(true); expect((await offer(page, 'sleep-sailing')).label).toMatch(/^Sail on (to the Red Bay \(about (half an hour|an hour|\d hours)\)|for six hours, to the Red Bay)$/); const said = []; for (let n = 0; n < 4 && (await boat(page)).up; n++) { await fit(page); await press(page, 'KeyZ', 25); said.push(await toastText(page)); } // (up wind in a light air it may take more than six hours)

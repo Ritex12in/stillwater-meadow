@@ -10,7 +10,7 @@ import { player } from '../characters/player.js';
 import { activity } from './activity.js';
 import { registerAction } from './actions.js';
 import { DAY, daysGone } from './clock.js';
-import { keep } from './kept.js';
+import { keep, nameIn as nameOf } from './kept.js';
 import { busy } from './needs.js';
 import { ride, berthFor, shoreNear, waterAt, say } from './ride.js';
 import { store } from './save.js';
@@ -22,8 +22,7 @@ export const helm = { on: false, mark: null, chart: null, to: null, berth: undef
 let guess = null, guessAt = 0;
 
 // ───────────── words ─────────────
-/** The name of a place in the middle of a sentence. */
-export const nameOf = (T) => String(T.name).replace(/^(The|Your|An?) /, (w) => w.toLowerCase());
+export { nameOf };
 /** Does a mark lie on land? Then a way by sea ends at its shore, and is shorter than what the compass shows, which runs to the place itself. */
 export const onLand = (T) => seaAt(T.x, T.z) < 0.35;
 /** The place you have marked, or null. */
@@ -72,7 +71,9 @@ const hands = { x: 0, z: 1, fast: false, slow: false, row: false };
 export function steer(s, c, dt) {
   if (!helm.on) return c; helm.t += dt; helm.since += dt; helm.deaf = Math.max(0, helm.deaf - dt);
   if (!busy() && !helm.deaf && (Math.abs(c.x) > 0.15 || c.z < -0.1)) { letGo(say('You have the tiller. R gives it back.', 'You have the tiller.'), 2.6); return c; }
-  const T = theMark(); if (!T) { if (wayFrom(player.x, player.z, helm.mark.x, helm.mark.z).far < 60) arrived(s, false); else letGo('No mark to steer for any more: you have the tiller.'); return c; } if (T !== helm.mark) hold(); // (reached, and so taken off the map: features/waypoints.js says it; or another mark, and so another course)
+  const T = theMark(), M = helm.mark, led = (q) => /^(goal|land):/.test(q.id); if (T !== M) { // (reached, and so taken off the map, or in its place what a goal leads to, which had waited for it: features/waypoints.js says it, and the boat lies still. It had sailed on to that)
+    if ((!T || (led(T) && !led(M))) && wayFrom(player.x, player.z, M.x, M.z).far < 60) { arrived(s, false); return c; } if (!T) { letGo('No mark to steer for any more: you have the tiller.'); return c; } hold(); // (another mark, and so another course)
+  }
   if (!helm.chart.done) draw(helm.chart, 3); helm.look -= dt; if (helm.look <= 0) { helm.look = 0.5; decide(s); if (!helm.on) return c; }
   hands.x = clamp(-angDiff(player.rot, helm.want) * 2.2, -1, 1); hands.row = helm.near; return hands;
 }

@@ -21,7 +21,7 @@ import { player } from '../characters/player.js';
 import { rideCam } from '../systems/camera.js';
 import { activity } from '../systems/activity.js';
 import { store, saveSoon } from '../systems/save.js';
-import { keep, plain } from '../systems/kept.js';
+import { keep, plain, nameIn } from '../systems/kept.js';
 import { wayFrom, onRefold } from '../core/fold.js';
 import { bentPoint, sunk, horizon } from '../core/bend.js';
 import { audio, playing } from '../systems/audio.js';
@@ -53,10 +53,18 @@ export const unreadNear = (x, z, r) => sitesNear(x, z, r, 'waystone').filter((s)
 
 /** What you are tracking: `{ id, name, x, z }`, or null. */
 export const tracked = () => (store.track && Number.isFinite(store.track.x) && Number.isFinite(store.track.z) ? store.track : null);
+/** The mark you came to last, by its id, until another is set: a mark that is gone because you came to it has not been let go of. */
+export let cameTo = '';
 /** Track a place (`{ id, name, x, z }`), or stop tracking (null). */
 export function track(p) {
-  if (p) store.track = keep({ id: p.id, name: p.name, x: p.x, z: p.z }); else delete store.track;
+  const was = tracked(), led = (T) => /^(goal|land):/.test(T.id); if (p && led(p)) delete store.aside; else if (p && was && led(was)) store.aside = was; // (what a goal leads to waits while you go to a place of your own)
+  if (p) { store.track = keep({ id: p.id, name: p.name, x: p.x, z: p.z }); cameTo = ''; } else delete store.track;
   saveSoon();
+}
+/** You have come to a place of your own choice, or let go of it on the way: the mark that had to wait for it is back, and what is told is where that leads ('' if none waited). (To see the way to one's boat was to lose the way to the ore.) */
+export function goOn() {
+  const q = store.aside; delete store.aside; track(q ? { id: q.id, name: q.name, x: q.x, z: q.z } : null);
+  return q ? ` On to ${nameIn(q)}, ${farText(wayFrom(player.x, player.z, q.x, q.z).far)}.` : '';
 }
 const farText = (m) => (m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km');
 
@@ -152,12 +160,12 @@ export function initWaypoints(go, left) {
       if (!T) { if (!el.hidden) el.hidden = true; on = null; over = ''; return; }
       const way = wayFrom(player.x, player.z, T.x, T.z), far = way.far, unread = /^waystone:/.test(T.id) && !isRead(T.id);
       if (!unread) {
-        const rides = rideCam.on && !/^(goal|land):/.test(T.id), v = Math.abs(rideCam.v), flies = rides && rideCam.air, ring = flies ? Math.max(250, 1.2 * v) : rides ? 12 + 0.6 * v : 9;
+        const rides = rideCam.on && !/^(goal|land):/.test(T.id), v = Math.abs(rideCam.v), flies = rides && rideCam.air, ring = flies ? Math.max(250, 1.2 * v) : rides ? 12 + 0.6 * v : /^(goal|land|vein):/.test(T.id) ? 5 : 9; // (what a goal leads to is used or taken: it said "reached" five metres before there was anything to press)
         if (flies && far < ring) { over = T.id; reach = 0; } else if (over !== T.id) over = '';
         // (come down by a bare spot of the map you are there: on the globe a finger's breadth is a kilometre)
-        if (!flies && (far < ring || (over && /^spot:/.test(T.id) && far < 250))) { toast(`You have reached ${T.name.replace(/^(The|Your|An?) /, (w) => w.toLowerCase())}.`, 3); track(null); return; }
+        if (!(rideCam.on && rideCam.air) && (far < ring || (over && /^spot:/.test(T.id) && far < 250))) { cameTo = T.id; const on = goOn(); toast(`You have reached ${nameIn(T)}.${on}`, on ? 5 : 3); return; }
         // (coming down takes a kilometre and more, and the slower you are the less this asks for: the farthest it was counts, or it went off the map as you came down to it)
-        if (over) reach = Math.max(reach, 1500, 3 * ring + 4 * (flies ? v : 0)); if (over && far > reach) { toast(`${T.name} lies behind you: its mark is off the map.`, 4); track(null); return; }
+        if (over) reach = Math.max(reach, 1500, 3 * ring + 4 * (flies ? v : 0)); if (over && far > reach) { toast(`${T.name} lies behind you: its mark is off the map.${goOn()}`, 5); return; }
       }
       // (how high it stands: roughly while it is far off, for its paths and rivers are not worked out yet and the picture would wait for them, up to five seconds; exactly once you are near)
       const close = far < (near ? 700 : 600) && !swift();

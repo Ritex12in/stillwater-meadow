@@ -57,7 +57,7 @@ import { audio, updateBeds } from './systems/audio.js';
 import { camState, initPointer } from './systems/input.js';
 import { updateCamera, camView, camTarget, cutCamera } from './systems/camera.js';
 import { cur, sunDir, moonDir, lightDir, solar, timeCtl, advanceTime, periodName, formatHour, setManual, wrap24 } from './systems/time.js';
-import { wx, WX_LABEL, buildWeather, updateWeather, updatePrecip, weatherModify, onRainStopped, restoreWeather, resizeWeather } from './systems/weather.js';
+import { wx, weatherSaid, buildWeather, updateWeather, updatePrecip, weatherModify, onRainStopped, restoreWeather, resizeWeather } from './systems/weather.js';
 import { quality, initQuality, tickQuality, onQualityChange, loadingStarted, loadingFinished } from './systems/quality.js';
 import { grassU, updateGrassMap, resetGrassMap, plantU, setMeadowReach, setGrassTier, grassView } from './world/grassfield.js';
 import { farForest } from './world/farforest.js';
@@ -83,13 +83,13 @@ import { initFoundPlaces, foundView } from './features/places.js';
 import { updateTarns, setTarnsLow, tarnsView, tarnsNear, tarnDepth } from './world/tarns.js';
 import { initDiscovery, discoveryView, heardOf, showCard } from './features/discovery.js';
 import { initArrival, arrive, arrivalView } from './features/arrival.js';
-import { dayNow, daysLeft, setDays } from './systems/clock.js';
+import { DAWN, dayNow, daysLeft, setDays } from './systems/clock.js';
 import { initMap, mapView } from './ui/map.js';
 import { initWaypoints, waypointsView, travelToPoint, travelling, track } from './features/waypoints.js';
 import { initJourney, startJourney, journeyView, journeyPoints, stopJourney, skipJourney, journeyMoment } from './features/journey.js';
 import { initMachines } from './machines/index.js';
 import { withLights, lightsView } from './machines/lights.js';
-import { setDown, aloft, air } from './world/aloft.js';
+import { setDown, aloft, swift, air } from './world/aloft.js';
 import { rideView, machinesView, boardAgain, cameDown, landFrom } from './systems/ride.js';
 import { initLamp, withLamp, lampView } from './features/lamp.js';
 import { initWorkshop } from './features/workshop.js';
@@ -573,7 +573,14 @@ function applySky() {
   post.sunPos.set(sunScreen.x * 0.5 + 0.5, sunScreen.y * 0.5 + 0.5);
   post.raysTint.copy(cur.glow).lerp(cur.light, 0.4);
   lightInWood();
-  setClockLabel(`Day ${dayNow()} · ` + formatHour(timeCtl.hour) + (timeCtl.live ? '' : ' · held') + (seasonState.nameHere ? ' · ' + seasonState.nameHere : '') + (WX_LABEL[wx.type] ? ' · ' + WX_LABEL[wx.type] : ''));
+  const falls = weatherSaid(), season = seasonSaid();
+  setClockLabel(`${timeCtl.hour < DAWN ? 'Night' : 'Day'} ${dayNow()} · ` + formatHour(timeCtl.hour) + (timeCtl.live ? '' : ' · held') + (season ? ' · ' + season : '') + (falls ? ' · ' + falls : '')); // (after midnight it is the night of the same day: systems/clock.js. "Day 34, 2:10 AM" looked like a clock that had stopped)
+}
+let season = '', other = '', otherS = 0;
+/** The season's name where you are. From the air it has to hold for some seconds: it turned over three times in twenty. */
+function seasonSaid() {
+  const now = seasonState.nameHere || ''; if (now === season || !(aloft() || swift())) { season = other = now; return season; }
+  if (now !== other) { other = now; otherS = clock.elapsed; } if (clock.elapsed - otherS > 8) season = now; return season;
 }
 
 // ── The frame ──

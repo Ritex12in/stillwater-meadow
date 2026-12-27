@@ -25,7 +25,9 @@ import { placeName, setStonesRead } from '../world/landmarks.js';
 import { toast, togglePanel } from '../ui/hud.js';
 import { markOnMap } from '../ui/map.js';
 import { wayTo } from './discovery.js';
-import { isRead, stonesRead, tracked, track, chime } from './waypoints.js';
+import { freshWater, thirsty } from './meals.js';
+import { friendSpot } from './friend.js';
+import { isRead, stonesRead, tracked, goOn, chime } from './waypoints.js';
 
 /** How near you must be to read one (m), how far about it the land is told of, and how far off its marks stay on the compass. */
 const REACH = 4.5, SEEN = 900, ABOUT = 1200, FRAME_MS = 3;
@@ -69,7 +71,7 @@ function finish(found) {
   stonesRead().push(keep({ id, name, x, z }));
   for (const v of found.veins) if (!taken.known.some((k) => k.id === v.id)) taken.known.push(keep({ id: v.id, good: v.good, x: v.x, z: v.z, all: v.all, day: dayNow() }));
   for (const q of [found.water, found.walls]) if (q && !others().some((o) => o.id === q.id && wayFrom(o.x, o.z, q.x, q.z).far < 150)) others().push(keep(q));
-  if (tracked() && tracked().id === id) track(null); // (you have come to what you were tracking)
+  if (tracked() && tracked().id === id) goOn(); // (you have come to what you were tracking)
   reveal(x, z, SEEN); saveSoon(); setStonesRead(isRead); chime();
   toast(`${name}: ${tells(found)}. It is all on your map (M).`, 9);
 }
@@ -104,6 +106,12 @@ export function initSurvey() {
     const t0 = performance.now(); do { const n = job.steps.next(); if (n.done) { finish(n.value); return; } } while (performance.now() - t0 < FRAME_MS);
   });
   markOnMap(() => others().map((q) => ({ id: q.id, kind: q.kind, name: q.kind === 'water' ? 'Fresh water' : q.name, face: q.face, a: q.a, b: q.b, icon: q.kind === 'water' ? DROP : HUT, ink: q.kind === 'water' ? '#9fd8ff' : '#e9dcc0', what: q.kind === 'water' ? (q.name === 'River' || q.name === 'Upland lake' ? q.name : `The shore of ${q.name}`) : 'Shelter from the wind' })));
+  // (and as long as you are thirsty, the nearest water; and your friend, when they are not beside you)
+  markOnMap(() => {
+    const out = [], w = thirsty() && freshWater(player.x, player.z), f = friendSpot();
+    if (w) out.push({ id: 'drink', kind: 'water', name: w.name, x: w.x, z: w.z, icon: 'drink', ink: '#9fd8ff', what: 'The nearest water you can drink' }); if (f && !f.near) out.push({ id: 'friend', kind: 'friend', name: f.name, x: f.x, z: f.z, icon: 'friend', ink: '#ffcfdc', what: 'They are here just now', far: true });
+    return out;
+  });
   // (what the stones call shelter is one: close by its walls the wind and the rain get at you less)
   addShelter((x, z) => { if (aloft() || swift()) return null; const s = sitesNear(x, z, 40).find((q) => WALLS.has(q.kind) && Math.hypot(q.x - x, q.z - z) < (q.flat || 4) + 2); return s ? { wind: 0.5, warm: 2 } : null; });
 }

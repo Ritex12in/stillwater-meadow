@@ -111,8 +111,8 @@ test('the old dome on the hill: a path leads there; through its telescope you se
 
 test('what comes after leads to its place too; and when all else waits or is done, once round the world', async ({ page }) => {
   const errors = await open(page, 'weather=clear', ''); await cmd(page, 'goal furnace'); await step(page, 5); const goal = () => page.evaluate(() => window.__meadow.goals.now), track = () => from(page, 'features/waypoints.js', (m) => m.tracked() && m.tracked().id);
-  await press(page, 'KeyO', 1.5); const coal = page.locator('.g-next li').filter({ hasText: 'Find coal' }).locator('button'); await expect(coal).toContainText('Show me the way'); await expect(coal).toContainText(/To the .*, \d/); await coal.click(); await expect(coal).toContainText('Shown on the compass'); await expect(coal).toBeDisabled();
-  expect(await track()).toBe('goal:coal'); await expect(page.locator('#goalsBody .g-way .btn'), 'the first one can be had back').toHaveText('Show me the way'); await press(page, 'KeyO', 0.5); await step(page, 2); expect(await track(), 'and it stays').toBe('goal:coal');
+  await press(page, 'KeyO', 1.5); const coal = page.locator('.g-next li').filter({ hasText: 'Find coal' }).locator('button'); await expect(coal).toContainText('Show me the way'); await expect(coal).toContainText(/To the .*, \d/); await coal.click(); await expect(page.locator('.g-now h3'), 'it goes up: that is what you are at').toHaveText('Find coal'); await expect(page.locator('#goalsBody .g-way .btn')).toHaveText('Shown on the compass'); await expect(coal).toHaveCount(0);
+  expect(await track()).toBe('goal:coal'); await expect(page.locator('.g-next li').filter({ hasText: 'Show me the way' }).first(), 'the one before can be had back').toBeVisible(); await press(page, 'KeyO', 0.5); await step(page, 2); expect(await track(), 'and it stays').toBe('goal:coal');
   // the last thing of all: the voyage the book is named after
   await cmd(page, 'goal launch'); await step(page, 1); expect(((await goal()) || {}).id, 'nothing to fly with yet').not.toBe('round'); await cmd(page, 'ride jet'); await step(page, 1); await cmd(page, 'ride off'); await step(page, 1);
   await press(page, 'KeyO', 1); await expect(page.locator('#goalsPanel .g-now')).toContainText('Go once round the world'); await expect(page.locator('#goalsPanel .g-now')).toContainText('with the jet it takes less than one'); await press(page, 'KeyO', 0.5);
@@ -196,5 +196,83 @@ test('your friend speaks of what you are at, each line once; and by herself of w
   const told = () => page.evaluate(() => window.__meadow.wayTalk.told); await cmd(page, 'goto desert'); await step(page, 1); await beside();
   for (let i = 0; i < 24 && !(await told()).includes('in:desert'); i++) { await beside(); await step(page, 9); }
   expect(await told(), 'the first time in a desert').toContain('in:desert');
+  noErrors(errors);
+});
+
+test('your friend is glad when you come home after days away, each time once; and says nothing of it after an hour', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm on'); await cmd(page, 'time 11'); await step(page, 1);
+  const said = () => from(page, 'features/friend.js', (m) => m.friendView().said), go = (days) => page.evaluate(async (d) => { const C = await window.mod('systems/clock.js'), p = window.__meadow.player, h = { x: p.x, z: p.z }; window.__meadow.travelTo(h.x + 2600, h.z); for (let i = 0; i < 60; i++) window.__meadow.tick(1 / 30); C.setDays(C.daysGone() + d); window.back = h; }, days);
+  const home = async () => { await page.evaluate(async () => { const { friend } = await window.mod('features/friend.js'), h = window.back; window.__meadow.travelTo(h.x, h.z); Object.assign(friend.st, { x: h.x + 5, z: h.z, together: false }); }); const heard = []; for (let i = 0; i < 24; i++) { await step(page, 0.5); const s = await said(); if (s && !heard.includes(s)) heard.push(s); } return heard.join(' | '); };
+  await page.evaluate(async () => { const { friend } = await window.mod('features/friend.js'), p = window.__meadow.player; Object.assign(friend.st, { x: p.x + 5, z: p.z, met: true }); }); await step(page, 2);
+  await go(0.05); expect(await home(), 'an hour is nothing').not.toMatch(/back!|There you are/);
+  await go(3); expect(await home()).toContain('You are back! Three days: I have counted them.');
+  await go(1); const again = await home(); expect(again, 'and the next time in other words').toMatch(/There you are|You are back/); expect(again).not.toContain('counted');
+  noErrors(errors);
+});
+
+test('a mark leads to a find that is there, and stays on it; it waits while you go to a place of your own choice, and is back when you get there', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'goal furnace'); await step(page, 5); await press(page, 'KeyO', 1); await page.locator('#goalsBody .g-way .btn').click(); await press(page, 'KeyO', 0.5);
+  /** The mark, and how far from it the nearest iron lies that there is. */
+  const seen = () => page.evaluate(async () => { const W = await window.mod('features/waypoints.js'), V = await window.mod('world/veins.js'), T = W.tracked(), v = T && V.nearestVein(T.x, T.z, null, 1); return T && { id: T.id, name: T.name, x: T.x, z: T.z, off: v && v.good === 'iron' ? Math.hypot(v.x - T.x, v.z - T.z) : 999 }; });
+  await expect.poll(async () => { await step(page, 0.5); return (await seen()).off; }, { timeout: 40000, message: 'on a find, not in the midst of a wide country' }).toBeLessThan(1); const first = await seen(); expect(first.id).toBe('goal:iron');
+  // half the way there it is still the same one
+  await page.evaluate(([x, z]) => { const p = window.__meadow.player; window.__meadow.command(`tp ${Math.round((p.x + x) / 2)} ${Math.round((p.z + z) / 2)}`); }, [first.x, first.z]); await step(page, 6); expect(Math.hypot((await seen()).x - first.x, (await seen()).z - first.z), 'it stays').toBeLessThan(1);
+  // a place of your own, two hundred metres off
+  const own = await page.evaluate(async () => { const W = await window.mod('features/waypoints.js'), p = window.__meadow.player, S = await window.mod('core/shape.js'), l = S.landNear(p.x + 160, p.z + 120), q = { x: l.x, z: l.z }; W.track({ id: 'spot:mine', name: 'Your old camp', ...q }); return q; }); await step(page, 1); expect((await seen()).id).toBe('spot:mine');
+  await cmd(page, `tp ${own.x} ${own.z}`); await step(page, 1.5); await expect(page.locator('#toast')).toContainText('You have reached your old camp. On to the iron ore, '); const back = await seen(); expect(back.id).toBe('goal:iron'); expect(Math.hypot(back.x - first.x, back.z - first.z), 'and to the same find').toBeLessThan(1);
+  // and when you come back the next day it is where it was, not in the midst of the country
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await page.reload({ timeout: 150000 }); await page.waitForFunction(() => window.__meadow && window.__meadow.player, null, { timeout: 150000 }); await step(page, 0.5); let far = 0; for (let i = 0; i < 12; i++) { const s = await seen(); expect(s.id).toBe('goal:iron'); far = Math.max(far, Math.hypot(s.x - first.x, s.z - first.z)); await step(page, 1); } expect(far, 'it has not moved').toBeLessThan(2);
+  noErrors(errors);
+});
+
+test('over the sea the way begins at your boat: there the mark leads first, and to the land beyond once you are aboard', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm on'); await step(page, 1);
+  const seen = () => page.evaluate(async () => { const W = await window.mod('features/waypoints.js'), T = W.tracked(), p = window.__meadow.player, b = (window.__meadow.store.machines || [])[0]; return T && { id: T.id, name: T.name, far: Math.hypot(T.x - p.x, T.z - p.z), boat: b ? Math.hypot(T.x - b.x, T.z - b.z) : null }; });
+  const key = await page.evaluate(async () => { const G = await window.mod('features/goals.js'), W = await window.mod('features/ways.js'), F = await window.mod('core/fold.js'); return Object.keys(G.FAR).find((k) => { const L = G.landOf(k), s = L && F.spotOf(F.placeAt(L.lat, L.lon)); return s && W.overSea(s) && G.showLand(k); }); }); expect(key, 'something lies over the sea').toBeTruthy();
+  await step(page, 2); const none = await seen(); expect(none.id).toBe('land:' + key); expect(none.boat, 'no boat yet: it stands on the land itself').toBeNull(); expect(none.far).toBeGreaterThan(1500);
+  await cmd(page, 'ride sailboat'); await step(page, 2); const aboard = await seen(); expect(aboard.id).toBe('land:' + key); expect(aboard.name, 'aboard it leads to the land').not.toBe('Your sailing boat'); expect(aboard.far).toBeGreaterThan(1500);
+  await cmd(page, 'ride off'); await step(page, 3); expect(await seen(), 'you stand beside it: there is no way to show').toBeNull();
+  await page.evaluate(() => { const h = window.__meadow.home; window.__meadow.travelTo(h.x + 60, h.z + 60); }); let home = null; for (let i = 0; i < 40 && !home; i++) { await step(page, 0.5); home = await seen(); } expect(home, 'away from it again').toMatchObject({ id: 'land:' + key, name: 'Your sailing boat' }); expect(home.boat).toBeLessThan(2); expect(home.far).toBeGreaterThan(60);
+  await cmd(page, 'ride sailboat'); await step(page, 2); const again = await seen(); expect(again && again.id).toBe('land:' + key); expect(again.name, 'and aboard it goes on').not.toBe('Your sailing boat');
+  noErrors(errors);
+});
+
+test('what you have asked the way to is what you are at, and the line says so; and so does what you gather; let go of, the first in the line is back', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm on'); await cmd(page, 'goal boat'); await cmd(page, 'ride sailboat'); await cmd(page, 'ride off'); await step(page, 1.5);
+  const at = () => page.evaluate(async () => { const G = await window.mod('features/goals.js'); return G.goalNow().id; }), line = () => page.locator('#goalLine span').textContent(), first = await at(); expect(first).not.toBe('land-rubber');
+  expect(await page.evaluate(async () => (await window.mod('features/goals.js')).showLand('rubber'))).toBe(true); await step(page, 1.2); expect(await at()).toBe('land-rubber'); expect(await line()).toBe('Bring back rubber'); await press(page, 'KeyO', 0.6); await expect(page.locator('.g-now h3')).toHaveText('Bring back rubber'); await press(page, 'KeyO', 0.5);
+  // (beside the boat the mark waits till you are in it; from farther off it stands on the boat, and there it is let go of)
+  expect(await page.evaluate(async () => { const W = await window.mod('features/waypoints.js'), m = window.__meadow; for (let i = 0; i < 4000 && W.tracked(); i++) { m.tick(1 / 60); if (i % 10 === 9) await new Promise((r) => setTimeout(r, 5)); } const h = m.home; m.travelTo(h.x + 60, h.z + 60); return W.tracked(); }), 'beside you it is reached').toBe(null); const led = () => page.evaluate(async () => (((await window.mod('features/waypoints.js')).tracked()) || {}).id); for (let i = 0; i < 40 && !(await led()); i++) await step(page, 0.5); expect(await led()).toBe('land:rubber');
+  await page.evaluate(async () => { (await window.mod('features/waypoints.js')).track(null); }); await step(page, 1.2); expect(await at(), 'you did not want it any more').toBe(first);
+  await page.evaluate(async () => { const { taken } = await window.mod('systems/taken.js'); taken.got.copper = (taken.got.copper || 0) + 8; }); await step(page, 1.2); expect(await at(), 'you are at it').toBe('land-copper');
+  await page.evaluate(async () => { (await window.mod('features/goals.js')).showGoal('sail'); }); await step(page, 1.2); expect(await at()).toBe('sail'); const then = await page.evaluate(() => { window.__meadow.store.goals.done['land-copper'] = 1; const F = window.__meadow; return F.store.goals.at; }); expect(then).toBe('sail');
+  noErrors(errors);
+});
+
+test('a find is chosen by the way there and home again: what the page told you of beside your workshop it still knows on an island', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm on'); await cmd(page, 'build bench now'); await step(page, 1);
+  const spot = () => page.evaluate(async () => { const G = await window.mod('features/goals.js'), F = await window.mod('core/fold.js'), p = window.__meadow.player, w = G.landSpot('sand'); return w && { vein: w.vein || null, far: F.wayFrom(p.x, p.z, w.x, w.z).far }; }), told = async () => { let w = null; for (let i = 0; i < 40 && !(w && w.vein); i++) { await step(page, 0.5); w = await spot(); } return w; };
+  const near = await told(); expect(near && near.vein, 'sand by the workshop').toBeTruthy(); expect(near.far).toBeLessThan(3000); await cmd(page, 'ride sailboat'); await cmd(page, 'ride off'); await step(page, 1); // (you have a boat: the sea is no wall any more)
+  await page.evaluate(async () => { const F = await window.mod('core/fold.js'), s = F.spotOf(F.placeAt(17.4, 10.7)); window.__meadow.travelTo(s.x, s.z); }); await step(page, 1); const land = await page.evaluate(async () => { const p = window.__meadow.player; return (await window.mod('core/shape.js')).continentAt(p.x, p.z).name; }), card = () => page.evaluate(() => (document.querySelector('.region-card .rc-name') || {}).textContent); for (let i = 0; i < 30 && (await card()) !== land; i++) await step(page, 0.5); expect(await card(), 'an isle says its name too').toBe(land); const away = await told(); expect(away.vein, 'the same one').toBe(near.vein); expect(away.far).toBeGreaterThan(3000);
+  // and it is known after a reload
+  expect(await page.evaluate(() => { const h = window.__meadow.store.veins.heard.sand; return h && [h.id, h.face >= 0]; })).toEqual([near.vein, true]);
+  noErrors(errors);
+});
+
+test('a find that is marked for two reasons has one mark and one name, that of what it gives; and the first time, what it is good for is said, your rocket first', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm on'); await cmd(page, 'goal scope'); await step(page, 0.5); expect(await cmd(page, 'vein bauxite')).toContain('ed earth'); const said = []; for (let i = 0; i < 12; i++) { await step(page, 0.25); said.push(await page.locator('#toast').textContent()); }
+  expect(said.join(' | ')).toMatch(/Red earth: aluminium ore\. For your rocket, .* and more\./);
+  const marks = () => page.evaluate(() => { const c = document.getElementById('mapCanvas'), M = window.__meadow.map, near = 40 * M.scale + 12; return M.marks.filter((m) => (m.kind === 'vein' || m.kind === 'want') && Math.hypot(m.x - c.clientWidth / 2, m.y - c.clientHeight / 2) < near).map((m) => m.name); });
+  await press(page, 'KeyM', 1.2); expect(await marks(), 'one name').toEqual(['Aluminium ore']); await press(page, 'KeyM', 0.5);
+  await page.evaluate(async () => { const G = await window.mod('features/gather.js'), W = await window.mod('features/waypoints.js'), v = G.knownVeins()[0]; W.track({ id: 'land:bauxite', name: 'Aluminium ore', x: v.x + 9, z: v.z }); }); await press(page, 'KeyM', 1.2); expect(await marks(), 'the mark you follow stands for it').toEqual([]); await press(page, 'KeyM', 0.5);
+  noErrors(errors);
+});
+
+test('the page of goals: each card that follows tells more, what you could build with what you carry is said; and the rocket\'s lands are on the globe once you have looked through the telescope', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await step(page, 1); await press(page, 'KeyO', 1); const more = page.locator('.g-next li').filter({ hasText: 'Tell me more' }).locator('button').first(), name = await more.locator('span').first().textContent();
+  await more.click(); const open_ = page.locator('.g-next li button[aria-expanded="true"]'); await expect(open_).toContainText(name); await expect(open_).toContainText('Fold away'); await expect(page.locator('.g-more b')).toHaveText(name); expect((await page.locator('.g-more').textContent()).length, 'why, and how').toBeGreaterThan(name.length + 30); await open_.click(); await expect(page.locator('.g-more')).toHaveCount(0); await expect(page.locator('.g-could'), 'nothing to build with yet').toHaveCount(0); await press(page, 'KeyO', 0.5);
+  const wanted = () => page.evaluate(() => window.__meadow.map.marks.filter((k) => k.kind === 'want').map((k) => k.name)); const globe = async () => { await press(page, 'KeyM', 0.6); if (await page.evaluate(() => window.__meadow.map.curl) < 1) { await page.click('#mapGlobe'); await expect.poll(async () => { await step(page, 0.3); return page.evaluate(() => window.__meadow.map.curl); }, { timeout: 20000 }).toBe(1); } }; await globe(); expect(await wanted(), 'nobody has told you yet').toEqual([]); await press(page, 'KeyM', 0.5);
+  await cmd(page, 'goal scope'); await cmd(page, 'build bench now'); for (const [id, n] of Object.entries(await from(page, 'systems/recipes.js', (m) => m.recipeOf('skates').cost))) await cmd(page, `item ${id} ${n}`); await step(page, 1.5); await press(page, 'KeyO', 1); await expect(page.locator('.g-could')).toContainText('You have what it takes to build the skates'); await press(page, 'KeyO', 0.5);
+  await globe(); await expect.poll(async () => { await step(page, 1); return (await wanted()).length; }, { timeout: 40000 }).toBeGreaterThan(3); expect(await wanted()).toContain('Clean ice');
   noErrors(errors);
 });

@@ -3,16 +3,16 @@
 // has been touched is saved, each by its own name on the ball: all else is as the land grows it (world/veins.js, world/wilds.js).
 //
 // store.veins = { left: { id: units left, 0 for gone }, cut: { id: the day it was felled or picked }, got: { good: how many you have gathered in all },
-//   known: [the veins you have found: { id, good, and where }], heaps: [what you have put down: { type, key, n, list, and where }] }
+//   known: [the veins you have found: { id, good, and where }], heard: { good: the find of it nearest to your workshop that a page has told you of }, heaps: [what you have put down: { type, key, n, list, and where }] }
 import { store } from './save.js';
 import { keep } from './kept.js';
 import { daysGone } from './clock.js';
 
 /** After how many days a thing is there again, by the first letter of its name: a tree, a bush's berries. */
 export const AGAIN = { t: 10, b: 3 };
-const V = store.veins = Object.assign({ left: {}, cut: {}, got: {}, known: [], heaps: [] }, store.veins);
+const V = store.veins = Object.assign({ left: {}, cut: {}, got: {}, known: [], heaps: [], heard: {} }, store.veins);
 const sound = (it) => it && Number.isFinite(it.a) && Number.isFinite(it.b) && it.face >= 0 && it.face < 6;
-V.known = V.known.filter(sound).map(keep); V.heaps = V.heaps.filter(sound).map(keep);
+V.known = V.known.filter(sound).map(keep); V.heaps = V.heaps.filter(sound).map(keep); for (const k in V.heard) if (sound(V.heard[k])) V.heard[k] = keep(V.heard[k]); else delete V.heard[k];
 for (const id in V.left) if (id[0] === 't') delete V.left[id]; // (a tree with a notch in it has healed)
 
 const cuts = new Map(), told = new Set(); // (what is felled or picked, by the square it stands in: asked of every tree, so quick to say no)

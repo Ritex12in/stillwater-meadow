@@ -326,7 +326,7 @@ function initMarks() {
   world.yardLeft = (x, z) => {
     let best = null, bd = Infinity; for (const list of yards()) { if (!list.some((it) => busy(it) || doneAt(it))) continue; const d = wayFrom(x, z, list[0].x, list[0].z).far; if (d < bd) { bd = d; best = list; } }
     if (!best || bd < 25) return null; const [it] = best; for (const by of [store.camp, world.rocketPad]) if (by && dist(by, it) < YARD) return null;
-    return { key: `yard:${it.id}`, name: yardName(best), x: it.x, z: it.z, kind: 'home' };
+    return { key: `yard:${it.id}`, name: yardName(best), x: it.x, z: it.z, kind: 'home', icon: 'yard' };
   };
 }
 

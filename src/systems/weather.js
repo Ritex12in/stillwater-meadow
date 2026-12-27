@@ -26,6 +26,12 @@ export const WX_TYPES = {
 };
 const WX_KEYS = ['cloud', 'rain', 'storm', 'fog', 'snow', 'wind'];
 export const WX_LABEL = { clear: '', rain: 'Rain', storm: 'Thunderstorm', fog: 'Fog', snow: 'Snow' };
+let said = 'clear';
+/** What is falling just now, or lies in the air, in a word: not what is on its way. (The corner of the screen said "Rain" under a blue sky, and nothing while it still poured.) */
+export function weatherSaid() {
+  const is = (k, v, from) => v > (said === k ? from * 0.6 : from);
+  said = is('storm', wx.storm, 0.45) ? 'storm' : is('snow', wx.snow, 0.2) ? 'snow' : is('rain', wx.rain, 0.18) ? 'rain' : is('fog', wx.fog, 0.4) ? 'fog' : 'clear'; return WX_LABEL[said];
+}
 export const WX_ORDER = ['auto', 'clear', 'rain', 'storm', 'fog', 'snow'];
 const RAINBOW_SECONDS = 80;
 

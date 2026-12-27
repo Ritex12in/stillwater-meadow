@@ -18,7 +18,9 @@ export function keep(it) {
 }
 /** A plain copy of a kept thing: its own fields, with where it shows now. */
 export const plain = (it) => (it ? Object.assign({}, it, { x: it.x, z: it.z }) : it);
+/** The name of a kept place, or of a mark, in the middle of a sentence: "the old dome", "your furnace"; and what a goal leads to is mostly no place but a thing, "the iron ore". */
+export const nameIn = ({ id = '', name }) => (/^(goal|land|vein):/.test(id) && !/ [A-Z]/.test(name) ? (/^(the|your|an?) /i.test(name) ? '' : 'the ') + name[0].toLowerCase() + name.slice(1) : String(name).replace(/^(The|Your|An?) /, (w) => w.toLowerCase()));
 const good = (it) => it && Number.isFinite(it.a) && Number.isFinite(it.b) && it.face >= 0 && it.face < 6;
-for (const k of ['where', 'camp', 'track', 'crew']) if (store[k]) { if (good(store[k])) store[k] = keep(store[k]); else delete store[k]; }
+for (const k of ['where', 'camp', 'track', 'aside', 'crew']) if (store[k]) { if (good(store[k])) store[k] = keep(store[k]); else delete store[k]; }
 if (store.landed && store.landed.at) { if (good(store.landed.at)) store.landed.at = keep(store.landed.at); else delete store.landed.at; }
 for (const k of ['lanterns', 'found', 'waypoints', 'built', 'machines', 'beds']) if (Array.isArray(store[k])) store[k] = store[k].filter(good).map(keep);

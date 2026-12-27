@@ -11,7 +11,7 @@ import { player } from '../characters/player.js';
 import { wave } from './greeting.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
-import { dayNow } from '../systems/clock.js';
+import { dayNow, daysGone } from '../systems/clock.js';
 import { noRock } from '../systems/doom.js';
 import { ride } from '../systems/ride.js';
 import { flown } from '../systems/flown.js';
@@ -135,6 +135,15 @@ export const once = (k) => { const T = told(); if (T[k]) return false; T[k] = 1;
 /** One about what you are at, when you talk to her. */
 const ofTheWay = () => { const g = goalNow(), l = g && AT[g.id]; return l && once('at:' + g.id) ? l[0] : null; };
 
+/** You have been away from each other for a day and more, and are near again: they wave, and say how glad they are; each time. (Three days at sea, and at home not a word: a player, 2026-12-27.) `store.friend.seen`: when you were last near (days). */
+const MANY = ['', 'A whole day', 'Two days', 'Three days', 'Four days', 'Five days', 'Six days', 'Seven days', 'Eight days', 'Nine days', 'Ten days'], BACK = ['There you are! I have looked out for you every evening.', 'You are back! It was very quiet here without you.', 'There you are again! Come, sit down, and tell me everything.'];
+let beside = 0;
+function reunion() {
+  const F = store.friend, now = daysGone(); if (!friend || !F) return; if (!(ride.on && ride.friend) && !friendNear(16)) { beside = 0; return; }
+  const gone = now - (F.seen >= 0 ? F.seen : now); if (gone < 0.9 || (!friend.st.nap && ++beside > 60)) { F.seen = now; return; } // (a minute beside each other, and no quiet moment for it: then it is late for a greeting)
+  if (friend.st.nap || !quiet() || friend.bubbleText() || !activity.free || player.mode) return;
+  F.seen = now; F.back = (F.back || 0) + 1; rest = Math.max(rest, 20); wave(); friend.st.waveT = 1.6; const n = Math.round(gone); friend.say(n > 1 && F.back % 2 === 1 ? `You are back! ${MANY[n] || `${n} days`}: I have counted them.` : BACK[F.back % BACK.length], 6, 'happy'); saveSoon();
+}
 /** So many seconds she keeps quiet after a line of her own. */
 const REST = 45;
 let rest = 12, t = 0, aboard = 0, on = null;
@@ -185,7 +194,7 @@ export function initWayTalk() {
   registerAction({ id: 'friend-call', key: 'KeyC', keyLabel: 'C', score: () => 1, quiet: () => true, available: () => !!friend && !friend.st.together && (activity.free || activity.is('sit')) && !friendNear(3.4), label: () => 'Call your friend', run: call });
   hooks.frame.push((dt) => {
     if (ride.on && ride.friend) { if (on !== ride.kind.id) { on = ride.kind.id; aboard = 0; } if (ride.v > 2) aboard += dt; } else on = null;
-    if (rest > 0) rest -= dt; if ((t -= dt) > 0) return; t = 1; ofTheTent(1); settingOut(1);
+    if (rest > 0) rest -= dt; if ((t -= dt) > 0) return; t = 1; reunion(); ofTheTent(1); settingOut(1);
     if (rest > 0 || !friend || !quiet() || friend.bubbleText() || !(ride.on ? ride.friend : friend.st.together && friendNear(7)) || player.sitAmt > 0.5) return;
     const l = byHerself(); if (l && once(l[0])) { friend.say(l[1], 6, l[2]); rest = REST; }
   });

@@ -366,8 +366,10 @@ const placers = new Set(), FIRST = { ride: 'Get off first.', sit: 'Get up first.
 /** Call `fn(state)` when you begin to look for a place, when what the ghost says changes, and with null when it is over (ui/workshop.js). */
 export const onPlacing = (fn) => { placers.add(fn); };
 const tellPlacing = () => { const s = placing(); for (const fn of placers) fn(s); };
-/** What you are looking for a place for, and where it would stand now: `{ kind, name, ok, why, cost, x, z, rot }`, or null. */
-export const placing = () => (P ? { kind: P.kind, name: P.K.name, ok: P.ok, why: P.why, cost: P.o.free ? null : P.K.cost, x: P.x, z: P.z, rot: P.rot } : null);
+/** Where E sets it down although it cannot stand where you look: where the second, paler ghost stands. Null if there is none, or something else is wrong. */
+const elsewhere = () => (P && !P.ok && P.to && !P.short ? P.to : null);
+/** What you are looking for a place for, and where it would stand now: `{ kind, name, ok, why, there (elsewhere), cost, x, z, rot }`, or null. */
+export const placing = () => (P ? { kind: P.kind, name: P.K.name, ok: P.ok, why: P.why, there: elsewhere(), cost: P.o.free ? null : P.K.cost, x: P.x, z: P.z, rot: P.rot } : null);
 /**
  * Hold a thing of this kind in front of you, to set it down. `o.free`: it costs nothing; `o.state`: its own state from the start;
  * `o.done(it)` when it stands; `o.left()` when you let it be. False if it cannot be paid for.
@@ -391,7 +393,7 @@ export function stopPlacing() {
 }
 /**
  * Where it could stand, when it cannot where you look: the nearest such place, looked for ring by ring, a little each frame. Within SLIP
- * metres the ghost goes there of itself; further off a second, paler one stands there, and the words say which way. (Between ground that will
+ * metres the ghost goes there of itself; further off a second, paler one stands there, the words say which way, and E sets it down there: nobody has to walk to it. (Between ground that will
  * do and ground that is too steep the eye sees no difference: somebody new tried a whole beach, spot by spot.)
  */
 const RINGS = [1, 2, 3, 4.5, 6, 8, 10.5, 13.5, 17, 21, 26], SLIP = 3.2;
@@ -433,13 +435,13 @@ function aimGhost(dt) {
   for (let i = 0; i < q.count; i++) { const rx = x + P.unit[i * 3] * K.r, rz = z + P.unit[i * 3 + 2] * K.r; q.setXYZ(i, rx, heightAt(rx, rz) + 0.05, rz); }
   q.needsUpdate = true;
 }
-/** Set the ghost down where it is, if it can stand there (E). */
+/** Set the ghost down where it is, if it can stand there; or where the second one shows that it can (E). */
 export function putHere() {
-  if (!P || !P.ok) return; const { K, kind, x, z, rot, o } = P;
+  const to = elsewhere(); if (!P || (!P.ok && !to)) return; const { K, kind, rot, o } = P, { x, z } = to || P;
   if (!canStand(kind, x, z, rot).ok) return;
   if (!o.free && K.cost && !payHere(K.cost)) return;
   P.done = true; stopPlacing();
-  const it = setDown(kind, x, z, rot, { state: o.state }); if (o.done) o.done(it);
+  const it = setDown(kind, x, z, rot, { state: o.state }); if (to) toast(`${K.name} set down, ${whichWay(to, camForward())}.`, 4); if (o.done) o.done(it);
 }
 /** Turn the ghost by an eighth (R). */
 export const turnIt = (way = 1) => { if (P) { P.turn += way * TAU / 8; P.wait = 0; } };
@@ -452,7 +454,7 @@ let hereBy = Infinity, turned = 1;
 export const standsBy = () => (here ? hereBy : Infinity);
 function besideYou() {
   let best = null, bd = 1e9;
-  for (const v of views.values()) { const K = v.K; if (!K.use || v.level !== 2) continue; const dx = v.it.x - player.x, dz = v.it.z - player.z, D = Math.hypot(dx, dz), d = D - K.r, faced = (dx * Math.sin(player.rot) + dz * Math.cos(player.rot)) / (D || 1); if (d >= K.reach + (faced > 0.7 ? 1.6 : 0) || (K.can && !K.can(v.it))) continue; const by = d + 0.6 * (1 - faced); if (by < bd) { bd = by; best = v.it; turned = faced; } }
+  for (const v of views.values()) { const K = v.K; if (!K.use || v.level !== 2) continue; const dx = v.it.x - player.x, dz = v.it.z - player.z, D = Math.hypot(dx, dz), d = D - K.r, faced = (dx * Math.sin(player.rot) + dz * Math.cos(player.rot)) / (D || 1); if (d >= K.reach + (faced > 0.7 ? 1.6 : faced > -0.4 ? 0.7 : 0) || (K.can && !K.can(v.it))) continue; const by = d + 0.6 * (1 - faced); if (by < bd) { bd = by; best = v.it; turned = faced; } }
   hereBy = best && best.out && Object.keys(best.out).length ? bd - 0.6 : bd; return best;
 }
 let begun = false;
@@ -490,13 +492,15 @@ export function initBuild() {
     }
     for (const [, end] of rounds) end();
     blowDust(dt);
-    if (P) { if (Math.hypot(player.x - P.from.x, player.z - P.from.z) > 45 || !activity.free) stopPlacing(); else aimGhost(dt); }
+    if (P) { // (you may look for a place as long as you like; over a log or up a rock it waits)
+      if (Math.hypot(player.x - P.from.x, player.z - P.from.z) > 160) { toast(`${P.K.name} put away again. It is to be had on the workshop's page.`, 5); stopPlacing(); } else if (activity.free) aimGhost(dt); else if (activity.current !== 'aloft') stopPlacing();
+    }
     here = !P && activity.free ? besideYou() : null;
   });
   registerAction({ id: 'work-use', key: 'KeyE', keyLabel: 'E', score: () => (turned < -0.3 ? -6 : 40), /* (with your back to it, E is for whatever is before you) */ available: () => !!here && store.built.includes(here), label: () => { const K = kinds.get(here.kind); return (K.label && K.label(here)) || K.name; }, run: () => { const it = here; if (it) kinds.get(it.kind).use(it); } });
   // (the bar of ui/workshop.js says the three keys, with the cost or the word why not, so they are not prompted for a second time; on a touch screen it has a button for each: the pad's are pictures, all alike for these)
   const quiet = () => true;
-  registerAction({ id: 'build-set', key: 'KeyE', keyLabel: 'E', quiet, score: () => 5000, available: () => !!P && !coarsePointer, disabled: () => !P || !P.ok, label: () => (!P ? '' : P.ok ? `Set the ${P.K.name.toLowerCase()} down here` : P.why), run: putHere });
+  registerAction({ id: 'build-set', key: 'KeyE', keyLabel: 'E', quiet, score: () => 5000, available: () => !!P && !coarsePointer, disabled: () => !P || (!P.ok && !elsewhere()), label: () => (!P ? '' : P.ok || elsewhere() ? `Set the ${P.K.name.toLowerCase()} down ${P.ok ? 'here' : 'there'}` : P.why), run: putHere });
   registerAction({ id: 'build-turn', key: 'KeyR', keyLabel: 'R', quiet, score: () => 4000, available: () => !!P && !coarsePointer, label: () => 'Turn it', run: () => turnIt() });
   registerAction({ id: 'build-stop', key: 'Escape', keyLabel: 'Esc', quiet, score: () => 3000, available: () => !!P && !coarsePointer, label: () => 'Not now', run: stopPlacing });
   // (while you hold a ghost these three keys are the ghost's, ahead of the fishing rod and whatever else listens for R)

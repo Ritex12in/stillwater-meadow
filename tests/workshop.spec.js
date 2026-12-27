@@ -218,7 +218,7 @@ test('workshop: a machine says what it burns and that its tank is empty; and the
   await press(page, 'Escape', 0.3); noErrors(errors);
 });
 
-test('workshop: where a thing cannot stand, the ghost slips to the nearest place that will do, or says which way it lies', async ({ page }) => {
+test('workshop: where a thing cannot stand, the ghost slips to the nearest place that will do, or says which way it lies and is set down there; it is not gone after a few steps; and what stands at your shoulder has its key', async ({ page }) => {
   const errors = await start(page); await cmd(page, 'tick freeze');
   const r = await page.evaluate(async () => {
     const [B, I] = await window.__mod('systems/build.js', 'systems/input.js'), m = window.__meadow, P = m.player, at = { x: P.x, z: P.z }, out = {}, run = (n) => { for (let i = 0; i < n; i++) m.tick(1 / 30); }, D = B.builtKind('chest').dist;
@@ -231,12 +231,17 @@ test('workshop: where a thing cannot stand, the ghost slips to the nearest place
     for (const k of ['near', 'far']) {
       const q = out[k]; if (!q) continue; P.x = q.x; P.z = q.z + D; m.camState.yaw = 0; run(40); P.x = q.x; P.z = q.z + D; m.camState.yaw = 0; m.tick(1 / 30); const f = I.camForward(); B.startPlacing('chest', { free: true });
       for (let i = 0; i < 200 && !(k === 'near' ? B.placing().ok : /It can stand/.test(B.placing().why)); i++) { P.x = q.x - f.x * D; P.z = q.z - f.z * D; m.tick(1 / 30); }
-      const s = B.placing(); q.ok = s.ok; q.says = s.why; q.off = Math.hypot(s.x - q.x, s.z - q.z); B.stopPlacing(); m.tick(1 / 30);
+      const s = B.placing(); q.ok = s.ok; q.says = s.why; q.off = Math.hypot(s.x - q.x, s.z - q.z); if (k === 'far') { q.bar = document.querySelector('.wk-place').textContent; const n = m.store.built.length; B.putHere(); const it = m.store.built[n]; q.put = it && s.there ? Math.hypot(it.x - s.there.x, it.z - s.there.z) : null; m.tick(1 / 30); q.told = document.querySelector('#toast').textContent; if (it) B.takeDown(it, { force: true, free: true, quiet: true }); } B.stopPlacing(); m.tick(1 / 30);
     }
+    // sixty metres on it is still in your hands, also after a leap over a log; a good way off it is put away, and that is said
+    P.x = at.x; P.z = at.z; m.tick(1 / 30); B.startPlacing('chest', { free: true }); P.x += 60; m.tick(1 / 30); const A = (await window.__mod('systems/activity.js'))[0].activity; A.enter('aloft'); m.tick(1 / 30); A.leave('aloft'); m.tick(1 / 30); out.sixty = !!B.placing(); P.x += 110; m.tick(1 / 30); out.gone = [B.placing(), document.querySelector('#toast').textContent];
+    // a chest at your shoulder, a step and a half off
+    P.x = at.x; P.z = at.z; run(3); const K = B.builtKind('chest'), it = B.setDown('chest', at.x + K.r + K.reach + 0.5, at.z, 0, { quiet: true, free: true }); P.rot = 0; run(12); P.x = at.x; P.z = at.z; P.rot = 0; m.tick(1 / 30); out.shoulder = m.actions(); B.takeDown(it, { force: true, free: true, quiet: true });
     return out;
   });
   expect(r.near, 'a spot that will not do, with good ground beside it').toBeTruthy(); expect(r.near.ok, JSON.stringify(r.near)).toBe(true); expect(r.near.off).toBeGreaterThan(0.5); expect(r.near.off).toBeLessThan(3.3);
-  if (r.far) { expect(r.far.ok).toBe(false); expect(r.far.says).toMatch(/\. It can stand \d+ m (ahead|behind you|to your left|to your right)$/); }
+  if (r.far) { expect(r.far.ok).toBe(false); expect(r.far.says).toMatch(/\. It can stand \d+ m (ahead|behind you|to your left|to your right)$/); expect(r.far.bar).toMatch(/E set it down there/); expect(r.far.put, 'E sets it down there').toBeLessThan(0.1); expect(r.far.told).toMatch(/^Chest set down, \d+ m /); }
+  expect(r.sixty, 'sixty metres on').toBe(true); expect(r.gone[0]).toBe(null); expect(r.gone[1]).toContain('Chest put away again'); expect(JSON.stringify(r.shoulder)).toMatch(/chest/i);
   noErrors(errors);
 });
 

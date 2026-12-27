@@ -471,8 +471,8 @@ export function rainNow(x, z, year) {
   for (let k = 0; k < 12; k++) { const p = read(P[k]), d = thirst(read(T[k])), w = k === i ? 1 - f : k === (i + 1) % 12 ? f : 0; fell += p; dried += d; now += p * w; need += d * w; }
   return clamp(rainAt(x, z) + 0.17 * Math.log2((now / need + 0.004) / (fell / dried + 0.004)), 0, 1);
 }
-/** The word for the season at a spot: one of the four, or in the tropics its rainy season or its dry one. (`p`: the seasons' phase in the north, core/year.js; `year`: the time of the year by the sun.) */
-export const seasonName = (x, z, p, year) => (beltOf(latitudeAt(x, z)) !== 'tropical' ? phaseName(phaseHere(p, yearAt(x, z))) : rainNow(x, z, year) > 0.42 ? 'Wet season' : 'Dry season');
+/** The word for the season at a spot: one of the four, or in the tropics its rainy season or its dry one. (`p`: the seasons' phase in the north, core/year.js; `year`: the time of the year by the sun; `was`: what it was called a moment ago, so that it does not change to and fro along the line between them.) */
+export const seasonName = (x, z, p, year, was = '') => (beltOf(latitudeAt(x, z)) !== 'tropical' ? phaseName(phaseHere(p, yearAt(x, z))) : rainNow(x, z, year) > (was === 'Wet season' ? 0.38 : was === 'Dry season' ? 0.46 : 0.42) ? 'Wet season' : 'Dry season');
 /**
  * How cold a spot is at its warmest ("chill"): the country's cold and the height (`h`, the ground's height
  * there). Through the year it rises (core/year.js chillNow).

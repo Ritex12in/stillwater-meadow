@@ -301,6 +301,12 @@ Three more diaries (27 December), one of the first six days, one of days 34 to 3
 - **What holds you up.** Whoever runs at deep water hears after a moment that it is too deep to wade, and by which side of the lake it is shorter to where the mark is (`features/wayround.js`). "Show me the way" closes the page it stands on, for what it
   shows is out there; the map goes a second later, so that you see the way drawn on it. The hungry who carry nothing to eat see the nearest ripe berries on the compass and on the map, as the thirsty see water.
 - **Rock and water.** A river begins in a round spring instead of a straight edge. Where two walls meet the rock is no longer drawn out into stripes. A place is found when it can be seen, not through a hill.
+- **The first flight.** A machine with an engine has its first fuel in its own list, and in its tank when it is done: 3 for the buggy, 5 for the seaplane, 8 for the jet, 10 for the plane faster than sound (`src/machines/recipes.js`). A finished
+  seaplane had lain at the shore with an empty tank, and its pilot had to go and look for oil. Taken apart, a machine gives back what is left in its tank, not its first fuel.
+- **Ships at anchor.** Their crews have gone to build a ship that needs no water. At the side of each hangs a basket with a note, and something in it, once from every ship: travel food, lamp oil that burns in engines too, rope and sailcloth
+  (`basket` in `world/ships.js`, `alongside` in `features/comeupon.js`).
+- **Hunger is told in time**, as thirst is, while you can still walk to the berries; and that a raw fish can be cooked. E is for what is before you: a machine farther off than a few steps is offered only if you look at it. Whoever is carried to the old
+  observatory after a faint wakes in its cot.
 
 ## 8. What could go wrong
 

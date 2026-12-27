@@ -104,8 +104,8 @@ function inReach() {
     put({ sort: 'gift', id: 'g' + q.id, good: Object.keys(G.gives)[0], all: 1, left: leftOf('g' + q.id, 1), x, z, r: 0.25, d: Math.hypot(x - player.x, z - player.z) - 0.25, of: q });
   }
   if (player.move < 3.4) for (const q of kerbNear(player.x, player.z, REACH + 0.4)) { const id = q.id || (q.id = kerbId(q)), r = 0.36 * q.s; put({ sort: 'kerb', id, good: 'stone', all: KERB, left: leftOf(id, KERB), x: q.x, z: q.z, r, d: Math.hypot(q.x - player.x, q.z - player.z) - r, of: q }); }
-  if (player.move < 3.4) for (const t of takeables(player.x, player.z, REACH)) { // (not while you run through a wood)
-    if (t.sort === 'berry') { const n = berriesIn(t.it); put({ sort: 'berry', id: t.id, good: 'berries', all: n, left: n, x: t.x, z: t.z, r: 0.6 * t.it.s, d: t.d - 0.6 * t.it.s, of: t.it }); continue; }
+  const quick = player.move >= 3.4; for (const t of takeables(player.x, player.z, REACH)) { // (while you run through a wood, only a bush with berries on it)
+    if (quick && t.sort !== 'berry') continue; if (t.sort === 'berry') { const n = berriesIn(t.it); put({ sort: 'berry', id: t.id, good: 'berries', all: n, left: n, x: t.x, z: t.z, r: 0.6 * t.it.s, d: t.d - 0.6 * t.it.s, of: t.it }); continue; }
     if (t.sort === 'glow') { if (!(store.goals && store.goals.had && store.goals.had.crystal)) put({ sort: 'glow', id: t.id, good: 'glow', all: 1, left: 1, x: t.x, z: t.z, r: 0.34 * t.it.s, d: t.d - 0.34 * t.it.s, of: t.it }); continue; } // (it says what it is, till you have had a true one in your hand)
     const tree = t.sort === 'tree', whole = t.it.of || t.it, all = tree ? woodIn(t.it) : stoneIn(whole), r = tree ? (t.it.br || 0.32) * t.it.s : wideOf(t.it);
     put({ sort: t.sort, id: t.id, good: tree ? 'wood' : 'stone', all, left: leftOf(t.id, all), x: t.x, z: t.z, r, d: t.d - r, of: t.it });

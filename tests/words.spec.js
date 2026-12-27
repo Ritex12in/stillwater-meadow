@@ -96,6 +96,22 @@ test('words: what lies at home is not to be fetched from far lands: the ore in y
   noErrors(errors);
 });
 
+test('words: hunger is told in time, as thirst is, while you can still get to the berries; a raw fish can be cooked; and "here" is only what lies at your feet', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''), said = await hears(page); await cmd(page, 'time 12'); await cmd(page, 'need all 0.9'); await step(page, 2);
+  // a place from which the nearest berries lie a good way off
+  const near = () => inside(page, ['features/meals.js'], ([M]) => { const b = M.foodNear(); return b && b.far; }); let far = null; for (let i = 0; i < 14 && !(far > 140 && far < 320); i++) { await page.evaluate((i) => { const m = window.__meadow, h = m.home; for (let k = 0; k < 40; k++) { const a = i * 0.9 + k * 0.16, r = 300 + i * 60, x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r; if (m.geo.walkable(x, z) && m.geo.heightAt(x, z) > 2) { m.travelTo(x, z); return; } } }, i); for (let k = 0; k < 8 && !far; k++) { await step(page, 0.7); far = await near(); } if (!(far > 140 && far < 320)) far = null; }
+  expect(far, 'a bush with berries some way off').toBeTruthy(); await cmd(page, 'need all 0.9'); await step(page, 2);
+  await cmd(page, 'need food 0.2'); await step(page, 15); await said(); // (hungry, and very hungry: that has been said)
+  const hours = () => inside(page, ['systems/needs.js', 'features/meals.js'], ([N, M]) => [N.faintsIn('food'), M.foodNear().far / 3 / 50]); let left = 0.3; for (; left > 0.003; left *= 0.86) { await cmd(page, `need food ${left.toFixed(4)}`); const [f, w] = await hours(); if (f < 0.35 + 1.35 * w) break; }
+  await step(page, 15); await page.waitForTimeout(50); expect((await said()).join('\n'), `${far.toFixed(0)} m, food ${left.toFixed(3)}`).toMatch(/Go and eat now: later you will not get there any more\. Berries: (to the|a few steps)/); const [f, w] = await hours(); expect(f, 'time enough to walk there').toBeGreaterThan(w);
+  // a raw fish in the backpack: that it can be cooked
+  await cmd(page, 'need all 0.9'); await step(page, 3); await page.evaluate(() => window.__meadow.pack.add('fish', 'perch', 31)); await said(); await cmd(page, 'need food 0.2'); await step(page, 14); await page.waitForTimeout(50); expect((await said()).join('\n')).toMatch(/You are very hungry.*Your fish can be cooked at a fire\./);
+  const way = await inside(page, ['features/goals.js'], ([G]) => { const p = window.__meadow.player; return [2, 10, 60].map((d) => G.wayText({ x: p.x + d, z: p.z })); }); expect(way[0]).toBe('Here'); expect(way[1]).toMatch(/^A few steps to the [a-z-]+$/); expect(way[2]).toMatch(/^To the [a-z-]+, 60 m$/);
+  // along the line between the two, the season keeps the name it has
+  const names = await inside(page, ['core/shape.js'], ([S]) => { const out = []; for (let lat = 3; lat < 22 && out.length < 6; lat += 1.5) for (let lon = 0; lon < 60 && out.length < 6; lon += 7) { const p = window.__meadow.geo && S.HOME && { x: S.HOME.x + lon * 200, z: S.HOME.z + lat * 200 }; for (let y = 0; y < 1; y += 0.02) { const r = S.rainNow(p.x, p.z, y); if (r > 0.4 && r < 0.44) { const a = S.seasonName(p.x, p.z, 0, y, 'Wet season'), b = S.seasonName(p.x, p.z, 0, y, 'Dry season'); if (/season/.test(a)) { out.push([a, b]); break; } } } } return out; }); for (const [a, b] of names) expect([a, b]).toEqual(['Wet season', 'Dry season']);
+  noErrors(errors);
+});
+
 test('words: a seaplane with an empty tank: the page says what fuel is made of and leads to it; hours are not reckoned with a machine that stands where you are going', async ({ page }) => {
   const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need calm on'); await cmd(page, 'goal wheels'); await cmd(page, 'build machineshop now'); for (const id of ['bauxite', 'copper', 'sand']) await cmd(page, `item ${id} 1`); await page.evaluate(() => { const D = window.__meadow.store.goals.done; for (const id of ['sea', 'boat', 'sail', 'still', 'lab', 'windmill', 'splitter', 'gas']) D[id] = 1; });
   await cmd(page, 'ride seaplane'); await cmd(page, 'ride off'); await page.evaluate(() => { const m = window.__meadow.store.machines.find((q) => q.kind === 'seaplane'); m.fuel = 0; }); await step(page, 2);

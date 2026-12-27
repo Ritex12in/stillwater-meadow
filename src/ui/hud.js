@@ -10,6 +10,8 @@ const $ = (id) => document.getElementById(id);
 let toastEl = null, toastT = 0, toastAge = 0;
 /** Is there a message up that is still being read? What can wait, waits for that. */
 export const toastUp = () => toastT > 0;
+/** That line is no longer so: it goes, if it is the one that stands there. */
+export const untoast = (msg) => { if (toastT > 0 && toastEl && toastEl.textContent === msg) toastT = Math.min(toastT, 0.01); };
 export function toast(msg, secs = 3.2) {
   toastEl = toastEl || $('toast');
   toastEl.textContent = coarsePointer ? String(msg).replace(/ \([A-Z]\)/g, '') : msg; // ("It is in your travel log (J)": there is no J to press)

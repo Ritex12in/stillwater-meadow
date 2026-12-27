@@ -59,6 +59,16 @@ test('needs: ashore after a cold night on the water you put on your warm clothes
   noErrors(errors);
 });
 
+test('needs: your warm clothes go by the air about you: running does not take them off, and standing still does not put them on', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'tick freeze'); await cmd(page, 'need calm off'); await cmd(page, 'need clothes 1');
+  const r = await page.evaluate(async () => {
+    const all = performance.getEntriesByType('resource').map((e) => e.name), N = await import(all.find((n) => n.includes('/src/systems/needs.js'))), H = N.here, out = { cold: [], mild: [] }, was = H.work, look = (hour, work) => { H.work = work; N.lookAbout(hour); return H.dressed; };
+    for (let hour = 0; hour < 24; hour += 0.5) { H.work = 0; N.lookAbout(hour); const still = N.feltIn(H.air, { ...H, work: 0, dressed: false }); if (still < 12.5 && still > 7) out.cold.push([look(hour, 0), look(hour, 2), look(hour, 1), look(hour, 0)]); else if (still > 13.5 && still < 19) { H.dressed = false; out.mild.push([look(hour, 2), look(hour, 0), look(hour, 1)]); } }
+    H.work = was; return out;
+  });
+  expect(r.cold.length + r.mild.length, 'hours of the day to look at').toBeGreaterThan(5); expect(r.cold.flat().every((on) => on), 'on, whatever you do: ' + JSON.stringify(r.cold)).toBe(true); expect(r.mild.flat().some((on) => on), 'off, whatever you do: ' + JSON.stringify(r.mild)).toBe(false); noErrors(errors);
+});
+
 test('needs: whoever walks on while eating has done with it: the bite is swallowed, and off you go', async ({ page }) => {
   const errors = await open(page, 'weather=clear', ''); await cmd(page, 'need all 0.9'); await cmd(page, 'need food 0.3'); await cmd(page, 'item berries 1'); await step(page, 0.5);
   await press(page, 'KeyF', 0.2); const at = () => page.evaluate(() => { const m = window.__meadow; return { x: m.player.x, z: m.player.z, busy: m.activity.current, food: m.needs.needs.food }; }), a = await at(); expect(a.busy).toBe('rest');
@@ -173,6 +183,15 @@ test('needs: a bicycle left on a steep slope rolls down to where it can stand; a
   await cmd(page, 'need all 0.8'); await cmd(page, 'need food 0'); await live(page, 1.15); expect(await activity(page)).toBe('rest'); await step(page, 13); expect(await activity(page)).toBe('free');
   const at = await page.evaluate((f) => Math.hypot(window.__meadow.player.x - f[0], window.__meadow.player.z - f[1]), from); expect(at, 'carried home').toBeGreaterThan(60); expect((await bike()).off, 'and the bicycle stands there').toBeLessThan(40);
   noErrors(errors);
+});
+
+test('needs: whoever faints near the old observatory wakes in its cot, seen from within the round room, and then stands beside it', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'goto observatory'); await step(page, 1); await cmd(page, 'tick freeze'); // (by the clock of the ticks alone)
+  const at = () => page.evaluate(async () => { const all = performance.getEntriesByType('resource').map((e) => e.name), from = (f) => import(all.find((n) => n.includes('/src/' + f))), [O, R, S] = [await from('world/observatory.js'), await from('core/render.js'), await from('features/sleep.js')], p = window.__meadow.player, c = R.camera.position; return { you: O.inDome(p.x, p.z), eye: O.inDome(c.x, c.z), lie: p.lieAmt, asleep: !!p.asleep, shot: S.sleepView().shot, dark: +document.querySelector('#veil, .veil, #lids')?.style.opacity || 0 }; });
+  await page.evaluate(() => { const m = window.__meadow, p = m.player; for (let k = 0; k < 16; k++) { const x = p.x + Math.sin(k * 0.3927) * 45, z = p.z + Math.cos(k * 0.3927) * 45; if (m.geo.walkable(x, z)) { p.x = x; p.z = z; break; } } }); await step(page, 0.5); expect((await at()).you, 'outside').toBe(false);
+  await cmd(page, 'need all 0.8'); await cmd(page, 'need food 0'); await live(page, 1.03); expect(await activity(page)).toBe('rest'); let seen = null; for (let i = 0; i < 60 && !seen; i++) { await step(page, 0.2); const q = await at(); if (q.shot && q.lie > 0.9) seen = q; }
+  expect(seen, 'you lie in the cot').toBeTruthy(); await step(page, 5); expect(await at(), 'in the room, and so is the eye').toMatchObject({ you: true, eye: true, asleep: true });
+  await step(page, 6); expect(await activity(page)).toBe('free'); expect(await at(), 'and up again').toMatchObject({ you: true, asleep: false, shot: false }); noErrors(errors);
 });
 
 test('needs: starved, frozen or fallen from very high you faint; six hours are gone, you wake by a fire at your camp or at home, and all you carried is still there', async ({ page }) => {

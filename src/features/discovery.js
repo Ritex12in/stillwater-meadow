@@ -45,14 +45,18 @@ export function showCard(name, sub = '', rare = false) {
 }
 /** Is this the ice of a pole, as the map has it? (The card said "Snowy highlands" where the map had sent you to "Polar ice".) */
 const polarIce = () => { const c = likeAt(player.x, player.z, true); return !!c && kindOf(c) === 'Polar ice'; };
+/** How steep the land about a spot is on the whole. */
+const steepAbout = (x, z) => Math.hypot(heightAt(x + 10, z) - heightAt(x - 10, z), heightAt(x, z + 10) - heightAt(x, z - 10)) / 20;
 /** The country you stand in: the strongest mood when it holds more than half the air (the blossom grove's own air counts). */
 function countryHere() {
   const r = rareAt(player.x, player.z);
   if (r.kind && r.k > 0.8) return { id: 'rare:' + r.id, name: r.name, sub: RARE_SUB[r.kind], rare: true };
   if ((seasonState.groveHere || 0) > 0.6 && seaAt(player.x, player.z) < 0.2) return { id: 'grove', name: COUNTRY_NAMES.grove, sub: seasonState.nameHere || '' };
   const m = seasonState.landHere || {}; // (the land's own, whatever the season)
-  let top = null, w = 0.55;
+  const wet = seaAt(player.x, player.z) > 0.02; let top = null, w = 0.55;
   for (const k in m) if (m[k] > w) { w = m[k]; top = k; }
+  if (wet && top !== 'coast') return null; // (in a seaplane by the shore, with nothing but the sea before one, it was "Mystic swamp")
+  if (top === 'swamp' && steepAbout(player.x, player.z) > 0.2) return null; // (a swamp lies flat: on a dry slope over the sea nobody believed it)
   if (top === 'plains' && dryOf(moistAt(player.x, player.z)) > 0.5) top = 'savanna'; // (it has the plains' air: features/seasons.js moodsAt)
   if (top === 'tundra' && highGround(heightAt(player.x, player.z)) > 0.3) top = 'heights'; // (cold because it is high, at any latitude: a mountain's bare shoulder at 21 N was "Aurora tundra")
   if ((top === 'snow' || top === 'tundra') && polarIce()) return { id: top, name: 'Polar ice', sub: seasonState.nameHere || '' };

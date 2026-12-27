@@ -24,7 +24,7 @@ import { onQualityChange } from '../systems/quality.js';
 import { friend, friendNear, friendPose, friendLines, saidWith } from '../features/friend.js';
 import { fireNear } from '../features/campfire.js';
 import { tentNear } from '../features/camp.js';
-import { waterNear, freshWater, ownHelp, rainOn } from '../features/meals.js';
+import { waterNear, freshWater, foodNear, ownHelp, rainOn } from '../features/meals.js';
 import { wayText } from '../features/goals.js';
 import { toast } from './hud.js';
 
@@ -56,22 +56,22 @@ const LAST = {
   air: ['There is next to no air up here.', 'Go down now, or you will faint.'],
 };
 /** What helps: what you carry, or the way to the nearest fresh water or berries, as soon as it is known (undefined: it is still being looked for). */
-const way = (q) => wayText(q).replace(/^[TH]/, (c) => c.toLowerCase());
+const way = (q) => wayText(q).replace(/^[THA]/, (c) => c.toLowerCase());
 const helps = (k) => {
   const own = ownHelp(k); if (own) return own;
-  if (k === 'food') { const b = nearestBerries(player.x, player.z); return b === undefined ? undefined : b ? `Berries: ${way(b)}.` : ''; }
+  if (k === 'food') { const b = nearestBerries(player.x, player.z); const raw = have('fish') ? 'Your fish can be cooked at a fire.' : have('grain') > 1 ? 'Of your grain you can bake bread at a fire.' : ''; return b === undefined ? undefined : [b ? `Berries: ${way(b)}.` : '', raw].filter(Boolean).join(' '); }
   if (k !== 'water' || atHand('water')) return ''; const q = freshWater(); return q === undefined ? undefined : q ? `Fresh water: ${way(q)}.` : 'There is no stream or lake about here: rain can be drunk.';
 };
 /**
- * Is it high time to go for water: will you only just get there, at the pace of somebody thirsty, with a third of the way to spare? With water in your flask, or in the rain, there is no hurry. Looked at now and then.
+ * Is it high time to go for water, or for berries: will you only just get there, at the pace of somebody thirsty, with a third of the way to spare? With water in your flask, in the rain, or with something to eat upon you there is no hurry. Looked at now and then.
  * (The last word came at nothing left. Then one has an hour, fifty seconds of play: the lake was 350 m away, and somebody fainted in sight of it, 2026-12-27.)
  */
-let wentAt = -9, highTime = false;
-function timeToGo() {
-  if (beat.t - wentAt < 1.5) return highTime; wentAt = beat.t; highTime = false; if (needs.water > 0.42 || needs.water <= 0.002 || atHand('water') || ownHelp('water')) return false;
-  const q = freshWater(), pace = !player.riding ? 3 : player.carried ? 12 : 4.5; if (q) highTime = faintsIn('water') < 0.35 + (1.35 * q.far) / pace / (DAY / 24); return highTime;
+const went = { water: { at: -9, is: false }, food: { at: -9, is: false } };
+function timeToGo(k) {
+  const W = went[k]; if (!W) return false; if (beat.t - W.at < 1.5) return W.is; W.at = beat.t; W.is = false; if (needs[k] > 0.42 || needs[k] <= 0.002 || (k === 'water' && atHand('water')) || ownHelp(k)) return false;
+  const q = k === 'water' ? freshWater() : foodNear(), pace = !player.riding ? 3 : player.carried ? 12 : 4.5; if (q) W.is = faintsIn(k) < 0.35 + (1.35 * q.far) / pace / (DAY / 24); return W.is;
 }
-const GO = 'Go and drink now: later you will not get there any more.';
+const GO = { water: 'Go and drink now: later you will not get there any more.', food: 'Go and eat now: later you will not get there any more.' };
 /** What you are when you are very low in something, and that it slows you (systems/needs.js, `pace`; carried by a machine you are as fast as ever). (Somebody ran slower and slower, and nobody said why, 2026-12-27.) */
 const VERY = { food: ['You are very hungry', 'it makes you slow'], water: ['You are very thirsty', 'it makes you slow'], warmth: ['You are very cold', 'your legs are stiff and slow'], sleep: ['You are very tired', 'you go slower and slower'], air: ['The air is very thin here', 'you get on slowly'] };
 const very = (k) => (player.riding ? `${VERY[k][0]}.` : `${VERY[k][0]}: ${VERY[k][1]}.`);
@@ -171,9 +171,9 @@ export function initNeeds() {
     // a word from her as something gets low; the first time in a world a note says what to do, if she is not by you
     if (note && beat.t > note.at) { const q = note.of; note = null; if (!off && !busy() && needs[q] < 0.5 && !mending(q)) toast((sailing(q) ? ABOARD : WORDS[q])[2], 6); }
     if (off || busy()) { urgent = null; return; } const told = needs.told || (needs.told = {});
-    if (urgent && beat.t > urgent.at) { const { of: q, lv } = urgent, go = lv === 2.5, how = needs[q] > 0.25 && !go ? '' : helps(q); if (how !== undefined) { urgent = null; if (go) toast(`${GO} ${how}`.trim(), 8); else if (needs[q] <= 0.25) toast(lv > 2 ? `${LAST[q][0]} ${how && ownHelp(q) ? how : `${LAST[q][1]} ${how}`}`.trim() : `${very(q)} ${how || LAST[q][1].replace(/ now, or.*/, '.')}`, lv > 2 ? 9 : 6); } }
+    if (urgent && beat.t > urgent.at) { const { of: q, lv } = urgent, go = lv === 2.5, how = needs[q] > 0.25 && !go ? '' : helps(q); if (how !== undefined) { urgent = null; if (go) toast(`${GO[q]} ${how}`.trim(), 8); else if (needs[q] <= 0.25) toast(lv > 2 ? `${LAST[q][0]} ${how && ownHelp(q) ? how : `${LAST[q][1]} ${how}`}`.trim() : `${very(q)} ${how || LAST[q][1].replace(/ now, or.*/, '.')}`, lv > 2 ? 9 : 6); } }
     for (const q of NEEDS) {
-      const lv = needs[q] <= 0.002 ? 3 : q === 'water' && timeToGo() ? 2.5 : needs[q] < 0.22 ? 2 : needs[q] < 0.45 ? 1 : 0; if (needs[q] > 0.55) wasLow[q] = 0; else if (needs[q] > 0.45 && wasLow[q] === 2.5) wasLow[q] = 1; else if (needs[q] > 0.12 && wasLow[q] > 2.5) wasLow[q] = q === 'water' ? 2.5 : 2; // (2.5: it is time to go for it)
+      const lv = needs[q] <= 0.002 ? 3 : timeToGo(q) ? 2.5 : needs[q] < 0.22 ? 2 : needs[q] < 0.45 ? 1 : 0; if (needs[q] > 0.55) wasLow[q] = 0; else if (needs[q] > 0.45 && wasLow[q] === 2.5) wasLow[q] = 1; else if (needs[q] > 0.12 && wasLow[q] > 2.5) wasLow[q] = went[q] ? 2.5 : 2; // (2.5: it is time to go for it)
       if (lv <= (wasLow[q] || 0) || mending(q)) continue; if (lv < 3 && beat.t - saidAt < 9) break; wasLow[q] = lv; saidAt = beat.t;
       const by = friend && friendNear(9) && !friend.st.dancing && lv < 3 && Math.hypot(camera.position.x - friend.st.x, camera.position.z - friend.st.z) < 26; if (by) friend.say(wordOf(q, lv > 1), 4.5); // (from farther off nobody sees what she says)
       if (!told[q] && lv < 2) { told[q] = 1; note = { of: q, at: beat.t + (by ? 4.2 : 0) }; } else if (lv > 1) { told[q] = 1; urgent = { of: q, lv, at: beat.t + (by ? 4.4 : 0) }; } break;

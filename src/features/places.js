@@ -12,7 +12,7 @@ import { store, saveSoon } from '../systems/save.js';
 import { keep, plain } from '../systems/kept.js';
 import { onPhoto } from './photo.js';
 import { placeName } from '../world/landmarks.js';
-import { toast, onPanel } from '../ui/hud.js';
+import { toast, toastUp, onPanel } from '../ui/hud.js';
 import { phaseName } from '../core/year.js';
 import { seasonState } from '../core/state.js';
 
@@ -50,8 +50,11 @@ function hidden(p, far) {
 export const foundView = () => found().map(plain);
 
 export function initFoundPlaces() {
-  let lookIn = 0;
+  let lookIn = 0, later = null;
+  /** (The word on a find waits till the line that stands there has been read, eight seconds at the most: it wiped away the note in a ship's basket.) */
+  const tell = (text, secs) => { if (toastUp()) later = { text, secs, t: 8 }; else toast(text, secs); };
   hooks.frame.push((dt) => {
+    if (later && ((later.t -= dt) < 0 || !toastUp())) { toast(later.text, later.secs); later = null; }
     lookIn -= dt;
     if (lookIn > 0) return;
     lookIn = 1;
@@ -60,7 +63,7 @@ export function initFoundPlaces() {
       const rarity = RARITY[p.kind] || 'common';
       found().push(keep({ id: p.id, kind: p.kind, name: p.name, x: p.x, z: p.z, rarity, season: seasonState.nameHere || phaseName(seasonState.phaseHere ?? 0.5) }));
       saveSoon();
-      if (p.kind !== 'lake' || p.name !== HOME.name) toast(rarity === 'rare' ? `A rare find: ${p.name}! It is in your travel log (J).` : rarity === 'uncommon' ? `An uncommon find: ${p.name}. It is in your travel log (J).` : `Found: ${p.name}. It is in your travel log (J).`, rarity === 'common' ? 3.5 : 4.5);
+      if (p.kind !== 'lake' || p.name !== HOME.name) tell(rarity === 'rare' ? `A rare find: ${p.name}! It is in your travel log (J).` : rarity === 'uncommon' ? `An uncommon find: ${p.name}. It is in your travel log (J).` : `Found: ${p.name}. It is in your travel log (J).`, rarity === 'common' ? 3.5 : 4.5);
     }
   });
   // the album: one card for each kind (the postcards kept before it, folded in: the latest of each kind)

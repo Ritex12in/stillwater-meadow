@@ -221,7 +221,7 @@ function findIn(key, L, near = Infinity) {
 function lookAhead(g) { const id = g && g.pic && g.pic.item; if (VEINS[id]) { if (veinBy(id) !== undefined) landSpot(id); } else if (g && g.id === 'eat') nearestBerries(player.x, player.z); else { const o = g && offersOf(g); if (o && o.length && o[0].startsWith('make:')) forIt(o[0].slice(5)); } }
 const km = (m) => (m < 95 ? `${Math.max(1, Math.round(m / 10)) * 10} m` : m < 950 ? `${Math.round(m / 50) * 50} m` : `${(m / 1000).toFixed(m < 9500 ? 1 : 0)} km`);
 /** "To the south-east, 14 km" from where you are, or ''. */
-export function wayText(t) { if (!t) return ''; const f = wayFrom(player.x, player.z, t.x, t.z).far; return f < 14 ? 'Here' : `To the ${wayTo(player.x, player.z, t.x, t.z)}${overSea(t) ? ' over the sea' : ''}, ${km(f)}`; }
+export function wayText(t) { if (!t) return ''; const f = wayFrom(player.x, player.z, t.x, t.z).far; return f < 5 ? 'Here' : f < 14 ? `A few steps to the ${wayTo(player.x, player.z, t.x, t.z)}` : `To the ${wayTo(player.x, player.z, t.x, t.z)}${overSea(t) ? ' over the sea' : ''}, ${km(f)}`; }
 let afresh = false; // (while the mark itself is looked after: `follow`)
 /** The place of a thing of the land that a mark is leading you to, as long as something is left there; or null. */
 const marked = (key) => { const T = tracked(), t = T && told && told.id === T.id && told.w, w = t && (t.beyond || t); return w && w.key === key && !(w.vein && leftOf(w.vein, w.all) <= 0) ? (t.beyond ? w : { ...w, x: T.x, z: T.z }) : null; }; // (`beyond`: ferry)

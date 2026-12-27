@@ -80,7 +80,7 @@ export function steer(s, c, dt) {
 /** For the hours that go by at once (features/sleep.js): the chart of the course that is held, drawn to its end; or null. */
 export function chartHeld() { if (!helm.on || !helm.chart) return null; draw(helm.chart, 1e9); return helm.chart; }
 /** Some hours have gone by, and the boat is elsewhere. */
-export function goneOn(side = 0) { helm.look = 0; helm.deaf = 1.5; helm.side = side; helm.since = 60; helm.best = Infinity; helm.bestT = helm.t; guess = null; guessAt = 0; seen = seeing = null; }
+export function goneOn(side = 0) { helm.look = helm.left = 0; helm.deaf = 1.5; helm.side = side; helm.since = 60; helm.best = Infinity; helm.bestT = helm.t; guess = null; guessAt = 0; seen = seeing = null; }
 
 // ───────────── looking ahead ─────────────
 let seen = null, seeing = null; // (what is known of the wind about: { x, z, at, hours, way })

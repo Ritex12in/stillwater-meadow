@@ -143,7 +143,7 @@ function readHere(x, z) {
   st.seasonHere = seasonHere(st.season, y);
   st.phaseHere = phaseHere(st.phase, y);
   st.beltHere = beltOf(L);
-  st.nameHere = seasonName(x, z, st.phase, year);
+  st.nameHere = seasonName(x, z, st.phase, year, st.nameHere);
   st.name = phaseName(st.phaseHere);
   // hot country has a wet and a dry season: its grass goes gold some weeks after the rains have stopped, and green some time after they come, in a savanna too
   const lack = rainAt(x, z) - rainNow(x, z, year - 0.04); drought = lack > 0 ? Math.min(0.65, lack * 2) : Math.max(-0.85, lack * 4);

@@ -31,7 +31,7 @@ import { pointOf, farWords, hourWords } from './course.js';
 import { soonAt, soonOver, readyThere } from './setdown.js';
 import { friend } from '../features/friend.js';
 import { registerCommand } from '../ui/console.js';
-import { toast } from '../ui/hud.js';
+import { toast, untoast } from '../ui/hud.js';
 import { openChest } from '../ui/workshop.js';
 import { landUnder } from '../world/terrain.js';
 import { lookAhead } from '../world/landahead.js';
@@ -241,21 +241,23 @@ export function stepOff(x, z, far, y = player.y, near = 0.9, rot = player.rot) {
 /** Get on a machine that stands in the world, or put on one that you wear. */
 export function getOn(it, there = false) {
   const K = it && kinds.get(it.kind); if (!K || ride.on || !activity.free || player.mode) return false;
-  if (K.home === 'water' && !there) { const h = hullSide(it, K); if (h.d > 2.6) { if (!wade) wadeTo(h.x, h.z, (waterAt(it.x, it.z) || 0) - 0.4, () => getOn(byId(it.id), true)); return true; } }
+  if (K.home === 'water' && !there) { const h = hullSide(it, K); if (h.d > 2.6) { if (!wade) wadeTo(h.x, h.z, (waterAt(it.x, it.z) || 0) - DEEP_IN, () => getOn(byId(it.id), true)); return true; } }
   const e = shown.get(it.id), m = K.home === 'worn' ? null : e ? e.m : wake(it).m; unblock(it.id); if (!begin(K, it, m)) { block(it.id); return false; } saveSoon(); return true;
 }
 /** The spot beside its hull that is nearest to you, and how far that is. */
 function hullSide(it, K) {
   const n = Math.sin(it.rot || 0), c = Math.cos(it.rot || 0); let best = null; for (const [a, b, r] of K.blocks) { const x = it.x + c * a + n * b, z = it.z - n * a + c * b, d = Math.hypot(player.x - x, player.z - z), k = (r + 0.4) / Math.max(d, 0.01); if (!best || d - r < best.d) best = { d: d - r, x: x + (player.x - x) * k, z: z + (player.z - z) * k }; } return best;
 }
+/** Why you could not get off when you last asked, as it was said. */
+let refused = '';
 /** Get off. True, or why not. What you wear you brake with first, but for `now`. */
 export function getOff(now = false) {
   if (!ride.on) return false; const ok = canLeave(); if (ok !== true && !now) { toast(ok, 3); return ok; }
-  const s = ride, K = s.kind, it = s.it; if (K.bare) return flyOff();
+  if (refused) { untoast(refused); refused = ''; } const s = ride, K = s.kind, it = s.it; if (K.bare) return flyOff();
   if (K.home === 'worn') { if (s.v > 2.5 && !now) { s.leaving = true; return true; } end(); s.it = replace(it, { fuel: s.fuel }); return true; }
   const seat = K.seats[0]; seated(seat, s); const sx = player.x + at.x, sz = player.z + at.z, sy = player.y + (seat.stand ? at.y : Math.max(0, seat.y - 0.3)), from = { x: player.x, z: player.z }, rolls = rollsTo(K, player.x, player.z), mine = replace(it, { ...(rolls || from), rot: player.rot, fuel: s.fuel });
   block(mine.id); const wet = K.home === 'water', p = (wet ? ashore(K, player.x, player.z, player.rot) : stepOff(sx, sz, Math.max(5, K.wide || 0), player.y)) || landFrom(sx, sz) || landNear(sx, sz), old = { x: player.x, z: player.z }, low = (wet && waterAt(old.x, old.z)) || 0;
-  end(); { const e = shown.get(mine.id); if (rolls && e) { const far = Math.hypot(rolls.x - from.x, rolls.z - from.z); e.roll = { ...from, t: 0, T: 0.6 + far / 5 }; if (!now && far > 1.5) toast(`${K.the[0].toUpperCase()}${K.the.slice(1)} rolls down to where it can stand.`, 4); } lay(e); } player.x = sx; player.z = sz; player.y = Math.max(sy, groundAt(sx, sz)); const d = Math.hypot(p.x - sx, p.z - sz); if (d > (wet ? 4.5 : 8)) wadeTo(p.x, p.z, wet ? low - 0.4 : -99); else player.slide = { x: p.x, z: p.z, minY: -99 }; left = { id: mine.id, t: 30 }; saveSoon(); if (wet && !now) lookOn(p, old); return true;
+  end(); { const e = shown.get(mine.id); if (rolls && e) { const far = Math.hypot(rolls.x - from.x, rolls.z - from.z); e.roll = { ...from, t: 0, T: 0.6 + far / 5 }; if (!now && far > 1.5) toast(`${K.the[0].toUpperCase()}${K.the.slice(1)} rolls down to where it can stand.`, 4); } lay(e); } player.x = sx; player.z = sz; player.y = Math.max(sy, groundAt(sx, sz)); const d = Math.hypot(p.x - sx, p.z - sz); if (d > (wet ? 4.5 : 8)) wadeTo(p.x, p.z, wet ? low - DEEP_IN : -99); else player.slide = { x: p.x, z: p.z, minY: -99 }; left = { id: mine.id, t: 30 }; saveSoon(); if (wet && !now) lookOn(p, old); return true;
 }
 /** Stepping ashore from `from` to `p`, the view turns to the way on: to the mark you follow, if the way there begins on this land, else inland; till you turn it yourself. (It went on looking along the beach, as from the tiller, and along the beach a player ran.) */
 function lookOn(p, from) {
@@ -368,6 +370,8 @@ function beside(more = 0) {
 /** The machine you have just got off, as long as you stand by it and have done nothing else, half a minute at most: meanwhile E is for what you came for, and for getting on again only if there is nothing. */
 let left = null;
 function leftBy(dt) { const b = beside(); if (!b || b.it.id !== left.id || !activity.free || (left.t -= dt) < 0) left = null; }
+/** Is it meant: a step or two away, or before your eyes? (Somebody stood in a berry bush, faint with hunger, and E put them into the seaplane that lay twenty metres behind them.) */
+const meant = (b) => { if (b.d < 3.2) return true; const dx = b.it.x - player.x, dz = b.it.z - player.z; return dx * Math.sin(player.rot) + dz * Math.cos(player.rot) > 0.35 * Math.hypot(dx, dz); };
 /** How near it is, as systems/build.js reckons a station: a little more if you do not look at it. */
 const nearOf = (b) => { const dx = b.it.x - player.x, dz = b.it.z - player.z; return Math.max(0, b.d) + 0.6 * (1 - (dx * Math.sin(player.rot) + dz * Math.cos(player.rot)) / (Math.hypot(dx, dz) || 1)); };
 
@@ -608,6 +612,8 @@ export function seaShore(x, z) {
 
 // (on your way through the shallows, at a wading pace: to the shore, or out to a boat to get on)
 let wade = null;
+/** How deep you go in, at most (m): up to the hips. (Up to the knees it looked, over deep water, as if one walked on it.) */
+const DEEP_IN = 0.72;
 function wadeTo(x, z, low, then = null) { wade = { x, z, low, then, t: 0, far: Math.hypot(x - player.x, z - player.z) + 5 }; wading(0); }
 function wading(dt) {
   if (!wade) return; const w = wade, dx = w.x - player.x, dz = w.z - player.z, d = Math.hypot(dx, dz); w.t += dt; if (ride.on || player.mode || player.asleep || w.t > 9 || d > w.far) { wade = null; return; }
@@ -628,9 +634,9 @@ export function initRide() {
     pace('slow', -1, 'Slow down'); pace('fast', 1, 'Flat out');
     registerAction({ id: 'ride-tap', key: 'ride-tap', keyLabel: '', score: () => (ride.kind.tap.first ? 2000 : 900), available: () => on() && ride.kind.tap, label: () => ride.kind.tap.say, icon: () => ride.kind.tap.icon, run: () => { thumb.held = ride.kind.tap.secs; } });
   }
-  registerAction({ id: 'ride-on', icon: () => ICON.on, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && !wade && beside(), label: () => { const b = beside(); return b ? (b.K.verb || 'Get on') + ' ' + b.K.the : ''; }, score: () => { const b = beside(); if (!b) return -9; if (left && left.id === b.it.id) return -1.5; const by = standsBy(); return by < Infinity && nearOf(b) < by ? 41 : 1.5 - Math.max(0, b.d) * 0.5; }, run: () => { const b = beside(); if (b) getOn(b.it); } });
+  registerAction({ id: 'ride-on', icon: () => ICON.on, key: 'KeyE', keyLabel: 'E', available: () => { const b = activity.free && !player.mode && !wade && beside(); return !!b && meant(b); }, label: () => { const b = beside(); return b ? (b.K.verb || 'Get on') + ' ' + b.K.the : ''; }, score: () => { const b = beside(); if (!b) return -9; if (left && left.id === b.it.id) return -1.5; const by = standsBy(); return by < Infinity && nearOf(b) < by ? 41 : 1.5 - Math.max(0, b.d) * 0.5; }, run: () => { const b = beside(); if (b) getOn(b.it); } });
   registerAction({ id: 'ride-off', icon: () => ICON.off, key: 'KeyE', keyLabel: 'E', available: () => activity.is('ride') && ride.on && !ride.doze && ride.t > 1.2 && canLeave() === true, label: () => ride.kind.off || 'Get off', score: () => 1000, small: () => Math.abs(ride.v) > 2.5, run: () => getOff() });
-  window.addEventListener('keydown', (e) => { if (e.code !== 'KeyE' || e.defaultPrevented || e.repeat || !activity.is('ride') || !ride.on || busy() || ride.t < 0.5 || (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return; const ok = canLeave(); if (ok !== true) toast(`${ok}.`, 2.4); }); // (no button for what cannot be done: asked for all the same, it says why)
+  window.addEventListener('keydown', (e) => { if (e.code !== 'KeyE' || e.defaultPrevented || e.repeat || !activity.is('ride') || !ride.on || busy() || ride.t < 0.5 || (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return; const ok = canLeave(); if (ok !== true) { refused = `${ok}.`; toast(refused, 2.4); } }); // (no button for what cannot be done: asked for all the same, it says why)
   registerAction({ id: 'ride-worn', icon: () => ICON.worn, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && wearable(), label: () => { const it = wearable(), K = it && kinds.get(it.kind); return K ? `${K.verb || 'Put on'} ${K.the}` : ''; }, light: true, score: () => (kinds.get((wearable() || {}).kind || '') || {}).fits ? -3.2 : -40, run: () => { const it = wearable(); if (it) getOn(it); } });
   registerAction({ id: 'ride-fill', icon: () => ICON.fill, key: 'KeyF', keyLabel: 'F', available: () => { const t = tankHere(); return t && t.fuel < t.K.tank * 0.97 && filling(t.it, t.K, t.fuel).length; }, label: () => { const t = tankHere(); return t ? `Fill it up (${costText(Object.fromEntries(filling(t.it, t.K, t.fuel)))})` : ''; }, score: () => -5, run: fillUp });
   registerAction({ id: 'ride-hold', icon: () => ICON.hold, key: 'KeyT', keyLabel: 'T', available: () => !!holdHere(), label: () => 'Open its hold', score: () => -6, run: () => { const it = holdHere(); if (it) openChest(boxOf(it)); } });

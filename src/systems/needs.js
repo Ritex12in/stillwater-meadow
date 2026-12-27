@@ -125,8 +125,8 @@ export function lookAbout(hour = timeCtl.hour) {
   const { x, z } = body, g = (aloft() ? rawHeight : heightAt)(x, z); // (from the air the bare land will do: its trails would have to be found first)
   here.y = body.y === undefined ? g : body.y; here.air = warmthAt(x, z, hour, here.y > g + 3 ? here.y : g);
   here.fire = heatAt(x, z); here.shelter = shelterAt(x, z); here.wet = needs.wet;
-  const bare = feltIn(here.air, { ...here, dressed: false });
-  here.dressed = !!needs.clothes && bare < (here.dressed ? 20 : 13);
+  const bare = feltIn(here.air, { ...here, dressed: false }), still = feltIn(here.air, { ...here, work: 0, dressed: false });
+  here.dressed = !!needs.clothes && still < (here.dressed ? 20 : 13); // (by the air about you, not by how you move: on a mild and windy shore the coat came off at every run, and went on again at every stop)
   here.felt = here.dressed ? feltIn(here.air, here) : bare;
   return here;
 }

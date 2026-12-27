@@ -6,7 +6,7 @@ import './meals.css';
 import * as THREE from 'three';
 import { scene } from '../core/render.js';
 import { TAU, damp, lerp, smooth, turnTo, rnd, angDiff } from '../core/math.js';
-import { heightAt, walkable, lakeAt, lakeIce, riverNear, riverIce, tarnDepth, onDock, lakesNear, riversNear } from '../core/shape.js';
+import { heightAt, walkable, lakeAt, lakeIce, riverNear, riverIce, tarnDepth, tarnsNear, onDock, lakesNear, riversNear, rivers, seaAt } from '../core/shape.js';
 import { folds } from '../core/fold.js';
 import { hooks } from '../core/state.js';
 import { player, hero, sitDown, standUp } from '../characters/player.js';
@@ -16,7 +16,9 @@ import { activity } from '../systems/activity.js';
 import { registerAction, moving, isAsked } from '../systems/actions.js';
 import { say } from '../core/env.js';
 import { burst } from '../systems/audio.js';
-import { needs, wants, eat, drink, play, busy, advance, beat, calm } from '../systems/needs.js';
+import { needs, wants, eat, drink, play, busy, advance, beat, calm, here } from '../systems/needs.js';
+import { daysGone } from '../systems/clock.js';
+import { ride } from '../systems/ride.js';
 import { ITEM, have, give, room, pay, canPay, nameOf, iconOf, countsAs } from '../systems/items.js';
 import { wx } from '../systems/weather.js';
 import { recipe, recipes, recipeOf } from '../systems/recipes.js';
@@ -38,10 +40,12 @@ import { friend, friendNear, friendPose } from './friend.js';
 const svg = (b) => `<svg viewBox="0 0 24 24" aria-hidden="true">${b}</svg>`;
 // ── What there is ──────────────────────────────────────────────
 /** Drinks a flask holds. */
-const SIPS = 3, sips = () => (has('flask') ? needs.sips || 0 : 0);
+const SIPS = 3;
+/** Drinks that are left in it. */
+export const sips = () => (has('flask') ? needs.sips || 0 : 0);
 const FLASK = svg('<path d="M10 3h4v3.2c3 1 5 3.700 5 7.300 0 4.500-3 7.500-7 7.500s-7-3-7-7.500c0-3.600 2-6.300 5-7.300z" fill="#b8704a" stroke="#6e3f28" stroke-width="1.100"/><path d="M5.200 12.500h13.600" stroke="#e6d6b4" stroke-width="1.500"/><rect x="10" y="1.600" width="4" height="2.600" rx="0.800" fill="#8a6a42"/>'), FILLED = [0, 1, 2, 3].map((n) => FLASK.replace('</svg>', `${[8.4, 12, 15.6].map((x, i) => `<circle cx="${x}" cy="16.200" r="1.450" fill="${i < n ? '#a5e2fb' : '#5d3322'}"/>`).join('')}</svg>`));
 const SNOW = svg('<path d="M4 10h16l-1.600 8.500a3 3 0 0 1-3 2.500H8.600a3 3 0 0 1-3-2.500z" fill="#4a4a52"/><ellipse cx="12" cy="10" rx="8" ry="2.600" fill="#dff1fa"/><path d="M8 5.500l1.500-2M12 5l0-3M16 5.500l-1.500-2" stroke="#cfe6f2" stroke-width="1.400" stroke-linecap="round"/>');
-itemKind('flask', { name: 'Flask', gear: true, icon: () => FILLED[sips()], detail: () => (sips() ? `${sips()} of ${SIPS} drinks in it.` : 'Empty. It fills by itself wherever you drink.') });
+itemKind('flask', { name: 'Flask', gear: true, icon: () => FILLED[sips()], detail: () => (sips() ? `${sips()} of ${SIPS} drinks in it.` : 'Empty. It fills by itself wherever you drink, and in the rain.') });
 countsAs('flask', { name: 'Flask', icon: () => FLASK, have: () => count('flask'), take: () => 0 });
 countsAs('snow', { name: 'Melted snow', icon: () => SNOW, have: () => 0, take: () => 0 });
 // (a fish of any kind stands in for "1 fish" in what a dish costs: the least of them first, so the big ones are kept)
@@ -62,23 +66,38 @@ recipe({ id: 'snow', name: 'Melted snow', says: 'A pot of clean snow over the fi
 
 /** The order in which food is offered when you are hungry: what keeps longest last. And how many of one are a meal (at most). */
 const FIRST = ['soup', 'cooked', 'bread', 'berries', 'ration'], MEAL = { berries: 6 };
-const nextFood = () => FIRST.find((id) => have(id) > 0) || null;
-let fresh0 = null; // (what has been looked over: from where, how far out, and what was found)
-/** The nearest fresh water you do not see: `{ x, z }` on its shore; null: none within 1.7 km; undefined: still being looked for, a ring at a time, as long as somebody asks. */
-export function freshBy() {
-  const { x, z } = player; if (!fresh0 || fresh0.folds !== folds || Math.hypot(fresh0.x - x, fresh0.z - z) > 90) fresh0 = { x, z, folds, r: 0, q: undefined };
-  const F = fresh0; if (F.q !== undefined) return F.q; F.r = F.r ? F.r * 2 : 425; let best = null, near = Infinity;
-  for (const L of lakesNear(x, z, F.r)) { const D = Math.hypot(L.x - x, L.z - z) || 1, d = D * (1 - 1 / Math.max(1, L.t(x, z))); if (d < near) { near = d; best = { x: x + ((L.x - x) / D) * d, z: z + ((L.z - z) / D) * d }; } }
-  for (const v of riversNear(x, z, 120)) for (let i = 0; i < v.n; i += 3) { const d = Math.hypot(v.x[i] - x, v.z[i] - z); if (d < near) { near = d; best = { x: v.x[i], z: v.z[i] }; } }
-  if (best && near < F.r - 60) F.q = best; else if (F.r >= 1700) F.q = best; return F.q;
+/** What F would eat of what you carry; null: nothing. */
+export const nextFood = () => FIRST.find((id) => have(id) > 0) || null;
+let fresh0 = null; // (what has been looked over: from where, how far out, and what was found; `old`: what was found before, till then)
+/** Does the way there lead over the sea? */
+const seaBetween = (x, z, q) => { const n = Math.ceil(Math.hypot(q.x - x, q.z - z) / 40); for (let i = 1; i < n; i++) if (seaAt(x + ((q.x - x) * i) / n, z + ((q.z - z) * i) / n) > 0.6) return true; return false; };
+/**
+ * The nearest fresh water: `{ x, z (on its shore), name, kind: 'lake' | 'river' | 'tarn', far }`; null: none within 1.7 km, or only beyond the sea while you are on foot; undefined: still being looked for, a ring
+ * further out each time somebody asks. What was found is kept until you have gone some way: it may be asked as often as one likes.
+ */
+export function freshWater(x = player.x, z = player.z) {
+  const was = fresh0; if (!was || was.folds !== folds || Math.hypot(was.x - x, was.z - z) > (was.q ? Math.max(30, 0.25 * was.far) : 90)) fresh0 = { x, z, folds, r: 0, q: undefined, far: 0, old: was && was.folds === folds ? (was.q === undefined ? was.old : was.q) : null };
+  const F = fresh0, give = (q) => q && { ...q, far: Math.hypot(q.x - x, q.z - z) }; if (F.q !== undefined) return give(F.q);
+  F.r = F.r ? F.r * 2 : 212.5; const all = [], put = (kind, px, pz) => { const d = Math.hypot(px - F.x, pz - F.z); if (d < F.r) all.push({ x: px, z: pz, name: 'Fresh water', kind, d }); };
+  for (const L of lakesNear(F.x, F.z, F.r)) { const D = Math.hypot(L.x - F.x, L.z - F.z) || 1, d = D * (1 - 1 / Math.max(1, L.t(F.x, F.z))); put('lake', F.x + ((L.x - F.x) / D) * d, F.z + ((L.z - F.z) / D) * d); }
+  if (F.r < 220) riversNear(F.x, F.z, 120); // (those close by are worked out if they were not yet; of the others only those that are known count)
+  for (const v of rivers) { let n = -1, near = F.r; for (let i = 0; i < v.n; i += 3) { const d = Math.hypot(v.x[i] - F.x, v.z[i] - F.z); if (d < near) { near = d; n = i; } } if (n >= 0) put('river', v.x[n], v.z[n]); }
+  if (F.r < 430) for (const t of tarnsNear(F.x, F.z, F.r)) put('tarn', t.mid.x, t.mid.z);
+  const best = all.sort((a, b) => a.d - b.d).find((q) => (ride.on && ride.wet) || !seaBetween(F.x, F.z, q)); if ((best && best.d < F.r - 40) || F.r >= 1700) { F.q = best || null; F.far = best ? best.d : 0; }
+  return F.q === undefined ? give(F.old) || undefined : give(F.q);
 }
+export const freshBy = () => freshWater();
+/** Is it time to show where there is fresh water (the compass, the map)? */
+export const thirsty = () => !calm() && needs.water < 0.45;
+/** Does rain come down on you that can be drunk: rain and no snow, above freezing, and no roof over you? */
+export const rainOn = () => wx.rain > 0.25 && wx.snow < 0.2 && here.air > 0.5 && !(here.shelter && here.shelter.wind > 0.7) && !(ride.on && (ride.kind.closed || ride.alt > 60));
 /** What of yours helps at once against hunger or thirst, in words; or ''. */
-export const ownHelp = (k) => (k === 'food' && nextFood() ? say('F eats what you carry.', 'Eat of what you carry.') : k === 'water' && sips() > 0 ? say('F drinks from your flask.', 'Drink from your flask.') : '');
+export const ownHelp = (k) => (k === 'food' && nextFood() ? say('F eats what you carry.', 'Eat of what you carry.') : k === 'water' && rainOn() ? say('F drinks the rain.', 'Drink the rain.') : k === 'water' && sips() > 0 ? say('F drinks from your flask.', 'Drink from your flask.') : '');
 /** F with nothing to eat or drink by it: why, and what would help. */
 function nothingBy() {
   const thirsty = needs.water < 0.6, hungry = needs.food < 0.6;
   if (thirsty && (needs.water <= needs.food || !hungry)) return water && water.kind !== 'sea' ? say('There is water before you: E drinks.', 'There is water before you: drink.') : sips() ? 'You are not very thirsty yet: the flask keeps.' : has('flask') ? 'Your flask is empty. It fills by itself wherever you drink.' : 'You are thirsty, and carry nothing to drink. Rivers, lakes and wells are fresh; the sea is salt.';
-  if (hungry) return have('fish') ? 'A raw fish is no meal: cook it at a fire.' : have('grain') ? 'Grain is no meal yet: at a fire you make bread of it.' : 'You are hungry, and carry nothing to eat. Berries grow where the woods end, and there are fish in the water.';
+  if (hungry) return have('fish') > 0 ? 'A raw fish is no meal: cook it at a fire.' : have('grain') ? 'Grain is no meal yet: at a fire you make bread of it.' : 'You are hungry, and carry nothing to eat. Berries grow where the woods end, and there are fish in the water.';
   return needs.warmth < 0.45 ? 'You are cold, not hungry: a fire or your tent will warm you.' : needs.sleep < 0.35 ? 'You are tired, not hungry: sleep will help.' : 'You are neither hungry nor thirsty.';
 }
 /** Drink as much as you can hold, and fill the flask. */
@@ -180,6 +199,12 @@ function drinkFromPail(w) {
     },
     done: () => { P.kind = null; drinkUp(); if (w.kind === 'ice') needs.warmth = Math.max(0, needs.warmth - 0.04); hero.face.flash('happy', 1.4); },
   }]);
+}
+/** Rain, out of your hollowed hands, on your feet or at the helm: half a day's worth, and a drink more in the flask. (On an island without a stream there was nothing to drink in the pouring rain, 2026-12-27.) */
+export async function drinkRain() {
+  if (busy() || !rainOn()) return false; let was = 0;
+  return play([{ secs: 3.2, each: (k, dt) => { const up = chew(k, 2); P.kind = 'eat'; P.bite = P.hers = null; P.amt = damp(P.amt, k > 0.93 ? 0 : 1, 9, dt); P.up = up; if (up > 0.95 && was <= 0.95) gulp(); was = up; },
+    done: () => { P.kind = null; drink(0.5); if (has('flask') && sips() < SIPS) needs.sips = sips() + 1; saveSoon(); hero.face.flash('happy', 1.4); } }], { riding: true });
 }
 /** A drink out of the flask. */
 export async function drinkFlask() {
@@ -293,7 +318,8 @@ export function initMeals() {
     label: () => { const id = isFresh() ? fresh.id : nextFood(); return id === 'soup' ? 'Eat a bowl of soup' : id === 'berries' ? 'Eat some berries' : id === 'cooked' ? 'Eat the cooked fish' : id === 'bread' ? 'Eat some bread' : 'Eat some travel food'; },
     run: () => eatNow(isFresh() ? fresh.id : nextFood()),
   });
-  registerAction({ id: 'drink-flask', key: 'KeyF', keyLabel: 'F', score: () => (needs.water < needs.food ? 31 : -61), available: () => still() && !busy() && !F.now && needs.water < 0.5 && sips() > 0 && !(water && water.kind !== 'sea'), label: () => `Drink from the flask (${sips()})`, run: drinkFlask });
+  registerAction({ id: 'drink-flask', key: 'KeyF', keyLabel: 'F', score: () => (needs.water < needs.food ? 31 : -61), available: () => still() && !busy() && !F.now && needs.water < 0.5 && sips() > 0 && !(water && water.kind !== 'sea') && !rainOn(), label: () => `Drink from the flask (${sips()})`, run: drinkFlask });
+  registerAction({ id: 'drink-rain', key: 'KeyF', keyLabel: 'F', score: () => (needs.water < needs.food ? 32 : -60), available: () => still() && !busy() && !F.open && needs.water < 0.6 && rainOn() && !(water && water.kind !== 'sea'), label: () => 'Drink the rain', run: drinkRain });
   registerAction({ id: 'sated', key: 'KeyF', keyLabel: 'F', score: () => -99, quiet: () => true, available: () => still() && !busy() && !F.open, label: () => '', run: () => toast(nothingBy(), 4) });
   registerAction({ id: 'drink', key: 'KeyE', keyLabel: 'E', score: () => (needs.water < 0.45 || isAsked('drink') ? 5 : water.kind === 'well' ? 0 : -4), available: () => activity.free && !busy() && !!water && water.kind !== 'sea', label: () => (needs.water > 0.9 && has('flask') && sips() < SIPS ? 'Fill the flask' : water.kind === 'well' ? 'Drink from the well' : water.kind === 'ice' ? 'Break the ice and drink' : 'Drink'), run: () => drinkHere(water) });
   registerAction({ id: 'drink-salt', key: 'KeyE', keyLabel: 'E', score: () => -90, disabled: () => true, available: () => activity.free && needs.water < 0.4 && !!water && water.kind === 'sea', label: () => 'The sea is salt: look for a river or a lake', run: () => {} });
@@ -313,12 +339,15 @@ export function initMeals() {
     if (kind === 'eat') eatPose(hero, P.amt, P.up); else if (kind === 'drink') drinkPose(hero, P.amt, P.up, P.at.ahead, P.at.down); else if (kind === 'flask') flaskPose(hero, P.amt, P.up); else if (kind === 'stick') stickPose(hero, P.amt, P.t);
   });
   friendPose.push((k) => { if (P.kind === 'eat' && P.hers) eatPose(k, P.amt, P.her); else if (P.two && P.was === 'drink') drinkPose(k, P.amt, P.her, P.at.ahead, P.at.down); });
-  const over = new THREE.Vector3(), hand = new THREE.Vector3();
+  const over = new THREE.Vector3(), hand = new THREE.Vector3(); let day = null, drops = 0, told = false; // (the flask in the rain: what day it was a moment ago, how much of the next drink is in it, and has it been said)
   hooks.frame.push((dt) => {
     // the bites follow the hands
     for (const g of bites.values()) g.visible = false;
     if (P.kind === 'eat' || P.kind === 'flask') { if (P.bite) { P.bite.visible = true; inHands(hero, P.bite, P.kind === 'flask'); } if (P.kind === 'eat' && P.hers) { P.hers.visible = true; inHands(friend.k, P.hers); } }
-    if ((lookIn -= dt) <= 0) { lookIn = 0.25; water = activity.free && player.move < 0.5 && (needs.water < 0.75 || isAsked('drink') || newToIt() || (has('flask') && sips() < SIPS)) ? wellBy() || waterNear(player.x, player.z) : activity.free && player.move < 0.5 ? wellBy() : null; }
+    if ((lookIn -= dt) <= 0) {
+      lookIn = 0.25; const now = daysGone(), h = day === null ? 0 : Math.min(0.5, Math.max(0, (now - day) * 24)); day = now; if (wx.rain < 0.1) told = false;
+      if (h > 0 && has('flask') && sips() < SIPS && rainOn() && (drops += h * 4 * wx.rain) >= 1) { drops = 0; needs.sips = sips() + 1; if (!told) { told = true; toast('Your flask stands open in the rain: it fills by itself.', 4); } }
+      water = activity.free && player.move < 0.5 && (needs.water < 0.75 || isAsked('drink') || newToIt() || (has('flask') && sips() < SIPS)) ? wellBy() || waterNear(player.x, player.z) : activity.free && player.move < 0.5 ? wellBy() : null; }
     if (!F.open) return;
     const f = F.fire; if (!burns(f) || !activity.within('rest') || (moving() && !F.now) || Math.hypot(player.x - f.x, player.z - f.z) > 8) { leaveFire(); return; } // (or something has carried you off)
     if ((F.lookIn -= dt) <= 0) { F.lookIn = 1; const h = herSide(f); if (h !== null && (F.her === null || Math.abs(angDiff(h, F.her)) > 0.4) && !closeView().mine) lookOn(); } // (she has sat down somewhere else than it seemed)

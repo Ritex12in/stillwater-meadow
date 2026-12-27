@@ -599,7 +599,7 @@ export function tick(dt) {
   safe('animals', () => { for (const a of animals) updateAnimal(a, dt, clock.elapsed); separateAnimals(); });
   safe('ambient', () => updateAmbientLife(dt, clock.elapsed, camTarget, cur.day, wx.wind));
   safe('butterflies', () => updateButterflies(dt, clock.elapsed, camTarget, butterfliesOut));
-  safe('critters', () => updateCritters(dt, player, moodW, cur.day * (1 - wx.rain * 0.7) * (1 - wx.storm)));
+  safe('critters', () => updateCritters(dt, player, moodW, cur.day * (1 - wx.rain * 0.7) * (1 - wx.storm), seasonState.moodHere || moodW));
   // mist in the hollows: on the heath and over the swamp, a little in the north and lush country; thickest at dawn and dusk
   safe('tarns', () => updateTarns(player.x, player.z)); // (the upland lakes round you: step 9)
   safe('mist', () => updateMist(dt, clock.elapsed, player.x, player.z, ((moodW.heath || 0) * 0.85 + (moodW.swamp || 0) + (moodW.tundra || 0) * 0.3 + (moodW.lush || 0) * 0.15 + (moodW.enchanted || 0) * 0.4) * (0.45 + 0.55 * (1 - smooth(4, 30, solar.sunElev))) * (1 - wx.rain * 0.5) + (seasonState.mistyHere || 0) * 0.6, scene.fog.color, wx.wind, seasonState.mistyHere || 0));

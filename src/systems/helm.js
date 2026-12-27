@@ -105,9 +105,11 @@ function turnAway(s) {
   for (const q of [1, -1]) { const a = eye + q * 0.95, d = angDiff(player.rot, a), k = Math.abs(d) + (w ? 0.6 * Math.abs(angDiff(a, Math.atan2(w.x, w.z))) : 0); if (!best || k < best.k) best = { k, d }; }
   const right = best.d < 0; return `You point into the wind. Turn ${right ? 'right' : 'left'} by about ${Math.max(1, Math.round(Math.abs(best.d) * 5.73)) * 10}°${say(right ? ' (D)' : ' (A)', '')}${w && w.far > 60 ? say(', or hold the course (R)', '') : ''}.`;
 }
+/** Can you let some hours go by at the helm just now? (features/sleep.js says so: the note named Z, and Z did nothing, for somebody was too cold.) */
+export const waits = { can: () => true };
 function calmWords() {
   const c = calm(); if (!c || !c.known) return 'Hardly any wind here.'; const w = c.way && wayFrom(player.x, player.z, c.way.x, c.way.z), row = w ? w.far / 2.6 / HOUR : Infinity;
-  if (c.hours !== null && c.hours <= Math.max(row, 2)) return `Hardly any wind. It freshens in about ${hourWords(c.hours)}: let them go by${say(' (Z)', '')}.`;
+  if (c.hours !== null && c.hours <= Math.max(row, 2)) return `Hardly any wind. It freshens in about ${hourWords(c.hours)}${waits.can() ? `: let them go by${say(' (Z)', '')}` : ''}.`;
   if (w) return `Hardly any wind here. It blows ${farWords(w.far)} to the ${pointOf(player.x, player.z, w)}: go there with sail and paddle${say(' (W)', '')}.`;
   return `A wide calm, for many hours. Paddle${say(' (W)', '')}, or let it drift ashore${say(' (G)', '')}.`;
 }

@@ -15,12 +15,16 @@ import { dayNow } from '../systems/clock.js';
 import { noRock } from '../systems/doom.js';
 import { ride } from '../systems/ride.js';
 import { flown } from '../systems/flown.js';
+import { ITEM } from '../systems/items.js';
+import { needs, calm, beat, here, warmthAt } from '../systems/needs.js';
+import { has } from '../systems/pack.js';
 import { store, saveSoon } from '../systems/save.js';
-import { cur } from '../systems/time.js';
+import { cur, solar, timeCtl } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
 import { countryNow } from './discovery.js';
 import { friend, friendLines, friendNear, saidWith } from './friend.js';
 import { goalNow, wayText } from './goals.js';
+import { nextFood, sips } from './meals.js';
 import { quiet } from './omens.js';
 import { toast } from '../ui/hud.js';
 
@@ -142,6 +146,33 @@ function byHerself() {
   const c = countryNow(); if (c && IN[c] && !T['in:' + c] && !(ride.on && ride.air) && !(BARE.has(c) && seasonState.coverFloor > 0.2)) return ['in:' + c, ...IN[c]];
   return null;
 }
+// ── What you ought to know in time ─────────────────────────────
+const busyScreen = () => !quiet() || !!document.querySelector('.toast.show') || !!(friend && friend.bubbleText());
+/** The tent you carry: said once, on the first evening or in the first rain. (Somebody slept in the wet grass with it on their back, 2026-12-27.) */
+let soaked = 0;
+function ofTheTent(dt) {
+  if (told().tent || !has('tent')) return; if (store.camp) { once('tent'); return; }
+  soaked = wx.rain > 0.35 && !(here.shelter && here.shelter.wind > 0.7) ? soaked + dt : 0; const wet = soaked > 5, eve = timeCtl.hour > solar.sunset - 0.5 && timeCtl.hour < 23.5;
+  if (!(wet || eve) || beat.t < 60 || !activity.free || player.mode || busyScreen()) return; once('tent');
+  if (friendNear(9)) friend.say(wet ? 'There is a tent in your backpack. Shall we put it up? In it we would be dry.' : 'It gets dark. There is a tent in your backpack: shall we put it up?', 6.5, 'happy');
+  else toast(wet ? 'There is a tent in your backpack: in it you would be dry.' : 'It gets dark. There is a tent in your backpack: pitch it where you want to sleep.', 5);
+}
+const feeds = (q) => !!q && q.type === 'item' && !!ITEM[q.key] && ITEM[q.key].food > 0, list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')}${a.length > 2 ? ',' : ''} and ${a[a.length - 1]}`), cap = (s) => s[0].toUpperCase() + s.slice(1);
+/** What you lack for a way over the sea or through the air, as the game says it and as she does: `{ game, hers }`; null if you have all you need. */
+export function lackFor() {
+  const T = store.track, at = T && Number.isFinite(T.x) && Number.isFinite(T.z) ? T : player, none = [], dry = sips() < 1;
+  if (!nextFood() && !((ride.it && ride.it.hold) || []).some(feeds)) none.push('nothing to eat'); if (dry && !has('flask')) none.push('no water');
+  if (!needs.clothes && Math.min(warmthAt(player.x, player.z, 5, 0), warmthAt(at.x, at.z, 5, 0)) < 6) none.push('no warm clothes');
+  const line = (who) => `${cap([none.length ? `${who} ${list(none)}` : '', dry && has('flask') ? 'the flask is empty' : ''].filter(Boolean).join(', and '))}.`; return none.length || dry ? { game: line('you carry'), hers: `${line('we have')} Is that wise?` } : null;
+}
+/** Before you cast off, or take off: said once a journey, and no more than said. (A sea four days wide, and nothing to eat: they noticed when no land was to be seen any more.) */
+let out = null, spokeAt = -999;
+function settingOut(dt) {
+  if (!ride.on || calm()) { out = null; return; } const K = ride.kind; if (!out) out = { t: 0, done: !!K.bare || !(K.home === 'water' ? seaAt(player.x, player.z) > 0.15 : K.flies && K.home !== 'worn') };
+  if (out.done || (out.t += dt) < 1.4 || (busyScreen() && out.t < 10) || !quiet()) return; out.done = true; if (beat.t - spokeAt < 300) return;
+  const l = lackFor(); if (!l) return; spokeAt = beat.t; if (ride.friend) friend.say(l.hers, 7, 'worried'); else toast(l.game, 6);
+}
+
 /** How far off you are heard (m). */
 const HEARD = 60;
 /** You call: whoever hears it waves, answers and comes; from farther off you are told where they are. (C did nothing out of reach, and said nothing: a player lost their friend in the snow, 2026-12-27.) */
@@ -154,7 +185,7 @@ export function initWayTalk() {
   registerAction({ id: 'friend-call', key: 'KeyC', keyLabel: 'C', score: () => 1, quiet: () => true, available: () => !!friend && !friend.st.together && (activity.free || activity.is('sit')) && !friendNear(3.4), label: () => 'Call your friend', run: call });
   hooks.frame.push((dt) => {
     if (ride.on && ride.friend) { if (on !== ride.kind.id) { on = ride.kind.id; aboard = 0; } if (ride.v > 2) aboard += dt; } else on = null;
-    if (rest > 0) rest -= dt; if ((t -= dt) > 0) return; t = 1;
+    if (rest > 0) rest -= dt; if ((t -= dt) > 0) return; t = 1; ofTheTent(1); settingOut(1);
     if (rest > 0 || !friend || !quiet() || friend.bubbleText() || !(ride.on ? ride.friend : friend.st.together && friendNear(7)) || player.sitAmt > 0.5) return;
     const l = byHerself(); if (l && once(l[0])) { friend.say(l[1], 6, l[2]); rest = REST; }
   });

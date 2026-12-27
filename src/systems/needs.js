@@ -83,6 +83,16 @@ export function live(n, h, e) {
   n.wet = Math.min(1, Math.max(0, (n.wet || 0) + h * ((wx.rain + wx.snow * 0.2) * 1.3 * (1 - (s.wind || 0)) - (e.fire > 8 ? 2 : 0.3 + smooth(10, 30, e.air) * 0.7) * (wx.rain > 0.2 && !(s.wind > 0.5) ? 0 : 1))));
   return n;
 }
+/** How long you last where you are now, sitting still: `{ h, k }`, after how many hours (at most `h`) which of your needs is the first below `least`; null if none is by then. */
+export function lasts(h, least) {
+  if (calm() || !body) return null; const at = (t) => warmthAt(x, z, wrap24(hour + t), y), { x, z } = body, y = here.y, hour = timeCtl.hour, key = [h.toFixed(2), least, hour.toFixed(1), here.felt.toFixed(0), ...NEEDS.map((q) => needs[q].toFixed(2))].join(); if (ahead.key === key) return ahead.is;
+  const n = Object.assign({}, needs), now = at(0); ahead = { key, is: null };
+  for (let t = 0, e; t < h && !ahead.is; t += 0.25) {
+    if (!(t % 1)) { const air = here.air + at(t) - now, bare = feltIn(air, { ...here, work: 0, dressed: false }), dressed = !!needs.clothes && bare < 13; e = { ...here, work: 0, asleep: false, air, felt: dressed ? feltIn(air, { ...here, work: 0, dressed }) : bare }; }
+    live(n, 0.25, e); const k = NEEDS.find((q) => n[q] < least); if (k) ahead.is = { h: t + 0.125, k };
+  } return ahead.is;
+}
+let ahead = { key: '', is: null };
 /** What each need is at for how fast you go, and the least of them. */
 export const lowest = () => { let k = NEEDS[0]; for (const q of NEEDS) if (needs[q] < needs[k]) k = q; return k; };
 /** How fast you go for all that: 1, down to 0.6, by the one you have least of. */

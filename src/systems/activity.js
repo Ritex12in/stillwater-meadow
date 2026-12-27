@@ -6,7 +6,7 @@ const RULES = {
   // activity: { from: activities it can start from, locks: whether walking is blocked }
   sit:    { from: ['free'] },
   pet:    { from: ['free'] },
-  fish:   { from: ['free', 'sit'] },
+  fish:   { from: ['free', 'sit', 'ride'] }, // (ride: from a boat that lies still)
   lie:    { from: ['free'], locks: true },
   dialog: { from: ['free', 'pet', 'sit', 'fish'], locks: true },
   photo:  { from: ['free', 'sit', 'pet', 'fish', 'lie', 'ride'], locks: true },

@@ -49,6 +49,8 @@ export function campSpot(side = 0, ahead = 0) { const c = store.camp; if (!c) re
 export let campFire = null;
 /** Pitch the tent where you stand, or say why it cannot be (features/sleep.js offers it to whoever is tired). */
 export let pitchCamp = () => {};
+/** Is there room for the tent where you stand? */
+export let campRoom = () => false;
 /** Are you lying in the tent (features/sleep.js)? Then it is warm and dry about you, and the canvas glows. */
 export const inTent = { on: false };
 /** Are you by the tent? */
@@ -109,7 +111,7 @@ export function initCamp() {
     for (let i = 0; i < 4; i++) setTimeout(() => burst(s.x, s.z, i ? { range: 40, vol: 0.4, type: 'bandpass', freq: 700 + i * 90, q: 5, attack: 0.002, release: 0.07 } : { range: 40, vol: 0.3, type: 'lowpass', freq: 900, attack: 0.05, release: 0.35 }), i * 190); // (the canvas thrown over, the pegs knocked in)
     toast(`You pitch your tent${n ? `, and its fire burns on ${n} of your wood` : ''}. Your camp is on the compass and in your travel log. You need not take it down: pitch it anew wherever you are.`, 6);
   };
-  pitchCamp = pitch;
+  pitchCamp = pitch; campRoom = () => !!findSpot();
   // lanterns
   const pool = [];
   const lanterns = () => store.lanterns || (store.lanterns = []);

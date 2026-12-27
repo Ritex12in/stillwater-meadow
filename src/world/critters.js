@@ -114,8 +114,8 @@ function place(c, cx, cz, moods) {
   return false;
 }
 
-/** Once a frame: `who` is where you are (they keep away from it), `moods` the country there, `day` 0..1. */
-export function updateCritters(dt, who, moods = {}, day = 1) {
+/** Once a frame: `who` is where you are (they keep away from it), `moods` the country there as its air is now, `day` 0..1, `land` the country as it is. */
+export function updateCritters(dt, who, moods = {}, day = 1, land = moods) {
   const seen = { rabbit: 0, bird: 0, lizard: 0 }, room = {};
   for (const k of KINDS) room[k] = Math.round(counts[k] * Math.max(0, Math.min(1, LIVES[k](moods)))); // (as many as the country has room for)
   if (doom.stage >= 4) room.bird = 0; // (the last two weeks: features/omens.js)
@@ -127,7 +127,7 @@ export function updateCritters(dt, who, moods = {}, day = 1) {
     if (c.state === 'gone') {
       c.t -= dt; c.m.visible = false;
       if (c.t > 0) continue;
-      if (!place(c, who.x, who.z, moods)) { c.t = rr(4, 10); continue; }
+      if (!place(c, who.x, who.z, land)) { c.t = rr(4, 10); continue; }
     }
     const near = Math.hypot(c.x - who.x, c.z - who.z);
     c.t -= dt;

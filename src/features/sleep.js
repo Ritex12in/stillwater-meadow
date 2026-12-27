@@ -15,11 +15,11 @@ import { activity } from '../systems/activity.js';
 import { registerAction, moving } from '../systems/actions.js';
 import { DAY, dayNow, daysGone } from '../systems/clock.js';
 import { voyage, openFor, eastOf, hourWords, farWords, HOUR, OFF, DEEP } from '../systems/course.js';
-import { helm, letGo, chartHeld, goneOn, calm, nameOf } from '../systems/helm.js';
+import { helm, letGo, chartHeld, goneOn, calm, nameOf, waits } from '../systems/helm.js';
 import { soonAt, soonOver, readyThere } from '../systems/setdown.js';
 import { comeClose, goBack, inTheWay } from '../systems/closeup.js';
 import { camState } from '../systems/input.js';
-import { needs, NEEDS, WAKE_AT, COSY, play, busy, advance, here, lookAbout, newWeather, veil, setFaint, faint, fainted, havensNear, setCalm, hurry } from '../systems/needs.js';
+import { needs, NEEDS, WAKE_AT, COSY, play, busy, advance, here, lookAbout, newWeather, veil, setFaint, faint, fainted, havensNear, setCalm, hurry, lasts } from '../systems/needs.js';
 import { hoursToSpare } from '../systems/doom.js';
 import { boatTo, ride } from '../systems/ride.js';
 import { store, saveSoon } from '../systems/save.js';
@@ -32,9 +32,9 @@ import { builtNear } from '../systems/build.js';
 import { registerCommand } from '../ui/console.js';
 import { toast } from '../ui/hud.js';
 import { addFire, burns, fireNear, hoursLeft, layOn, setFire } from './campfire.js';
-import { tentNear, bedSpot, campSpot, campFire, inTent, pitchCamp } from './camp.js';
+import { tentNear, bedSpot, campSpot, campFire, inTent, pitchCamp, campRoom } from './camp.js';
 import { stateOf, stationName } from './workshop.js';
-import { friend, friendNear, saidWith, morningWords } from './friend.js';
+import { friend, friendNear, friendSpot, saidWith, morningWords } from './friend.js';
 import { leaveFire, byTheFire } from './meals.js';
 import { dropJourney } from './journey.js';
 import { markGoal } from './goals.js';
@@ -85,8 +85,9 @@ const beds = [];
 /** Another place with a bed: `fn(x, z)` gives null, or where you lie `{ x, z, rot, her: { x, z, rot }, up: { x, z, rot }, eye: [x, y, z], to: [x, y, z], tucked(you, her) }` (the round room of world/observatory.js). */
 export const addBed = (fn) => { beds.push(fn); };
 const bedHere = () => { for (const fn of beds) { const b = fn(player.x, player.z); if (b) return b; } return null; };
-/** Where you would lie down from here. Whoever is tired is led to a tent or a fire some steps off: three steps further away the same key lay you down in the grass to look at the stars. (`any`: a fire that is out will do.) */
-const wayOfSleep = (any = false) => { const far = needs.sleep < 0.7 || any; if (tentNear(far ? 11 : 3.3)) return 'tent'; return bedHere() ? 'bed' : fireNear(player.x, player.z, far ? 8 : 4.2, any) ? 'fire' : null; };
+/** Where you would lie down from here. Whoever is tired is led to a tent or a fire some steps off: three steps further away the same key lay you down in the grass to look at the stars. (`any`: a fire that is out will do.)
+ * By a fire with your tent beside it you sleep in the tent. (They had pitched it, and lay down in the wet grass before it, 2026-12-27.) */
+const wayOfSleep = (any = false) => { const far = needs.sleep < 0.7 || any, f = fireNear(player.x, player.z, far ? 8 : 4.2, any); if (tentNear(far ? 11 : f ? 12 : 3.3)) return 'tent'; return bedHere() ? 'bed' : f ? 'fire' : null; };
 let nap = null; // (while you sleep: { hours, gone, why })
 /** What woke you before the morning. */
 const WOKE = { cold: 'You wake shivering.', thirst: 'You wake with a dry mouth: you need water.', rock: 'You wake. It is as light as day.', warm: 'You are warm and dry again.' };
@@ -138,17 +139,22 @@ const rouse = (gone) => (gone > 1 && needs.warmth < 0.14 && here.felt < 8 ? 'col
 // ── Resting ────────────────────────────────────────────────────
 // By day, and not tired, there was no way to let the time pass: who had a day to wait for the splitter stood by the fire and watched the clock. Where you could sleep you can rest as well: six hours at the most, till the
 // evening, till something you need runs low, or till a station of yours near by has done its work.
-const LOW = { food: 'You are getting hungry.', water: 'You are getting thirsty.', warmth: 'You are getting cold.', sleep: 'You are getting tired.', air: 'The air is thin here.' }, SPARE = 0.26;
+const LOW = { food: 'You are getting hungry.', water: 'You are getting thirsty.', warmth: 'You are getting cold.', sleep: 'You are getting tired.', air: 'The air is thin here.' }, SPARE = 0.26, TILL = { food: 'hungry', water: 'thirsty', warmth: 'cold', sleep: 'tired', air: 'dizzy' };
+/** Why you cannot sit there any longer. ("Wait for the wind, about 2 hours", and after eighteen minutes: "Not an hour later." Nobody said that it was the cold.) */
+const TOO = { food: 'You are too hungry to wait any longer.', water: 'You are too thirsty to wait any longer.', warmth: 'You are too cold to wait any longer.', sleep: 'You are too tired to wait any longer.', air: 'The air is too thin to wait any longer.' };
 /** The work of yours near by that is done first: `{ hours, name: 'the splitter' }`, or null. */
 function workNear() {
   let best = null; for (const it of builtNear(player.x, player.z, 150, (q) => !!q.jobs && q.jobs.length > 0)) { const s = stateOf(it); if (s.job && s.speed > 0.01 && Number.isFinite(s.hours) && (!best || s.hours < best.hours)) best = { hours: s.hours, name: 'the ' + stationName(it.kind) }; } return best;
 }
 /** How long you would rest now, and what for: `{ hours, work }`. */
 const restNow = () => { const work = workNear(); return work && work.hours < REST ? { hours: Math.max(0.2, work.hours + 0.03), work } : { hours: REST, work: null }; };
-const restWords = () => { const { hours, work } = restNow(); return work ? `Rest till ${work.name} is done (about ${hourWords(hours)})` : 'Rest for some hours'; };
-/** What makes you get up, some hours into it (`from`: the hour it was). */
-const upFrom = (from, work, hours) => (gone) => { const low = NEEDS.find((n) => needs[n] < SPARE); return low ? LOW[low] : night(wrap24(from + gone)) ? 'It is evening.' : work && gone >= hours - 0.02 ? `${work.name[0].toUpperCase()}${work.name.slice(1)} is done.` : null; };
-const restedFor = (gone, why) => `${WOKE[why] || why || ''}${why ? ' ' : ''}${gone < 0.75 ? 'Not an hour has gone by.' : gone < 1.5 ? 'An hour has gone by.' : `${Math.round(gone)} hours have gone by.`}`;
+const restWords = () => { const { hours, work } = restNow(); const L = work && lasts(hours, SPARE); return L ? tillLow('Rest', L) : work ? `Rest till ${work.name} is done (about ${hourWords(hours)})` : 'Rest for some hours'; };
+/** What is promised where one of your needs ends it sooner. */
+const tillLow = (what, L) => `${what} for ${hourWords(L.h)} (then you are ${needs[L.k] < 0.45 ? 'very ' : ''}${TILL[L.k]})`;
+/** What makes you get up, some hours into it (`from`: the hour it was). Whoever waits for something (`work`, or `on`: for the wind) waits into the evening as well. */
+const upFrom = (from, work, hours, on = !!work) => (gone) => { const low = NEEDS.find((n) => needs[n] < SPARE); return low ? LOW[low] : !on && night(wrap24(from + gone)) ? 'It is evening.' : work && gone >= hours - 0.02 ? `${work.name[0].toUpperCase()}${work.name.slice(1)} is done.` : null; };
+const span = (h) => (h < 0.92 ? `${Math.max(1, Math.round(h * 12)) * 5} minutes` : h < 1.5 ? 'An hour' : `${Math.round(h)} hours`), goneBy = (h) => `${span(h)} ${span(h) === 'An hour' ? 'has' : 'have'} gone by.`;
+const restedFor = (gone, why) => `${WOKE[why] || why || ''}${why ? ' ' : ''}${goneBy(gone)}`;
 function rest(where) { const from = timeCtl.hour, { hours, work } = restNow(); return sleep({ where, warm: false, hours, rest: true, till: upFrom(from, work, hours) }); }
 
 /** Some hours on board, on a boat that lies still or in a closed cabin: the picture closes, and it is morning (or, `till`: awake, till there is a reason to get up). Resolves with the hours gone. */
@@ -190,7 +196,7 @@ const roomAhead = () => { const { x, z, rot } = player; if (!clear || Math.hypot
 async function sailOn(asleep, hours = asleep ? howLong() : REST) {
   if (busy()) return 0; const dark = asleep && night(), two = ride.friend, rate = wx.rate, N = nap = { hours, gone: 0, why: null }; let T = null, P = null, chart = null, bound = null, from = 0; clear = null;
   const nod = () => { if (asleep) hero.face.flash('sleepy', 0.4); }, wake = (why) => { N.why = why || null; N.up = true; hurry(); }, far = () => (P && P.gone) || 0; if (two) friend.say('', 0.01);
-  const said = () => { const h = Math.round(N.gone); return WOKE[N.why] || (!asleep ? `${h || 'Not an'} ${h === 1 || !h ? 'hour' : 'hours'} later.` : dark && N.gone > N.hours - 0.6 ? 'Morning.' : `You slept for ${h} ${h === 1 ? 'hour' : 'hours'}.`); };
+  const said = () => { const h = Math.round(N.gone); return (!asleep && TOO[N.why] ? `${TOO[N.why]} ${goneBy(N.gone)}` : '') || WOKE[N.why] || (!asleep ? `${span(N.gone)} later.` : dark && N.gone > N.hours - 0.6 ? 'Morning.' : `You slept for ${h} ${h === 1 ? 'hour' : 'hours'}.`); };
   await play([
     { secs: 1.2, each: (k) => { nod(); ride.doze = asleep ? k : 0; veil.set(smooth(0.3, 1, k), ''); }, done: () => {
       ride.watch = asleep && two; abroad = { t: 0, side: ride.side > 0 ? -1 : 1, turn: Math.min(1.4, Math.max(0.95, ride.boom + 0.55)) }; document.body.classList.add('under-sail'); // (from windward, or the sail would hide you; and not along the sail, or there would be nothing of it)
@@ -201,7 +207,7 @@ async function sailOn(asleep, hours = asleep ? howLong() : REST) {
     { secs: 4.2 + Math.min(4.2, hours * 0.36), each: (k) => {
       nod(); if (N.up) return; const dh = smooth(0, 1, k) * N.hours - N.gone; wx.rate = 2.5; wx.nextChange = Math.min(wx.nextChange, 0.05);
       if (dh > 0) { advance(dh, { asleep, least: 0.04 }); N.gone += dh; }
-      const why = rouse(N.gone); if (why) wake(why); else if ((moving() && k > 0.15) || (!asleep && !fresh())) wake(); // (awake you do not sit there till you drop)
+      const why = (!asleep && NEEDS.find((n) => needs[n] < 0.14)) || rouse(N.gone); if (why) wake(why); else if (moving() && k > 0.15) wake(); // (awake you do not sit there till you drop)
     } },
     { secs: 0.6, each: (k) => { nod(); veil.set(smooth(0, 1, k), ''); }, done: () => {
       P = along(T, N.gone); let at = N.gone; // (round a corner of the ball's six faces the plane shows the way on only from there, core/fold.js: once in a hundred nights it goes on from the corner)
@@ -247,28 +253,37 @@ function wakingPlace(x, z) {
   return { x: p.x, z: p.z, rot, fire: strayFire, kind: 'stray' };
 }
 const wait = (secs) => ({ secs, each: () => {} });
+/** How your friend comes to be there when you wake, and what is to be done now: one line. (A picture without a fire said that you lay by one, and she asked for a stream.) */
+const FOUND = { helm: 'You let go of the tiller, so I took it.', stick: 'You let go of the stick, so I took it.', hand: 'You fell over beside me.', near: 'I saw you fall, and ran.', land: 'I went to look for you, and found you lying there.', sea: 'I came after you in a small boat.' };
+const NOW = { food: 'I gave you half of my bread. Find something to eat soon!', water: 'I gave you what was left in my bottle. Drink something soon!', warmth: 'You were as cold as ice. Stay by the fire a while!', cold: 'You were as cold as ice. We must get warm!', sleep: 'You were asleep before you touched the ground.', air: 'The air is too thin up there. We need our own.', fall: 'Does it still hurt? Mind the edge next time!' };
+/** A spot right beside where you lie, on which somebody can stand. (In the round room of the observatory she was set down in the wall, and ran off to the nearest shore.) */
+const besideYou = () => { for (const r of [1.3, 1.05, 1.7, 2.2]) for (const a of [1.57, -1.57, 2.1, -2.1, 1, -1, 2.9]) { const x = player.x + Math.sin(player.rot + a) * r, z = player.z + Math.cos(player.rot + a) * r; if (walkable(x, z) && !obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.25)) return { x, z }; } return { x: player.x + Math.cos(player.rot) * 0.9, z: player.z - Math.sin(player.rot) * 0.9 }; };
+/** Does the way from here to there lead over the sea? */
+const overSea = (a, b) => { for (let i = 1; i < 24; i++) if (seaAt(a.x + ((b.x - a.x) * i) / 24, a.z + ((b.z - a.z) * i) / 24) > 0.6) return true; return false; };
 /** How a faint goes (systems/needs.js calls this). */
 async function fall(why) {
   const riding = activity.within('ride'); if (riding && !player.putDown) return false; // (it waits till you are down, then)
   leavePhoto(); // (or you wake with the camera elsewhere and nothing to be seen on the screen)
-  if (activity.within('journey')) dropJourney(); leaveFire(); if (player.seat) standUp(); let from = keep({ x: player.x, z: player.z }), place = null, words = ''; // (kept: it stays that spot on the ball, however far you are carried)
+  if (activity.within('journey')) dropJourney(); leaveFire(); if (player.seat) standUp(); let from = keep({ x: player.x, z: player.z }), place = null, words = '', lit = false; const her = friendSpot() && friend.st, how = !her ? '' : riding && ride.friend ? (ride.kind.helm ? 'helm' : ride.kind.flies ? 'stick' : 'hand') : her.together ? 'hand' : friendNear(30) ? 'near' : overSea(her, player) ? 'sea' : 'land'; // (kept: it stays that spot on the ball, however far you are carried)
   if (!riding) comeClose({ dist: 3.4, pitch: 0.5, rate: 1.1 }); hero.face.flash('sleepy', 4); const down = onDock(from.x, from.z) ? player.rot : wayDown(from.x, from.z, player.rot);
   // (at the wheel: the eyes close, and it comes to stand by itself meanwhile)
   const wentDown = riding ? { secs: 2.2, each: (k) => { hero.face.flash('sleepy', 0.4); veil.set(smooth(0.1, 0.9, k) - 0.2 * Math.exp(-(((k - 0.55) / 0.08) ** 2)), ''); }, done: () => { player.putDown(); from = keep({ x: player.x, z: player.z }); } } : { secs: 2.7, each: (k, dt) => { player.rot = turnTo(player.rot, down, dt * 4); if (k > 0.22) player.asleep = true; hero.face.flash(k < 0.22 ? 'worried' : 'sleepy', 0.4); veil.set(smooth(0.3, 1, k) - 0.16 * Math.exp(-(((k - 0.62) / 0.07) ** 2)), ''); } }; // (the eyes fall to, open once more, and close)
   const gone = { secs: 0.05, done: () => {
-    resetMoves(); place = wakingPlace(from.x, from.z); advance(FAINT, { asleep: true, least: 0 }); for (const k of NEEDS) needs[k] = Math.max(needs[k], WAKE_AT); needs.wet = 0;
+    resetMoves(); place = wakingPlace(from.x, from.z); advance(FAINT, { asleep: true, least: 0 }); for (const k of NEEDS) needs[k] = Math.max(needs[k], k === why ? 0.5 : WAKE_AT); needs.wet = 0; // (what you fell for has been seen to: somebody gave you to drink)
     const far = wayFrom(from.x, from.z, place.x, place.z).far; if ((far > 60 || riding) && travelTo) travelTo(place.x, place.z); else { player.x = place.x; player.z = place.z; player.slide = null; }
-    newWeather(); goBack(9); player.asleep = true; player.lieAmt = 1; words = `${place.kind === 'stray' ? 'Somebody has laid you by a fire.' : place.kind === 'camp' ? 'You wake by your fire.' : 'You wake by the fire.'} Six hours are gone.`;
+    newWeather(); goBack(9); player.asleep = true; player.lieAmt = 1; lit = !!place.fire && wx.storm < 0.55; words = `${!lit ? (place.kind === 'camp' ? 'You wake in your camp.' : place.kind === 'stray' ? 'Somebody has carried you to dry ground.' : place.fire ? 'You wake at home.' : 'You wake at ' + place.name + '.') : place.kind === 'stray' ? 'Somebody has laid you by a fire.' : place.kind === 'camp' ? 'You wake by your fire.' : 'You wake by the fire.'} Six hours are gone.`;
   } };
   let set = false;
   const read = { secs: 3.4, each: (k) => {
     // (a moment later the fire there has found its place on the ground)
-    if (!set && k > 0.1) { set = true; const f = place.fire; if (f) { setFire(f, 5); const b = bedBy(f, f.r + 1.2, place.kind === 'camp' ? campSpot().rot + 0.9 : Math.atan2(player.x - f.x, player.z - f.z), false); player.x = b.x; player.z = b.z; player.rot = b.rot; camState.yaw = b.rot + 0.8; } else camState.yaw = player.rot + 0.8; camState.pitch = 0.26; if (friend && (friend.st.together || friendNear(30) || place.kind !== 'haven')) { friend.st.x = player.x + Math.cos(player.rot) * 1.3; friend.st.z = player.z - Math.sin(player.rot) * 1.3; } }
+    if (!set && k > 0.1) { set = true; const f = place.fire; if (f) { if (lit) { setFire(f, 5); f.state().wood = 1; } const b = bedBy(f, f.r + 1.2, place.kind === 'camp' ? campSpot().rot + 0.9 : Math.atan2(player.x - f.x, player.z - f.z), !!her); player.x = b.x; player.z = b.z; player.rot = b.rot; } camState.pitch = 0.26;
+      { const off = (a) => { const px = player.x + Math.sin(a) * 5, pz = player.z + Math.cos(a) * 5; return inTheWay(px, Math.max(heightAt(px, pz), player.y) + 1.6, pz, player.x, player.y + 0.8, player.z); }, side = [-1.95, 1.95, -2.5, 2.5, 2.9].map((d, i) => [d, off(player.rot + d) + i * 0.02]).sort((a, b) => a[1] - b[1])[0][0]; camState.yaw = player.rot + side; } // (from the side: you, the fire at your feet, and her beside you)
+      if (her) { const q = besideYou(); her.x = q.x; her.z = q.z; her.rescue = null; her.met = true; } }
     veil.set(1, k > 0.12 && k < 0.94 ? words : ''); hero.face.flash('sleepy', 0.4);
   } };
   const open = { secs: 2.6, each: (k) => { player.asleep = k < 0.55; hero.face.flash(k < 0.55 ? 'sleepy' : 'think', 0.4); veil.set(1 - smooth(0, 0.34, k) + 0.62 * Math.exp(-(((k - 0.45) / 0.08) ** 2)), ''); }, done: () => { player.asleep = false; veil.set(0, ''); } };
   const ok = await play([wentDown, gone, read, wait(0.1), open], { riding }); if (!ok) { goBack(); return false; }
-  if (friend && friendNear(9)) friend.say(why === 'food' ? 'You have to eat something! Here, sit by the fire.' : why === 'water' ? 'Drink something first. There is no hurry.' : why === 'warmth' ? 'You were as cold as ice. Stay by the fire a while.' : why === 'sleep' ? 'You fell asleep on your feet!' : why === 'air' ? 'The air is too thin up there. We need our own.' : 'You gave me a fright! Are you all right?', 5.5, 'worried');
+  if (her && friendNear(9)) friend.say(`${FOUND[how]} ${NOW[why === 'warmth' && !lit ? 'cold' : why] || NOW.fall}`, 7.5, 'worried');
   saveSoon(); fainted({ why, hours: FAINT, from, to: { x: player.x, z: player.z } }); return true;
 }
 
@@ -282,18 +297,21 @@ export function initSleep(go) {
   registerAction({ id: 'sleep-tent', key: 'KeyE', keyLabel: 'E', score: () => 3, available: () => can() && (wish() ? tentNear(2.6) : tent(2.6)), label: () => (!wish() ? 'Warm up in the tent' : night() ? 'Sleep in the tent' : 'Rest in the tent for six hours'), run: () => { sleep({ where: 'tent' }); } });
   // On a boat: with the sail up it goes on meanwhile, on its course or straight ahead (not with land before the bow, unless a course is held); else it lies still, and a sail that stands is taken down first.
   // (For all that a boat had to have way on it. After a night at sea the sail is down, or land is ahead: Z did nothing then, and said nothing.)
-  const aboard = () => ride.on && activity.is('ride') && !busy(), sails = () => aboard() && !!ride.kind.onBy && ride.up > 0 && hoursToSpare() > 0 && (wish() || fresh()) && (helm.on || roomAhead());
+  const aboard = () => ride.on && activity.is('ride') && !busy(), sails = () => aboard() && !!ride.kind.onBy && ride.up > 0 && hoursToSpare() > 0 && (wish() || (fresh() && !lasts(breeze() ? breeze() + 0.2 : 1, 0.14))) && (helm.on || roomAhead());
   const still = () => aboard() && !ride.air && (ride.kind.home === 'water' || ride.kind.closed) && (ride.v < 1 || !!ride.kind.helm) && !sails(), lower = () => { if (ride.kind.helm) { letGo(); ride.up = 0; } };
-  const breeze = () => { const c = calm(); return c && c.known && c.hours !== null && c.hours <= 10 ? c.hours : 0; }, sixOn = () => { const to = helm.on ? nameOf(helm.mark) : '', h = helm.on && helm.hours; return to ? (h && h < REST ? `Sail on to ${to} (about ${hourWords(h)})` : `Sail on for six hours, to ${to}`) : 'Sail on for six hours'; };
+  const breeze = () => { const c = calm(); return c && c.known && c.hours !== null && c.hours <= 10 ? c.hours : 0; }, sixOn = () => { const to = helm.on ? nameOf(helm.mark) : '', h = helm.on && helm.hours, L = lasts(h && h < REST ? h : REST, 0.14); return L ? tillLow('Sail on', L) : to ? (h && h < REST ? `Sail on to ${to} (about ${hourWords(h)})` : `Sail on for six hours, to ${to}`) : 'Sail on for six hours'; };
   registerAction({ id: 'sleep-aboard', key: 'KeyZ', keyLabel: 'Z', score: () => 6, available: () => still() && wish(), label: () => (ride.kind.helm && ride.up ? `Lower the sail, and s${words().slice(1)}` : words()), run: () => { lower(); sleepAboard(); } });
-  registerAction({ id: 'sleep-sailing', key: 'KeyZ', keyLabel: 'Z', score: () => (!wish() && breeze() ? 60 : 6), available: sails, label: () => (wish() ? `${words()}, sailing on${helm.on ? ` to ${nameOf(helm.mark)}` : ''}` : breeze() ? `Wait for the wind (about ${hourWords(breeze())})` : sixOn()), run: () => { const b = !wish() && breeze(); sailOn(wish(), b ? b + 0.2 : undefined); } });
+  registerAction({ id: 'sleep-sailing', key: 'KeyZ', keyLabel: 'Z', score: () => (!wish() && breeze() ? 60 : 6), available: sails, label: () => (wish() ? `${words()}, sailing on${helm.on ? ` to ${nameOf(helm.mark)}` : ''}` : breeze() ? `Wait for the wind (about ${hourWords(breeze())})` : sixOn()), run: () => { const b = !wish() && breeze(), L = !wish() && !b && lasts(REST, 0.14); sailOn(wish(), b ? b + 0.2 : L ? L.h : undefined); } });
+  waits.can = () => { const o = sails() || (spare() && still()); return o; };
   // Awake and with time to spare: it only passes the time, and stands after all that is of use.
   const spare = () => !wish() && fresh(SPARE + 0.04) && hoursToSpare() > 1;
   registerAction({ id: 'rest', key: 'KeyZ', keyLabel: 'Z', idle: true, score: () => 1, available: () => spare() && can(true) && !!wayOfSleep(true), label: restWords, run: () => { rest(wayOfSleep(true)); } });
-  registerAction({ id: 'rest-aboard', key: 'KeyZ', keyLabel: 'Z', idle: () => !breeze(), score: () => (breeze() ? 60 : 1), available: () => spare() && still(), label: () => (breeze() ? `Wait for the wind (about ${hourWords(breeze())})` : 'Rest for some hours'), run: () => { lower(); const h = breeze() || REST; sleepAboard(h, upFrom(timeCtl.hour, null, h)); } });
+  registerAction({ id: 'rest-aboard', key: 'KeyZ', keyLabel: 'Z', idle: () => !breeze(), score: () => (breeze() ? 60 : 1), available: () => spare() && still(), label: () => { const b = breeze(), L = b && lasts(b, SPARE); return L ? tillLow('Wait', L) : b ? `Wait for the wind (about ${hourWords(b)})` : 'Rest for some hours'; }, run: () => { lower(); const h = breeze() || REST; sleepAboard(h, upFrom(timeCtl.hour, null, h, !!breeze())); } });
   // Tired, and nothing to lie down by: the tent you carry. (It could be pitched out of the backpack only, and who was tired looked for it there last.)
-  let sure = 0; const camping = () => needs.sleep < (night() ? 0.7 : 0.5) && activity.free && can() && !wayOfSleep() && has('tent') && !aboard(), standsOff = () => (store.camp ? wayFrom(player.x, player.z, store.camp.x, store.camp.z).far : 0);
-  registerAction({ id: 'camp-here', key: 'KeyZ', keyLabel: 'Z', score: () => 5, available: camping, label: () => (!store.camp ? 'Pitch your camp here' : performance.now() < sure ? 'Yes, move my camp here' : `Move your camp here (it stands ${farWords(standsOff())} away)`), run: () => { if (store.camp && performance.now() >= sure) { sure = performance.now() + 6000; return; } sure = 0; pitchCamp(); } });
+  // (In the rain also beside a fire: there it is dry, and the fire is not enough.)
+  let sure = 0, room = null; const roomHere = () => { const { x, z, rot } = player, now = performance.now(); if (!room || now > room.till || Math.hypot(room.x - x, room.z - z) > 0.8 || Math.abs(angDiff(room.rot, rot)) > 0.3) room = { x, z, rot, till: now + 3000, ok: campRoom() }; return room.ok; };
+  const soaked = () => wx.rain > 0.3 && !(here.shelter && here.shelter.wind > 0.7), camping = () => needs.sleep < (night() ? (soaked() ? 0.95 : 0.7) : 0.5) && activity.free && can() && has('tent') && !aboard() && (!wayOfSleep() || (!store.camp && soaked() && wayOfSleep() === 'fire' && roomHere())), standsOff = () => (store.camp ? wayFrom(player.x, player.z, store.camp.x, store.camp.z).far : 0);
+  registerAction({ id: 'camp-here', key: 'KeyZ', keyLabel: 'Z', score: () => (wayOfSleep() ? 7 : 5), available: camping, label: () => (!store.camp ? 'Pitch your camp here' : performance.now() < sure ? 'Yes, move my camp here' : `Move your camp here (it stands ${farWords(standsOff())} away)`), run: () => { if (store.camp && performance.now() >= sure) { sure = performance.now() + 6000; return; } sure = 0; pitchCamp(); } });
   // And where nothing of all that can be, the key says why.
   const lacks = () => NEEDS.find((n) => needs[n] < SPARE + 0.04 && n !== 'sleep'), whyNot = () => { const n = lacks(), first = { food: 'You are too hungry to rest: eat something first.', water: 'You are too thirsty to rest: drink something first.', warmth: 'You are too cold to rest: get warm first.', air: 'The air is too thin to rest here.' }[n]; if (hoursToSpare() <= 1) return 'There is no time left to rest.'; if (first && !wish()) return first; return aboard() ? (ride.kind.home === 'water' ? 'Come to a stand first: then you can rest.' : 'Get off first: you can rest by a fire, a tent or a bed.') : `There is nothing to rest by here: go to a fire, a tent or a bed${has('tent') ? ', or pitch your own tent' : ''}.`; };
   registerAction({ id: 'rest-why', key: 'KeyZ', keyLabel: 'Z', quiet: () => true, score: () => -60, available: () => (activity.free ? (!moving() && player.move < 0.4) || !wayOfSleep(true) : aboard()) && !busy() && !player.mode, label: () => 'Rest', run: () => toast(whyNot(), 3.4) }); // (beside a bed, but still walking: the press waits till you stand, systems/actions.js)

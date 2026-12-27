@@ -11,7 +11,10 @@ import { hooks } from '../core/state.js';
 import { player, hero } from '../characters/player.js';
 import { shiverPose, yawnPose } from '../characters/needpose.js';
 import { activity } from '../systems/activity.js';
-import { needs, NEEDS, COSY, here, raised, beat, busy, calm, setCalm, lowest, startNeeds, veil } from '../systems/needs.js';
+import { needs, NEEDS, COSY, here, raised, beat, busy, calm, setCalm, lowest, startNeeds, veil, onFaint } from '../systems/needs.js';
+import { have } from '../systems/items.js';
+import { has } from '../systems/pack.js';
+import { nearestBerries } from '../world/wilds.js';
 import { ride } from '../systems/ride.js';
 import { store } from '../systems/save.js';
 import { burst } from '../systems/audio.js';
@@ -20,7 +23,7 @@ import { onQualityChange } from '../systems/quality.js';
 import { friend, friendNear, friendPose, friendLines, saidWith } from '../features/friend.js';
 import { fireNear } from '../features/campfire.js';
 import { tentNear } from '../features/camp.js';
-import { waterNear, freshBy, ownHelp } from '../features/meals.js';
+import { waterNear, freshWater, ownHelp, rainOn } from '../features/meals.js';
 import { wayText } from '../features/goals.js';
 import { toast } from './hud.js';
 
@@ -38,7 +41,7 @@ const LOOK = {
 /** Your friend's words as each gets low, and then lower; and what a note says the first time, if she is not there to say it. */
 const WORDS = {
   food: ['I could eat a whole pike by myself.', 'I am so hungry. Have we got anything?', 'You are getting hungry. Fish, berries and grain are food, best cooked over a fire.'],
-  water: ['I am thirsty. Is there a stream near here?', 'My mouth is like sand. We need water.', 'You are getting thirsty. Any lake or river will do, not the sea.'],
+  water: ['I am thirsty. Is there a stream near here?', 'My mouth is like sand. We need water.', 'You are getting thirsty. Any lake or river will do, and rain does too, but not the sea.'],
   warmth: ['Brr. Shall we light a fire?', 'I cannot feel my fingers. A fire, quickly!', 'You are getting cold. A fire, a tent or warm clothes will help.'],
   sleep: ['I am yawning so much. Shall we camp soon?', 'I can hardly keep my eyes open.', 'You are getting tired. Sleep by a fire, or in your tent.'],
   air: ['It is hard to breathe up here.', 'My head is spinning. Let us go down again.', 'The air is thin up here. Further down it is better.'],
@@ -51,8 +54,24 @@ const LAST = {
   sleep: ['Your eyes are falling shut.', 'Lie down now, or you will fall asleep where you are.'],
   air: ['There is next to no air up here.', 'Go down now, or you will faint.'],
 };
-/** What helps: what you carry, or the way to the nearest fresh water, as soon as it is known (undefined: it is still being looked for). */
-const helps = (k) => { const own = ownHelp(k); if (own || k !== 'water') return own; if (atHand('water')) return ''; const q = freshBy(); return q === undefined ? undefined : q ? `Fresh water: ${wayText(q).replace(/^T/, 't')}.` : ''; };
+/** What helps: what you carry, or the way to the nearest fresh water or berries, as soon as it is known (undefined: it is still being looked for). */
+const way = (q) => wayText(q).replace(/^[TH]/, (c) => c.toLowerCase());
+const helps = (k) => {
+  const own = ownHelp(k); if (own) return own;
+  if (k === 'food') { const b = nearestBerries(player.x, player.z); return b === undefined ? undefined : b ? `Berries: ${way(b)}.` : ''; }
+  if (k !== 'water' || atHand('water')) return ''; const q = freshWater(); return q === undefined ? undefined : q ? `Fresh water: ${way(q)}.` : 'There is no stream or lake about here: rain can be drunk.';
+};
+/** What you are when you are very low in something, and that it slows you (systems/needs.js, `pace`; carried by a machine you are as fast as ever). (Somebody ran slower and slower, and nobody said why, 2026-12-27.) */
+const VERY = { food: ['You are very hungry', 'it makes you slow'], water: ['You are very thirsty', 'it makes you slow'], warmth: ['You are very cold', 'your legs are stiff and slow'], sleep: ['You are very tired', 'you go slower and slower'], air: ['The air is very thin here', 'you get on slowly'] };
+const very = (k) => (player.riding ? `${VERY[k][0]}.` : `${VERY[k][0]}: ${VERY[k][1]}.`);
+/** What your friend answers when you talk to them and something of this is low: where it is to be had, or what you two can do. (Asked for water she spoke of copper.) */
+function tells(k) {
+  const own = ownHelp(k), x = player.x, z = player.z;
+  if (k === 'water') { if (rainOn()) return 'It is raining! Hold out your hands, and drink.'; if (own) return 'You have your flask. Drink something!'; if (atHand('water')) return AT_HAND.water; let q; for (let i = 0; i < 5 && (q = freshWater()) === undefined; i++); return q ? `There is fresh water ${way(q)}. Come!` : 'There is no stream here at all. If it rains, we drink the rain.'; }
+  if (k === 'food') { if (own) return 'You have something to eat with you. Sit down and eat it!'; if (have('fish')) return 'You have a fish. Let us make a fire, and cook it.'; let b; for (let i = 0; i < 12 && (b = nearestBerries(x, z)) === undefined; i++); return b === undefined ? 'Let us look for berries. They grow where the woods end.' : b ? `I saw berries ${way(b)}. Come!` : has('rod') ? 'Let us catch a fish. You have the rod.' : 'I see nothing here that we can eat. Let us go on, and look.'; }
+  if (k === 'warmth') return mending('warmth') ? 'It is getting better. Stay here a while.' : atHand('warmth') ? AT_HAND.warmth : has('tent') ? 'Let us put up the tent, and light its fire.' : needs.clothes ? 'Let us make a fire, quickly.' : 'We need warm coats. They are made at the workbench, of cloth.';
+  if (k === 'sleep') return atHand('sleep') ? AT_HAND.sleep : has('tent') ? 'I can hardly stand. Shall we put up the tent?' : WORDS.sleep[1]; return WORDS.air[1];
+}
 /** What she says instead where it is close by: a fire that burns, your tent, a shore. */
 const AT_HAND = { water: 'I am thirsty. Let us drink here.', warmth: 'Brr. Come closer to the fire.', sleep: 'I am yawning so much. Shall we turn in?' };
 const atHand = (k) => { if (k !== 'water') return !!(tentNear(12) || fireNear(player.x, player.z, 12)); const w = waterNear(player.x, player.z); return !!w && w.kind !== 'sea'; };
@@ -64,7 +83,9 @@ const waterAbout = () => [8, 17, 28, 40].some((r) => { for (let i = 0; i < 12; i
 /** Tired on a boat with a sail: it goes on while you sleep (features/sleep.js), and she can steer. */
 const ABOARD = ['You are yawning so much. Sleep a little, I can steer.', 'Your eyes are shut already. Give me the tiller!', 'You are getting tired. With the sail up the boat goes on while you sleep.'];
 const sailing = (k) => k === 'sleep' && ride.on && !!ride.kind.onBy;
-const wordOf = (k, low) => (sailing(k) ? ABOARD[low ? 1 : 0] : AT_HAND[k] && (!low || k === 'water') && atHand(k) ? AT_HAND[k] : (k === 'water' && waterAbout() ? TO_WATER : WORDS[k])[low ? 1 : 0]);
+/** And while it rains. ("Is there a stream near here?" she asked in the pouring rain.) */
+const RAINS = ['I am thirsty. But it is raining: shall we drink that?', 'My mouth is like sand. Quick, let us drink the rain!']; saidWith('happy', [RAINS[0]]); saidWith('worried', [RAINS[1]]);
+const wordOf = (k, low) => (k === 'water' && rainOn() ? RAINS[low ? 1 : 0] : sailing(k) ? ABOARD[low ? 1 : 0] : AT_HAND[k] && (!low || k === 'water') && atHand(k) ? AT_HAND[k] : (k === 'water' && waterAbout() ? TO_WATER : WORDS[k])[low ? 1 : 0]);
 saidWith('think', [WORDS.food[0], WORDS.water[0], TO_WATER[0], AT_HAND.water]); saidWith('worried', [WORDS.food[1], WORDS.water[1], TO_WATER[1], WORDS.warmth[0], WORDS.warmth[1], AT_HAND.warmth, WORDS.air[0], WORDS.air[1]]); saidWith('yawn', [WORDS.sleep[0], WORDS.sleep[1], AT_HAND.sleep]); saidWith('happy', [ABOARD[0]]); saidWith('worried', [ABOARD[1]]);
 const C = 2 * Math.PI * 15;
 let breath = 0; // (how much of it is to be seen just now: for tests)
@@ -100,13 +121,15 @@ export function initNeeds() {
   const puff = (k, cold) => { const p = puffs.find((q) => q.t > 1); if (!p) return; k.head.getWorldPosition(P); F.set(0, 0, 1).applyQuaternion(k.head.getWorldQuaternion(new THREE.Quaternion())); p.m.position.copy(P).addScaledVector(F, 0.36); p.m.position.y += 0.09; p.v.copy(F).multiplyScalar(0.34).setY(0.1); p.v.x += wx.wind * 0.3; p.t = 0; p.k = cold; p.m.visible = true; };
   let breathIn = 2, herIn = 3, shiver = 0, yawn = 0, yawnIn = 12, saidAt = -99, growlIn = 20, tint = 0, tintOf = '', note = null; // (note: what a note is about, and when it is to be shown)
   friendPose.push((k, dt, t) => { if (shiver > 0.01 && friendNear(20) && !here.dressed) shiverPose(k, shiver * (friend.st.move < 0.4 && friend.st.lie < 0.3 && friend.st.hold < 0.3 ? 1 : 0), t + 1.7); });
-  /** What she says when you talk to her while something is low (each need once in two minutes). */
-  const spoken = {}; friendLines.push(() => { if (calm()) return null; const k = lowest(); if (needs[k] > 0.45 || beat.t - (spoken[k] || -999) < 120) return null; spoken[k] = beat.t; return wordOf(k, needs[k] < 0.22); });
+  /** What she says when you talk to her while something is low (and something else if you ask again at once, unless it is very low). */
+  const asked = {}; friendLines.push(() => { if (calm()) return null; const k = lowest(); if (needs[k] > 0.45 || (needs[k] > 0.3 && beat.t - (asked[k] || -999) < 40)) return null; asked[k] = beat.t;
+    const l = sailing(k) ? wordOf(k, needs[k] < 0.22) : tells(k); saidWith(/^(It is raining|There is fresh|I saw|You have|Let us catch|It is getting)/.test(l) ? 'happy' : needs[k] < 0.22 || k === 'warmth' ? 'worried' : 'think', l); return l; });
 
   hooks.pose.push((dt) => {
     if (shiver > 0.01) shiverPose(hero, shiver, beat.t);
     if (yawn > 0) { yawn -= dt; yawnPose(hero, smooth(0, 0.35, yawn) * smooth(2.1, 1.7, yawn)); }
   });
+  onFaint(() => { for (const q of NEEDS) wasLow[q] = Math.max(wasLow[q] || 0, needs[q] < 0.22 ? 2 : needs[q] < 0.45 ? 1 : 0); saidAt = beat.t; }); // (whoever wakes from a faint knows how it is with them: "I am thirsty" was all she had to say on that beach)
   let every = 0, urgent = null; const wasLow = {}; // (urgent: what the last word is about, till it is known what helps)
   hooks.frame.push((dt) => {
     const off = calm(), still = player.move < 0.3 && activity.free;
@@ -137,10 +160,10 @@ export function initNeeds() {
     // a word from her as something gets low; the first time in a world a note says what to do, if she is not by you
     if (note && beat.t > note.at) { const q = note.of; note = null; if (!off && !busy() && needs[q] < 0.5 && !mending(q)) toast((sailing(q) ? ABOARD : WORDS[q])[2], 6); }
     if (off || busy()) { urgent = null; return; } const told = needs.told || (needs.told = {});
-    if (urgent && beat.t > urgent.at) { const { of: q, lv } = urgent, how = needs[q] > 0.25 ? '' : helps(q); if (how !== undefined) { urgent = null; if (needs[q] <= 0.25) toast(lv > 2 ? `${LAST[q][0]} ${how && ownHelp(q) ? how : `${LAST[q][1]} ${how}`}`.trim() : `${{ food: 'You are very hungry.', water: 'You are very thirsty.', warmth: 'You are very cold.', sleep: 'You are very tired.', air: 'The air is very thin here.' }[q]} ${how || LAST[q][1].replace(/ now, or.*/, '.')}`, lv > 2 ? 9 : 6); } }
+    if (urgent && beat.t > urgent.at) { const { of: q, lv } = urgent, how = needs[q] > 0.25 ? '' : helps(q); if (how !== undefined) { urgent = null; if (needs[q] <= 0.25) toast(lv > 2 ? `${LAST[q][0]} ${how && ownHelp(q) ? how : `${LAST[q][1]} ${how}`}`.trim() : `${very(q)} ${how || LAST[q][1].replace(/ now, or.*/, '.')}`, lv > 2 ? 9 : 6); } }
     for (const q of NEEDS) {
       const lv = needs[q] <= 0.002 ? 3 : needs[q] < 0.22 ? 2 : needs[q] < 0.45 ? 1 : 0; if (needs[q] > 0.55) wasLow[q] = 0; else if (needs[q] > 0.12 && wasLow[q] > 2) wasLow[q] = 2; if (lv <= (wasLow[q] || 0) || mending(q)) continue; if (lv < 3 && beat.t - saidAt < 9) break; wasLow[q] = lv; saidAt = beat.t;
-      const by = friend && friendNear(9) && !friend.st.dancing && lv < 3 && Math.hypot(camera.position.x - friend.st.x, camera.position.z - friend.st.z) < 26; if (by) { friend.say(wordOf(q, lv > 1), 4.5); spoken[q] = beat.t; } // (from farther off nobody sees what she says)
+      const by = friend && friendNear(9) && !friend.st.dancing && lv < 3 && Math.hypot(camera.position.x - friend.st.x, camera.position.z - friend.st.z) < 26; if (by) friend.say(wordOf(q, lv > 1), 4.5); // (from farther off nobody sees what she says)
       if (!told[q] && lv < 2) { told[q] = 1; note = { of: q, at: beat.t + (by ? 4.2 : 0) }; } else if (lv > 1) { told[q] = 1; urgent = { of: q, lv, at: beat.t + (by ? 4.4 : 0) }; } break;
     }
   });

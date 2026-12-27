@@ -107,3 +107,16 @@ test('machines: by night their lamps are lit: a moored boat keeps its lantern, a
   expect(await real(), 'as many lights in the scene as before').toBe(count);
   noErrors(errors);
 });
+
+test('machines: skates are offered at a stand wherever they go, on the path by the lake as on a trail, and not in the grass', async ({ page }) => {
+  const errors = await open(page, 'weather=clear'); await cmd(page, 'need calm on'); await cmd(page, 'make skates'); await step(page, 2);
+  const put = async () => (await actions(page)).filter((a) => a.id === 'ride-worn').map((a) => a.label), to = (at) => page.evaluate(([x, z]) => { const P = window.__meadow.player; P.x = x; P.z = z; }, at);
+  const spots = await inside(page, ['core/shape.js'], ([S]) => {
+    const m = window.__meadow, P = m.player, out = { path: null, trail: null, grass: null };
+    for (let r = 2; r < 400; r += 3) for (let k = 0; k < 24; k++) { const x = P.x + Math.sin(k * 0.262) * r, z = P.z + Math.cos(k * 0.262) * r; if (!S.walkable(x, z) || m.blockedAt(x, z)) continue; const t = S.trailAt(x, z), p = S.pathAmt(x, z); if (!out.path && p > 0.95 && t < 0.05) out.path = [x, z]; if (!out.trail && t > 0.95 && p < 0.05) out.trail = [x, z]; if (!out.grass && t < 0.01 && p < 0.01 && r > 20) out.grass = [x, z]; }
+    return out;
+  });
+  for (const k of ['path', 'trail']) { expect(spots[k], k).toBeTruthy(); await to(spots[k]); await step(page, 1); expect(await put(), `on the ${k}`).toEqual(['Put on the skates']); }
+  await to(spots.grass); await step(page, 1); expect(await put(), 'in the grass').toEqual([]);
+  noErrors(errors);
+});

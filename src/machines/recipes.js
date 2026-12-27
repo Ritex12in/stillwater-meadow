@@ -23,7 +23,7 @@ function put(kind, station) {
 }
 /** One machine to be made. */
 function machine(id, at, cost, hours) {
-  const K = kindOf(id); if (!K) return; recipe({ id, name: K.name, says: K.says, sort: 'machine', at, cost, hours, made: (station) => put(id, station), shore: K.home === 'water',
+  const K = kindOf(id); if (!K) return; recipe({ id, name: K.name, says: K.says, one: id === 'supersonic' ? 'a supersonic plane' : undefined, sort: 'machine', at, cost, hours, made: (station) => put(id, station), shore: K.home === 'water',
     blocked: K.home !== 'water' ? () => null : () => { const by = builtNear(player.x, player.z, 40, at)[0]; return !by || shoreBy(id, by) ? null : `${K.flies ? `Its machine shop must stand by open water, within ${SHORE} m` : `Set a workbench within ${SHORE} m of a flat shore`}${theSea()}`; } });
 }
 // (in the list as soon as this file is loaded, as all recipes are: tools/planet/pace.mjs reckons the whole journey from it. The jet comes to some 90 hours at the stations and the

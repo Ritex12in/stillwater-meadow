@@ -74,7 +74,7 @@ function stop() { J.free = false; putAway(); if (!mate) return; const f = mate; 
 
 const worn = (o) => machineKind(Object.assign({ home: 'worn', own: true, blocks: [], seats: [], off: 'Take them off', canLeave: () => (J.trick && J.trick.h ? 'Land first' : true), step, stop }, o));
 worn({
-  id: 'skates', name: 'Skates', the: 'the skates', says: 'Four wheels under each foot. Twice as fast as you run, on a trail; you have them with you wherever you go.', cruise: ON, top: 18, nodial: true, view: { dist: 5.4, up: 1.2, pitch: 0.24, lead: 4 }, start: (s) => start(s, 'skates'),
+  id: 'skates', name: 'Skates', the: 'the skates', says: 'Four wheels under each foot, twice as fast as you run. You have them with you wherever you go: on any trail, on the path round a lake and on ice you are asked whether to put them on.', cruise: ON, top: 18, nodial: true, view: { dist: 5.4, up: 1.2, pitch: 0.24, lead: 4 }, start: (s) => start(s, 'skates'),
   fits: (x, z) => wayAt(x, z) > 0.5 || footing(x, z) === 'ice', keys: `${say('W to push, Shift to push hard, S to brake, A and D to lean into a bend. Space jumps, R spins', 'Stick up to push, to its rim to push hard, down to brake, sideways to lean into a bend')}. They like trails, and ice.`,
   made: `The skates are with you now: walk a trail and ${say('press E to put them on', 'tap “Put on the skates”')}. The map offers you a journey on them.`,
 });

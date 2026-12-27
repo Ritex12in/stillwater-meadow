@@ -70,7 +70,7 @@ export function initFoundPlaces() {
     const album = store.album || (store.album = {}), had = !!album[best.kind];
     album[best.kind] = { name: best.name, kind: best.kind, img: c.toDataURL('image/jpeg', 0.72), season: seasonState.nameHere || phaseName(seasonState.phaseHere ?? 0.5), world: store.seedText || String(store.seed || '') };
     saveSoon();
-    toast(had ? `A new card of ${best.name} for your album's ${KIND_LABEL[best.kind] || best.kind} page.` : `A card of ${best.name} for your album: a new page (${Object.keys(album).length} of ${ALBUM.length}).`, 3);
+    const its = best.name.replace(/^(An?|The) /, (w) => w.toLowerCase()); toast(had ? `A new card of ${its} for your album's ${KIND_LABEL[best.kind] || best.kind} page.` : `A card of ${its} for your album: a new page (${Object.keys(album).length} of ${ALBUM.length}).`, 3);
   });
   // the travel log's places and postcards
   const placesEl = document.getElementById('placeList'), cardsEl = document.getElementById('postcards');

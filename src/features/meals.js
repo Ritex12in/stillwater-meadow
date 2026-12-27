@@ -13,10 +13,10 @@ import { player, hero, sitDown, standUp } from '../characters/player.js';
 import { poseExtras } from '../characters/kidpose.js';
 import { eatPose, drinkPose, flaskPose, stickPose } from '../characters/needpose.js';
 import { activity } from '../systems/activity.js';
-import { registerAction, moving, isAsked } from '../systems/actions.js';
+import { registerAction, moving, isAsked, holdsUp } from '../systems/actions.js';
 import { say } from '../core/env.js';
 import { burst } from '../systems/audio.js';
-import { needs, wants, eat, drink, play, busy, advance, beat, calm, here } from '../systems/needs.js';
+import { needs, wants, eat, drink, play, busy, advance, beat, calm, here, veil } from '../systems/needs.js';
 import { daysGone } from '../systems/clock.js';
 import { ride } from '../systems/ride.js';
 import { ITEM, have, give, room, pay, canPay, nameOf, iconOf, countsAs } from '../systems/items.js';
@@ -29,6 +29,8 @@ import { store, saveSoon } from '../systems/save.js';
 import { makeBite, makeCooking } from '../world/dishes.js';
 import { spawnRipple } from '../world/effects.js';
 import { curiosNear } from '../world/curios.js';
+import { poolAt } from '../world/wilds.js';
+import { inPool } from '../world/pools.js';
 import { packActions } from '../ui/backpack.js';
 import { ICONS } from '../ui/icons.js';
 import { toast, togglePanel, onPanel } from '../ui/hud.js';
@@ -141,13 +143,13 @@ export async function eatNow(id = nextFood()) {
 
 // ── Drinking ───────────────────────────────────────────────────
 const AROUND = [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, 3.1];
-/** The water you could reach down to from a spot, or with a few steps toward it: `{ x, z, y, kind: 'lake' | 'river' | 'tarn' | 'ice' | 'sea' }`, or null. Fresh water before salt, what is before you before what is behind. */
+/** The water you could reach down to from a spot, or with a few steps toward it: `{ x, z, y, kind: 'lake' | 'river' | 'tarn' | 'pool' | 'ice' | 'sea' }`, or null. Fresh water before salt, what is before you before what is behind. */
 export function waterNear(x, z, rot = player.rot) {
   let salt = null;
   for (const d of [0.8, 1.4, 2.1, 2.9, 3.6, 4.4]) for (const a of d < 3 ? AROUND : AROUND.slice(0, 5)) { // (further off only what is before you)
     const px = x + Math.sin(rot + a) * d, pz = z + Math.cos(rot + a) * d; if (onDock(px, pz)) continue;
     const r = riverNear(px, pz); if (r && r.d < r.w / 2 - 0.1) return { x: px, z: pz, y: r.lv, kind: riverIce(r.river) > 0.5 ? 'ice' : 'river' };
-    const g = heightAt(px, pz); if (tarnDepth(px, pz) > 0.04) return { x: px, z: pz, y: g + tarnDepth(px, pz), kind: 'tarn' };
+    const g = heightAt(px, pz); if (tarnDepth(px, pz) > 0.04) return { x: px, z: pz, y: g + tarnDepth(px, pz), kind: 'tarn' }; const pool = poolAt(px, pz); if (pool) return { x: px, z: pz, y: pool.lv, kind: 'pool', pool }; // (dark with peat, and good to drink)
     if (g > -0.02) continue; const L = lakeAt(px, pz);
     if (L.t(px, pz) < 1.02) return { x: px, z: pz, y: 0.05, kind: lakeIce(L) > 0.5 ? 'ice' : 'lake' };
     salt = salt || { x: px, z: pz, y: 0.02, kind: 'sea' };
@@ -161,7 +163,7 @@ let water = null, lookIn = 0;
 const newToIt = () => !calm() && !(store.goals && store.goals.done && store.goals.done.drink);
 /** Where to kneel for it: just so far from the water's edge that the hands come into it (closer where the bank is steep), on ground that can be stood on. */
 function brink(w) {
-  const x = player.x, z = player.z, to = Math.atan2(w.x - x, w.z - z), on = (d) => [x + Math.sin(to) * d, z + Math.cos(to) * d], wet = (d) => heightAt(...on(d)) < w.y;
+  const x = player.x, z = player.z, to = Math.atan2(w.x - x, w.z - z), on = (d) => [x + Math.sin(to) * d, z + Math.cos(to) * d], wet = w.pool ? (d) => inPool([w.pool], ...on(d)) : (d) => heightAt(...on(d)) < w.y;
   let a = wet(0) ? -1 : 0, b = Math.hypot(w.x - x, w.z - z); for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (wet(m)) b = m; else a = m; } // (the edge, by halving between a dry spot and the wet one)
   let d = b - lerp(0.42, 0.18, smooth(0.2, 0.8, (heightAt(...on(b - 0.5)) - w.y) / 0.5)); for (let i = 0; i < 6 && !walkable(...on(d)); i++) d -= 0.08;
   const [px, pz] = on(d), some = (v, a, c) => Math.min(c, Math.max(a, v)); return { x: px, z: pz, to, ahead: some(b - d - 0.42, 0, 0.22), down: some(heightAt(px, pz) - w.y - 0.1, -0.06, 0.14) }; // (the last hand's breadth is left to the back and the arms)
@@ -299,6 +301,7 @@ let fresh = null; // (what has just come off the fire)
 function put(now) { if (now.things) { scene.remove(now.things.g); now.things.dispose(); } const f = F.fire, a = Math.atan2(player.x - f.x, player.z - f.z); now.things = makeCooking(now.r.id === 'ration' ? 'ration' : now.r.id, { n: now.n, toward: a, r: f.r }); now.things.g.position.set(f.x, f.y, f.z); scene.add(now.things.g); }
 
 export function initMeals() {
+  holdsUp.by = () => busy() && !F.open && veil.at < 0.01; // (a key pressed with your mouth full is answered when it is empty; not one pressed as you fall asleep)
   document.body.appendChild(el);
   atFire.label = () => 'Cook at the fire'; atFire.run = sitByFire;
   // the numbers choose while the row is open (they are waves and cheers otherwise), so they are caught before anyone else has them

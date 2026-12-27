@@ -109,6 +109,17 @@ test('workshop: work goes on by the clock of the game, over a reload too, and wa
   noErrors(errors);
 });
 
+test('workshop: what is wanted first can be put first in a station\'s row, and what was under way goes on after it; and the button that makes a thing keeps its place', async ({ page }) => {
+  const errors = await start(page); await cmd(page, 'build furnace now'); await give(page, { iron: 12, coal: 12, bauxite: 8, copper: 8 }); await goTo(page, 'furnace'); await press(page, 'KeyE', 0.4);
+  const tiles = await page.locator('#workPanel .wk-tile').evaluateAll((l) => l.map((b) => b.dataset.id)), can = []; for (const id of tiles) { await page.click(`#workPanel .wk-tile[data-id="${id}"]`); await step(page, 0.3); if (await page.locator('#workPanel .wk-do [data-do="make"][data-n="1"]:not([disabled])').count()) can.push(id); } expect(can.length, tiles.join()).toBeGreaterThan(1);
+  for (const id of can.slice(0, 2)) { await page.click(`#workPanel .wk-tile[data-id="${id}"]`); await step(page, 0.3); await page.click('#workPanel .wk-do [data-do="make"][data-n="1"]'); await step(page, 0.3); } const jobs = async () => (await standing(page))[0].jobs.map((j) => j[0]); expect(await jobs()).toEqual(can.slice(0, 2)); await press(page, 'Escape', 0.3); await hours(page, 0.5); await goTo(page, 'furnace'); await press(page, 'KeyE', 0.4);
+  const left = () => page.evaluate(() => Object.fromEntries(window.__meadow.store.built.find((b) => b.kind === 'furnace').jobs.map((j) => [j.r, j.left]))), was = await left(); await expect(page.locator('#workPanel [data-do="first"]'), 'the first is first already').toHaveCount(1); await page.click('#workPanel [data-do="first"]'); await step(page, 0.2);
+  expect(await jobs()).toEqual([can[1], can[0]]); expect((await left())[can[0]], 'half done, and it stays so').toBeCloseTo(was[can[0]], 1); await press(page, 'Escape', 0.3);
+  // the button: from a thing of many parts to one of few
+  await press(page, 'KeyN', 0.4); await page.click('#workPanel .wk-tabs [data-id="part"]'); await step(page, 0.3); const top = async (id) => { await page.click(`#workPanel .wk-tile[data-id="${id}"]`); await step(page, 0.4); return page.evaluate(() => Math.round(document.querySelector('#workPanel .wk-do').getBoundingClientRect().bottom)); };
+  const long = await top('engine'); for (const id of ['plank', 'steel', 'rope']) expect(await top(id), id).toBe(long); noErrors(errors);
+});
+
 test('workshop: what lies in a chest is at hand for what is made near it', async ({ page }) => {
   const errors = await start(page);
   await cmd(page, 'build chest');
@@ -134,23 +145,27 @@ test('workshop: what lies in a chest is at hand for what is made near it', async
   noErrors(errors);
 });
 
-test('workshop: a machine of yours is taken apart where it was made: all it was built of is yours again, and the fuel in it; not with its hold full, nor from afar', async ({ page }) => {
+test('workshop: a machine of yours is taken apart where it was made, also while you sit in it: all it was built of is yours again, and the fuel in it; and what it takes for that is said from the start', async ({ page }) => {
   const errors = await start(page), said = () => page.locator('#toast').innerText(), mine = () => page.evaluate(() => window.__meadow.store.machines.map((q) => q.kind));
-  const first = (fn, arg) => page.evaluate(([f, a]) => new Function('it', 'a', `return (${f})(it, a)`)(window.__meadow.store.machines[0], a), [fn.toString(), arg]), apart = '#workPanel [data-do="apart"]';
+  const first = (fn, arg) => page.evaluate(([f, a]) => new Function('it', 'a', `return (${f})(it, a)`)(window.__meadow.store.machines[0], a), [fn.toString(), arg]), apart = '#workPanel [data-do="apart"]', needs = async (what, line) => { await step(page, 1.2); await expect(page.locator(apart), 'it cannot be pressed').toBeDisabled(); await expect(page.locator('#workPanel .wk-do'), what).toContainText(line); };
   await cmd(page, 'build machineshop now'); await cmd(page, 'make buggy'); await step(page, 0.6); expect(await mine()).toEqual(['buggy']);
   // what else has an engine in it says that there is one to be had
   await press(page, 'KeyN', 0.5); await page.click('#workPanel .wk-tabs [data-id="machine"]'); await page.click('#workPanel .wk-tile[data-id="seaplane"]'); await step(page, 0.3); await expect(page.locator('#workPanel .wk-what')).toContainText('take the buggy apart');
   await page.click('#workPanel .wk-what [data-do="go"][data-id="buggy"]'); await step(page, 0.3); await expect(page.locator('#workPanel .wk-tile.chosen')).toHaveAttribute('data-id', 'buggy');
-  await first((it) => { it.hold[0] = { type: 'item', key: 'stone', n: 2 }; }); await page.click(apart); await step(page, 0.3); expect(await said()).toContain('Empty its hold first'); await first((it) => { it.hold[0] = null; });
+  await first((it) => { it.hold[0] = { type: 'item', key: 'stone', n: 2 }; }); await needs('its hold is full', 'empty its hold first'); await first((it) => { it.hold[0] = null; });
   /** (A kept thing has its place on the ball: to move it is to keep another.) */
   const move = (dx) => page.evaluate(async (dx) => { const [K] = await window.__mod('systems/kept.js'), L = window.__meadow.store.machines, { face, a, b, turn, ...rest } = L[0]; void [face, a, b, turn]; L[0] = K.keep(Object.assign(rest, { x: L[0].x + dx, z: L[0].z, rot: L[0].rot })); }, dx);
-  await move(260); await page.click(apart); await step(page, 0.3); expect(await said()).toContain('Bring the buggy here first'); expect(await mine(), 'nothing has happened to it').toEqual(['buggy']); await move(-260); await first((it) => { it.fuel = 2; });
-  // two places left in the backpack: each of its parts has room, and all of them have not, for its own hold is no room for it. Nothing is lost
+  await move(260); await needs('it is far off', /bring it here first: it stands \d+ m away/); await move(-260); await first((it) => { it.fuel = 2; });
+  // two places left in the backpack: each of its parts has room, and all of them have not, for its own hold is no room for it
   const fill = (n) => page.evaluate((n) => { const P = window.__meadow.store.pack; for (let i = 0; i < 24; i++) if (!P[i] || P[i].uid >= 9000) P[i] = i < n ? { uid: 9000 + i, type: 'item', key: 'stone', n: 20 } : null; }, n);
-  await fill(22); await page.click(apart); await step(page, 0.3); expect(await said()).toContain('There is no room for what it is made of'); expect(await mine(), 'and it stands').toEqual(['buggy']); await fill(0);
-  await page.click(apart); await step(page, 0.4); expect(await mine(), 'it is gone').toEqual([]); expect(await said()).toContain('taken apart');
+  await fill(22); await needs('no room', 'make room for what it is made of: 1 engine, 12 steel'); expect(await mine(), 'nothing has happened to it').toEqual(['buggy']); await fill(0);
+  // far from the shop: that is what it takes, in one line
+  const home = await page.evaluate(() => { const P = window.__meadow.player, was = [P.x, P.z]; P.x += 60; return was; }); await needs('no shop near', 'both want a machine shop near you'); await page.evaluate(([x, z]) => { const P = window.__meadow.player; P.x = x; P.z = z; }, home);
+  // you sit in it: that is no hindrance
+  await page.evaluate(async () => { const [R] = await window.__mod('systems/ride.js'); R.getOn(R.machines()[0]); }); await step(page, 1.5); expect(await page.evaluate(() => window.__meadow.activity.current)).toBe('ride');
+  await expect(page.locator(apart)).toBeEnabled(); await page.click(apart); await step(page, 0.6); expect(await mine(), 'it is gone').toEqual([]); expect(await said()).toContain('taken apart'); expect(await page.evaluate(() => window.__meadow.activity.current), 'and you stand beside where it was').toBe('free');
   const cost = await page.evaluate(async () => { const [R] = await window.__mod('systems/recipes.js'); return R.recipeOf('buggy').cost; }); for (const id in cost) expect(await have(page, id), id).toBe(cost[id]); expect(await have(page, 'fuel'), 'and the fuel').toBeGreaterThan(0);
-  await expect(page.locator(apart), 'there is no other').toHaveCount(0); noErrors(errors);
+  await expect(page.locator(apart), 'there is no other').toHaveCount(0); expect(await page.evaluate(() => window.__meadow.store.aim || null), 'and it is not what you want next').toBe(null); noErrors(errors);
 });
 
 test('workshop: its list lies still, whatever is chosen or begun; it advises what makes the way shorter, keeps what you chose, and shows the way to the shore and to the ore', async ({ page }) => {
@@ -216,4 +231,16 @@ test('workshop: where a thing cannot stand, the ghost slips to the nearest place
   expect(r.near, 'a spot that will not do, with good ground beside it').toBeTruthy(); expect(r.near.ok, JSON.stringify(r.near)).toBe(true); expect(r.near.off).toBeGreaterThan(0.5); expect(r.near.off).toBeLessThan(3.3);
   if (r.far) { expect(r.far.ok).toBe(false); expect(r.far.says).toMatch(/\. It can stand \d+ m (ahead|behind you|to your left|to your right)$/); }
   noErrors(errors);
+});
+
+test('workshop: E is for what you stand nearest to, a bicycle beside the bench; a chest says what is in it; and no words lie under the button', async ({ page }) => {
+  const errors = await start(page), e = async () => ((await actions(page)).find((a) => a.key === 'KeyE') || {}).label;
+  await cmd(page, 'build bench now'); await cmd(page, 'make bicycle'); await step(page, 1); await goTo(page, 'bench'); expect(await e(), 'before the bench').toMatch(/^Workbench/);
+  // the bicycle is moved to the bench's side, and you stand between them, looking at it
+  await page.evaluate(async () => { const [K] = await window.__mod('systems/kept.js'), m = window.__meadow, b = m.store.built.find((q) => q.kind === 'bench'), L = m.store.machines, { face, a, b: bb, turn, ...rest } = L[0], ux = Math.cos(b.rot), uz = -Math.sin(b.rot); void [face, a, bb, turn]; L[0] = K.keep(Object.assign(rest, { x: b.x + ux * 3.3 + Math.sin(b.rot) * 1.2, z: b.z + uz * 3.3 + Math.cos(b.rot) * 1.2, rot: b.rot })); m.player.x = b.x + ux * 2.5 + Math.sin(b.rot) * 1.2; m.player.z = b.z + uz * 2.5 + Math.cos(b.rot) * 1.2; m.player.rot = Math.atan2(ux, uz); });
+  await step(page, 1.2); expect(await e(), 'beside the bicycle').toMatch(/bicycle/);
+  await cmd(page, 'tp home'); for (let i = 0; i < 3 && !(await page.evaluate(() => window.__meadow.store.built.some((q) => q.kind === 'chest'))); i++) { await page.evaluate((r) => { window.__meadow.player.rot += r; }, i ? 1 : 2); await cmd(page, 'build chest now'); } /* (not beside the bench, and where there is room) */ await goTo(page, 'chest'); expect(await e()).toBe('Open the empty chest');
+  await page.evaluate(() => { const it = window.__meadow.store.built.find((q) => q.kind === 'chest'); ['coal', 'iron', 'iron'].forEach((key, i) => { it.slots[i] = { type: 'item', key, n: 9 }; }); }); await step(page, 0.3); expect(await e()).toBe('Open the chest: iron ore, coal');
+  await press(page, 'KeyN', 0.5); await page.click('#workPanel .wk-tabs [data-id="machine"]'); for (const id of ['jet', 'supersonic', 'seaplane']) { await page.click(`#workPanel .wk-tile[data-id="${id}"]`); await step(page, 0.2); expect(await page.evaluate(() => { const a = document.querySelector('#workPanel .wk-text').getBoundingClientRect(), b = document.querySelector('#workPanel .wk-do').getBoundingClientRect(); return b.top - a.bottom; }), id).toBeGreaterThanOrEqual(0); }
+  expect(await page.locator('#workPanel .wk-costs').innerText(), 'two of them are engines').toMatch(/engines/); noErrors(errors);
 });

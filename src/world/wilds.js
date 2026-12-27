@@ -61,7 +61,7 @@ const S = TILE_N * CELL, NO_MODELS = {};
  */
 export const WILD = { load: 235, drop: 265, nearIn: MODEL_FAR + 8, nearOut: MODEL_FAR + 30, closeIn: 66, closeOut: 86 };
 const squares = new Map();
-let logBlocks = [], logCount = 0, lostLogs = 0, curioBlocks = [], curioCount = 0, lostCurios = 0;
+let logBlocks = [], nearLogs = [], logCount = 0, lostLogs = 0, curioBlocks = [], curioCount = 0, lostCurios = 0;
 let biomeCount = 0, cards = 0, lost = 0, near = 0, stale = false, rockCount = 0, smallCount = 0, middleCount = 0, pickCount = 0, lostRocks = 0, lostSmall = 0, rockBlocks = [];
 /** The cards show each tree's season colour: ask for them to be redone when the season has turned. */
 world.refreshFarTrees = () => { stale = true; };
@@ -98,6 +98,18 @@ export function takeables(x, z, r) {
   });
   return out;
 }
+/**
+ * A fallen log across your way as you come up to it, going (dx, dz): `{ d, clear, top }`: how far off its middle is, how far beyond that you are clear of it, how high it is; or null
+ * (none so near, or you go along it, not over it). `more`: how far before it you are told (m). For a hop over it (characters/moves.js, features/friend.js).
+ */
+world.logAhead = (x, z, dx, dz, more) => {
+  for (const l of nearLogs) {
+    if ((l.x - x) ** 2 + (l.z - z) ** 2 > 25) continue; const ux = Math.cos(l.ry), uz = -Math.sin(l.ry), across = dx * uz - dz * ux; if (Math.abs(across) < 0.4) continue;
+    const px = l.x - x, pz = l.z - z, d = (px * uz - pz * ux) / across, k = (px * dz - pz * dx) / across, clear = (l.rad + 0.56) / Math.abs(across);
+    if (d > 0 && d < clear + more && Math.abs(k) < l.len / 2 + 0.1) return { d, clear, top: l.rad * 1.62 };
+  }
+  return null;
+};
 /** The bushes with ripe berries close about a spot, the nearest first, one for each thicket: where a glint hangs over them (world/veinview.js). */
 world.ripeBushes = (x, z, most = 14) => {
   const all = [], out = [], far = (b) => (b.x - x) ** 2 + (b.z - z) ** 2; squares.forEach((q) => { if (q.close && q.middle) for (const k of BERRIES) for (const b of q.middle[k]) if (ripe(q, b, k)) all.push(b); });
@@ -522,6 +534,8 @@ export function growBiome(ix, iz) {
   return out;
 }
 
+/** The pool in the swamp that a spot lies in, or null (of the squares about you that have grown): `{ x, z, s, at }`, and `lv`, how high its water stands there. */
+export function poolAt(x, z) { const q = squares.get(Math.floor(x / S) + ':' + Math.floor(z / S)), p = q && q.biome && q.biome.pools.find((o) => inPool([o], x, z)); return p ? { ...p, lv: p.y + p.gx * (x - p.x) + p.gz * (z - p.z) } : null; }
 /** Does it stand in the water of a pool of its square? */
 const sunk = (q, it) => !!q.biome && q.biome.pools.length > 0 && inPool(q.biome.pools, it.x, it.z);
 /** Distance from the camera to a square (0 inside it). */
@@ -581,10 +595,10 @@ export function updateWilds(cx, cz, all = false) {
     logBlocks.forEach((b) => { const i = obstacles.indexOf(b); if (i >= 0) obstacles.splice(i, 1); });
     logBlocks = [];
     for (const l of logs) {
-      if (!l.blocks) { const n = Math.ceil(l.len / 0.8), dx = Math.cos(l.ry), dz = -Math.sin(l.ry); l.blocks = []; for (let k = 0; k <= n; k++) { const u = (k / n - 0.5) * (l.len - 0.3); l.blocks.push({ x: l.x + dx * u, z: l.z + dz * u, r: l.rad + 0.2 }); } }
+      if (!l.blocks) { const n = Math.ceil(l.len / 0.8), dx = Math.cos(l.ry), dz = -Math.sin(l.ry); l.blocks = []; for (let k = 0; k <= n; k++) { const u = (k / n - 0.5) * (l.len - 0.3); l.blocks.push({ x: l.x + dx * u, z: l.z + dz * u, r: l.rad + 0.2, low: true }); } }
       for (const b of l.blocks) { obstacles.push(b); logBlocks.push(b); }
     }
-    logCount = logs.length;
+    logCount = logs.length; nearLogs = logs;
     lostLogs = setWildLogs(logs);
     // the small things to come upon: drawn, and in the way where they are solid
     const curios = [];

@@ -4,7 +4,7 @@
 /** Handles to bulk world objects that later systems recolour or edit (trees, grass, flowers…). */
 export const world = {};
 
-/** Circular blockers the player and animals are pushed out of: { x, z, r }. */
+/** Circular blockers the player and animals are pushed out of: { x, z, r }; `low`: a fallen log, which whoever hops over it is not held by. */
 export const obstacles = [];
 
 /** Places to sit: { name, x, z, baseY, top, rot, standOff, standTo? }. */
@@ -26,8 +26,9 @@ export const tide = { up: 0 };
 /** Per-frame callbacks registered by systems and features. */
 export const hooks = { frame: [], pose: [], camera: [], anchor: [], lake: [], landed: [] }; // (landed: call each with (x, z) when you have been set down somewhere far off while the picture was closed, and all about that spot is to be made ready: main.js; anchor: called after the lake's landmarks have moved to another lake, to put what stands on them there too; lake: called with the lake you have come to, to bring its creatures there)
 
-export function pushOut(p, r) {
+export function pushOut(p, r, over = false) {
   for (const o of obstacles) {
+    if (over && o.low) continue;
     const dx = p.x - o.x, dz = p.z - o.z;
     const min = o.r + r;
     const d2 = dx * dx + dz * dz;

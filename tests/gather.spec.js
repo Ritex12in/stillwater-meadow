@@ -2,6 +2,7 @@
 // stroke gives by hand, with stone and with steel, and that what is taken from the land stays taken.
 import { test, expect } from './harness.js';
 import { open, step, press, activity, actions, toastText, noErrors } from './helpers.js';
+import { SPOTS } from './spots.js';
 
 const cmd = (page, line) => page.evaluate((l) => window.__meadow.command(l), line);
 const have = (page, id) => page.evaluate((q) => window.__meadow.pack.count('item', q), id);
@@ -156,5 +157,73 @@ test('the small things of the wild answer, each once, and no line twice; some ha
   expect(said[0], twice).toBeTruthy(); expect(said[1], 'the second of its kind').toBeTruthy(); expect(said[1]).not.toBe(said[0]);
   expect(await upTo(twice, by[twice][0]), 'the first has said what it had to say').toBe(null);
   for (const [kind, good] of [['cart', 'plank'], ['stump', 'berries'], ['boat', 'rope'], ['fold', 'cloth'], ['camp', 'coal']].filter(([k]) => by[k] && k !== twice).slice(0, 2)) { const had = await have(page, good); expect(await look(kind, by[kind][0]), kind).toBeTruthy(); expect(await have(page, good), good).toBeGreaterThan(had); }
+  noErrors(errors);
+});
+
+test('gathering: of a boulder among trees you get the stone from wherever you look at it; and with a pick a bare rock face gives stone, without end', async ({ page }) => {
+  const errors = await start(page); await cmd(page, 'need calm on');
+  const r = await page.evaluate(async () => {
+    const url = (f) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/' + f)), W = await import(url('world/wilds.js')), m = window.__meadow, P = m.player, out = [];
+    const all = W.takeables(P.x, P.z, 90), trees = all.filter((t) => t.sort === 'tree'), rocks = all.filter((t) => t.sort === 'rock').map((k) => ({ k, by: trees.filter((t) => Math.hypot(t.x - k.x, t.z - k.z) < 5).length })).filter((q) => q.by).sort((a, b) => b.by - a.by).slice(0, 4);
+    for (const { k, by } of rocks) for (let i = 0; i < 12; i++) {
+      const a = i * 0.5236, D = 0.95 * k.it.s + 1.9, x = k.x + Math.sin(a) * D, z = k.z + Math.cos(a) * D; if (!m.geo.walkable(x, z) || m.blockedAt(x, z)) continue;
+      if (trees.some((t) => { const dx = t.x - x, dz = t.z - z, l = Math.hypot(dx, dz); return l < D && Math.acos(-(dx * Math.sin(a) + dz * Math.cos(a)) / l) - Math.asin(Math.min(1, (0.34 * t.it.s) / l)) < 0.24; })) continue; // (a trunk stands in the way)
+      P.x = x; P.z = z; P.rot = a + Math.PI; for (let n = 0; n < 9; n++) m.tick(1 / 30); const t = m.gather.target; out.push({ by, is: t ? t.sort + ' ' + t.label : 'nothing' });
+    }
+    return out;
+  });
+  expect(r.length, 'spots about boulders with trees by them').toBeGreaterThan(6); expect(r.filter((q) => !/^(rock|vein)/.test(q.is)), 'what is offered there').toEqual([]);
+  // the foot of a bare rock face
+  const face = await page.evaluate(async () => {
+    const url = (f) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/' + f)), S = await import(url('core/shape.js')), m = window.__meadow, H = m.home;
+    for (let r = 300; r < 4000; r += 40) for (let a = 0; a < 6.28; a += 0.15) {
+      const x = H.x + Math.cos(a) * r, z = H.z + Math.sin(a) * r; if (!S.walkable(x, z) || S.heightAt(x, z) < 2 || S.riverBank(x, z) > 0) continue;
+      for (let q = 0; q < 6.28; q += 0.5) { const dx = Math.cos(q), dz = Math.sin(q); let ok = S.snowOf(S.snowCold(S.coldAt(x, z, S.heightAt(x, z)), S.moistAt(x, z))) < 0.05; for (let d = 1.5; ok && d < 8; d += 0.75) if (S.slopeAt(x + dx * d, z + dz * d) < 1.4) ok = false; if (ok && S.heightAt(x + dx * 8, z + dz * 8) > S.heightAt(x, z) + 8) return { x, z, dx, dz }; }
+    }
+    return null;
+  });
+  expect(face, 'a rock face').toBeTruthy(); await page.evaluate((f) => window.__meadow.travelTo(f.x, f.z, f.x + f.dx * 5, f.z + f.dz * 5), face); await step(page, 2);
+  const upTo = () => page.evaluate((f) => { const m = window.__meadow, P = m.player; for (let d = 0; d < 4; d += 0.1) { const x = f.x + f.dx * d, z = f.z + f.dz * d; if (!m.geo.walkable(x, z)) break; P.x = x; P.z = z; } P.rot = Math.atan2(f.dx, f.dz); for (let n = 0; n < 9; n++) m.tick(1 / 30); return m.gather.target; }, face);
+  const bare = await upTo(); expect(!bare || bare.sort !== 'face', 'not with empty hands').toBe(true);
+  await cmd(page, 'item pick-stone 1'); const t = await upTo(); expect(t && t.sort).toBe('face'); expect(t.label).toBe('Break stone off the rock');
+  const had = await have(page, 'stone'); await press(page, 'KeyE', 5.4); expect(await activity(page), 'it goes on by itself').toBe('work'); const got = (await have(page, 'stone')) - had; expect(got, 'half of what a boulder gives').toBeGreaterThanOrEqual(8); expect(got % 2).toBe(0); expect(got).toBeLessThan(14);
+  await press(page, 'KeyE', 0.6); expect(await activity(page)).toBe('free'); expect((await upTo()).sort, 'and there is more').toBe('face');
+  noErrors(errors);
+});
+
+test('what you stand before is there to be used: ore from the edge of its mound, and water in a pool of the swamp', async ({ page }) => {
+  const errors = await start(page); await cmd(page, 'need calm on'); await cmd(page, 'vein bauxite'); await step(page, 1);
+  const off = await page.evaluate(async () => { const m = window.__meadow, P = m.player, r = (await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/world/veins.js')))).VEINS.bauxite.r, v = m.gather.veins.near.filter((q) => q.good === 'bauxite').sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0], far = r + 1.9; for (let k = 0; k < 24; k++) { const a = k * 0.262, x = v.x + Math.sin(a) * far, z = v.z + Math.cos(a) * far; if (m.geo.walkable(x, z) && !m.blockedAt(x, z)) { m.travelTo(x, z, v.x, v.z); return { r, far: Math.hypot(P.x - v.x, P.z - v.z) }; } } return null; }); expect(off, 'a spot at its edge').toBeTruthy(); expect(off.far).toBeGreaterThan(off.r + 1.6); // (its heaps lie some way within that: 3.3 m from the nearest)
+  await step(page, 0.6); expect((await actions(page)).map((a) => a.label).join(' | ')).toMatch(/aluminium ore/i); await press(page, 'KeyE', 2.5); expect(await activity(page)).toBe('work'); expect(await page.evaluate(() => { const m = window.__meadow, P = m.player, v = m.gather.veins.near.filter((q) => q.good === 'bauxite').sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0]; return Math.hypot(P.x - v.x, P.z - v.z); }), 'you walk up to it').toBeLessThan(off.r + 1.2); await press(page, 'KeyE', 0.5);
+  // the pools of the swamp
+  const pool = await page.evaluate(async ([x, z]) => {
+    const urls = performance.getEntriesByType('resource').map((e) => e.name), mod = (f) => import(urls.find((u) => new URL(u).pathname.endsWith('/src/' + f))), m = window.__meadow, W = await mod('world/wilds.js'), Q = 57.6; m.travelTo(x, z); m.wilds.settle(x, z);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of W.growBiome(Math.floor(x / Q) + i, Math.floor(z / Q) + j).pools) for (let k = 0; k < 12; k++) { const a = k * 0.524, d = p.s * 0.72 + 0.7, px = p.x + Math.sin(a) * d, pz = p.z + Math.cos(a) * d; if (!m.geo.walkable(px, pz) || m.blockedAt(px, pz)) continue; m.travelTo(px, pz, p.x, p.z); m.wilds.settle(px, pz); const got = W.poolAt(p.x, p.z); return got && { s: got.s, up: got.lv - m.geo.height(p.x, p.z) }; }
+    return null;
+  }, SPOTS.swamp); expect(pool, 'a pool').toBeTruthy(); expect(Math.abs(pool.up)).toBeLessThan(0.15);
+  await cmd(page, 'need calm off'); await cmd(page, 'need water 0.3'); await step(page, 1); expect((await actions(page)).map((a) => a.label)).toContain('Drink'); await press(page, 'KeyE', 6); expect(await page.evaluate(() => window.__meadow.needs.needs.water), 'you have drunk').toBeGreaterThan(0.9);
+  noErrors(errors);
+});
+
+test('just off your bicycle at an ore, E is for the ore; and once you have dug, and stand by it again, it is for the bicycle', async ({ page }) => {
+  const errors = await start(page), e = async () => ((await actions(page)).find((a) => a.key === 'KeyE') || {}).label || ''; await cmd(page, 'need calm on'); await cmd(page, 'vein bauxite'); await step(page, 1);
+  expect(await page.evaluate(() => { const m = window.__meadow, P = m.player, v = m.gather.veins.near.filter((q) => q.good === 'bauxite').sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0]; for (let k = 0; k < 24; k++) { const a = k * 0.262, x = v.x + Math.sin(a) * 4.4, z = v.z + Math.cos(a) * 4.4; if (m.geo.walkable(x, z) && !m.blockedAt(x, z)) { m.travelTo(x, z, v.x, v.z); return true; } } return false; }), 'by the mound').toBe(true);
+  await cmd(page, 'ride bicycle'); await step(page, 1.6); expect(await e()).toBe('Get off'); await press(page, 'KeyE', 1.2); expect(await activity(page)).toBe('free'); expect(await e(), 'what you came for').toMatch(/aluminium ore/i);
+  await press(page, 'KeyE', 2.5); expect(await activity(page)).toBe('work'); await press(page, 'KeyE', 1);
+  const by = await page.evaluate(async () => { const R = await import(performance.getEntriesByType('resource').map((r) => r.name).find((n) => n.includes('/src/systems/ride.js'))), m = window.__meadow, b = R.machinesView()[0]; for (let k = 0; k < 16; k++) { const a = k * 0.4, x = b.x + Math.sin(a) * 0.95, z = b.z + Math.cos(a) * 0.95; if (!m.geo.walkable(x, z) || m.blockedAt(x, z)) continue; m.travelTo(x, z, b.x, b.z); return true; } return false; }); expect(by, 'beside it').toBe(true);
+  await step(page, 0.8); expect(await e(), 'and now it is for the bicycle').toMatch(/bicycle/i); noErrors(errors);
+});
+
+test('the shrine answers: you go up its steps, a berry goes into the box, the bell is rung, and you bow', async ({ page }) => {
+  const errors = await start(page); await cmd(page, 'item berries 3');
+  const s = await page.evaluate(() => { const m = window.__meadow, s = m.shrine; m.travelTo(s.x + s.fx * 6, s.z + s.fz * 6, s.x, s.z); return { x: s.x, y: s.y, z: s.z, fx: s.fx, fz: s.fz }; }); await step(page, 1.5);
+  const at = () => page.evaluate((s) => { const P = window.__meadow.player; return { along: (P.x - s.x) * s.fx + (P.z - s.z) * s.fz, up: P.y - s.y }; }, s), e = async () => ((await actions(page)).find((a) => a.key === 'KeyE') || {}).label, view = () => page.evaluate(() => window.__meadow.comeUpon.shrine);
+  await page.keyboard.down('KeyW'); await step(page, 3); await page.keyboard.up('KeyW'); await step(page, 0.6);
+  const top = await at(); expect(top.along, 'before the box').toBeGreaterThan(1.9); expect(top.along).toBeLessThan(2.8); expect(top.up, 'on the deck, or its last step').toBeGreaterThan(0.55);
+  expect(await e()).toBe('Put a berry in the box'); await press(page, 'KeyE', 1.6); expect(await have(page, 'berries')).toBe(2);
+  expect(await e(), 'one a day; then the bell').toBe('Ring the bell'); await press(page, 'KeyE', 2); expect(await view()).toMatchObject({ gave: 1, rang: 1 }); expect(await e(), 'let it ring').not.toBe('Ring the bell');
+  await step(page, 3); expect(await e()).toBe('Ring the bell');
+  // and down again
+  await page.evaluate(() => { window.__meadow.camState.yaw += Math.PI; }); await page.keyboard.down('KeyW'); await step(page, 2); await page.keyboard.up('KeyW'); await step(page, 0.6); const down = await at(); expect(down.along).toBeGreaterThan(4); expect(down.up).toBeLessThan(0.2);
   noErrors(errors);
 });

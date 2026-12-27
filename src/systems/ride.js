@@ -11,7 +11,7 @@ import { scene, renderer } from '../core/render.js';
 import { damp, clamp, angDiff } from '../core/math.js';
 import { coarsePointer, say } from '../core/env.js';
 import { hooks, obstacles, pushOut } from '../core/state.js';
-import { WORLD, heightAt, groundAt, seaAt, lakeAt, riverNear, riverIce, walkable, landNear, nearestShore, trailAt, crossingAt, onIce, onDock, groveAt } from '../core/shape.js';
+import { WORLD, heightAt, groundAt, seaAt, lakeAt, riverNear, riverIce, walkable, landNear, nearestShore, trailAt, pathAmt, crossingAt, onIce, onDock, groveAt } from '../core/shape.js';
 import { onCross, travel, wayFrom } from '../core/fold.js';
 import { maySea } from '../core/lie.js';
 import { player, hero } from '../characters/player.js';
@@ -24,7 +24,7 @@ import { store, saveSoon, onSave } from './save.js';
 import { keep } from './kept.js';
 import { have, takeOf, costText } from './items.js';
 import { recipeOf } from './recipes.js';
-import { addHolds, HAND, builtNear, builtKind, roomHere, giveHere, knocks } from './build.js';
+import { addHolds, HAND, builtNear, builtKind, roomHere, giveHere, knocks, standsBy } from './build.js';
 import { passHours, onClosed, addShelter, veil, needs, lowest, busy, play, advance, newWeather, hurry, WAKE_AT } from './needs.js';
 import { seaLift } from './doom.js';
 import { pointOf, farWords, hourWords } from './course.js';
@@ -94,8 +94,8 @@ export function topAt(x, z) {
   const up = seaLift(); if (aloft()) { const h = landUnder(x, z); if (player.y - h > 30) return Math.max(0, up, h); } // (from high over it the tiles that are made will do: where nobody has been, the land itself takes a tenth of a second and more to work out)
   const h = heightAt(x, z); return Math.max(h, up && h < up && seaAt(x, z) > 0.02 ? up : 0);
 }
-/** How much a spot is on a made way: a trail, a bridge, a jetty (0..1). */
-export const wayAt = (x, z) => (crossingAt(x, z) !== null ? 1 : trailAt(x, z));
+/** How much a spot is on a made way: a trail, the path round a lake, a bridge, a jetty (0..1). (By a lake its own path takes the trail's place: skates were not offered there, and crept.) */
+export const wayAt = (x, z) => (crossingAt(x, z) !== null ? 1 : Math.max(trailAt(x, z), pathAmt(x, z)));
 /** The highest land within the next `secs` of flight, a little to both sides too, so that it climbs over a hill in time by itself: by the tiles of ground that are drawn there (nothing is worked out for it). */
 export function landAhead(s, secs = 4) {
   const reach = Math.max(60, s.v * secs), fx = Math.sin(player.rot), fz = Math.cos(player.rot), side = 12 + s.v * 0.12; let top = topAt(player.x, player.z);
@@ -255,7 +255,7 @@ export function getOff(now = false) {
   if (K.home === 'worn') { if (s.v > 2.5 && !now) { s.leaving = true; return true; } end(); s.it = replace(it, { fuel: s.fuel }); return true; }
   const seat = K.seats[0]; seated(seat, s); const sx = player.x + at.x, sz = player.z + at.z, sy = player.y + (seat.stand ? at.y : Math.max(0, seat.y - 0.3)), mine = replace(it, { x: player.x, z: player.z, rot: player.rot, fuel: s.fuel });
   block(mine.id); const wet = K.home === 'water', p = (wet ? ashore(K, player.x, player.z, player.rot) : stepOff(sx, sz, Math.max(5, K.wide || 0), player.y)) || landFrom(sx, sz) || landNear(sx, sz), old = { x: player.x, z: player.z }, low = (wet && waterAt(old.x, old.z)) || 0;
-  end(); lay(shown.get(mine.id)); player.x = sx; player.z = sz; player.y = Math.max(sy, groundAt(sx, sz)); const d = Math.hypot(p.x - sx, p.z - sz); if (d > (wet ? 4.5 : 8)) wadeTo(p.x, p.z, wet ? low - 0.4 : -99); else player.slide = { x: p.x, z: p.z, minY: -99 }; saveSoon(); return true;
+  end(); lay(shown.get(mine.id)); player.x = sx; player.z = sz; player.y = Math.max(sy, groundAt(sx, sz)); const d = Math.hypot(p.x - sx, p.z - sz); if (d > (wet ? 4.5 : 8)) wadeTo(p.x, p.z, wet ? low - 0.4 : -99); else player.slide = { x: p.x, z: p.z, minY: -99 }; left = { id: mine.id, t: 30 }; saveSoon(); return true;
 }
 /** You faint at the wheel (features/sleep.js): it comes to stand by itself, on the nearest land or in the water by the nearest shore, and you are off it. */
 player.putDown = () => {
@@ -289,15 +289,15 @@ export function addMachine(kind, x, z, rot = 0, fuel = 0) {
 }
 /**
  * Take a machine of yours apart: all it was built of is yours again, with the fuel that was in it. So none is a loss: its engine goes into the next, and the jet's at last into the rocket (features/rocket.js:
- * until 2026-12-27 a jet cost four days and gave back one). It stands near you: a seaplane lies at the shore, and its machine shop may be some way up it. Null, or why not.
+ * until 2026-12-27 a jet cost four days and gave back one). It stands near you: a seaplane lies at the shore, and its machine shop may be some way up it. If you sit in it you get off. Null, or why not; with `ask` nothing is done: only whether it could be.
  */
 const REACH_APART = 190;
-export function takeApart(kind) {
+export function takeApart(kind, ask = false) {
   const K = kinds.get(kind), r = recipeOf(kind); if (!K || !r) return 'That cannot be taken apart'; const far = (q) => (q.worn ? 0 : Math.hypot(q.x - player.x, q.z - player.z));
-  const mine = list().filter((q) => q.kind === kind).sort((a, b) => far(a) - far(b)), it = mine.find((q) => !(ride.on && ride.it && ride.it.id === q.id)); if (!it) return mine.length ? 'Get off it first' : 'You have none'; if (far(it) > REACH_APART) return `Bring ${K.the} here first`;
-  if ((it.hold || []).some(Boolean)) return `Empty its hold first`;
+  const on = (q) => ride.on && ride.it && ride.it.id === q.id, mine = list().filter((q) => q.kind === kind).sort((a, b) => (on(b) ? 1 : 0) - (on(a) ? 1 : 0) || far(a) - far(b)); let it = mine[0]; if (!it) return 'You have none'; if (!on(it) && far(it) > REACH_APART) return `bring it here first: ${K.home === 'water' ? 'it lies' : 'it stands'} ${farOf(far(it))} away`;
+  if ((it.hold || []).some(Boolean)) return 'empty its hold first'; if (on(it) && !ask) { const id = it.id; if (getOff() !== true || ride.on) return 'come to a stand first'; it = list().find((q) => q.id === id) || it; }
   const back = Object.assign({}, r.cost), burns = K.tank ? K.burnt || 'fuel' : '', left = burns ? Math.floor((it.fuel || 0) / K.burns[burns] + 0.02) : 0; if (left > 0) back[burns] = (back[burns] || 0) + left;
-  const l = list(), i = l.findIndex((q) => q.id === it.id), e = shown.get(it.id); l.splice(i, 1); if (!roomHere(back)) { l.splice(i, 0, it); return 'There is no room for what it is made of'; } // (asked when it is off the list: its own hold is no room for it)
+  const l = list(), i = l.findIndex((q) => q.id === it.id), e = shown.get(it.id); l.splice(i, 1); const fits = roomHere(back); if (!fits || ask) l.splice(i, 0, it); if (!fits) return `make room for what it is made of: ${costText(back)}`; if (ask) return null; // (asked when it is off the list: its own hold is no room for it)
   if (e) away(e); boxes.delete(it.id); for (const id in back) giveHere(id, back[id]);
   knocks(player.x, player.z, 3, 380); saveSoon(); toast(`${K.name} taken apart. You have ${costText(back)} back.`, 4); return null;
 }
@@ -345,6 +345,12 @@ function beside(more = 0) {
   for (const e of shown.values()) { const wet = e.K.home === 'water', hull = wet ? Math.min(...e.K.blocks.map(([x, z, r]) => { const q = e.it.rot || 0; return Math.hypot(e.it.x + Math.cos(q) * x + Math.sin(q) * z - player.x, e.it.z - Math.sin(q) * x + Math.cos(q) * z - player.z) - r; })) : offIt(e), d = wet ? Math.min(hull, offIt(e, true)) : hull; if (hull < (wet ? SWIM : 2.2) + more && d < bd) { bd = d; best = e; } }
   return best && { e: best, it: best.it, K: best.K, d: bd };
 }
+
+/** The machine you have just got off, as long as you stand by it and have done nothing else, half a minute at most: meanwhile E is for what you came for, and for getting on again only if there is nothing. */
+let left = null;
+function leftBy(dt) { const b = beside(); if (!b || b.it.id !== left.id || !activity.free || (left.t -= dt) < 0) left = null; }
+/** How near it is, as systems/build.js reckons a station: a little more if you do not look at it. */
+const nearOf = (b) => { const dx = b.it.x - player.x, dz = b.it.z - player.z; return Math.max(0, b.d) + 0.6 * (1 - (dx * Math.sin(player.rot) + dz * Math.cos(player.rot)) / (Math.hypot(dx, dz) || 1)); };
 
 // ── The hold ───────────────────────────────────────────────────
 // What a machine carries for you: shown as a chest is (ui/workshop.js), and counted as at hand near it, as what lies in a chest is (systems/build.js).
@@ -603,14 +609,14 @@ export function initRide() {
     pace('slow', -1, 'Slow down'); pace('fast', 1, 'Flat out');
     registerAction({ id: 'ride-tap', key: 'ride-tap', keyLabel: '', score: () => (ride.kind.tap.first ? 2000 : 900), available: () => on() && ride.kind.tap, label: () => ride.kind.tap.say, icon: () => ride.kind.tap.icon, run: () => { thumb.held = ride.kind.tap.secs; } });
   }
-  registerAction({ id: 'ride-on', icon: () => ICON.on, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && !wade && beside(), label: () => { const b = beside(); return b ? (b.K.verb || 'Get on') + ' ' + b.K.the : ''; }, score: () => { const b = beside(); return b ? 1.5 - Math.max(0, b.d) * 0.5 : -9; }, run: () => { const b = beside(); if (b) getOn(b.it); } });
+  registerAction({ id: 'ride-on', icon: () => ICON.on, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && !wade && beside(), label: () => { const b = beside(); return b ? (b.K.verb || 'Get on') + ' ' + b.K.the : ''; }, score: () => { const b = beside(); if (!b) return -9; if (left && left.id === b.it.id) return -1.5; const by = standsBy(); return by < Infinity && nearOf(b) < by ? 41 : 1.5 - Math.max(0, b.d) * 0.5; }, run: () => { const b = beside(); if (b) getOn(b.it); } });
   registerAction({ id: 'ride-off', icon: () => ICON.off, key: 'KeyE', keyLabel: 'E', available: () => activity.is('ride') && ride.on && !ride.doze && ride.t > 1.2 && canLeave() === true, label: () => ride.kind.off || 'Get off', score: () => 1000, small: () => Math.abs(ride.v) > 2.5, run: () => getOff() });
   window.addEventListener('keydown', (e) => { if (e.code !== 'KeyE' || e.repeat || !activity.is('ride') || !ride.on || busy() || ride.t < 0.5 || (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return; const ok = canLeave(); if (ok !== true) toast(`${ok}.`, 2.4); }); // (no button for what cannot be done: asked for all the same, it says why)
-  registerAction({ id: 'ride-worn', icon: () => ICON.worn, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && wearable(), label: () => { const it = wearable(), K = it && kinds.get(it.kind); return K ? `${K.verb || 'Put on'} ${K.the}` : ''; }, score: () => -40, run: () => { const it = wearable(); if (it) getOn(it); } });
+  registerAction({ id: 'ride-worn', icon: () => ICON.worn, key: 'KeyE', keyLabel: 'E', available: () => activity.free && !player.mode && wearable(), label: () => { const it = wearable(), K = it && kinds.get(it.kind); return K ? `${K.verb || 'Put on'} ${K.the}` : ''; }, light: true, score: () => (kinds.get((wearable() || {}).kind || '') || {}).fits ? -3.2 : -40, run: () => { const it = wearable(); if (it) getOn(it); } });
   registerAction({ id: 'ride-fill', icon: () => ICON.fill, key: 'KeyF', keyLabel: 'F', available: () => { const t = tankHere(); return t && t.fuel < t.K.tank * 0.97 && filling(t.it, t.K, t.fuel).length; }, label: () => { const t = tankHere(); return t ? `Fill it up (${costText(Object.fromEntries(filling(t.it, t.K, t.fuel)))})` : ''; }, score: () => -5, run: fillUp });
   registerAction({ id: 'ride-hold', icon: () => ICON.hold, key: 'KeyT', keyLabel: 'T', available: () => !!holdHere(), label: () => 'Open its hold', score: () => -6, run: () => { const it = holdHere(); if (it) openChest(boxOf(it)); } });
   registerAction({ id: 'ride-drift', icon: () => ICON.drift, key: 'KeyG', keyLabel: 'G', available: () => adrift() && !busy(), light: () => !!ride.kind.becalmed && !!ride.blows && ride.blows.speed > 3.6, label: () => `Let it drift ashore (${ashoreAt ? ashoreAt.words() : 'hours go by'})`, score: () => 50, run: driftAshore }); // (with wind to sail by it is there too, but nobody needs it)
-  hooks.frame.push((dt, t) => { parked(dt, t); wading(dt); lookOut(dt); seekShore(); if (ride.on) { poseMate(dt); dial(ride); castAnew(); } hum(null, dt); });
+  hooks.frame.push((dt, t) => { parked(dt, t); wading(dt); if (left && !player.slide) leftBy(dt); lookOut(dt); seekShore(); if (ride.on) { poseMate(dt); dial(ride); castAnew(); } hum(null, dt); });
   onCross(() => { for (const e of shown.values()) lay(e); });
   cameraWalls.push((x, y, z) => { for (const e of shown.values()) if (e.K.wall && !(ride.on && e.m === ride.m)) { const p = e.m.g.position; if (e.K.wall(x - p.x, y - p.y, z - p.z)) return true; } return false; });
   addHolds((x, z, r = HAND) => list().filter((it) => holding(it) && Math.hypot(where(it).x - x, where(it).z - z) <= r).map(boxOf));
@@ -623,11 +629,11 @@ export function initRide() {
   registerCommand('ride', 'ride <kind> | ride off: a machine, its tank full, and you on it (' + kindList().filter((k) => !k.bare).map((k) => k.id).join(', ') + ')', (a) => (a[0] === 'off' ? (getOff(true) ? 'You are off it.' : 'You are on nothing.') : rideNow((a[0] || '').toLowerCase())));
   registerCommand('fuel', 'fuel full | fuel empty: of the machine you are on, or stand by', (a) => { const t = ride.on ? { it: ride.it, K: ride.kind } : beside(); if (!t || !t.it || !t.K.tank) return 'Nothing here burns fuel.'; const f = a[0] === 'empty' ? 0 : t.K.tank; if (ride.on) ride.fuel = f; replaceRide(t.it, f); return `${t.K.name}: ${f} of ${t.K.tank}.`; });
 }
-/** What you wear and could put on here: on a trail, or on level ground (the board: anywhere). Offered when you have been going for a while, not at every stand. */
+/** What you wear and could put on here: skates wherever they go (a trail, a lake's path, ice), at every stand; the board goes anywhere, so it is offered once you have been going for a while. */
 let wearT = 0, wearIt = null, going = 0;
 function wearable() {
-  const now = performance.now(); if (now - wearT < 250) return going > 1 ? wearIt : null; going = player.move > 0.4 ? Math.min(6, going + 0.25) : Math.max(0, going - 0.1); wearT = now;
-  const on = list().filter((it) => it.worn && kinds.get(it.kind)).sort((a, b) => kinds.get(b.kind).top - kinds.get(a.kind).top); wearIt = on.find((it) => (kinds.get(it.kind).fits ? kinds.get(it.kind).fits(player.x, player.z) : true)) || null; return going > 1 ? wearIt : null;
+  const now = performance.now(); if (now - wearT < 250) return wearIt; going = player.move > 0.4 ? Math.min(6, going + 0.25) : Math.max(0, going - 0.1); wearT = now;
+  const on = list().filter((it) => it.worn && kinds.get(it.kind)).sort((a, b) => kinds.get(b.kind).top - kinds.get(a.kind).top); return (wearIt = on.find((it) => (kinds.get(it.kind).fits ? kinds.get(it.kind).fits(player.x, player.z) : going > 1)) || null);
 }
 /** For tests: how the one you are on stands. */
 export const rideView = () => ({ on: ride.on, kind: ride.on ? ride.kind.id : null, v: ride.v, vy: ride.vy, alt: ride.alt, air: ride.air, wet: ride.wet, fuel: ride.fuel, power: ride.power, pitch: ride.pitch, roll: ride.roll, friend: !!mate, parked: [...shown.values()].map((e) => ({ id: e.it.id, kind: e.it.kind, x: e.it.x, y: e.m.g.position.y, z: e.it.z })) });

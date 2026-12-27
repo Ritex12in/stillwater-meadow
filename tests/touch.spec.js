@@ -55,7 +55,7 @@ test('by finger: what can be done stands in words at the right thumb, one tap do
     await p.setViewportSize(UP); await step(p, 1); expect(await wrong(p, '.rk-chip, .rk-what [data-do=begin]'), 'upright').toEqual([]); expect(await p.locator('.rk-chip').evaluateAll((L) => Math.min(...L.map((b) => b.getBoundingClientRect().height))), 'high enough for a finger').toBeGreaterThan(30);
     await p.tap('#rocket .close');
     // a chest: every place wide enough for a thumb; the keeper's page through the telescope: whole, or to be moved, both ways, its buttons on the glass
-    await cmd(p, 'tp home'); await cmd(p, 'build chest now'); await step(p, 1); await p.tap('.pad-btn[aria-label="Open the chest"]'); expect(await p.locator('#chestPanel .slot:not([hidden])').evaluateAll((L) => Math.min(...L.map((b) => b.getBoundingClientRect().width))), 'a place in the chest').toBeGreaterThan(44); await p.tap('#chestPanel .close');
+    await cmd(p, 'tp home'); await cmd(p, 'build chest now'); await step(p, 1); await p.tap('.pad-btn[aria-label="Open the empty chest"]'); expect(await p.locator('#chestPanel .slot:not([hidden])').evaluateAll((L) => Math.min(...L.map((b) => b.getBoundingClientRect().width))), 'a place in the chest').toBeGreaterThan(44); await p.tap('#chestPanel .close');
     await cmd(p, 'scope'); await step(p, 1); expect(await wrong(p, '.tele-foot .op-go')).toEqual([]); await p.tap('.tele-foot .op-go'); await step(p, 1);
     for (const size of [UP, LIE]) {
       await p.setViewportSize(size); await step(p, 0.3); expect(await wrong(p, '.tele-foot button:not([hidden])')).toEqual([]);

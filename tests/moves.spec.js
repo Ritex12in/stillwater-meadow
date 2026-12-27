@@ -257,3 +257,25 @@ test('over the top, and making the glider: a climb ends in a heave onto the leve
   expect((await moves(page)).mode).toBe('glide');
   noErrors(errors);
 });
+
+test('a fallen log at knee height is hopped over as you come to it, from both sides, and does not hold you up', async ({ page }) => {
+  const errors = await open(page, 'weather=clear'); await still(page); await step(page, 1);
+  // a log with room on both sides of it, somewhere about
+  const log = await page.evaluate(async () => {
+    const url = (f) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/' + f)), { obstacles } = await import(url('core/state.js')), m = window.__meadow, H = m.home, free = (x, z) => m.geo.walkable(x, z) && !m.blockedAt(x, z);
+    for (let r = 60; r < 900; r += 70) for (let k = 0; k < 8; k++) {
+      const X = H.x + Math.sin(k * 0.785) * r, Z = H.z + Math.cos(k * 0.785) * r; if (!m.geo.walkable(X, Z)) continue; m.travelTo(X, Z); for (let i = 0; i < 20; i++) m.tick(1 / 30);
+      const low = obstacles.filter((o) => o.low);
+      for (let i = 1; i < low.length - 1; i++) { const a = low[i - 1], o = low[i], b = low[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z); if (L > 2 || Math.hypot(o.x - (a.x + b.x) / 2, o.z - (a.z + b.z) / 2) > 0.05) continue; const nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L; if ([1.2, 1.7, 2.2, 2.7, 3.2, -1.2, -1.7, -2.2, -2.7, -3.2].every((d) => free(o.x + nx * d, o.z + nz * d))) return { x: o.x, z: o.z, nx, nz, r: o.r }; }
+    }
+    return null;
+  });
+  expect(log, 'a fallen log').toBeTruthy();
+  for (const side of [1, -1]) {
+    await page.evaluate(([q, s]) => { const m = window.__meadow, P = m.player; m.travelTo(q.x + q.nx * 2.6 * s, q.z + q.nz * 2.6 * s, q.x, q.z); P.rot = Math.atan2(-q.nx * s, -q.nz * s); }, [log, side]); await step(page, 0.5);
+    await page.keyboard.down('KeyW'); let up = false; for (let i = 0; i < 24; i++) { await T(page, 5); up = up || (await moves(page)).mode === 'air'; } await page.keyboard.up('KeyW'); await step(page, 0.5);
+    const gone = await page.evaluate(([q, s]) => { const P = window.__meadow.player; return -((P.x - q.x) * q.nx + (P.z - q.z) * q.nz) * s; }, [log, side]);
+    expect(up, 'in a hop').toBe(true); expect(gone, 'on the other side of it').toBeGreaterThan(0.6);
+  }
+  noErrors(errors);
+});

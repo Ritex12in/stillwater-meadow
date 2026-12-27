@@ -3,8 +3,8 @@
 // stroke gives 2, with a tool of stone 4, of steel 8; the tool that fits is taken in the hand by itself if you carry it, and Q takes the next one. What it looks and
 // sounds like is in features/gatherlook.js, what has been taken in systems/taken.js, where the veins lie in world/veins.js.
 import { hooks, world, pushOut } from '../core/state.js';
-import { clamp, damp, turnTo, lerp } from '../core/math.js';
-import { walkable, heightAt } from '../core/shape.js';
+import { clamp, damp, turnTo, lerp, smooth } from '../core/math.js';
+import { walkable, heightAt, slopeAt, groundAt, onDock, crossingAt, riverBank, coldAt, moistAt, snowCold, snowOf } from '../core/shape.js';
 import { PLANET, spotOf, placeOfWay, travel, latLon } from '../core/fold.js';
 import { goodSpots } from '../core/goods.js';
 import { player, hero } from '../characters/player.js';
@@ -19,7 +19,7 @@ import { packSlots, held, hold, onPack, take, addItem, removeItem, kindOf } from
 import { ITEM, TOOL, give, room, nameOf } from '../systems/items.js';
 import { recipe } from '../systems/recipes.js';
 import { onQualityChange } from '../systems/quality.js';
-import { dust, placeRule } from '../systems/build.js';
+import { dust, placeRule, standsBy } from '../systems/build.js';
 import { taken, leftOf, takeFrom, cut, growBack, woodIn, stoneIn, berriesIn } from '../systems/taken.js';
 import { VEINS, VEIN_GOODS, VEIN_CELL, veinOf, veinsNear, nearestVein } from '../world/veins.js';
 import { updateVeins, setVeinsLow, struck, blocksOf, refreshVeins, veinsView, STAYS } from '../world/veinview.js';
@@ -67,9 +67,9 @@ const AWAY = { axe: 0.64, pick: 0.5, shovel: 0.55, sickle: 0.48, hands: 0.34 };
 /** How far a boulder reaches from its middle (its shape's own breadth: world/kitplants.js). */
 const wideOf = (r) => r.s * (r.wide || 0.95);
 /** How far off a tree or a stone is offered (m, from its bark or its side): you walk up to it by yourself. And how much a stone of a path's edge gives: pieces off it, for it goes on holding up the path. */
-const REACH = 2, KERB = 4;
+const REACH = 2.5, KERB = 4;
 /** And a find in the ground (m, from the nearest part of it, whichever way you look): it is broad, and one stands anywhere about it. */
-const FIND = 2.4;
+const FIND = 3.6;
 /** What somebody left lying in the wild (world/curios.js), and what you may take of it, once: `at`, where in it that lies (its own x and z). */
 const GIFTS = {
   picnic: { at: [-0.62, -0.35], gives: { bread: 2, berries: 6 }, does: 'Look into the basket', says: 'Bread and berries. Whoever spread this blanket will not come back for them.' },
@@ -109,10 +109,27 @@ function inReach() {
     const tree = t.sort === 'tree', whole = t.it.of || t.it, all = tree ? woodIn(t.it) : stoneIn(whole), r = tree ? (t.it.br || 0.32) * t.it.s : wideOf(t.it);
     put({ sort: t.sort, id: t.id, good: tree ? 'wood' : 'stone', all, left: leftOf(t.id, all), x: t.x, z: t.z, r, d: t.d - r, of: t.it });
   }
+  const face = faceAhead(); if (face) out.push(face);
   for (const h of taken.heaps) { const d = Math.hypot(h.x - player.x, h.z - player.z); if (d < 1.7) put({ sort: 'heap', id: 'heap', good: h.type + ':' + h.key, all: h.n, left: h.n, x: h.x, z: h.z, r: 0.2, d: d - 0.2, of: h }); }
   return out;
 }
-const FIRST = { vein: 1.2, heap: 1.0, gift: 0.8, berry: 0.6, rock: 0, tree: 0, kerb: -0.4 }, STRICT = { tree: 1, rock: 1, kerb: 1 }; // (a vein before the boulder beside it; strict: you must look at it)
+const FIRST = { vein: 1.2, heap: 1.0, gift: 0.8, berry: 0.6, rock: 0, tree: 0, kerb: -0.4, face: -0.8 }, STRICT = { tree: 1, rock: 1, kerb: 1, face: 1 }; // (a vein before the boulder beside it; strict: you must look at it)
+/** What you took last, and how long ago (s): of a boulder and a tree side by side, the one you are at just now. */
+let lately = '', since = 99;
+/** Bare rock, no grass on it nor snow nor sand: as the land is drawn (world/tilefill.js), steep enough that nothing grows there. */
+function bareRock(x, z) {
+  const s = slopeAt(x, z); if (s < 1.02 || onDock(x, z) || crossingAt(x, z) !== null || riverBank(x, z) > 0.3) return false; const h = heightAt(x, z);
+  return h > 0.6 && snowOf(snowCold(coldAt(x, z, h), moistAt(x, z)) * (1 - smooth(0.9, 1.5, s) * 0.55)) < 0.45;
+}
+/** The face of rock you stand before and look at, if you have a pick to break pieces off it: where it is as high as your chest. There is no end to it. */
+function faceAhead() {
+  if (player.move > 3.4 || !best('pick')) return null; const fx = Math.sin(player.rot), fz = Math.cos(player.rot), y = groundAt(player.x, player.z);
+  for (let d = 0.5; d < 2.3; d += 0.2) {
+    const x = player.x + fx * d, z = player.z + fz * d, up = heightAt(x, z) - y; if (up < 0.8) continue;
+    return bareRock(x, z) && bareRock(x - fx * 0.3, z - fz * 0.3) ? { sort: 'face', id: 'face', good: 'stone', all: Infinity, left: Infinity, x, z, r: 0.1, d: d - 0.1, of: { s: 1 } } : null;
+  }
+  return null;
+}
 /** What you mean by standing where you stand and looking where you look. */
 function choose(only) {
   const fx = Math.sin(player.rot), fz = Math.cos(player.rot); let pick = null, worst = Infinity;
@@ -120,7 +137,8 @@ function choose(only) {
     if (only && !only(t)) continue;
     const dx = t.x - player.x, dz = t.z - player.z, D = Math.hypot(dx, dz) || 1, strict = STRICT[t.sort], c = (t.open && D < t.r) || (strict && t.d < 0.45) ? 1 : (dx * fx + dz * fz) / D; // (right at it, it is what you mean, whichever way you look)
     if (c < (strict ? 0.3 : t.sort === 'vein' ? -2 : -0.2) || t.d > (strict ? REACH : t.sort === 'vein' ? FIND : 1.5)) continue; // (a bank is broad: beside it, looking along it, you mean it too)
-    const s = t.d + (1 - c) * 0.9 - FIRST[t.sort] - (target && target.id === t.id ? 0.25 : 0); if (s < worst) { worst = s; pick = t; }
+    // (what you look at, any part of it, comes before what stands beside your line of sight, though that be nearer: a boulder before you, not the tree at your shoulder. And what the goal asks for, or what you were at a moment ago, is likelier meant)
+    const aside = strict ? Math.max(0, Math.acos(clamp((dx * fx + dz * fz) / D, -1, 1)) - Math.asin(Math.min(1, t.r / D))) : 0, s = t.d + (1 - c) * (strict ? 1.2 : 0.9) + (aside > 0.2 ? 1.6 : 0) - FIRST[t.sort] - (target && target.id === t.id ? 0.35 : 0) - (isAsked('gather', t.sort) ? 0.9 : 0) - (strict && since < 60 && t.good === lately ? 0.5 : 0); if (s < worst) { worst = s; pick = t; }
   }
   return pick || (only ? null : spent);
 }
@@ -133,8 +151,11 @@ function whyNot(t) {
 function label(t) {
   const why = whyNot(t); if (why) return why;
   if (t.sort === 'heap') return `Pick up the ${low(heapName(t.of))}`; if (t.sort === 'berry') return 'Pick the berries'; if (t.sort === 'gift') return GIFTS[t.of.kind].does;
-  const H = HOW[t.good], it = best(H.work); return `${it ? H.does : `Gather ${low(nameOf(t.good))} by hand`} (${t.left})`;
+  if (t.sort === 'face') return 'Break stone off the rock';
+  const H = HOW[t.good], it = best(H.work); return `${it ? (t.sort === 'kerb' ? 'Break the trail stone' : H.does) : `Gather ${low(nameOf(t.good))} by hand`} (${t.left})`;
 }
+/** You look at it, and it is nearer to you than the bench, the chest or whatever else E would be for here. */
+function beforeBench(t) { const by = standsBy(); if (by === Infinity || whyNot(t)) return false; const dx = t.x - player.x, dz = t.z - player.z, c = (dx * Math.sin(player.rot) + dz * Math.cos(player.rot)) / (Math.hypot(dx, dz) || 1); return c > 0.5 && t.d + 0.6 * (1 - c) < by - 0.2; }
 const heapName = (h) => { const k = kindOf(h.type), n = typeof k.name === 'function' ? k.name({ type: h.type, key: h.key, n: h.n, list: h.list }) : k.name; return h.n > 1 ? `${n}, ${h.n}` : n; };
 
 // ───────────── at work ─────────────
@@ -149,24 +170,26 @@ function begin(t) {
 function faceTo(t) {
   const H = HOW[t.good], it = best(H.work); W.t = t; W.H = H; W.tool = it ? it.key : null; W.how = it ? H.work : 'hands'; if ((held() || {}).uid !== (it ? it.uid : undefined)) hold(it ? it.uid : null);
   const dx = player.x - t.x, dz = player.z - t.z, D = Math.hypot(dx, dz) || 1, ux = dx / D, uz = dz / D;
-  if (t.open && D < t.r + 0.4) { W.rot = player.rot; W.stand = null; } // (in among the grain, what is before you)
-  else { const far = t.r + AWAY[W.how], x = t.x + ux * far, z = t.z + uz * far; W.rot = Math.atan2(-ux, -uz); W.stand = Math.hypot(x - player.x, z - player.z) < REACH + 0.6 && walkable(x, z) ? { x, z } : null; } W.there = false; W.since = W.time;
-  const s = t.sort === 'kerb' ? 0 : t.sort === 'rock' ? clamp(t.of.s * 0.62 - 0.3, 0, 0.75) : t.sort === 'vein' ? H.high * t.of.s : it ? H.high : 0.85; W.high = s; // (without an axe you break off its branches)
+  if ((t.open && D < t.r + 0.4) || (t.sort === 'face' && D < 1.05)) { W.rot = player.rot; W.stand = null; } // (in among the grain, what is before you)
+  else { const far = t.sort === 'face' ? 1 : t.r + AWAY[W.how], x = t.x + ux * far, z = t.z + uz * far; W.rot = Math.atan2(-ux, -uz); W.stand = Math.hypot(x - player.x, z - player.z) < (t.sort === 'vein' ? FIND + 1 : REACH + 0.6) && walkable(x, z) ? { x, z } : null; } W.there = false; W.since = W.time;
+  const s = t.sort === 'kerb' ? 0 : t.sort === 'face' ? 0.55 : t.sort === 'rock' ? clamp(t.of.s * 0.62 - 0.3, 0, 0.75) : t.sort === 'vein' ? H.high * t.of.s : it ? H.high : 0.85; W.high = s; // (without an axe you break off its branches)
 }
 /** Where the stroke lands. */
 function where() {
   const t = W.t, far = t.open ? 0.75 : Math.max(0.35, Math.hypot(t.x - player.x, t.z - player.z) - t.r * 0.96), x = player.x + Math.sin(W.rot) * far, z = player.z + Math.cos(W.rot) * far;
+  if (t.sort === 'face') return { x, z, y: heightAt(x, z) + 0.12 };
   return { x, z, y: Math.max(heightAt(x, z), Math.min(player.y, t.of.y === undefined ? player.y : t.of.y + 0.3)) + (W.H.y || 0.14 + W.high * 0.85) };
 }
 function strike() {
-  const { t, H } = W, at = where(), grade = W.tool ? TOOL[W.tool].grade : 0, got = takeFrom(t.id, t.all, Math.min(UNITS[grade], room(t.good)));
-  if (!got) { if (leftOf(t.id, t.all) > 0) full(); W.last = true; return; }
-  give(t.good, got); gained(t.good, got); W.got += got;
-  const left = leftOf(t.id, t.all); t.left = left;
+  const { t, H } = W, at = where(), grade = W.tool ? TOOL[W.tool].grade : 0, endless = t.sort === 'face', got = endless ? Math.min(UNITS[grade] / 2, room(t.good)) : takeFrom(t.id, t.all, Math.min(UNITS[grade], room(t.good))); // (a rock face has no end, and gives half of what a boulder does)
+  if (!got) { if (endless || leftOf(t.id, t.all) > 0) full(); W.last = true; return; }
+  give(t.good, got); gained(t.good, got); W.got += got; lately = t.good; since = 0;
+  const left = endless ? Infinity : leftOf(t.id, t.all); t.left = left;
   chips(at.x, at.y, at.z, player.x, player.z, H.chips, (W.tool ? 9 : 5) + grade * 2, { size: H.fine ? 0.026 : H.light ? 0.04 : 0.05, leaf: H.light, up: H.light ? 0.6 : 1 });
   sound(W.tool || !['wood', 'mow'].includes(H.sound) ? H.sound : 'pull', at.x, at.z, W.tool ? 1 : 0.55); if (!W.tool) sound('pull', at.x, at.z, 0.6);
   rises(at.x, at.y + 0.42, at.z, t.good, `+${got}`);
   if (t.sort === 'vein') { struck(t.of); if (H.work !== 'sickle' && t.good !== 'oil') dust(at.x, at.z, 0.35, 3, H.chips[1]); known(t.of, true); if (!left) { sound('crumble', at.x, at.z, 0.7); done(); } }
+  else if (endless) dust(at.x, at.z, 0.3, 3, '#b8b2a6');
   else if (t.sort === 'kerb') { dust(at.x, at.z, 0.3, 3, '#b8b2a6'); if (!left) done(); }
   else if (t.sort === 'rock') { dust(at.x, at.z, 0.4, 3, '#b8b2a6'); if (!left) { dust(t.x, t.z, t.of.s, 7, '#b8b2a6'); sound('crumble', at.x, at.z); chips(t.x, at.y, t.z, player.x, player.z, H.chips, 14, { size: 0.08, spread: 0.3 }); done(); } }
   else { leaves(t.of, 3 + grade); if (left) shiver(t.of, player.x, player.z); else { fell(t.of, t.id); done(); } }
@@ -311,9 +334,9 @@ export function initGather(travelTo) {
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyE' && !typing(e)) eDown = true; }, true); window.addEventListener('keyup', (e) => { if (e.code === 'KeyE') eDown = false; }, true); window.addEventListener('blur', () => { eDown = false; });
   registerAction({
     id: 'gather', key: 'KeyE', keyLabel: 'E', sort: () => (target ? target.sort : ''), icon: () => (target && HOW[target.good] ? TOOL_ICON[HOW[target.good].work] : null), available: () => !!target && activity.free && onFoot(), label: () => label(target), disabled: () => !!whyNot(target),
-    score: () => (target.left <= 0 ? -50 : { vein: 3, heap: 2.5, gift: 2, berry: 1, rock: -2, tree: -2, kerb: -2.4 }[target.sort] - target.d + (isAsked('gather', target.sort) ? 1.5 : 0)), run: () => begin(target),
+    score: () => (target.left <= 0 ? -50 : beforeBench(target) ? 41 : { vein: 3, heap: 2.5, gift: 2, berry: 1, rock: -2, tree: -2, kerb: -2.4, face: -4 }[target.sort] - target.d + (isAsked('gather', target.sort) ? 1.5 : 0)), run: () => begin(target),
   });
-  registerAction({ id: 'gather-stop', key: 'KeyE', keyLabel: 'E', available: () => !!W && activity.is('work'), label: () => `Stop (${W.t.left} left)`, score: () => 50, run: () => { if (!W || (!W.got && W.time < 1.2)) return; /* (pressed twice at the start, as if each press were one stroke) */ if (W.p > HIT) W.last = true; else stop(); } });
+  registerAction({ id: 'gather-stop', key: 'KeyE', keyLabel: 'E', available: () => !!W && activity.is('work'), label: () => (W.t.sort === 'face' ? 'Stop' : `Stop (${W.t.left} left)`), score: () => 50, run: () => { if (!W || (!W.got && W.time < 1.2)) return; /* (pressed twice at the start, as if each press were one stroke) */ if (W.p > HIT) W.last = true; else stop(); } });
   bindKey('KeyQ', nextTool);
   packActions((it) => (LEAVE.has(it.type) ? [...(it.n > 1 ? [{ label: 'Drop one', run: () => putDown(it.uid, false) }] : []), { label: it.n > 1 ? 'Drop all' : 'Drop', run: () => putDown(it.uid, true) }] : []));
   onPack(toldOfTools);
@@ -321,7 +344,7 @@ export function initGather(travelTo) {
 
   let slow = 0;
   hooks.frame.push((dt) => {
-    updateVeins(player.x, player.z, dt); moveLook(dt);
+    updateVeins(player.x, player.z, dt); moveLook(dt); since += dt;
     if (W) work(dt); else if ((lookIn -= dt) <= 0) { lookIn = 0.14; target = activity.free && onFoot() ? choose() : null; }
     if ((slow -= dt) <= 0) { slow = 1.5; growBack(); if (!aloft()) for (const v of veinsNear(player.x, player.z, 15)) if (leftOf(v.id, v.all) > 0) known(v); if (taken.heaps.length && (!heapsAt || Math.hypot(heapsAt.x - player.x, heapsAt.z - player.z) > 25)) showHeaps(); }
   });

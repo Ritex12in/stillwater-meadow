@@ -32,7 +32,7 @@ import { onQualityChange } from './quality.js';
 import { voice, noise } from './audio.js';
 import { recipe, recipeOf } from './recipes.js';
 import { TOOL, STACK, give, have, room, takeOf, costText } from './items.js';
-import { packSlots, freePlaces, SLOTS } from './pack.js';
+import { packSlots, freePlaces, SLOTS, kindOf } from './pack.js';
 
 // ───────────── kinds ─────────────
 const kinds = new Map();
@@ -166,6 +166,11 @@ export function payHere(cost, x = player.x, z = player.z) {
     }
   }
   return true;
+}
+/** What a list of slots holds most of, in a few words: "iron ore, coal", "flax, cloth and more"; or ''. (Of four chests side by side none said which it was.) */
+export function holdsText(slots, most = 2) {
+  const n = new Map(); for (const q of slots || []) if (q) { const K = kindOf(q.type), name = (typeof K.name === 'function' ? K.name(q) : K.name).toLowerCase(), was = n.get(name) || [0, 0]; n.set(name, [was[0] + 1, was[1] + q.n]); }
+  const all = [...n].sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1]).map(([name]) => name); return all.slice(0, most).join(', ') + (all.length > most ? ' and more' : '');
 }
 /** Put things into a list of slots (a chest's): on the stacks there first; what does not stack (`max` 1) whole, with all it holds. Returns how many went in. */
 export function intoSlots(slots, item, max) {
@@ -442,10 +447,13 @@ export const turnIt = (way = 1) => { if (P) { P.turn += way * TAU / 8; P.wait = 
 // ───────────── each frame ─────────────
 let days = daysGone(), ticked = 0, here = null;
 /** What E would work on: the nearest thing with a use, by its edge, and rather one before you than one at your back (in a close yard you may stand nearer to the furnace than to the shop you are looking at). */
+let hereBy = Infinity, turned = 1;
+/** How near what E is for here is to you (m, a little more for what you do not look at, less if something lies done in it), or Infinity: a machine that stands nearer has the key (systems/ride.js). */
+export const standsBy = () => (here ? hereBy : Infinity);
 function besideYou() {
   let best = null, bd = 1e9;
-  for (const v of views.values()) { const K = v.K; if (!K.use || v.level !== 2) continue; const dx = v.it.x - player.x, dz = v.it.z - player.z, D = Math.hypot(dx, dz), d = D - K.r, faced = (dx * Math.sin(player.rot) + dz * Math.cos(player.rot)) / (D || 1); if (d >= K.reach + (faced > 0.7 ? 1.6 : 0) || (K.can && !K.can(v.it))) continue; const by = d + 0.6 * (1 - faced); if (by < bd) { bd = by; best = v.it; } }
-  return best;
+  for (const v of views.values()) { const K = v.K; if (!K.use || v.level !== 2) continue; const dx = v.it.x - player.x, dz = v.it.z - player.z, D = Math.hypot(dx, dz), d = D - K.r, faced = (dx * Math.sin(player.rot) + dz * Math.cos(player.rot)) / (D || 1); if (d >= K.reach + (faced > 0.7 ? 1.6 : 0) || (K.can && !K.can(v.it))) continue; const by = d + 0.6 * (1 - faced); if (by < bd) { bd = by; best = v.it; turned = faced; } }
+  hereBy = best && best.out && Object.keys(best.out).length ? bd - 0.6 : bd; return best;
 }
 let begun = false;
 /** Once, when the game begins (features/workshop.js does it; a second call does nothing). */
@@ -485,7 +493,7 @@ export function initBuild() {
     if (P) { if (Math.hypot(player.x - P.from.x, player.z - P.from.z) > 45 || !activity.free) stopPlacing(); else aimGhost(dt); }
     here = !P && activity.free ? besideYou() : null;
   });
-  registerAction({ id: 'work-use', key: 'KeyE', keyLabel: 'E', score: () => 40, available: () => !!here && store.built.includes(here), label: () => { const K = kinds.get(here.kind); return (K.label && K.label(here)) || K.name; }, run: () => { const it = here; if (it) kinds.get(it.kind).use(it); } });
+  registerAction({ id: 'work-use', key: 'KeyE', keyLabel: 'E', score: () => (turned < -0.3 ? -6 : 40), /* (with your back to it, E is for whatever is before you) */ available: () => !!here && store.built.includes(here), label: () => { const K = kinds.get(here.kind); return (K.label && K.label(here)) || K.name; }, run: () => { const it = here; if (it) kinds.get(it.kind).use(it); } });
   // (the bar of ui/workshop.js says the three keys, with the cost or the word why not, so they are not prompted for a second time; on a touch screen it has a button for each: the pad's are pictures, all alike for these)
   const quiet = () => true;
   registerAction({ id: 'build-set', key: 'KeyE', keyLabel: 'E', quiet, score: () => 5000, available: () => !!P && !coarsePointer, disabled: () => !P || !P.ok, label: () => (!P ? '' : P.ok ? `Set the ${P.K.name.toLowerCase()} down here` : P.why), run: putHere });

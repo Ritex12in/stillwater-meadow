@@ -4,10 +4,11 @@
 // the well is there to drink from (features/meals.js).
 //
 // Each thing answers once in a world, and no line is said twice: once a kind has said all it has, it only gives, or keeps quiet.
-// `store.looked`: `{ seen: { id: day }, n: { kind: how many }, bowed, thanked }`.
-import { hooks } from '../core/state.js';
+// `store.looked`: `{ seen: { id: day }, n: { kind: how many }, bowed, thanked, shrine: { day (of the last gift), gave, rang } }`.
+import { hooks, world } from '../core/state.js';
 import { angDiff } from '../core/math.js';
 import { curiosNear } from '../world/curios.js';
+import { ringShrine } from '../world/shrine.js';
 import { player, hero } from '../characters/player.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
@@ -15,6 +16,8 @@ import { burst, voice } from '../systems/audio.js';
 import { dayNow } from '../systems/clock.js';
 import { noRock } from '../systems/doom.js';
 import { busy, feed, needs } from '../systems/needs.js';
+import { costText } from '../systems/items.js';
+import { packSlots, take } from '../systems/pack.js';
 import { store, saveSoon } from '../systems/save.js';
 import { toast } from '../ui/hud.js';
 import { friend, friendNear, friendPose } from './friend.js';
@@ -107,6 +110,14 @@ const SOUNDS = {
   wood: (x, z) => burst(x, z, { freq: 520, q: 3, attack: 0.004, release: 0.16, vol: 0.4 }),
   stone: (x, z) => burst(x, z, { freq: 1700, q: 5, attack: 0.002, release: 0.07, vol: 0.3 }),
   water: (x, z) => burst(x, z, { freq: 1100, q: 1.4, attack: 0.02, release: 0.35, vol: 0.14 }),
+  box: (x, z) => { for (const [ms, f] of [[0, 300], [130, 240]]) setTimeout(() => burst(x, z, { freq: f, q: 5, attack: 0.002, release: 0.1, vol: 0.4 }), ms); },
+  /** The shrine's bell: one deep, soft note that takes its time. A bell's own tones, the lowest the longest, two of them a hair apart, so that it breathes. */
+  bell(x, z) {
+    const v = voice(x, z, 80, 0.3, 'ambience'); if (!v) return; const { ctx, out, t } = v; burst(x, z, { freq: 640, q: 1.2, attack: 0.002, release: 0.09, vol: 0.12 });
+    for (const [f, vol, secs] of [[98, 0.5, 7.5], [98.7, 0.3, 7], [196, 0.5, 5.4], [234, 0.2, 3.8], [294, 0.17, 3], [392, 0.18, 2.1], [530, 0.07, 1.3], [790, 0.04, 0.7]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.014); g.gain.exponentialRampToValueAtTime(0.0001, t + secs); o.connect(g); g.connect(out); o.start(t); o.stop(t + secs + 0.05);
+    }
+  },
   breath: (x, z) => burst(x, z, { type: 'lowpass', freq: 700, q: 0.3, attack: 0.25, release: 0.6, vol: 0.12 }),
   /** Bees, or whatever it is in the shining ring: two low notes that beat against each other. */
   hum(x, z) {
@@ -137,15 +148,35 @@ function look(q) {
   if (more.bow && !S.thanked) S.bowed = 1;
   if (K.snd) SOUNDS[K.snd](q.x, q.z);
   if (!K.within) facing = { a: Math.atan2(q.x - player.x, q.z - player.z), t: 0.5 }; if (more.bow) bow = BOW; else player.pickT = 0.6;
-  hero.face.flash(more.face || 'happy', 3); if (says) toast(says, Math.max(5, says.length * 0.075));
+  const got = more.gives ? `You take ${costText(more.gives)}.` : '', text = [says, got].filter(Boolean).join(' '); // (what it gave went into the backpack without a word, and was looked for in vain)
+  hero.face.flash(more.face || 'happy', 3); if (text) toast(text, Math.max(5, text.length * 0.075));
   if (more.she) { const [text, mood] = more.she; soon(2.8, () => { if (friendNear(9)) friend.say(text, 5, mood); }); }
   near = null; lookIn = 0.4; saveSoon();
 }
 
+// ── the shrine ──
+// Up its steps, before the box: a berry or a flower goes into it, once a day, then the bell is rung, and you bow, and so does whoever is with you. Nobody says what it is good for.
+const RITE = {
+  give: [['It falls into the dark with a small knock. A great many sleeves have polished the edge of the box.'], ['By the sound of it there are chestnuts in there already, and a button.']],
+  ring: [['A low note, and it takes its time. The petals do not hurry either.', ['I wished for good wind.', 'calm']], ['You ask for nothing. It feels like the right thing to ask for.', ['Do not tell me. Then it does not count.', 'think']], ['The rope is worn smooth where the hands go. Yours fit.']],
+};
+let atBox = false, rite = 0;
+/** You stand before the box and look at the hall. */
+function beforeBox() { const s = world.shrine; if (!s || !activity.free || player.mode || player.seat) return false; const dx = player.x - s.x, dz = player.z - s.z, a = dx * s.fx + dz * s.fz; return a > 1.9 && a < 3.3 && Math.abs(dx * s.fz - dz * s.fx) < 1.1 && Math.sin(player.rot) * s.fx + Math.cos(player.rot) * s.fz < -0.2; }
+const shrineOf = () => { const L = mine(); return L.shrine || (L.shrine = { day: -1, gave: 0, rang: 0 }); };
+/** What you have on you for the box, if it has had nothing from you today: a berry, or a flower's seeds; or null. */
+const gift = () => (shrineOf().day === Math.floor(dayNow()) ? null : packSlots().find((q) => q && q.type === 'item' && q.key === 'berries') || packSlots().find((q) => q && q.type === 'flower') || null);
+function pray() {
+  const S = shrineOf(), g = gift(), s = world.shrine, x = s.x + s.fx * 1.7, z = s.z + s.fz * 1.7, ring = !g, L = ring ? RITE.ring[S.rang] : RITE.give[S.gave]; facing = { a: Math.atan2(-s.fx, -s.fz), t: 0.5 }; player.pickT = 0.6;
+  if (g) { take(g.type, g.key); S.day = Math.floor(dayNow()); S.gave++; rite = 1.1; SOUNDS.box(x, z); } else { S.rang++; rite = 4; ringShrine(); SOUNDS.bell(x, z); soon(0.9, () => { bow = BOW; }); hero.face.flash('calm', 4); }
+  if (L) { toast(L[0], Math.max(4.5, L[0].length * 0.075)); if (L[1]) soon(3.6, () => { if (friendNear(9)) friend.say(L[1][0], 5, L[1][1]); }); } saveSoon();
+}
+
 export function initComeUpon() {
+  registerAction({ id: 'shrine', key: 'KeyE', keyLabel: 'E', score: () => 4, available: () => atBox && rite <= 0 && activity.free && !busy(), label: () => { const g = gift(); return g ? `Put a ${g.type === 'flower' ? 'flower seed' : 'berry'} in the box` : 'Ring the bell'; }, run: pray });
   registerAction({ id: 'look-closer', key: 'KeyE', keyLabel: 'E', score: () => 3.5, available: () => !!near && activity.free && !busy(), label: () => LOOK[near.kind].does, run: () => { if (near) look(near); } });
   hooks.frame.push((dt) => {
-    if ((lookIn -= dt) <= 0) { lookIn = 0.25; lookAbout(); }
+    if ((lookIn -= dt) <= 0) { lookIn = 0.25; lookAbout(); atBox = beforeBox(); } if (rite > 0) rite -= dt;
     if (facing) { player.rot += angDiff(player.rot, facing.a) * Math.min(1, dt * 9); if ((facing.t -= dt) <= 0) facing = null; }
   });
   hooks.pose.push((dt) => { if (bow > 0) { bow = Math.max(0, bow - dt); bent(hero); } });
@@ -154,4 +185,4 @@ export function initComeUpon() {
   onMorning(() => { const S = mine(); if (!S.bowed || S.thanked) return; soon(5.5, () => { if (S.thanked || !takeGoods({ bread: 3 }, player.x + Math.sin(player.rot) * 0.8, player.z + Math.cos(player.rot) * 0.8)) return; S.thanked = 1; saveSoon(); toast('Beside you lie three loaves, still warm. Round little footprints lead up to them, and none lead away.', 8); hero.face.flash('wow', 4); soon(3, () => { if (friendNear(9)) friend.say('That was not me. Was it you?', 5, 'wow'); }); }); });
 }
 /** For tests: what E would look at, and what has been seen. */
-export const comeUponView = () => ({ near: near && { kind: near.kind, id: near.id, does: LOOK[near.kind].does }, seen: Object.keys(mine().seen).length, n: Object.assign({}, mine().n) });
+export const comeUponView = () => ({ near: near && { kind: near.kind, id: near.id, does: LOOK[near.kind].does }, seen: Object.keys(mine().seen).length, n: Object.assign({}, mine().n), atBox, shrine: Object.assign({}, mine().shrine) });

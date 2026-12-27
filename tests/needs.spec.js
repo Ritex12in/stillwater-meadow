@@ -59,6 +59,12 @@ test('needs: ashore after a cold night on the water you put on your warm clothes
   noErrors(errors);
 });
 
+test('needs: a key pressed while you still eat is answered when you have done', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await hourOf(page, 22); await cmd(page, 'need sleep 0.3'); await cmd(page, 'need food 0.4'); await cmd(page, 'item berries 1'); await step(page, 0.2); const day = await page.evaluate(() => window.__meadow.days.now);
+  await pitch(page); await press(page, 'KeyF', 0.4); expect(await activity(page), 'you are eating').toBe('rest'); await page.keyboard.press('KeyZ'); await step(page, 18);
+  expect(await activity(page)).toBe('free'); expect(await page.evaluate(() => window.__meadow.days.now), 'and then you slept').toBe(day + 1); noErrors(errors);
+});
+
 test('needs: warmth falls in the cold, and rises by a fire, in the tent and in warm clothes', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=winter', '');
   await page.evaluate(() => window.__meadow.command('need all 0.6'));

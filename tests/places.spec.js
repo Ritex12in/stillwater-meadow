@@ -204,7 +204,7 @@ test('the shrine stands at the shrine site nearest you: level ground the land ke
   expect(Math.abs(there.y - grove.y), 'you stand on its level ground').toBeLessThan(0.3);
   expect(there.counts.objects, 'nothing was made or thrown away').toBe(first.counts.objects);
   // its hall is in the way there, and no longer where it stood before
-  const blocked = await page.evaluate(([g, h]) => { const m = window.__meadow; return [m.blockedAt(g.x, g.z), m.blockedAt(h.x, h.z)]; }, [grove, nearest]);
+  const blocked = await page.evaluate(([g, h]) => { const m = window.__meadow; return [g, h].map((s) => m.blockedAt(s.x + s.fx * 1.2, s.z + s.fz * 1.2)); }, [grove, nearest]); // (the front of the hall: one goes up its steps now, and stands on the deck before it)
   expect(blocked).toEqual([true, false]);
   // walking on from it, it stays while it is in sight, and has moved on once another site is nearer and this one far behind
   await page.evaluate((s) => { const m = window.__meadow; m.player.x = s.x + 100; m.player.z = s.z; for (let i = 0; i < 90; i++) m.tick(1 / 30); }, grove);

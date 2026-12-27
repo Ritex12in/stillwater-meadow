@@ -1293,7 +1293,12 @@ export function crossingAt(x, z) {
   const st = stonesAt(x, z);
   return st !== null ? st : riverIceAt(x, z);
 }
-export const groundAt = (x, z) => { if (onDock(x, z)) return Math.max(DOCK_Y + 0.05, heightAt(x, z)); const ri = crossingAt(x, z); if (ri !== null) return Math.max(heightAt(x, z), ri); return onIce(x, z) ? Math.max(heightAt(x, z), ICE_Y) : heightAt(x, z); }; // (a stone or a bridge stands above the ice)
+/** The steps and the deck of a shrine's hall (world/shrine.js): how high what one stands on there is, or null. */
+export function shrineFloor(x, z) {
+  const s = shrineSiteAt(x, z, 5); if (!s) return null; const dx = x - s.x, dz = z - s.z, a = dx * s.fx + dz * s.fz, c = Math.abs(dx * s.fz - dz * s.fx);
+  if (a > 3.71 || a < -2.4 || c > (a > 2.45 ? 1.2 : 3.1)) return null; return s.y + (a > 3.29 ? 0.1 : a > 2.87 ? 0.36 : a > 2.45 ? 0.62 : 0.81);
+}
+export const groundAt = (x, z) => { if (onDock(x, z)) return Math.max(DOCK_Y + 0.05, heightAt(x, z)); const sf = shrineFloor(x, z); if (sf !== null) return sf; const ri = crossingAt(x, z); if (ri !== null) return Math.max(heightAt(x, z), ri); return onIce(x, z) ? Math.max(heightAt(x, z), ICE_Y) : heightAt(x, z); }; // (a stone or a bridge stands above the ice)
 export const MAX_SLOPE = 1.25;    // steeper than this (about 51 degrees) is a cliff, not a hillside
 const PATH_SLOPE = 2;             // but a path is trodden, and has steps where it climbs (world/trailstones.js): up to this you keep your feet on it. (Where a mountainside is steeper than a path may be cut into it, its middle came out too steep to walk, some metres at a time)
 /** Too steep to walk on? */

@@ -65,10 +65,12 @@ export function runAction(a) {
 /**
  * A press that came a moment too early, a step before the boat or the tent was in reach, or while you were still coming to a stand: it is answered if the offer comes within half a second. (The first Z or E did
  * nothing, and the second one something else.) Not the second of two quick presses on one key: that one was meant for what the first has just done. ui/hud.js asks for it, as it shows what can be done.
+ * While something short has you by itself, a bite or a drink (`holdsUp.by`: features/meals.js), it waits till that is over.
  */
+export const holdsUp = { by: () => false };
 const LATE = 500; let early = null, ran = null;
 export function answerLate(list) {
-  if (!early) return; if (performance.now() > early.until || blocked() || covered()) { early = null; return; }
+  if (!early) return; if (holdsUp.by()) early.until = Math.min(early.since + 8000, performance.now() + LATE); if (performance.now() > early.until || blocked() || covered()) { early = null; return; }
   const a = list.find((x) => x.key === early.key); if (a && !(a.quiet && a.quiet()) && !(a.disabled && a.disabled())) { ran = { key: early.key, at: performance.now() }; early = null; runAction(a); }
 }
 
@@ -82,7 +84,7 @@ window.addEventListener('keydown', (e) => {
   if (hk && (!blocked() || hk.modal) && hk.fn(e) !== false) { e.preventDefault(); return; }
   if (blocked() || covered()) return;
   const a = evaluateActions().find((x) => x.key === e.code), now = performance.now(); // fresh, so a quick press never acts on a stale list
-  if (a) { e.preventDefault(); early = null; ran = { key: e.code, at: now }; runAction(a); } else early = actions.some((x) => x.key === e.code) && !(ran && ran.key === e.code && now - ran.at < 1500) ? { key: e.code, until: now + LATE } : null;
+  if (a) { e.preventDefault(); early = null; ran = { key: e.code, at: now }; runAction(a); } else early = actions.some((x) => x.key === e.code) && !(ran && ran.key === e.code && now - ran.at < 1500) ? { key: e.code, since: now, until: now + LATE } : null;
 });
 
 /** True while the player is pressing movement keys or the joystick. */

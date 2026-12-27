@@ -39,7 +39,8 @@
 .wk-tile { position: relative; display: grid; justify-items: center; align-content: start; gap: 5px; appearance: none; min-width: 0; padding: 9px 5px 7px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.035); color: var(--ink-soft); font: 600 11.5px/1.2 var(--font-ui); text-align: center; cursor: pointer; }
 .wk-tile .pic { width: 46px; height: 46px; opacity: 0.62; transition: opacity 0.2s; }
 .wk-tile.big .pic { width: 60px; height: 60px; }
-@media (min-height: 900px) { .wk-tile .pic { width: 54px; height: 54px; } .wk-tile.big .pic { width: 74px; height: 74px; } .wk-list { max-height: 246px; } } /* (as high as two rows, whatever is chosen: when it shrank for a long text under it, the next click missed) */
+@media (min-width: 1500px) { .panel.work:not(.one) { width: 620px; } } /* (room for the words of a machine with many parts) */
+@media (min-height: 900px) { .wk-tile .pic { width: 54px; height: 54px; } .wk-tile.big .pic { width: 63px; height: 63px; } .wk-list { max-height: 226px; } } /* (as high as two rows, whatever is chosen: when it shrank for a long text under it, the next click missed) */
 .wk-tile:hover { background: rgba(255, 255, 255, 0.09); }
 .wk-tile.ok { color: var(--ink); background: rgba(255, 255, 255, 0.085); }
 .wk-tile.ok .pic, .wk-tile.has .pic, .wk-tile.chosen .pic, .wk-tile:hover .pic { opacity: 1; }
@@ -50,16 +51,16 @@
 .wk-tile .n { position: absolute; right: 7px; top: 5px; font: 700 11px var(--font-ui); color: var(--ink); font-variant-numeric: tabular-nums; }
 .wk-empty { grid-column: 1 / -1; margin: 8px 2px; color: var(--ink-soft); font-size: 13px; }
 
-.wk-what { grid-area: what; display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 4px 14px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); font-size: 13px; color: var(--ink-soft); }
+.wk-what { grid-area: what; display: flex; flex-direction: column; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); font-size: 13px; color: var(--ink-soft); }
 .wk-what:empty { display: none; }
-.panel.work:not(.one) .wk-what { min-height: 0; overflow: auto; align-content: start; scrollbar-width: thin; }
-.panel.work:not(.one) .wk-do { position: sticky; bottom: -12px; margin: 10px -12px -12px; padding: 8px 12px 12px; background: linear-gradient(rgba(27, 34, 38, 0), rgb(27, 34, 38) 22%); } /* (its button stays in view, however long the words) */
-.wk-what > .pic { width: 78px; height: 78px; }
-.wk-what.small > .pic { width: 58px; height: 58px; margin: 4px 10px; }
+.panel.work:not(.one) .wk-what { min-height: 0; overflow: hidden; }
+.wk-text { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 4px 14px; align-content: start; min-height: 0; margin-right: -6px; padding-right: 6px; overflow: auto; scrollbar-width: thin; } /* (the words scroll by themselves; the button stands under them and covers none: the last line lay behind it) */
+.wk-text > .pic { width: 78px; height: 78px; }
+.wk-what.small .wk-text > .pic { width: 58px; height: 58px; margin: 4px 10px; }
 .wk-what h3 { margin: 0; font: italic 500 22px/1.1 var(--font-story); color: var(--ink); }
 .wk-what p { margin: 3px 0 0; line-height: 1.38; }
 .wk-what .how { margin-top: 5px; font: 700 10.5px/1.4 var(--font-ui); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-soft); }
-.wk-what > .wide { grid-column: 1 / -1; }
+.wk-text > .wide { grid-column: 1 / -1; }
 .wk-costs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .wk-cost { display: inline-flex; align-items: center; gap: 7px; appearance: none; padding: 4px 11px 4px 6px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.06); color: var(--ink); font: 700 12.5px var(--font-ui); font-variant-numeric: tabular-nums; cursor: pointer; }
 .wk-cost .pic { width: 26px; height: 26px; }
@@ -75,19 +76,21 @@
 .wk-raw { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); font: 600 12px var(--font-ui); }
 .wk-raw span { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .wk-raw .pic { width: 19px; height: 19px; }
-.wk-do { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px; }
+.wk-do { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: auto; padding-top: 10px; } /* (at the foot of the box, however short the text) */
 .wk-do .btn { padding: 8px 16px; }
 .wk-do .btn:disabled { opacity: 0.4; cursor: default; }
 .wk-do .btn kbd, .chest .foot .btn kbd { margin-left: 8px; background: rgba(0, 0, 0, 0.14); color: inherit; }
 .wk-do .why { flex: 1 1 190px; color: #ffb9ab; font-weight: 700; line-height: 1.35; }
+.wk-do .wk-apart { flex: 1 1 190px; font-size: 12.5px; line-height: 1.35; }
 .wk-do .push { margin-left: auto; }
 .btn.quiet { border-color: transparent; color: var(--ink-soft); font-size: 12px; }
 .btn.quiet:hover { color: var(--ink); border-color: var(--line); }
 
 .wk-jobs { grid-area: jobs; display: grid; gap: 5px; max-height: 142px; overflow: auto; scrollbar-width: thin; }
 .wk-jobs:empty { display: none; }
-.wk-job { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(70px, 34%) 58px 22px; align-items: center; gap: 10px; padding: 5px 6px 5px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); font: 600 12.5px var(--font-ui); }
-.wk-job.done { grid-template-columns: 26px minmax(0, 1fr) auto; background: rgba(63, 170, 110, 0.17); }
+.wk-job { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(70px, 34%) 58px 46px; align-items: center; gap: 10px; padding: 5px 6px 5px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); font: 600 12.5px var(--font-ui); }
+.wk-job.done { grid-template-columns: 26px minmax(0, 1fr) auto; background: rgba(63, 170, 110, 0.17); cursor: pointer; }
+.wk-job.done:hover { background: rgba(63, 170, 110, 0.27); }
 .wk-job .pic { width: 26px; height: 26px; }
 .wk-job small { display: block; margin-bottom: 1px; font: 700 9px/1.3 var(--font-ui); letter-spacing: 0.13em; text-transform: uppercase; color: var(--ink-soft); }
 .wk-job em { font-style: normal; color: var(--ink-soft); }
@@ -96,6 +99,9 @@
 .wk-job .tm { text-align: right; color: var(--ink-soft); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .wk-job .x { appearance: none; border: 0; background: none; padding: 0; color: var(--ink-soft); font: 400 18px/1 var(--font-ui); cursor: pointer; }
 .wk-job .x:hover { color: #ffb9ab; }
+.wk-job .ways { display: flex; justify-content: flex-end; gap: 10px; }
+.wk-job .x[data-do="first"] { font-size: 16px; }
+.wk-job .x[data-do="first"]:hover { color: var(--sun); }
 .wk-job .btn { padding: 6px 15px; }
 /* the stations near you, side by side, at work or not */
 .wk-jobs.by { display: flex; gap: 4px; max-height: none; padding: 8px 4px 0; overflow: auto hidden; border-top: 1px solid rgba(255, 255, 255, 0.08); }
@@ -142,11 +148,12 @@ body:has(.wk-place:not([hidden])) .pad { visibility: hidden; }
   .panel.work.one { top: 10px; bottom: auto; left: auto; width: min(480px, calc(100vw - 24px)); max-height: calc(100% - 20px); }
   .panel.work.one:has(.wk-tile) { left: var(--from-left); bottom: 10px; width: auto; grid-template: "head head" auto "list what" minmax(0, 1fr) "list jobs" auto / minmax(0, 1fr) minmax(270px, 50%); }
   .work .wk-next { display: none; }
-  .work .wk-what { overflow: auto; align-content: start; scrollbar-width: thin; padding: 9px 12px; grid-template-columns: 54px minmax(0, 1fr); font-size: 12.5px; }
-  .work .wk-what > .pic, .work .wk-what.small > .pic { width: 54px; height: 54px; margin: 0; }
+  .panel.work .wk-what { min-height: 0; overflow: hidden; padding: 9px 12px; font-size: 12.5px; }
+  .work .wk-text { grid-template-columns: 54px minmax(0, 1fr); }
+  .work .wk-text > .pic, .work .wk-what.small .wk-text > .pic { width: 54px; height: 54px; margin: 0; }
   .work .wk-what h3 { font-size: 20px; }
   .work .wk-costs { margin-top: 3px; }
-  .work .wk-do { position: sticky; bottom: -9px; margin: 7px -12px -9px; padding: 7px 12px 9px; background: linear-gradient(rgba(27, 34, 38, 0), rgb(27, 34, 38) 26%); } /* (its button stays in view, however long the words) */
+  .work .wk-do { padding-top: 7px; }
   .wk-tabs { gap: 4px; } .wk-tabs button { padding: 5px 9px; font-size: 12px; } .wk-tabs button i { margin-left: 4px; }
   .work .wk-jobs:not(.by) { max-height: 88px; }
   .panel.chest { top: 10px; bottom: auto; width: min(1040px, var(--wide)); max-height: calc(100% - 20px); transform: translateX(-50%); padding: 10px 14px 12px; }

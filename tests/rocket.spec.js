@@ -141,7 +141,7 @@ test('leaving from the middle of a wood: the camera finds a place and a way with
 test('rocket: "Not yet" in the middle of the count, and everything stands as it did', async ({ page }) => {
   const errors = await start(page);
   await cmd(page, 'rocket 8'); await give(page, { grain: 3 });
-  await page.evaluate(async () => { const [K] = await window.__mod('features/rocket.js'), p = K.inWorld(5.5, 0, 7.6), m = window.__meadow; m.travelTo(p.x, p.z); }); await step(page, 1);
+  await page.evaluate(async () => { const [K] = await window.__mod('features/rocket.js'), p = K.inWorld(5.5, 0, 7.6), o = K.inWorld(0, 0, 0), m = window.__meadow; m.travelTo(p.x, p.z, o.x, o.z); }); await step(page, 1);
   const all = () => page.evaluate(async () => {
     const [K, C, R, P, H] = await window.__mod('features/rocket.js', 'systems/clock.js', 'core/render.js', 'systems/pack.js', 'characters/player.js'), m = window.__meadow, v = m.rocket, S = K.rocketHere(), F = S.fire;
     return { done: v.done.length, ready: v.ready, tries: v.tries, broken: v.broken, shows: v.shows, balloon: v.balloon, day: +C.daysGone().toFixed(2), at: [m.player.x.toFixed(1), m.player.z.toFixed(1)], fov: R.camera.fov, you: !!H.hero.root.parent, seen: m.characters(), does: m.activity.current,

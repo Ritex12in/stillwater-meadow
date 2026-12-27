@@ -6,11 +6,11 @@ import { itemKind, count, addMany, takeMany, roomLeft } from './pack.js';
 
 /** How many go in one slot. */
 export const STACK = 20;
-/** id -> { name, sort ('raw' from the land, 'made', 'food'), says (a line about it), tint (its colour), food / water (how much of a day's need one meets: systems/needs.js) } */
+/** id -> { name, sort ('raw' from the land, 'made', 'food'), says (a line about it), tint (its colour), food / water (how much of a day's need one meets: systems/needs.js), one / many (what one of it, or several, is called where that is not its name) } */
 export const ITEM = {
   // from the land (core/goods.js says where each lies)
   wood: { name: 'Wood', sort: 'raw', tint: '#a9743f', says: 'From trees. Burns well, and makes planks.' },
-  stone: { name: 'Stone', sort: 'raw', tint: '#8f8c84', says: 'From rocks anywhere.' },
+  stone: { name: 'Stone', sort: 'raw', tint: '#8f8c84', says: 'From boulders anywhere; and with a pick from any bare, steep rock, as much as you like.' },
   clay: { name: 'Clay', sort: 'raw', tint: '#b8704a', says: 'From the banks of lakes and rivers. Fired, it makes bricks.' },
   iron: { name: 'Iron ore', sort: 'raw', tint: '#a4553a', says: 'From the old, flat middles of continents.' },
   coal: { name: 'Coal', sort: 'raw', tint: '#2c2a2e', says: 'From lowlands that were once swamp. The hottest fire there is.' },
@@ -25,32 +25,32 @@ export const ITEM = {
   grain: { name: 'Grain', sort: 'raw', tint: '#e0b84e', says: 'From grassland and mild lands. For bread, or to sow.' },
   flax: { name: 'Flax', sort: 'raw', tint: '#8fae6a', says: 'From grassland and mild lands. For rope and cloth, or to sow.' },
   ice: { name: 'Clean ice', sort: 'raw', tint: '#cfeefc', says: 'From the ice of the poles. Split, it makes hydrogen and oxygen.' },
-  crystal: { name: 'Crystal', sort: 'raw', tint: '#b9a2f2', says: 'From deep caves in the mountains.' },
+  crystal: { name: 'Crystal', many: 'crystals', sort: 'raw', tint: '#b9a2f2', says: 'From deep caves in the mountains.' },
   // made
-  plank: { name: 'Planks', sort: 'made', tint: '#c8955a' },
-  brick: { name: 'Bricks', sort: 'made', tint: '#b45a3c' },
-  rope: { name: 'Rope', sort: 'made', tint: '#d6c08a' },
+  plank: { name: 'Planks', one: 'plank', sort: 'made', tint: '#c8955a' },
+  brick: { name: 'Bricks', one: 'brick', sort: 'made', tint: '#b45a3c' },
+  rope: { name: 'Rope', many: 'ropes', sort: 'made', tint: '#d6c08a' },
   cloth: { name: 'Cloth', sort: 'made', tint: '#efe6d2' },
   steel: { name: 'Steel', sort: 'made', tint: '#9aa4ae' },
   copperbar: { name: 'Copper', sort: 'made', tint: '#d07a45' },
   titaniumbar: { name: 'Titanium', sort: 'made', tint: '#c3c9d2' },
   aluminium: { name: 'Aluminium', sort: 'made', tint: '#dfe4e8' },
   glass: { name: 'Glass', sort: 'made', tint: '#c4ecec' },
-  seal: { name: 'Rubber seals', sort: 'made', tint: '#3a3a3e' },
-  gear: { name: 'Gears', sort: 'made', tint: '#7d858c' },
+  seal: { name: 'Rubber seals', one: 'rubber seal', sort: 'made', tint: '#3a3a3e' },
+  gear: { name: 'Gears', one: 'gear', sort: 'made', tint: '#7d858c' },
   wire: { name: 'Wire', sort: 'made', tint: '#e08a4a' },
-  circuit: { name: 'Circuits', sort: 'made', tint: '#3f9f6a' },
-  engine: { name: 'Engine', sort: 'made', tint: '#59616a' },
-  jetengine: { name: 'Jet engine', sort: 'made', tint: '#aab4c0' },
+  circuit: { name: 'Circuits', one: 'circuit', sort: 'made', tint: '#3f9f6a' },
+  engine: { name: 'Engine', many: 'engines', sort: 'made', tint: '#59616a' },
+  jetengine: { name: 'Jet engine', many: 'jet engines', sort: 'made', tint: '#aab4c0' },
   fuel: { name: 'Fuel', sort: 'made', tint: '#d9662b', says: 'For engines.' },
   hydrogen: { name: 'Hydrogen', sort: 'made', tint: '#8fd0ff', says: 'For the rocket.' },
   oxygen: { name: 'Oxygen', sort: 'made', tint: '#ffb3a0', says: 'For the rocket, and to breathe on the way.' },
   // food (1 is what a day asks for)
-  berries: { name: 'Berries', sort: 'food', tint: '#8a3f7c', food: 0.08, water: 0.04 },
-  bread: { name: 'Bread', sort: 'food', tint: '#c98a45', food: 0.4 },
+  berries: { name: 'Berries', one: 'berry', sort: 'food', tint: '#8a3f7c', food: 0.08, water: 0.04 },
+  bread: { name: 'Bread', one: 'loaf of bread', many: 'loaves of bread', sort: 'food', tint: '#c98a45', food: 0.4 },
   cooked: { name: 'Cooked fish', sort: 'food', tint: '#c8743c', food: 0.45, warm: 0.08 },
-  soup: { name: 'Soup', sort: 'food', tint: '#d99a3e', food: 0.6, water: 0.3, warm: 0.2 },
-  ration: { name: 'Travel food', sort: 'food', tint: '#9a7a4a', food: 0.5, says: 'Keeps for ever: for long ways, and for the rocket.' },
+  soup: { name: 'Soup', one: 'bowl of soup', many: 'bowls of soup', sort: 'food', tint: '#d99a3e', food: 0.6, water: 0.3, warm: 0.2 },
+  ration: { name: 'Travel food', one: 'pack of travel food', many: 'packs of travel food', sort: 'food', tint: '#9a7a4a', food: 0.5, says: 'Keeps for ever: for long ways, and for the rocket.' },
 };
 /**
  * Tools: one to a slot, and you hold one in your hand. They stand in costs and are given like any item, by their ids. `work`: what they are for (features/gather.js says what
@@ -59,7 +59,7 @@ export const ITEM = {
 export const TOOL = {
   'axe-stone': { name: 'Stone axe', work: 'axe', grade: 1, says: 'Fells trees.' },
   'axe-steel': { name: 'Steel axe', work: 'axe', grade: 2, says: 'Fells trees, twice as fast as stone.' },
-  'pick-stone': { name: 'Stone pick', work: 'pick', grade: 1, says: 'Breaks rock, ore, coal, sulphur and ice.' },
+  'pick-stone': { name: 'Stone pick', work: 'pick', grade: 1, says: 'Breaks boulders, ore, coal, sulphur and ice, and stone off any bare, steep rock.' },
   'pick-steel': { name: 'Steel pick', work: 'pick', grade: 2, says: 'Breaks all a stone pick does, twice as fast, and titanium ore, black glass and crystal besides.' },
   'shovel-stone': { name: 'Stone shovel', work: 'shovel', grade: 1, says: 'Digs clay, sand and red earth, and scoops up oil.' },
   'shovel-steel': { name: 'Steel shovel', work: 'shovel', grade: 2, says: 'Digs clay, sand and red earth, and scoops up oil, twice as fast.' },
@@ -92,5 +92,8 @@ export const canPay = (cost) => Object.entries(cost).every(([id, n]) => have(id)
 export const missing = (cost) => Object.fromEntries(Object.entries(cost).map(([id, n]) => [id, n - have(id)]).filter(([, n]) => n > 0));
 /** Take a cost out of the backpack: all of it, or nothing (false). */
 export function pay(cost) { if (!canPay(cost)) return false; for (const id in cost) takeOf(id, cost[id]); return true; }
+/** What several of it are called, or one: "engines", "plank"; and with the number: "2 engines", "1 plank", "3 loaves of bread". ("2 engine" and "1 planks" stood all over the workshop.) */
+export const wordFor = (n, id) => { const it = ITEM[id] || {}; return (n === 1 ? it.one : it.many) || nameOf(id).toLowerCase(); };
+export const amount = (n, id) => `${n} ${wordFor(n, id)}`;
 /** A cost in words: "4 planks, 1 rope". */
-export const costText = (cost) => Object.entries(cost).map(([id, n]) => `${n} ${nameOf(id).toLowerCase()}`).join(', ');
+export const costText = (cost) => Object.entries(cost).map(([id, n]) => amount(n, id)).join(', ');

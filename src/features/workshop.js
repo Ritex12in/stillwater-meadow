@@ -17,9 +17,9 @@ import { windAt } from '../systems/weatherfield.js';
 import { activity } from '../systems/activity.js';
 import { registerAction } from '../systems/actions.js';
 import { burst } from '../systems/audio.js';
-import { ITEM, TOOL, nameOf, costText } from '../systems/items.js';
+import { ITEM, TOOL, amount, costText } from '../systems/items.js';
 import { recipeOf, recipes, costOf } from '../systems/recipes.js';
-import { HAND, SLOTS, initBuild, roundShow, placeRule, buildKind, builtKind, buildKinds, built, builtOf, builtNear, stationRules, startPlacing, setDown, takeDown, canStand, changed, atHand, shortOf, payHere, giveHere, roomHere, knocks } from '../systems/build.js';
+import { HAND, SLOTS, initBuild, roundShow, placeRule, buildKind, builtKind, buildKinds, built, builtOf, builtNear, stationRules, startPlacing, setDown, takeDown, canStand, changed, atHand, shortOf, payHere, giveHere, roomHere, holdsText, knocks } from '../systems/build.js';
 import { registerCommand } from '../ui/console.js';
 import { toast } from '../ui/hud.js';
 import { initWorkshopPanel } from '../ui/workshop.js';
@@ -113,10 +113,12 @@ function tick(it, hours) {
   if (!it.jobs || !it.jobs.length) return;
   // (the wind changes: a night at once is gone through by the hour)
   const over = [], step = wantsPower(it) ? 1 : hours; for (let h = hours; h > 1e-7; h -= step) over.push(...work(it, Math.min(h, step), hours > 0.5 ? (daysGone() - (h - Math.min(h, step)) / 24) * DAY : undefined));
-  if (over.length && dist(it, player) < 120) toast(`${it.bare ? 'On the fire' : 'The ' + builtKind(it.kind).name.toLowerCase()}: ${over.map(({ r, n }) => madeText(r, n)).join(', ')} done.`, 4);
+  if (over.length && dist(it, player) < 120) toast(`Done ${it.bare ? 'on the fire' : `at the ${builtKind(it.kind).name.toLowerCase()}`}: ${over.map(({ r, n }) => madeText(r, n)).join(', ')}.`, 4);
 }
+/** One of it, as one says it: "a fishing rod", "warm clothes", "the hull". (`one`: where a recipe says so itself.) */
+const oneOf = (r) => r.one || (r.sort === 'rocket' ? 'the ' : /s$|snow$/.test(r.name) ? '' : /^[aeiou]/i.test(r.name) ? 'an ' : 'a ') + r.name.toLowerCase();
 /** What `n` makings of something give, in words. */
-export const madeText = (r, n) => (r.gives ? costText(Object.fromEntries(Object.entries(r.gives).map(([id, k]) => [id, k * n]))) : (n > 1 ? `${n} × ` : '') + r.name.toLowerCase());
+export const madeText = (r, n) => (r.gives ? costText(Object.fromEntries(Object.entries(r.gives).map(([id, k]) => [id, k * n]))) : n > 1 ? `${n} × ${r.name.toLowerCase()}` : oneOf(r));
 
 /** The fires that burn within a few steps of you. */
 const fireNear = () => (fires.fireList ? fires.fireList() : []).filter((f) => f.lit && dist(f, player) < 7).sort((a, b) => dist(a, player) - dist(b, player))[0] || null;
@@ -194,6 +196,8 @@ function makeNow(r, n, at) {
 const solid = (id) => !!(ITEM[id] || TOOL[id]);
 /** Give back what was paid. */
 const back = (c) => { for (const id in c) { const n = Math.floor(c[id] + 1e-6); if (n > 0 && solid(id)) giveHere(id, n); } };
+/** Put a job at the head of a station's row: it is at work on that from now on, and goes on afterwards with what was under way, from where it was. (Seven hours of aluminium stood before the steel that was wanted: a player took them off the list and ordered them anew behind it.) */
+export function jobFirst(it, i) { if (!(i > 0) || !it.jobs[i]) return; it.jobs.unshift(...it.jobs.splice(i, 1)); changed(it); }
 /** Take a job off a station's list; what is not used of its cost comes back. */
 export function cancelJob(it, i) {
   const j = it.jobs[i]; if (!j) return; if (Object.keys(j.c || {}).some((id) => !solid(id))) { toast('It is on the fire already. Let it cook.'); return; }
@@ -207,7 +211,7 @@ export function fetchFrom(it) {
     const n = it.out[key], r = key[0] === HOLD ? recipeOf(key.slice(1)) : null; let k = 0;
     if (r) while (k < n && r.made(it) !== false) k++; else if (solid(key)) k = giveHere(key, n); else k = n;
     if (k < n) { it.out[key] = n - k; rest = true; } else delete it.out[key];
-    if (k) got.push(r ? madeText(r, k) : `${k} ${nameOf(key).toLowerCase()}`);
+    if (k) got.push(r ? madeText(r, k) : amount(k, key));
   }
   const text = got.join(', '); changed(it); tidy(it);
   toast(text ? `You take ${text}.${rest ? ' There is no room for the rest.' : ''}` : 'There is no room for it: your backpack is full.');
@@ -226,9 +230,14 @@ export function stateOf(it) {
 
 // ───────────── what the stations are, and what is seen and heard of them ─────────────
 let panel = { open: () => {}, chest: () => {}, at: () => null };
+/** What it is at, and how long that takes; with more on its list, how long all of it does: "warm clothes, 1 h; all of it 2.5 h". (The hours of the whole list stood behind the name of its first job.) */
+function works(it, s) {
+  const [j] = it.jobs, r = s.job; if (s.hours >= NEVER || (s.speed < 0.01 && r.power)) return `${r.name.toLowerCase()}, waits for power`;
+  const own = till(it, (j.n - 1) * r.hours + j.left); return `${r.name.toLowerCase()}, ${hoursText(own)}${it.jobs.length > 1 ? `; all of it ${hoursText(s.hours)}` : ''}`;
+}
 const label = (it) => {
-  const name = builtKind(it.kind).name; if (doneAt(it)) { const [k, ...more] = Object.keys(it.out), r = k[0] === HOLD && recipeOf(k.slice(1)); return `Take ${r ? madeText(r, it.out[k]) : `${it.out[k]} ${nameOf(k).toLowerCase()}`}${more.length ? ' and more' : ''}`; }
-  const s = stateOf(it); return !s.job ? name : `${name}: ${s.job.name.toLowerCase()}, ${s.speed < 0.01 ? 'waits for power' : hoursText(s.hours)}`;
+  const name = builtKind(it.kind).name; if (doneAt(it)) { const [k, ...more] = Object.keys(it.out), r = k[0] === HOLD && recipeOf(k.slice(1)); return `Take ${r ? madeText(r, it.out[k]) : amount(it.out[k], k)}${more.length ? ' and more' : ''}`; }
+  const s = stateOf(it); return !s.job ? name : `${name}: ${works(it, s)}`;
 };
 Object.assign(stationRules, {
   fresh: () => ({ jobs: [], out: {} }), tick, label, till, can: () => true,
@@ -272,7 +281,7 @@ station('bench', { name: 'Workbench', says: 'Planks, cloth, gears and wire are m
 station('furnace', { name: 'Furnace', says: 'Melts ore, fires clay, makes glass. Burns wood or coal.', cost: { stone: 20, clay: 10 }, r: 1.05, tall: 2.3, tone: 900, blocks: [[0, 0, 0.95], [1.0, 0.4, 0.35]], grass: [[0, 0.2, 1.35]] });
 buildKind('chest', {
   name: 'Chest', says: 'Holds 24 slots. What is in it counts as at hand within 30 m.', cost: { plank: 8 }, r: 0.55, tall: 0.75, lean: 1, slope: 0.5, blocks: [[-0.2, 0, 0.33], [0.2, 0, 0.33]], near: 45, hide: 90,
-  fresh: () => ({ slots: Array.from({ length: SLOTS }, () => null) }), make: (low) => LOOKS.chest.make(low), show: showing('chest'), label: () => 'Open the chest', use: (it) => panel.chest(it),
+  fresh: () => ({ slots: Array.from({ length: SLOTS }, () => null) }), make: (low) => LOOKS.chest.make(low), show: showing('chest'), label: (it) => { const what = holdsText(it.slots); return what ? `Open the chest: ${what}` : 'Open the empty chest'; }, use: (it) => panel.chest(it),
   keeps: (it) => (it.slots.some(Boolean) ? 'There is something in it: take it out first' : null),
 });
 station('machineshop', { name: 'Machine shop', says: 'Engines are built at it, and all machines that have one.', cost: { steel: 12, gear: 4, brick: 20 }, r: 2.1, tall: 2.9, slope: 0.22, tone: 1300, blocks: [[-1.6, -0.95, 0.55], [-0.95, -0.72, 0.5], [0, -1.1, 0.35], [1.12, -0.8, 0.5], [1.6, 0.1, 0.4], [-0.72, 0.74, 0.42], [0.72, 0.72, 0.3], [-1.6, 1.2, 0.14], [1.6, 1.2, 0.14]], grass: [[0, 0, 2.15]], reach: 1.0 });
@@ -307,7 +316,7 @@ const busy = (it) => !!it.jobs && it.jobs.length > 0, yardName = (list) => (list
 function yardTells(list) {
   const n = new Map(), said = [], [it] = list, K = builtKind(it.kind), at = list.find(busy), s = at && stateOf(at); for (const q of list) { const k = builtKind(q.kind).name.toLowerCase(); n.set(k, (n.get(k) || 0) + 1); }
   if (list.length > 1) said.push([...n].map(([k, m]) => (m > 1 ? `${m} ${k.replace(/y$/, 'ie')}s` : k)).join(', '));
-  if (list.some(doneAt)) said.push('something lies ready there'); else if (s) said.push(s.hours >= NEVER || (s.speed < 0.01 && !s.job.power) ? 'it waits for power' : `at work: ${s.job.name.toLowerCase()}, ${hoursText(s.hours)}`);
+  if (list.some(doneAt)) said.push('something lies ready there'); else if (s) said.push(s.hours >= NEVER || (s.speed < 0.01 && s.job.power) ? 'it waits for power' : `at work: ${works(at, s)}`);
   if (!said.length) said.push(it.slots ? `${it.slots.filter(Boolean).length} of ${SLOTS} places are full` : K.power ? 'it makes power' : 'nothing to do yet');
   const t = said.join(' · '); return t[0].toUpperCase() + t.slice(1);
 }
@@ -326,7 +335,7 @@ let begun = false;
 export function initWorkshop() {
   if (begun) return; begun = true;
   roundShow((camera) => { beginPuffs(camera); eye = camera.position; mouth = null; }, () => { endPuffs(); glowing = mouth; }); fires.addGlow(() => glowing); initBuild(); // (the smoke and the sparks of all stations are laid anew each frame, round their showing)
-  panel = initWorkshopPanel({ quicker, showSea: () => !!goals.showSea && goals.showSea(), showLand: (id) => !!goals.showLand && goals.showLand(id), makings: () => (goals.makings ? goals.makings() : 1), JOBS, MOST, order, cancelJob, fetchFrom, stateOf, hoursOf, wouldTake, hoursText, madeText, costHere, mostOf, whyNot, canAt, stationsFor, stationName, powerAt, gustAt, whereLies, wayTo: (p) => (goals.wayText ? goals.wayText(p) : '') });
+  panel = initWorkshopPanel({ quicker, showSea: () => !!goals.showSea && goals.showSea(), showLand: (id) => !!goals.showLand && goals.showLand(id), makings: () => (goals.makings ? goals.makings() : 1), JOBS, MOST, order, cancelJob, jobFirst, fetchFrom, stateOf, hoursOf, wouldTake, hoursText, madeText, costHere, mostOf, whyNot, canAt, stationsFor, stationName, powerAt, gustAt, whereLies, wayTo: (p) => (goals.wayText ? goals.wayText(p) : '') });
   initMarks();
   // what is done on a fire is fetched there
   const readyHere = () => builtNear(player.x, player.z, 2.6, (it) => it.bare && doneAt(it))[0] || null;
@@ -347,7 +356,7 @@ export function initWorkshop() {
     const r = recipeOf(a[0] || ''), n = clamp(parseInt(a[1], 10) || 1, 1, 999); if (!r) return `What? ${recipes().map((q) => q.id).join(', ')}`;
     if (r.place) { startPlacing(r.place, { free: true }); return `${r.name}: E sets it down.`; }
     if (!r.gives) { const by = stationsFor(r)[0] || null; for (let i = 0; i < n; i++) if (r.made(by) === false) return 'There is no room for it.'; return `${madeText(r, n)}.`; }
-    return Object.entries(r.gives).map(([id, k]) => `${giveHere(id, k * n)} ${nameOf(id).toLowerCase()}`).join(', ') + '.';
+    return Object.entries(r.gives).map(([id, k]) => amount(giveHere(id, k * n), id)).join(', ') + '.';
   });
   registerCommand('finish', 'finish: all jobs at all stations are done', () => {
     let n = 0; for (const it of built().slice()) if (it.jobs && it.jobs.length) { n += it.jobs.length; for (const j of it.jobs) { const r = recipeOf(j.r); if (!r) continue; for (let i = 0; i < j.n; i++) { if (r.gives) sum(it.out, r.gives); else if (!((r.sort === 'machine' || r.sort === 'rocket') && r.made(it) !== false)) it.out[HOLD + r.id] = (it.out[HOLD + r.id] || 0) + 1; } } it.jobs = []; changed(it); }

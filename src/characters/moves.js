@@ -23,7 +23,7 @@
 import { damp, clamp, turnTo, angDiff } from '../core/math.js';
 import { clock } from '../core/clock.js';
 import { heightAt, groundAt, walkable, brink, onIce, onBridge, tooSteep, MAX_SLOPE, landNear, nearestShore } from '../core/shape.js';
-import { pushOut } from '../core/state.js';
+import { pushOut, obstacles, world } from '../core/state.js';
 import { activity } from '../systems/activity.js';
 import { faint } from '../systems/needs.js';
 import { registerAction } from '../systems/actions.js';
@@ -83,7 +83,7 @@ export function resetMoves() {
 
 // ── leaving the ground ──
 function launch(vy, ax, az) {
-  S.vy = vy; S.ax = ax; S.az = az; S.peak = P.y; S.fallT = 0; S.wish = 0;
+  S.vy = vy; S.ax = ax; S.az = az; S.peak = P.y; S.fallT = 0; S.wish = 0; S.over = false;
   setMode('air');
 }
 /** Space: jump, jump off, open or fold the glider. Returns whether it did anything. */
@@ -203,6 +203,12 @@ function ground(dt, c) {
   if (c.mag > 0.05 && activity.free && !P.seat && !P.skating && !P.slide) {
     const up = MOVES.HOP / MOVES.G, sp = Math.max(1.2, c.speed), d = fenceAhead(P.x, P.z, c.dx, c.dz, sp * up + 0.1);
     if (d !== null) { const go = clamp(d / up, 0.9, sp); launch(MOVES.HOP, c.dx * go, c.dz * go); return true; }
+    // (and over a fallen log, in one hop from this side of it to the other, if there is room to come down: at knee height it held you up like a wall)
+    const l = world.logAhead && world.logAhead(P.x, P.z, c.dx, c.dz, 0.1 + sp * 0.04);
+    if (l) {
+      const vy = Math.sqrt(2 * MOVES.G * (l.top + 0.2)), far = l.d + l.clear, go = Math.max(far * MOVES.G / vy / 2, sp * 0.8), t = (2 * vy) / MOVES.G, x = P.x + c.dx * go * t, z = P.z + c.dz * go * t;
+      if (walkable(x, z) && Math.abs(groundAt(x, z) - P.y) < 1.2 && !obstacles.some((o) => !o.low && (o.x - x) ** 2 + (o.z - z) ** 2 < (o.r + 0.3) ** 2)) { launch(vy, c.dx * go, c.dz * go); S.over = true; return true; }
+    }
   }
   // pushing into ground too steep to walk: up it, take hold; down it, over the edge and slide
   if (c.mag > 0.05 && activity.free && !P.seat && !P.skating && !(P.slide && P.slide.rescue) && walkable(P.x, P.z)) {
@@ -239,7 +245,7 @@ function air(dt, c) {
 /** Carry you through the air a frame; land if the ground comes up. */
 function fly(dt, vx, vz) {
   const p = { x: P.x + vx * dt, z: P.z + vz * dt };
-  if (P.y - groundAt(p.x, p.z) < 5) pushOut(p, 0.3); // (round trunks and walls when low; over them when high)
+  if (P.y - groundAt(p.x, p.z) < 5) pushOut(p, 0.3, S.over); // (round trunks and walls when low; over them when high; and over a log one hops over)
   P.x = p.x; P.z = p.z;
   P.y += S.vy * dt;
   if (P.y > S.peak) S.peak = P.y;

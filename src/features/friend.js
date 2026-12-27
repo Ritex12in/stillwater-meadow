@@ -310,7 +310,7 @@ export function initFriend() {
     // she steps out of your way, and round trees and rocks (unless she is at your side on purpose)
     if (!attached && st.sitAmt < 0.3 && st.mode !== 'sit' && st.mode !== 'nap') {
       if (dp < 0.55 && dp > 0.01) { st.x -= (dxp / dp) * (0.55 - dp); st.z -= (dzp / dp) * (0.55 - dp); }
-      const p = { x: st.x, z: st.z }; pushOut(p, 0.3);
+      const p = { x: st.x, z: st.z }; pushOut(p, 0.3, st.hop > 0);
       if (canWalk(p.x, p.z)) { st.x = p.x; st.z = p.z; }
     }
     // how fast she actually went (drives her stride), and her height
@@ -318,8 +318,8 @@ export function initFriend() {
     st.move = attached ? player.move : damp(st.move, Math.min(sp, RUN), 8, dt);
     st.y = damp(st.y, baseY !== null ? baseY : Math.max(groundAt(st.x, st.z), st.rescue ? ICE_Y : -99), 12, dt); // (on thawing ice: across the top of it)
     st.sitAmt = damp(st.sitAmt, wantSit, 5, dt); st.ground = damp(st.ground, wantGround, 5, dt); st.lie = damp(st.lie, wantLie, 4, dt); st.hold = damp(st.hold, wantHold, 7, dt);
-    // (a rail fence in the way: over it in a hop, as you do)
-    if (!(st.hop > 0) && sp > 0.6 && fenceAhead(px, pz, (st.x - px) / (sp * dt), (st.z - pz) / (sp * dt), sp * 0.3) !== null) st.hop = 0.001;
+    // (a rail fence in the way, or a fallen log: over it in a hop, as you do)
+    if (!(st.hop > 0) && sp > 0.6) { const ux = (st.x - px) / (sp * dt), uz = (st.z - pz) / (sp * dt); if (fenceAhead(px, pz, ux, uz, sp * 0.3) !== null || (sp > 2 && world.logAhead && world.logAhead(px, pz, ux, uz, 0.1 + sp * 0.05))) st.hop = 0.001; }
     if (st.hop > 0) st.hop = st.hop + dt / 0.66 < 1 ? st.hop + dt / 0.66 : 0;
     k.root.position.set(st.x, st.y + (st.hop > 0 ? 4.8 * st.hop * (1 - st.hop) : 0), st.z);
     k.root.rotation.y = st.rot;

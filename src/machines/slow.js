@@ -32,7 +32,7 @@ function heldBy(grade) {
   const it = machinesView().find((m) => { const dx = m.x - player.x, dz = m.z - player.z; return Math.hypot(dx, dz) < 2.6 && dx * fx + dz * fz > 0.4; }); if (it) return `Your ${it.name.toLowerCase()} stands in the way. ${back}`;
   if (fenceAhead(player.x, player.z, fx, fz, 1.6) !== null) return `A fence is in the way: go round its end. ${back}`;
   const wet = (d) => { const x = player.x + fx * d, z = player.z + fz * d; return waterAt(x, z) !== null || groundAt(x, z) <= brink(x, z) + 0.01; }; // (as low as that nobody walks: the brink of a lake, or of the sea)
-  for (const d of [0.5, 1, 1.5]) if (!walkable(player.x + fx * d, player.z + fz * d)) return `${[0, 1, 2, 3].some((k) => wet(d + k)) ? 'The water begins here' : 'It is too steep here'}. ${back}`;
+  for (const d of [0.5, 1, 1.5]) if (!walkable(player.x + fx * d, player.z + fz * d)) return [0, 1, 2, 3].some((k) => wet(d + k)) ? `The water begins here. ${back}` : groundAt(player.x + fx * (d + 0.5), player.z + fz * (d + 0.5)) > player.y + 0.4 ? `Too steep to ride: ${say('S rolls back.', 'stick down rolls back.')} On foot you can climb it.` : `It is too steep here. ${back}`;
   return grade > 0.3 ? `Too steep to pedal. ${say('Ride up at a slant, or get off (E) and walk.', 'Ride up at a slant, or get off and walk.')}` : `Something stands in the way. ${back}`;
 }
 machineKind({

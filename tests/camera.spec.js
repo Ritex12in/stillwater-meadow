@@ -12,7 +12,8 @@ test('the view: when you have got off a machine it does not stand between you an
   const errors = await open(page, 'weather=clear', ''), hidden = () => inside(page, ['systems/camera.js'], ([C]) => C.hiddenShare(window.__meadow.player)), seen = {}; await cmd(page, 'time 13');
   const yaw = () => inside(page, ['systems/input.js'], ([I]) => I.camState.yaw), turn = (by) => inside(page, ['systems/input.js'], ([I], by) => { I.camState.yaw += by; }, by);
   for (const kind of ['buggy', 'jet', 'supersonic', 'sailboat', 'seaplane']) {
-    await cmd(page, 'ride ' + kind); await step(page, 2); await page.keyboard.press('KeyE'); await step(page, 5); expect(await activity(page), kind).toBe('free'); seen[kind] = await hidden();
+    await cmd(page, 'ride ' + kind); await step(page, 2); await page.keyboard.press('KeyE'); let at = await yaw(), way = 0; for (let i = 0; i < 14; i++) { await step(page, 0.5); const y = await yaw(); way += Math.abs(y - at); at = y; }
+    expect(await activity(page), kind).toBe('free'); seen[kind] = await hidden(); expect(way, 'it turns once, by the shorter way: ' + kind).toBeLessThan(3.4);
   }
   for (const kind in seen) expect(seen[kind], 'behind the ' + kind + ': ' + JSON.stringify(seen)).toBeLessThan(0.06);
   // a hand on the mouse, and it is yours

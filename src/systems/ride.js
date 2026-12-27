@@ -19,7 +19,7 @@ import { mv } from '../characters/moves.js';
 import { activity } from './activity.js';
 import { registerAction } from './actions.js';
 import { camState, keys, joy } from './input.js';
-import { rideCam, endRideView, cameraWalls } from './camera.js';
+import { rideCam, endRideView, lookTo, cameraWalls } from './camera.js';
 import { store, saveSoon, onSave } from './save.js';
 import { keep } from './kept.js';
 import { have, takeOf, costText } from './items.js';
@@ -255,7 +255,13 @@ export function getOff(now = false) {
   if (K.home === 'worn') { if (s.v > 2.5 && !now) { s.leaving = true; return true; } end(); s.it = replace(it, { fuel: s.fuel }); return true; }
   const seat = K.seats[0]; seated(seat, s); const sx = player.x + at.x, sz = player.z + at.z, sy = player.y + (seat.stand ? at.y : Math.max(0, seat.y - 0.3)), from = { x: player.x, z: player.z }, rolls = rollsTo(K, player.x, player.z), mine = replace(it, { ...(rolls || from), rot: player.rot, fuel: s.fuel });
   block(mine.id); const wet = K.home === 'water', p = (wet ? ashore(K, player.x, player.z, player.rot) : stepOff(sx, sz, Math.max(5, K.wide || 0), player.y)) || landFrom(sx, sz) || landNear(sx, sz), old = { x: player.x, z: player.z }, low = (wet && waterAt(old.x, old.z)) || 0;
-  end(); { const e = shown.get(mine.id); if (rolls && e) { const far = Math.hypot(rolls.x - from.x, rolls.z - from.z); e.roll = { ...from, t: 0, T: 0.6 + far / 5 }; if (!now && far > 1.5) toast(`${K.the[0].toUpperCase()}${K.the.slice(1)} rolls down to where it can stand.`, 4); } lay(e); } player.x = sx; player.z = sz; player.y = Math.max(sy, groundAt(sx, sz)); const d = Math.hypot(p.x - sx, p.z - sz); if (d > (wet ? 4.5 : 8)) wadeTo(p.x, p.z, wet ? low - 0.4 : -99); else player.slide = { x: p.x, z: p.z, minY: -99 }; left = { id: mine.id, t: 30 }; saveSoon(); return true;
+  end(); { const e = shown.get(mine.id); if (rolls && e) { const far = Math.hypot(rolls.x - from.x, rolls.z - from.z); e.roll = { ...from, t: 0, T: 0.6 + far / 5 }; if (!now && far > 1.5) toast(`${K.the[0].toUpperCase()}${K.the.slice(1)} rolls down to where it can stand.`, 4); } lay(e); } player.x = sx; player.z = sz; player.y = Math.max(sy, groundAt(sx, sz)); const d = Math.hypot(p.x - sx, p.z - sz); if (d > (wet ? 4.5 : 8)) wadeTo(p.x, p.z, wet ? low - 0.4 : -99); else player.slide = { x: p.x, z: p.z, minY: -99 }; left = { id: mine.id, t: 30 }; saveSoon(); if (wet && !now) lookOn(p, old); return true;
+}
+/** Stepping ashore from `from` to `p`, the view turns to the way on: to the mark you follow, if the way there begins on this land, else inland; till you turn it yourself. (It went on looking along the beach, as from the tiller, and along the beach a player ran.) */
+function lookOn(p, from) {
+  const T = store.track; let a = Math.atan2(p.x - from.x, p.z - from.z);
+  if (T) { const w = wayFrom(p.x, p.z, T.x, T.z), q = Math.atan2(w.x, w.z); if (w.far > 12 && [30, 80, 150].every((r) => r > w.far || seaAt(p.x + Math.sin(q) * r, p.z + Math.cos(q) * r) < 0.5)) a = q; }
+  lookTo(a + Math.PI, p);
 }
 /** Where something on wheels comes to rest that is left on a steep slope: straight down it, until the ground is all but level; or null, if it may stay where it is, or there is no such place within forty metres. */
 function rollsTo(K, x, z) {

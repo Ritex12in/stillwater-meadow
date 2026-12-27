@@ -11,6 +11,20 @@ const nearestSite = (page, kind) => page.evaluate(async (kind) => {
   return s ? { x: s.x, z: s.z, y: s.y, id: s.id } : null;
 }, kind);
 
+test('places: one that the land hides from you is not found till you see it', async ({ page }) => {
+  const errors = await open(page, 'weather=clear');
+  const r = await page.evaluate(async () => {
+    const S = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/core/shape.js'))), m = window.__meadow, P = m.player, ids = () => m.found().map((f) => f.id);
+    // a cairn or a circle on a height, and a spot within thirty metres of it from where the ground rises above the eye
+    for (let R = 400; R < 9000; R += 400) for (let k = 0; k < 24; k++) for (const s of S.sitesNear(m.spawn.x + Math.sin(k / 24 * 6.2832) * R, m.spawn.z + Math.cos(k / 24 * 6.2832) * R, 250)) {
+      if (!/cairn|circle|tower/.test(s.kind)) continue; const top = S.heightAt(s.x, s.z) + 3;
+      for (let i = 0; i < 48; i++) { const a = i / 48 * 6.2832, x = s.x + Math.sin(a) * 27, z = s.z + Math.cos(a) * 27, y = S.heightAt(x, z) + 1.4; if (!S.walkable(x, z)) continue; let over = 0; for (let q = 1; q < 12; q++) over = Math.max(over, S.heightAt(x + (s.x - x) * q / 12, z + (s.z - z) * q / 12) - (y + (top - y) * q / 12)); if (over < 1.5) continue;
+        m.travelTo(x, z); for (let n = 0; n < 40; n++) { m.tick(0.05); P.x = x; P.z = z; } const below = ids().includes('site:' + s.id); m.travelTo(s.x + 5, s.z + 3); for (let n = 0; n < 40; n++) m.tick(0.05); return { kind: s.kind, below, there: ids().includes('site:' + s.id), over }; }
+    } return null;
+  });
+  expect(r, 'a place behind a rise').toBeTruthy(); expect(r.below, 'hidden: ' + JSON.stringify(r)).toBe(false); expect(r.there, 'and before it, found').toBe(true); noErrors(errors);
+});
+
 test('places: coming to one finds it, the travel log lists it, and a photo there is a card in the album for its kind', async ({ page }) => {
   const errors = await open(page, 'weather=clear&season=summer', '#12');
   await step(page, 1.2);

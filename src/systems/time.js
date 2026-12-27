@@ -114,12 +114,14 @@ const sunClock = (e, most) => (13 / Math.PI) * Math.asin(clamp(e < 0 ? e / 45 : 
 // `home`: what o'clock it is at home, eased toward the clock's; `off`: how many hours the sun is ahead of that where you are; `shown`: the hour last shown
 // (home's hour is the one that is eased: near a pole a few steps take you through all the hours, and the sun must not swing about)
 let home = clockHour(), off = 0, shown = null, heldLow = 0;
+/** How far east of where you stand the hour is taken from (degrees): while hours go by under sail you see the boat where it was, and it goes on meanwhile (features/sleep.js). (Without this the clock went back, from one to a quarter to, when it had gone west.) */
+export const drift = { lon: 0 };
 const GOLDEN = 12; // (how high the golden valley's sun is held, in the evening: degrees)
 /** Advance the clock and compute the palette, the sun and the moon as they are at a spot. */
 export function advanceTime(dt, x = 0, z = 0) {
   wayOut(x, z, up); const W = waysAt(x, z); wx = unit(W.x); wz = unit(W.z);
   const lat = Math.asin(clamp(up[1], -1, 1)), lon = Math.atan2(up[2], up[0]), ease = dt > 0 ? 1 - Math.exp(-dt * (reduceMotion ? 20 : 2.5)) : 0;
-  off = (lon / RAD - PLANET.home.lon) / 15; if (off > 12) off -= 24; else if (off < -12) off += 24;
+  off = (lon / RAD + drift.lon - PLANET.home.lon) / 15; if (off > 12) off -= 24; else if (off < -12) off += 24;
   if (timeCtl.live) {
     if (dt > 0) runClock(dt); // (held at an hour, the days stand still too)
     if (shown !== null && timeCtl.hour !== shown) home = wrap24(timeCtl.hour - off); // (the hour was set from outside)

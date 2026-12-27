@@ -24,7 +24,7 @@ import { hoursToSpare } from '../systems/doom.js';
 import { afloatBy, boatTo, ride, bringAlong } from '../systems/ride.js';
 import { store, saveSoon } from '../systems/save.js';
 import { keep } from '../systems/kept.js';
-import { timeCtl, wrap24, solar } from '../systems/time.js';
+import { timeCtl, wrap24, solar, drift } from '../systems/time.js';
 import { wx } from '../systems/weather.js';
 import { have } from '../systems/items.js';
 import { has } from '../systems/pack.js';
@@ -185,6 +185,16 @@ hooks.camera.unshift((dt, camTarget) => {
   if (!abroad || !ride.on) return false; const q = abroad, y = ride.level || 0, a = ride.head + q.side * (q.turn + q.t * 0.02); q.t += dt; camTarget.set(player.x, player.y + 1.3, player.z);
   camera.position.set(player.x + Math.sin(a) * 8.8, y + 0.95 + q.t * 0.05, player.z + Math.cos(a) * 8.8); camera.lookAt(V.set(player.x, y + 2.9 + q.t * 0.08, player.z)); return true;
 });
+/** From where you look at the boat meanwhile, `{ t, side, turn }`: with the open sea behind it, as far as there is any; best from windward, or the sail would hide you, and not along the sail, or there would be nothing of it. (For six hours the coast of home stood behind it, and it seemed not to have moved.) */
+function seaward() {
+  const wind = ride.side > 0 ? -1 : 1, first = Math.min(1.4, Math.max(0.95, ride.boom + 0.55)); let best = null, least = Infinity;
+  for (const side of [wind, -wind]) for (const turn of [first, first + 0.45, 2.3, 2.7]) {
+    let land = (side === wind ? 0 : 0.8) + 0.12 * (turn - first); // (how much land there is to be seen behind it, the nearer the more; and what is not so good about the place)
+    for (let k = -2; k <= 2; k++) { const a = ride.head + side * turn + Math.PI + k * 0.26; for (const r of [120, 260, 450, 700, 1100, 1700]) if (seaAt(player.x + Math.sin(a) * r, player.z + Math.cos(a) * r) < 0.6) { land += 260 / (260 + r); break; } }
+    if (land < least) { least = land; best = { t: 0, side, turn }; }
+  }
+  return best;
+}
 const kmText = (m) => (m < 950 ? Math.round(m / 50) * 50 + ' metres' : (m / 1000).toFixed(1) + ' kilometres');
 /** What she says in the morning, with her hand on the tiller. */
 const WATCH = [['I held it straight all night. The stars went round, and we went on.', 'calm'], ['Good morning! Something breathed beside us in the dark. I breathed back.', 'happy'], ['Water on every side. I counted twice.', 'think']], WATCH_DAY = ['You missed nothing. Water, and then more water.', 'happy'], LAND = ['Land! I took the sail down, and let you sleep.', 'wow'], SIGHTED = ['Land! There, do you see it?', 'wow'];
@@ -194,19 +204,19 @@ let clear = null; // (is there room ahead for it? asked again when the boat has 
 const roomAhead = () => { const { x, z, rot } = player; if (!clear || Math.hypot(clear.x - x, clear.z - z) > 30 || Math.abs(angDiff(clear.rot, rot)) > 0.06) clear = { x, z, rot, ok: seaAt(x, z) > 0.9 && openFor(x, z, rot, 2 * OFF, DEEP) >= 2 * OFF - 40 }; return clear.ok; };
 /** Hours go by while the boat sails on: you sleep, or (asleep false) you sit at the helm and look, till a coast comes near. Resolves with the hours gone. */
 async function sailOn(asleep, hours = asleep ? howLong() : REST) {
-  if (busy()) return 0; const dark = asleep && night(), two = ride.friend, rate = wx.rate, N = nap = { hours, gone: 0, why: null }; let T = null, P = null, chart = null, bound = null, from = 0; clear = null;
+  if (busy()) return 0; const dark = asleep && night(), two = ride.friend, rate = wx.rate, N = nap = { hours, gone: 0, why: null }; let T = null, P = null, chart = null, bound = null, from = 0, lon = 0; clear = null;
   const nod = () => { if (asleep) hero.face.flash('sleepy', 0.4); }, wake = (why) => { N.why = why || null; N.up = true; hurry(); }, far = () => (P && P.gone) || 0; if (two) friend.say('', 0.01);
   const said = () => { const h = Math.round(N.gone); return (!asleep && TOO[N.why] ? `${TOO[N.why]} ${goneBy(N.gone)}` : '') || WOKE[N.why] || (!asleep ? `${span(N.gone)} later.` : dark && N.gone > N.hours - 0.6 ? 'Morning.' : `You slept for ${h} ${h === 1 ? 'hour' : 'hours'}.`); };
   await play([
     { secs: 1.2, each: (k) => { nod(); ride.doze = asleep ? k : 0; veil.set(smooth(0.3, 1, k), ''); }, done: () => {
-      ride.watch = asleep && two; abroad = { t: 0, side: ride.side > 0 ? -1 : 1, turn: Math.min(1.4, Math.max(0.95, ride.boom + 0.55)) }; document.body.classList.add('under-sail'); // (from windward, or the sail would hide you; and not along the sail, or there would be nothing of it)
+      ride.watch = asleep && two; abroad = seaward(); lon = latLon(player.x, player.z).lon; document.body.classList.add('under-sail');
       from = daysGone() * DAY; chart = chartHeld(); bound = chart && helm.mark; T = tripFrom({ x: player.x, z: player.z, rot: player.rot, side: helm.side }, hours + (dark ? 3 : 0), from, chart); const last = T[T.length - 1];
       if (dark) N.hours = tillMorning(T, hours, latLon(player.x, player.z).lon); else if (!asleep && last.end && last.h < hours) N.hours = Math.max(0.1, last.h); P = along(T, N.hours); soonAt(P.x, P.z);
     } },
     { secs: 0.8, each: (k) => { nod(); veil.set(1 - smooth(0, 1, k), ''); } },
     { secs: 4.2 + Math.min(4.2, hours * 0.36), each: (k) => {
       nod(); if (N.up) return; const dh = smooth(0, 1, k) * N.hours - N.gone; wx.rate = 2.5; wx.nextChange = Math.min(wx.nextChange, 0.05);
-      if (dh > 0) { advance(dh, { asleep, least: 0.04 }); N.gone += dh; }
+      if (dh > 0) { advance(dh, { asleep, least: 0.04 }); N.gone += dh; const q = along(T, N.gone); drift.lon = eastOf(q.x, q.z, lon); }
       const why = (!asleep && NEEDS.find((n) => needs[n] < 0.14)) || rouse(N.gone); if (why) wake(why); else if (moving() && k > 0.15) wake(); // (awake you do not sit there till you drop)
     } },
     { secs: 0.6, each: (k) => { nod(); veil.set(smooth(0, 1, k), ''); }, done: () => {
@@ -215,12 +225,12 @@ async function sailOn(asleep, hours = asleep ? howLong() : REST) {
       soonAt(P.x, P.z);
     } },
     { secs: 9, each: (k) => { nod(); veil.set(1, said()); if (k > 0.012 && readyThere()) hurry(); }, done: () => { // (all the ground there was made as you arrived, five seconds and more behind a black picture: now it is there, or some words are)
-      soonOver(); wx.rate = rate; abroad = null; document.body.classList.remove('under-sail'); ride.watch = false; if (!ride.on) return; { const lies = afloatBy(P.x, P.z, P.rot) || P; boatTo(lies.x, lies.z, lies.rot); } if (P.end && (asleep || P.end !== 'land')) ride.up = ride.sail = ride.v = 0; else ride.v = ride.kind.onBy(P.x, P.z, P.rot, daysGone() * DAY);
+      soonOver(); wx.rate = rate; abroad = null; drift.lon = 0; document.body.classList.remove('under-sail'); ride.watch = false; if (!ride.on) return; { const lies = afloatBy(P.x, P.z, P.rot) || P; boatTo(lies.x, lies.z, lies.rot); } if (P.end && (asleep || P.end !== 'land')) ride.up = ride.sail = ride.v = 0; else ride.v = ride.kind.onBy(P.x, P.z, P.rot, daysGone() * DAY);
       camState.yaw = P.rot + Math.PI; camState.pitch = ride.kind.view.pitch || 0.24; newWeather(); goneOn(P.side);
     } },
     { secs: 1.6, each: (k) => { if (asleep) { ride.doze = 1 - smooth(0, 0.6, k); hero.face.flash(k < 0.5 ? 'sleepy' : 'happy', 0.4); } veil.set(1 - smooth(0, 0.8, k), ''); } },
   ], { riding: true });
-  soonOver(); wx.rate = rate; abroad = null; nap = null; document.body.classList.remove('under-sail'); ride.watch = false; ride.doze = 0; veil.set(0, ''); lookAbout(); saveSoon(); if (asleep && N.gone > 4) markGoal('sleep');
+  soonOver(); wx.rate = rate; abroad = null; drift.lon = 0; nap = null; document.body.classList.remove('under-sail'); ride.watch = false; ride.doze = 0; veil.set(0, ''); lookAbout(); saveSoon(); if (asleep && N.gone > 4) markGoal('sleep');
   const end = P && P.end, to = bound ? nameOf(bound) : '', came = `${two || !asleep ? 'The boat has come' : 'With the tiller tied the boat has come'} ${kmText(far())}`;
   toast(`${said()}${far() >= 40 ? ` ${came}${end === 'there' && to ? `, and we are close to ${to}` : to && P.left > 100 ? `: ${farWords(P.left)} are left to ${onLand(bound) ? 'the shore by ' : ''}${to}` : end === 'land' ? ', and there is land ahead' : ''}.` : end === 'land' ? ' There is land ahead.' : end === 'there' && to ? ` We are close to ${to}.` : ''}`, 6);
   if (two && !N.why && (end === 'land' || end === 'there' || (asleep && N.gone > 2))) { const [says, face] = end === 'land' || end === 'there' ? (asleep ? LAND : SIGHTED) : dark ? WATCH[Math.floor(dayNow()) % WATCH.length] : WATCH_DAY; friend.say(says, 5, face); }

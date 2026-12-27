@@ -93,12 +93,13 @@ export function leavesBefore(yaw, p, d, near, you = camTarget) {
   for (const [side, up, k] of RAYS) for (const off of [0.4 + NEAR_LEAVES * lensShare(d), 7.2]) if (inLeaves(x + (-sn * cp + cs * side) * off, y + (AIM_UP - Math.sin(p) + up) * off, z + (-cs * cp - sn * side) * off, near)) n += off < 7 ? k : k * 0.45;
   return n;
 }
-/** Which way round the view from its usual distance is free of leaves and walls, and of what would hide you, the nearest to how it stands: for where you are set down (features/arrival.js: it came down into a crown, and the first picture was all leaves) or have got off a machine. */
-export function clearYaw(you) {
-  const d = camState.dist, c = Math.cos(camState.pitch), up = Math.sin(camState.pitch), near = treeSpots.filter((t) => Math.abs(t.x - you.x) < d + 7 && Math.abs(t.z - you.z) < d + 7); let best = camState.yaw, least = Infinity;
+/** How many of nineteen looks along the view's line to you, from this bearing, end in something set up there. (Every half metre: the boom of a boat slipped through between seven looks.) */
+function before(you, yaw) { const c = Math.cos(camState.pitch) * camState.dist, up = Math.sin(camState.pitch) * camState.dist + 0.4; let n = 0; for (let i = 2; i <= 20; i++) { const k = i / 20; if (topIn(you.x + Math.sin(yaw) * c * k, you.y + 0.9 + up * k, you.z + Math.cos(yaw) * c * k) !== null) n++; } return n; }
+/** Which way round the view from its usual distance is free of leaves and walls, and of what would hide you, the nearest to `from` (how it stands, if nothing is said): for where you are set down (features/arrival.js: it came down into a crown, and the first picture was all leaves) or have got off a machine. */
+export function clearYaw(you, from = camState.yaw) {
+  const d = camState.dist, c = Math.cos(camState.pitch), up = Math.sin(camState.pitch), near = treeSpots.filter((t) => Math.abs(t.x - you.x) < d + 7 && Math.abs(t.z - you.z) < d + 7); let best = from, least = Infinity;
   for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.5, -2.5, Math.PI]) {
-    const yaw = camState.yaw + turn; let bad = Math.abs(turn) * 0.3;
-    for (const k of [0.1, 0.17, 0.25, 0.35, 0.46, 0.6, 1]) if (topIn(you.x + Math.sin(yaw) * c * d * k, you.y + 0.9 + (up * d + 0.4) * k, you.z + Math.cos(yaw) * c * d * k) !== null) bad += 2;
+    const yaw = from + turn; let bad = Math.abs(turn) * 0.3 + before(you, yaw);
     for (const k of [0.35, 0.6, 0.8, 1]) { const x = you.x + Math.sin(yaw) * c * d * k, y = you.y + 1.3 + up * d * k, z = you.z + Math.cos(yaw) * c * d * k; if (solid(x, y, z)) bad += 5; else if (inLeaves(x, y, z, near)) bad += k === 1 ? 4 : 1; }
     if (bad < least) { least = bad; best = yaw; }
   }
@@ -117,12 +118,21 @@ function overRails(p, sn, cs) {
 }
 let rail = 0; // (by how much it does)
 let stood = 0; // (and by how much for what it would stand in: a workshop's roof, a wing. A flat red or teal patch filled the lower half of the picture)
-let turning = null; // (you have got off a machine: the view goes round it, if it would hide you. { wait: till you stand beside it (s), to: the bearing, t, was: where the view stood in the last frame })
+let turning = null; // (you have got off a machine: the view goes round it, if it would hide you. { wait: till you stand beside it (s), to: the bearing, t, was: where the view stood in the last frame, from: the way you are to look, if that is not as it stands: `lookTo`; at: where you will stand, while you are still on your way there })
+/** You have just got off: the view goes over to this bearing (or to the nearest from which nothing hides you), till you turn it yourself. */
+export const lookTo = (yaw, at) => { if (turning) { turning.from = yaw; turning.at = at && { x: at.x, y: topOf(at.x, at.z), z: at.z }; } };
 function goRound(dt, focus) {
   const T = turning; if ((T.wait -= dt) > 0) { T.was = camState.yaw; return; }
-  if (T.to === null) { T.to = clearYaw(focus); T.was = camState.yaw; if (Math.abs(angDiff(camState.yaw, T.to)) < 0.1) { turning = null; return; } }
-  if (Math.abs(camState.yaw - T.was) > 1e-4 || (T.t += dt) > 1.8) { turning = null; return; } // (you turn it yourself: then it is yours)
-  camState.yaw += angDiff(camState.yaw, T.to) * (1 - Math.exp(-dt * 3.4)); T.was = camState.yaw;
+  if (T.at) { const d = Math.hypot(T.at.x - focus.x, T.at.z - focus.z); T.far = Math.min(T.far === undefined ? d : T.far, d); if (d < 0.7 || d > T.far + 1) T.at = null; } // (you stand there, or go somewhere else)
+  const led = T.from !== undefined, off = (yaw) => Math.abs(angDiff(yaw, T.from));
+  if (T.to === null) { const you = T.at || focus; T.to = clearYaw(you, T.from); T.by = { x: you.x, z: you.z }; T.was = camState.yaw; if (!led && Math.abs(angDiff(camState.yaw, T.to)) < 0.1) { turning = null; return; } }
+  else if (led && !T.at && (T.ask = (T.ask || 0) - dt) <= 0) {
+    T.ask = 0.3; const on = T.on, stands = on && Math.hypot(on.x - focus.x, on.z - focus.z) < 0.1; T.on = { x: focus.x, z: focus.z };
+    if (Math.hypot(focus.x - T.by.x, focus.z - T.by.z) < 2) { if (stands && before(focus, T.to)) T.to = clearYaw(focus, T.to); } // (what you left has pushed you a step aside: the nearest bearing that is clear from there)
+    else { const to = clearYaw(focus, T.from); T.n = T.next !== undefined && Math.abs(angDiff(to, T.next)) < 0.05 ? T.n + 1 : 0; T.next = to; if (T.n > 1 && (off(to) < off(T.to) - 0.2 || !seesYou(T.to, camState.pitch, camState.dist))) { T.to = to; T.by = T.on; } }
+  } // (the boat you came in stands right behind you, and the view beside it: some steps on nothing hides you any more, and it comes round. It is chosen for where you will stand, and anew only when you have walked on two metres, not for each spot on the way: wading past a seaplane's wing it went to and fro, and all the way round)
+  if (Math.abs(camState.yaw - T.was) > 1e-4 || (T.t += dt) > (led ? 12 : 1.8) || (led && off(camState.yaw) < 0.05)) { turning = null; return; } // (you turn it yourself: then it is yours)
+  camState.yaw += angDiff(camState.yaw, T.to) * (1 - Math.exp(-dt * (led ? 1.9 : 3.4))); T.was = camState.yaw;
 }
 
 // ── Riding (systems/ride.js) ───────────────────────────────────

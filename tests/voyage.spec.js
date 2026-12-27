@@ -61,6 +61,8 @@ test('voyage: to a mark behind the land the course goes round the coast, and end
   let note = a.note; for (let i = 0; i < 20 && !/ to its shore/.test(note); i++) { await step(page, 0.5); note = (await boat(page)).note; } expect(note, 'the course ends at the shore, the compass runs to the place').toMatch(/^On course to the Far Bay: [\d.]+ k?m to its shore/);
   const way = await sail(page, 1500), b = await boat(page); expect(way.t, 'it is there').toBeLessThan(1490); expect(way.least, 'never over land').toBeGreaterThan(0.3); expect(way.bumps, 'nor against it').toBe(0);
   await step(page, 1); expect((await offer(page, 'ride-off')).label).toBe('Step ashore'); expect(b.up).toBe(0); expect(Math.hypot(b.x - w.x, b.z - w.z)).toBeLessThan(w.foot + 350); expect(await toastText(page)).toMatch(/Here we are: the Far Bay|as near as the sea comes\. The Far Bay lies/);
+  await press(page, 'KeyE', 3); expect(await activity(page)).toBe('free'); await page.keyboard.down('KeyW'); await step(page, 4); await page.keyboard.up('KeyW'); await step(page, 1); const looks = await inside(page, ['core/fold.js', 'core/shape.js'], ([F, S], [x, z]) => { const m = window.__meadow, P = m.player, yaw = m.camState.yaw + Math.PI, w = F.wayFrom(P.x, P.z, x, z), a = Math.atan2(w.x, w.z), dry = [30, 80, 150].every((r) => r > w.far || S.seaAt(P.x + Math.sin(a) * r, P.z + Math.cos(a) * r) < 0.5), off = Math.abs(((yaw - a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI); return { off, dry, far: w.far, land: S.seaAt(P.x + Math.sin(yaw) * 25, P.z + Math.cos(yaw) * 25) }; }, [w.x, w.z]);
+  if (looks.dry && looks.far > 40) expect(looks.off, 'some steps ashore you look to the way on: ' + JSON.stringify(looks)).toBeLessThan(0.5); else expect(looks.land, 'or inland').toBeLessThan(0.6);
   noErrors(errors);
 });
 
@@ -174,6 +176,19 @@ test('voyage: the ships at anchor are ships, a plainer one on Low; they lie with
   expect(s.form.mixed).toBe(false); expect(s.into, 'bow to the wind').toBeGreaterThan(0.97); expect(s.blocks).toBeGreaterThan(5);
   await inside(page, ['systems/ride.js'], ([R], q) => { const p = window.__meadow.player; p.rot = Math.atan2(q.x - p.x, q.z - p.z); R.ride.v = 6; for (let i = 0; i < 600; i++) { p.rot = Math.atan2(q.x - p.x, q.z - p.z); R.ride.v = Math.max(R.ride.v, 3); window.__meadow.tick(0.05); } }, site); const b = await boat(page); expect(Math.hypot(b.x - site.x, b.z - site.z), 'it stops at her side').toBeGreaterThan(2.5);
   noErrors(errors);
+});
+
+test('voyage: while hours go by under sail the clock never goes back, though the boat goes west; and behind it you see the open sea', async ({ page }) => {
+  const errors = await open(page, 'weather=clear', ''); await cmd(page, 'ride sailboat'); await hourOf(page, 9); await fit(page);
+  // a shore on one side, the open sea on the other, and a course to the west
+  const q = await inside(page, ['core/shape.js'], ([S]) => { for (let r = 600; r < 9000; r += 150) for (let k = 0; k < 48; k++) { const a = k * Math.PI / 24, x = S.HOME.x + Math.sin(a) * r, z = S.HOME.z + Math.cos(a) * r; if (S.seaAt(x, z) < 0.96) continue; let land = 0, wet = true; for (let i = 0; i < 24; i++) { const b = i * Math.PI / 12; if (S.seaAt(x + Math.sin(b) * 500, z + Math.cos(b) * 500) < 0.5) land++; } for (let d = 0; d < 6000 && wet; d += 200) wet = S.seaAt(x - d, z) > 0.95; if (wet && land > 4 && land < 12) return { x, z }; } return null; }); expect(q, 'a place off a coast with the sea open to the west').toBeTruthy();
+  await put(page, q.x, q.z, -Math.PI / 2); await mark(page, q.x - 9000, q.z, 'The far west'); await step(page, 3);
+  const seen = await inside(page, ['systems/needs.js', 'core/render.js', 'core/shape.js', 'features/sleep.js'], async ([N, R, S]) => {
+    const m = window.__meadow, x = m.player.x, z = m.player.z, act = m.actions().find((a) => a.id === 'sleep-sailing'); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyZ', key: 'z', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyZ', key: 'z', bubbles: true }));
+    let was = m.hour(), back = 0, on = 0, land = null; for (let i = 0; i < 900 && (N.busy() || i < 10); i++) { m.tick(0.04); const h = m.hour(), d = ((h - was + 36) % 24) - 12; back = Math.min(back, d); on += d; was = h; if (document.body.classList.contains('under-sail') && land === null && N.veil.at < 0.2) { const c = R.camera.position, p = m.player, a = Math.atan2(p.x - c.x, p.z - c.z); land = 0; for (const k of [-0.3, 0, 0.3]) for (const r of [150, 300, 500, 800]) if (S.seaAt(p.x + Math.sin(a + k) * r, p.z + Math.cos(a + k) * r) < 0.5) { land++; break; } } if (i % 8 === 0) await new Promise((r) => setTimeout(r)); }
+    return { label: act && act.label, back, on, land, far: Math.hypot(m.player.x - x, m.player.z - z) };
+  });
+  expect(seen.far, 'it has gone a good way: ' + JSON.stringify(seen)).toBeGreaterThan(800); expect(seen.back, 'never back by more than a breath').toBeGreaterThan(-0.04); expect(seen.on, 'and on by hours').toBeGreaterThan(1); expect(seen.land, 'no coast behind the boat').toBe(0); noErrors(errors);
 });
 
 test('voyage: at the end of a night under sail the picture is not long black: there are words on it, and the land there is made before you see it', async ({ page }) => {

@@ -322,7 +322,7 @@ export function initFishing() {
   };
   /** Why there is no fishing here: said when R is pressed. (R did nothing by the sea, and said nothing.) */
   const whyNot = () => {
-    if (ride.on) return afloat() ? `Look out over the water beside ${craft()} to cast.` : `Let ${craft()} lie still first${ride.kind.helm && ride.up > 0.05 ? say(', with the sail down (S)', ', with the sail down') : ''}: then you can fish from it.`;
+    if (ride.on) return afloat() ? `Look out over the water beside ${craft()} to cast.` : `Let ${craft()} lie still first${ride.kind.helm && ride.up > 0.05 ? say(' (hold S till the sail is down)', ', with the sail down') : ''}: then you can fish from it.`;
     if (icy() && lakeT(player.x, player.z) < 1.5) return 'The lake is frozen. Walk out onto the ice to fish through a hole.';
     let tarn = false; for (let i = 0; i < 12; i++) for (const d of [3, 5.5, 8]) { const x = player.x + Math.sin(i * 0.5236) * d, z = player.z + Math.cos(i * 0.5236) * d; tarn = tarn || tarnDepth(x, z) > 0; if (seaWater(x, z) || riverWater(x, z) || (!icy() && isWater(x, z))) return 'Turn to the water to cast.'; }
     const r = riverNear(player.x, player.z); if (r && r.d < r.w / 2 + 6) return riverIce(r.river) > 0.5 ? 'The river is frozen over. Where the water still runs there are fish.' : 'The water runs too fast here for a float. Try where it is calm.';
@@ -540,7 +540,7 @@ export function initFishing() {
     }
     gauge.hidden = F.state !== 'charge' && F.state !== 'fight'; gReel.hidden = !coarsePointer || F.state !== 'fight'; if (F.state !== 'fight') touchHeld = false; // (the button goes from under the finger, and nothing tells that it was let go)
 
-    if (bobber.visible) { bobber.position.copy(bob); bobber.scale.setScalar(clamp(camera.position.distanceTo(bob) / 6, 1, 2.6)); } // (it is what you look at: far out it was five dots)
+    if (bobber.visible) { bobber.position.copy(bob); bobber.scale.setScalar(clamp(camera.position.distanceTo(bob) / 5, 1, 4.5)); } // (it is what you look at: far out it was five dots)
     if (line.visible) {
       const arr = lineGeo.attributes.position.array, sag = F.state === 'wait' ? (F.afloat ? 0.08 : 0.35) /* (over the bow of a boat, and not through it) */ : F.state === 'fight' ? 0.3 * (1 - F.tens) : 0.08;
       for (let i = 0; i < LINE_PTS; i++) {

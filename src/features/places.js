@@ -1,11 +1,11 @@
 // Places you have found, and an album of them (docs/beauty-and-discovery.md step 5: one card for each kind of place, the
 // latest photo of that kind, in place of the rolling thirty postcards; the kinds not yet found stand as empty frames).
 // Each kind has a rarity (common, uncommon, rare), said when it is found and shown in the travel log. The rare valleys
-// (shape.js rareAt) are places to find as well. Coming within reach of a named place (a lake, a
+// (shape.js rareAt) are places to find as well. Coming within sight and reach of a named place (a lake, a
 // shrine, a building, a stone circle, a cairn, a hot spring, your own camp) finds it: it goes in the
 // travel log (per world: it shows the world you are in). A photo taken in photo mode near a place you have found also becomes a postcard of it in
 // the album (a small picture, kept with your save, the most recent POSTCARDS of them).
-import { HOME, lakesNear, shrineSitesNear, sitesNear, rarePlacesNear, RARE_R } from '../core/shape.js';
+import { HOME, lakesNear, shrineSitesNear, sitesNear, rarePlacesNear, RARE_R, heightAt } from '../core/shape.js';
 import { hooks } from '../core/state.js';
 import { player } from '../characters/player.js';
 import { store, saveSoon } from '../systems/save.js';
@@ -40,6 +40,12 @@ export function foundCreature(kind, name) {
   found().push(keep({ id: kind, kind, name, x: player.x, z: player.z, rarity: RARITY[kind] || 'rare', season: seasonState.nameHere || phaseName(seasonState.phaseHere ?? 0.5) }));
   saveSoon(); toast(`A rare sight: ${name.charAt(0).toLowerCase() + name.slice(1)}! It is in your travel log (J).`, 4);
 }
+/** Does the land between you and what is built there hide it? (A cairn on a summit was found from the bottom of a cleft below it, with nothing to be seen but black rock.) */
+function hidden(p, far) {
+  if (far < 8 || !/^(site|shrine):/.test(p.id)) return false; const y0 = Math.max(player.y, heightAt(player.x, player.z)) + 1.4, y1 = heightAt(p.x, p.z) + (p.reach > 40 ? 9 : 3);
+  for (let k = 1; k < 12; k++) { const t = k / 12; if (heightAt(player.x + (p.x - player.x) * t, player.z + (p.z - player.z) * t) > y0 + (y1 - y0) * t + 0.4) return true; }
+  return false;
+}
 /** For tests: the places found in this world. */
 export const foundView = () => found().map(plain);
 
@@ -50,7 +56,7 @@ export function initFoundPlaces() {
     if (lookIn > 0) return;
     lookIn = 1;
     for (const p of placesNear(player.x, player.z)) {
-      if (Math.hypot(p.x - player.x, p.z - player.z) > p.reach || found().some((f) => f.id === p.id)) continue;
+      const far = Math.hypot(p.x - player.x, p.z - player.z); if (far > p.reach || found().some((f) => f.id === p.id) || hidden(p, far)) continue;
       const rarity = RARITY[p.kind] || 'common';
       found().push(keep({ id: p.id, kind: p.kind, name: p.name, x: p.x, z: p.z, rarity, season: seasonState.nameHere || phaseName(seasonState.phaseHere ?? 0.5) }));
       saveSoon();
